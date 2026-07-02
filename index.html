@@ -199,6 +199,63 @@
   /* ===== Bannières robustesse ===== */
   #syncbanner{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:78px;z-index:300;background:#1B3D63;color:#fff;padding:11px 16px;border-radius:10px;font-size:13px;max-width:92vw;box-shadow:0 8px 24px rgba(0,0,0,.3);font-family:Arial,sans-serif;}
   #dbbanner{display:none;position:fixed;left:0;right:0;top:0;z-index:280;color:#fff;padding:9px 14px;text-align:center;font-size:13px;font-weight:600;font-family:Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.2);}
+
+/* ============================================================
+   DISTRIVIA — Couche "premium" (fluidité & finitions)
+   Additive : n'altère aucun layout, seulement les finitions.
+   ============================================================ */
+
+/* Mouvements doux partout où c'est pertinent */
+button, .btn, input, select, textarea, a, .badge {
+  transition: background-color .18s ease, color .18s ease, border-color .18s ease,
+              box-shadow .22s ease, transform .12s ease, opacity .18s ease;
+}
+
+/* Boutons : relief au survol, appui au clic, état désactivé lisible */
+button:not(:disabled):hover, .btn:not(:disabled):hover { transform: translateY(-1px); }
+button:not(:disabled):active, .btn:not(:disabled):active { transform: translateY(0) scale(.98); }
+button:disabled, .btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+
+/* Focus clavier visible — accessibilité (charte : terracotta) */
+button:focus-visible, .btn:focus-visible, a:focus-visible {
+  outline: 2px solid var(--terra); outline-offset: 2px;
+}
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: none; border-color: var(--terra) !important;
+  box-shadow: 0 0 0 3px rgba(200,94,45,.18);
+}
+
+/* Cartes & panneaux : ombre à la marque, élévation douce au survol */
+.panel, .card {
+  transition: box-shadow .25s ease, transform .2s ease;
+}
+.panel:hover, .card:hover { box-shadow: 0 8px 28px rgba(15,42,74,.10); }
+
+/* Apparition en douceur du contenu re-rendu */
+@keyframes dv-fadein { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.panel, .card { animation: dv-fadein .28s ease both; }
+@media (prefers-reduced-motion: reduce){
+  .panel, .card { animation: none; }
+  button, .btn, input, select, textarea, a, .badge, .panel, .card { transition: none; }
+}
+
+/* Tableaux : lignes plus respirantes, survol subtil crème */
+table tr { transition: background-color .15s ease; }
+table tbody tr:hover, table tr:hover td { background: rgba(245,241,232,.55); }
+
+/* Badges : petite respiration typographique */
+.badge { letter-spacing: .02em; }
+
+/* Barres de défilement à la marque (WebKit + Firefox) */
+* { scrollbar-width: thin; scrollbar-color: rgba(15,42,74,.35) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: rgba(15,42,74,.28); border-radius: 8px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(15,42,74,.5); }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* Sélection de texte à la marque */
+::selection { background: rgba(200,94,45,.25); }
+
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
@@ -236,10 +293,13 @@ if (FB_OK) {
   try {
     firebase.initializeApp(firebaseConfig);
     fbDoc = firebase.firestore().collection("distrivia").doc(FB_DOCID);
-    // Connexion anonyme : laissez-passer Firebase (compatible avec la règle "request.auth != null").
-    // Les vrais comptes (admin/employés) restent gérés par l'application.
+    // Connexion : on restaure d'abord une éventuelle session admin (e-mail) persistée.
+    // L'anonyme n'est utilisé QUE s'il n'y a aucune session — sinon il l'écraserait.
     if (firebase.auth) {
-      firebase.auth().signInAnonymously().catch(e=>console.warn("Auth anonyme:", e && e.code));
+      const _u = firebase.auth().onAuthStateChanged(u=>{
+        _u();
+        if(!u) firebase.auth().signInAnonymously().catch(e=>console.warn("Auth anonyme:", e && e.code));
+      });
     }
   } catch(e){ console.error("Firebase init:", e); }
 }
@@ -327,6 +387,17 @@ window.DISTRIVIA_FB = {
 
 <script>
 "use strict";
+/* ===== Garde universelle anti double-clic (anti-doublon) =====
+   Bloque un second clic sur le MÊME bouton pendant 1,2 s, en phase capture,
+   avant tout gestionnaire. Complète les verrous spécifiques des formulaires. */
+document.addEventListener("click", function(e){
+  var b = e.target && e.target.closest ? e.target.closest("button") : null;
+  if(!b || b.disabled) return;
+  if(b.__cooldown){ e.stopImmediatePropagation(); e.preventDefault(); return; }
+  b.__cooldown = true;
+  setTimeout(function(){ b.__cooldown = false; }, 1200);
+}, true);
+
 /* ================== CONSTANTES ================== */
 const FAMILIES = ["Restauration & take-away","Hygiène & entretien","Médical","Événementiel","Écologique","Consommables informatiques","Matériel de bureau","Mobilier de bureau"];
 const CLIENT_TYPES = ["Dibiterie / gargote","Restaurant / fast-food","Traiteur / événementiel","Boulangerie","Boutique revendeuse","Clinique / pharmacie","Hôtel","Entreprise / école","Autre"];
@@ -1291,7 +1362,7 @@ function vWebOrders(){
       <td>${esc(d.client_name||"")}${d.client_phone?`<div class="muted" style="font-size:11px">${esc(d.client_phone)}</div>`:""}</td>
       <td>${(d.items||[]).map(i=>i.qty+"× "+esc(i.name)).join(", ")}${d.note?`<div class="muted" style="font-size:11px">${esc(d.note)}</div>`:""}</td>
       <td>${d.estTotal!=null?fmt(d.estTotal):"—"}</td>
-      <td><span class="badge ${d.status==="new"?"new":(d.status==="processed"?"delivered":"cancelled")}">${({new:"À traiter",processed:"Pris en charge",cancelled:"Refusé"})[d.status]||d.status}</span></td>
+      <td><span class="badge ${d.status==="new"?"new":(d.status==="processed"||d.status==="accepted"?"delivered":"cancelled")}">${({new:"À traiter",processed:"Pris en charge",accepted:"Commandé",cancelled:"Refusé"})[d.status]||d.status}</span></td>
       <td>${d.status==="new"?`<button class="btn sm b" data-webdevis="${d._id}">Créer le devis</button> <button class="btn sm ghost" data-webdevisx="${d._id}">Refuser</button>`:""}</td>
     </tr>`).join("")}
   </table></div>`:`<p class="muted">Aucune demande de devis.</p>`}
@@ -1320,6 +1391,81 @@ function vWebOrders(){
   </div>`;
 }
 
+/* ===== Intelligence commerciale — réappro prédictif & relances ===== */
+// Vitesse de vente d'un produit : unités vendues sur les 30 derniers jours
+function salesVelocity30(productId){
+  const cutoff = new Date(Date.now()-30*864e5).toISOString().slice(0,10);
+  let units=0;
+  S.orders.forEach(o=>{
+    if(o.status==="cancelled" || !o.date || o.date<cutoff) return;
+    (o.lines||[]).forEach(l=>{ if(l.productId===productId) units+=(+l.qty||0); });
+  });
+  return units/30; // unités par jour
+}
+function restockPanel(){
+  const rows = S.products.map(p=>{
+    const v=salesVelocity30(p.id);
+    const daysLeft = v>0 ? Math.floor((+p.stock||0)/v) : null;
+    return { p, v, daysLeft };
+  }).filter(r=> (r.p.stock<=r.p.alert) || (r.daysLeft!==null && r.daysLeft<=14) )
+    .sort((a,b)=>(a.daysLeft==null?999:a.daysLeft)-(b.daysLeft==null?999:b.daysLeft))
+    .slice(0,8);
+  if(!rows.length) return "";
+  return `<div class="panel"><h3>Réapprovisionnement intelligent</h3>
+    <p class="muted" style="margin-bottom:8px">Basé sur la vitesse de vente réelle des 30 derniers jours. Objectif : 30 jours de couverture.</p>
+    <div class="tablewrap"><table>
+    <tr><th>Produit</th><th class="num">Stock</th><th class="num">Ventes / jour</th><th class="num">Couverture</th><th class="num">À commander</th></tr>
+    ${rows.map(r=>{
+      const need = r.v>0 ? Math.max(0, Math.ceil(r.v*30 - (+r.p.stock||0))) : 0;
+      const cov = r.daysLeft===null ? '<span class="muted">—</span>'
+        : r.daysLeft<=5 ? `<b style="color:var(--rouge)">${r.daysLeft} j</b>`
+        : r.daysLeft<=14 ? `<b style="color:var(--terra)">${r.daysLeft} j</b>`
+        : r.daysLeft+" j";
+      return `<tr><td><b>${esc(r.p.name)}</b></td><td class="num">${r.p.stock}</td>
+        <td class="num">${r.v>0?r.v.toFixed(1):'<span class="muted">0</span>'}</td>
+        <td class="num">${cov}</td>
+        <td class="num">${need>0?`<b style="color:var(--bleu)">${need}</b>`:'<span class="muted">—</span>'}</td></tr>`;
+    }).join("")}
+    </table></div>
+    <p class="muted" style="font-size:11px;margin-top:6px">Astuce : saisissez l'achat fournisseur avec des lignes produit — la réception alimentera le stock automatiquement.</p>
+  </div>`;
+}
+// Lien WhatsApp de relance pré-rempli
+function waRelanceURL(c, due, refs){
+  const num=(fullPhone(c)||"").replace(/[^\d]/g,"");
+  if(!num) return null;
+  const msg="Bonjour "+(c.name||"")+",\n\nDISTRIVIA vous informe qu'un règlement de "+fmt(due)+" est en attente"
+    +(refs.length?" (commande"+(refs.length>1?"s":"")+" "+refs.join(", ")+")":"")
+    +".\n\nMerci de régulariser à votre meilleure convenance.\nDISTRIVIA Distribution Group — Dakar";
+  return "https://wa.me/"+num+"?text="+encodeURIComponent(msg);
+}
+function relancesPanel(toCollect){
+  if(!toCollect||!toCollect.length) return "";
+  // Regrouper par client
+  const byClient={};
+  toCollect.forEach(o=>{ (byClient[o.clientId]=byClient[o.clientId]||[]).push(o); });
+  const rows=Object.entries(byClient).map(([cid,orders])=>{
+    const c=S.clients.find(x=>x.id===+cid)||{};
+    const due=orders.reduce((a,o)=>a+orderDue(o),0);
+    const overdue=orders.some(o=>o.payMode==="credit"&&o.dueDate&&o.dueDate<today());
+    return {c, due, overdue, refs:orders.map(o=>o.num)};
+  }).sort((a,b)=>(b.overdue-a.overdue)||(b.due-a.due)).slice(0,10);
+  return `<div class="panel"><h3>Relances clients — en un clic</h3>
+    <div class="tablewrap"><table>
+    <tr><th>Client</th><th>Commandes</th><th class="num">Montant dû</th><th></th></tr>
+    ${rows.map(r=>{
+      const wa=waRelanceURL(r.c, r.due, r.refs);
+      return `<tr>
+        <td><b>${esc(r.c.name||"—")}</b>${r.overdue?' <span class="badge" style="background:var(--rouge);color:#fff">Échu</span>':""}</td>
+        <td class="muted">${r.refs.slice(0,3).map(esc).join(", ")}${r.refs.length>3?" +"+(r.refs.length-3):""}</td>
+        <td class="num"><b style="color:var(--terra)">${fmt(r.due)}</b></td>
+        <td>${wa?`<a class="btn sm b" href="${wa}" target="_blank" rel="noopener">Relancer sur WhatsApp</a>`:'<span class="muted">Pas de téléphone</span>'}</td>
+      </tr>`;
+    }).join("")}
+    </table></div>
+  </div>`;
+}
+
 function vDash(){
   const k = kpis();
   const toDeliver = S.orders.filter(o=>o.status!=="cancelled" && !o.delivered);
@@ -1335,8 +1481,10 @@ function vDash(){
     <div class="card nav-card" data-gotab="products"><div class="v">${fmt(k.stockValue)}</div><div class="l">Valeur du stock (coût) ›</div></div>
     <div class="card ${k.solde<0?'r':'g'} nav-card" data-gotab="cash"><div class="v">${fmt(k.solde)}</div><div class="l">Solde de caisse ›</div></div>
   </div>
-  ${overdue.length?`<div class="alertbox"><b>${overdue.length} crédit(s) échu(s) :</b> ${overdue.slice(0,5).map(o=>esc(o.num)+" — "+esc(clientName(o.clientId))+" ("+fmt(orderDue(o))+", éch. "+o.dueDate+")").join(" · ")} — relancer les clients.</div>`:""}
-  ${k.alerts.length?`<div class="alertbox"><b>Stock bas :</b> ${k.alerts.map(p=>esc(p.name)+" ("+p.stock+")").join(" · ")} — réassort à anticiper.</div>`:""}
+  ${overdue.length?`<div class="alertbox"><b>${overdue.length} crédit(s) échu(s) :</b> ${overdue.slice(0,5).map(o=>esc(o.num)+" — "+esc(clientName(o.clientId))+" ("+fmt(orderDue(o))+", éch. "+o.dueDate+")").join(" · ")} — relancez en un clic ci-dessous.</div>`:""}
+  ${k.alerts.length?`<div class="alertbox"><b>Stock bas :</b> ${k.alerts.map(p=>esc(p.name)+" ("+p.stock+")").join(" · ")} — voir le réassort intelligent ci-dessous.</div>`:""}
+  ${restockPanel()}
+  ${relancesPanel(toCollect)}
   <div class="grid2">
     <div class="panel"><h3>Chiffre d'affaires — 6 derniers mois</h3><canvas id="ch-ca" height="150"></canvas></div>
     <div class="panel"><h3>Répartition du CA par famille</h3><canvas id="ch-fam" height="150"></canvas></div>
@@ -1870,6 +2018,20 @@ function vSettings(){
     <span class="muted">Appliqué immédiatement sur Gestion et le portail.</span></div>
   </div>
 
+  <div class="panel"><h3>Sécurité — Authentification administrateur (Firebase)</h3>
+    ${(()=>{ const fu=(FB_OK&&firebase.auth&&firebase.auth().currentUser)||null; const isEmail=fu&&!fu.isAnonymous;
+    return isEmail
+    ? `<div class="infobox"><b>Connecté en administrateur :</b> ${esc(fu.email||"")} — cet appareil est prêt pour les règles de sécurité renforcées.</div>
+       <div class="row" style="margin-top:10px"><button class="btn ghost" id="adm-logout">Repasser en mode anonyme (cet appareil)</button></div>`
+    : `<p class="muted" style="margin-bottom:10px">Actuellement en <b>mode anonyme</b>. Connectez cet appareil avec le compte administrateur Firebase pour préparer le verrouillage définitif des données internes. À faire <b>sur chaque appareil</b> qui utilise Gestion.</p>
+       <div class="grid2">
+         <div><label>E-mail administrateur</label><input id="adm-email" type="email" value="mbow8383@gmail.com" autocomplete="username"></div>
+         <div><label>Mot de passe Firebase</label><input id="adm-pass" type="password" autocomplete="current-password"></div>
+       </div>
+       <div class="row" style="margin-top:10px"><button class="btn b" id="adm-login">Connecter cet appareil en administrateur</button></div>
+       <p class="muted" style="font-size:11px;margin-top:8px">Le mot de passe est celui du compte Firebase (défini dans la console Firebase → Authentication), pas celui de l'application. Une fois tous vos appareils connectés, déployez le fichier <b>firestore.rules</b> fourni : les données internes seront verrouillées en écriture pour tout autre visiteur.</p>`; })()}
+  </div>
+
   <div class="panel">
     <h3>Paramètres fiscaux (TVA)</h3>
     <p class="muted" style="margin-bottom:10px">Au Sénégal, la TVA standard est de 18 %. Les prix de vente saisis sont considérés <b>TTC</b> : la TVA est extraite automatiquement pour la comptabilité.</p>
@@ -1926,6 +2088,8 @@ function vBackup(){
     <div class="row">
       <button class="btn" id="bk-export">Exporter la sauvegarde (JSON)</button>
       <button class="btn b" id="bk-csv">Exporter les commandes (CSV)</button>
+      <button class="btn b" id="bk-csv-clients">Exporter les clients (CSV)</button>
+      <button class="btn b" id="bk-csv-products">Exporter les produits (CSV)</button>
       <button class="btn ghost" id="bk-import">Restaurer depuis un fichier…</button>
       <input type="file" id="bk-file" accept=".json" style="display:none">
     </div>
@@ -5010,6 +5174,7 @@ function bindApp(){
   };
   document.querySelectorAll("[data-mobdel]").forEach(b=> b.onclick = async ()=>{
     const who=b.dataset.mobdel;
+    if(!confirm("Retirer « "+who+" » des objectifs d'équipe ?")) return;
     if(S.objectives && S.objectives.team){ delete S.objectives.team[who]; await save(); render(); }
   });
 
@@ -5164,6 +5329,35 @@ function bindApp(){
   const coSave = el("co-save");
   const pubCat = el("pub-catalog");
   if(pubCat) pubCat.onclick = async ()=>{ await publishPublicCatalog(); toast("Catalogue public publié ✓ — le portail n'expose plus le blob complet"); };
+  // ===== Authentification administrateur (Firebase e-mail) =====
+  const admLogin = el("adm-login");
+  if(admLogin) admLogin.onclick = async ()=>{
+    const email=(el("adm-email").value||"").trim().toLowerCase(), pass=el("adm-pass").value||"";
+    if(!email||!pass) return toast("E-mail et mot de passe Firebase requis");
+    admLogin.disabled=true; admLogin.textContent="Connexion…";
+    try{
+      const cred = await firebase.auth().signInWithEmailAndPassword(email, pass);
+      // Marque ce compte comme administrateur (fonctionne dès que les nouvelles règles sont déployées)
+      try{ await firebase.firestore().collection("admins").doc(cred.user.uid).set({ email, name:me().name||"", created:new Date().toISOString() }, {merge:true}); }catch(e){}
+      log("Connexion administrateur Firebase : "+email);
+      toast("Appareil connecté en administrateur ✓");
+      render();
+    }catch(e){
+      admLogin.disabled=false; admLogin.textContent="Connecter cet appareil en administrateur";
+      const msg = (e&&e.code)==="auth/wrong-password"||(e&&e.code)==="auth/invalid-credential" ? "Mot de passe incorrect."
+        : (e&&e.code)==="auth/user-not-found" ? "Aucun compte Firebase avec cet e-mail."
+        : (e&&e.code)==="auth/too-many-requests" ? "Trop de tentatives — réessayez plus tard."
+        : "Connexion impossible ("+((e&&e.code)||"erreur")+").";
+      toast(msg);
+    }
+  };
+  const admLogout = el("adm-logout");
+  if(admLogout) admLogout.onclick = async ()=>{
+    if(!confirm("Repasser cet appareil en mode anonyme ? Si les règles renforcées sont déployées, Gestion ne pourra plus écrire les données depuis cet appareil.")) return;
+    try{ await firebase.auth().signOut(); await firebase.auth().signInAnonymously(); }catch(e){}
+    toast("Appareil repassé en mode anonyme");
+    render();
+  };
   if(coSave) coSave.onclick = async ()=>{
     S.settings = S.settings || {}; S.settings.company = S.settings.company || {};
     const c = S.settings.company;
@@ -5200,6 +5394,29 @@ function bindApp(){
       const csv = rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(";")).join("\n");
       const a = document.createElement("a"); a.href=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv"}));
       a.download = "distrivia-commandes-"+today()+".csv"; a.click();
+    };
+    const bkCli = el("bk-csv-clients");
+    if(bkCli) bkCli.onclick = ()=>{
+      const rows = [["Matricule","Nom","Type","Zone","Téléphone","Email","Palier tarifaire","Remise %","Prospect","Créé le","CA total","Reste dû"]];
+      S.clients.forEach(c=>{
+        const os=S.orders.filter(o=>o.clientId===c.id && o.status!=="cancelled");
+        const ca=os.reduce((a,o)=>a+orderTotal(o),0), due=os.reduce((a,o)=>a+orderDue(o),0);
+        rows.push([c.matricule||"", c.name||"", c.type||"", c.zone||"", fullPhone(c)||"", c.email||"", c.tier||"", c.remise||0, c.prospect?"oui":"non", c.created||"", ca, due]);
+      });
+      const csv = rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(";")).join("\n");
+      const a = document.createElement("a"); a.href=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv"}));
+      a.download = "distrivia-clients-"+today()+".csv"; a.click();
+    };
+    const bkPro = el("bk-csv-products");
+    if(bkPro) bkPro.onclick = ()=>{
+      const rows = [["Produit","Famille","Coût de revient","Prix de vente","Marge unitaire","Stock","Seuil alerte","Valeur stock (coût)","Ventes 30 j (unités)"]];
+      S.products.forEach(p=>{
+        const v30=Math.round(salesVelocity30(p.id)*30);
+        rows.push([p.name||"", p.family||"", p.cost||0, p.price||0, (p.price||0)-(p.cost||0), p.stock||0, p.alert||0, (p.stock||0)*(p.cost||0), v30]);
+      });
+      const csv = rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(";")).join("\n");
+      const a = document.createElement("a"); a.href=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv"}));
+      a.download = "distrivia-produits-"+today()+".csv"; a.click();
     };
     el("bk-import").onclick = ()=> el("bk-file").click();
     el("bk-file").onchange = e=>{
