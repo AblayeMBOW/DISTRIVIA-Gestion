@@ -57,6 +57,13 @@
   @media(max-width:700px){ .chat-layout{flex-direction:column;height:auto;} .chat-list{width:100%;flex:none;max-height:200px;} .chat-main{height:50vh;} }
   .card .v{font-size:20px; font-weight:800; color:var(--bleu);}
   .card .l{font-size:11.5px; color:var(--gris); margin-top:2px;}
+  .card .delta{font-size:11px; font-weight:700; margin-top:4px; display:inline-flex; align-items:center; gap:3px; padding:1px 7px; border-radius:99px;}
+  .card .delta.up{color:var(--vert); background:rgba(46,107,62,.1);}
+  .card .delta.down{color:var(--rouge); background:rgba(163,59,59,.09);}
+  .card .delta.flat{color:var(--gris); background:rgba(0,0,0,.05);}
+  .segchip{display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:800; padding:2px 9px; border-radius:99px; color:#fff;}
+  .segchip.vip{background:var(--terra);} .segchip.fidele{background:var(--vert);}
+  .segchip.relancer{background:var(--jaune);} .segchip.inactif{background:var(--gris,#888880);} .segchip.nouveau{background:var(--bleu);}
   .card.t .v{color:var(--terra);} .card.g .v{color:var(--vert);} .card.r .v{color:var(--rouge);}
   .panel{background:#fff; border-radius:10px; padding:14px; box-shadow:0 1px 4px rgba(15,42,74,.10); margin-bottom:14px;}
   table{width:100%; border-collapse:collapse; font-size:13.5px;}
@@ -318,9 +325,23 @@ window.DISTRIVIA_FB = {
     const snap = await fbDoc.get();
     return snap.exists ? (snap.data().blob || null) : null;
   },
-  async set(blob){
-    if(!fbDoc) return;
-    await fbDoc.set({ blob, updated: Date.now() });
+  async set(blob, rev){
+    if(!fbDoc) return null;
+    // Écriture transactionnelle avec compteur de révision : empêche un appareil en retard
+    // d'écraser silencieusement des données plus récentes, et permet d'ignorer les échos.
+    try{
+      return await firebase.firestore().runTransaction(async t=>{
+        const snap = await t.get(fbDoc);
+        const remoteRev = snap.exists ? (+snap.data().rev||0) : 0;
+        const newRev = Math.max(+rev||0, remoteRev+1);
+        t.set(fbDoc, { blob, rev:newRev, updated: Date.now() });
+        return newRev;
+      });
+    }catch(e){
+      // repli : écriture directe (mieux vaut sauvegarder que perdre la saisie)
+      await fbDoc.set({ blob, rev:(+rev||0), updated: Date.now() });
+      return (+rev||0);
+    }
   },
   listen(cb){
     if(!fbDoc) return;
@@ -328,7 +349,7 @@ window.DISTRIVIA_FB = {
     fbUnsub = fbDoc.onSnapshot(snap=>{
       if(!snap.exists) return;
       const d = snap.data();
-      if(d && d.blob){ cb(d.blob, snap.metadata.hasPendingWrites); }
+      if(d && d.blob){ cb(d.blob, snap.metadata.hasPendingWrites, +d.rev||0); }
     }, err=>console.warn("Firestore listen:", err));
   },
   /* ---- Accès aux collections du PORTAIL clients/fournisseurs ---- */
@@ -502,9 +523,9 @@ const store = {
     }
     return await localStore.get(k);
   },
-  async set(k,v){
+  async set(k,v,rev){
     if (FB.ok && k === KEY){
-      try{ await FB.set(v); return; }catch(e){ console.warn("FB set:", e); }
+      try{ return await FB.set(v, rev); }catch(e){ console.warn("FB set:", e); }
     }
     return await localStore.set(k,v);
   },
@@ -619,10 +640,11 @@ async function loadAll(){
   }catch(e){}
   // Écoute temps réel : tout changement venu d'un autre appareil rafraîchit l'écran
   if (FB.ok){
-    FB.listen((blob, localWrite)=>{
+    FB.listen((blob, localWrite, rev)=>{
       if (localWrite) return; // c'est notre propre écriture, on ignore
+      if (typeof rev==="number" && rev>0 && rev <= (+S._rev||0)) return; // blob périmé ou écho : on garde nos données plus récentes
       if (modalContent){ pendingRemoteBlob = blob; showSyncBanner(); return; } // formulaire ouvert : on préserve la saisie
-      applyRemoteBlob(blob);
+      applyRemoteBlob(blob, rev);
     });
     // Écoute des données du portail clients/fournisseurs
     if (FB.listenCollection){
@@ -631,7 +653,7 @@ async function loadAll(){
       FB.listenCollection("portal_appointments", rows=>{ webAppointments=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
       FB.listenCollection("portal_threads", rows=>{ webThreads=rows; if((tab==="weborders"||tab==="messages")&&me()) render(); refreshWebBadge(); });
       FB.listenCollection("portal_quotes", rows=>{ webQuotes=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
-      FB.listenCollection("portal_devis", rows=>{ webDevis=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
+      FB.listenCollection("portal_devis", rows=>{ webDevis=rows; if((tab==="weborders"||tab==="quotes")&&me()) render(); refreshWebBadge(); });
     }
   }
 }
@@ -659,7 +681,11 @@ function refreshWebBadge(){
 }
 async function save(){
   if (modalContent) savedDuringModal = true;  // un enregistrement a eu lieu pendant un formulaire ouvert
-  try{ await store.set(KEY, JSON.stringify(S)); }
+  S._rev = (+S._rev||0) + 1;
+  try{
+    const written = await store.set(KEY, JSON.stringify(S), S._rev);
+    if(typeof written==="number" && written>S._rev) S._rev = written; // un autre appareil avait écrit entre-temps
+  }
   catch(e){ toast("Échec de la sauvegarde — exportez vos données"); }
   publishPublicCatalog();   // SÉCURITÉ : tient à jour le catalogue public assaini lu par le portail
   updateDbBanner();
@@ -697,10 +723,11 @@ const BLOB_LIMIT = 1048576; // 1 Mo : limite d'un document Firebase
 let pendingRemoteBlob = null;   // mise à jour distante en attente (formulaire ouvert)
 let savedDuringModal = false;
 let _lastDbLevel = "ok";
-function applyRemoteBlob(blob){
+function applyRemoteBlob(blob, rev){
   try{
     const incoming = JSON.parse(blob);
     S = incoming; migrate();
+    if (typeof rev==="number" && rev>(+S._rev||0)) S._rev = rev;
     if (session && !me()) session = null;
     fbSyncing = true; render(); fbSyncing = false;
   }catch(e){ console.warn("sync:", e); }
@@ -1043,6 +1070,7 @@ function chrome(content){
     ["cash","Caisse",can("cash_view")],
     ["accounting","Comptabilité",can("accounting")],
     ["control","Contrôle de gestion",can("control")],
+    ["reports","Rapports",can("control")],
     ["marketing","Marketing",can("marketing")],
     ["hr","Ressources humaines",can("hr")],
     ["monitoring","Monitoring",can("monitoring")],
@@ -1355,18 +1383,6 @@ function vWebOrders(){
   </div>
 
   <div class="grid2">
-  <div class="panel"><h3>Demandes de devis (${webDevis.length})</h3>
-  ${webDevis.length?`<div class="tablewrap"><table><tr><th>Réf</th><th>Client</th><th>Articles</th><th>Total estimé</th><th>Statut</th><th></th></tr>
-    ${[...webDevis].sort((a,b)=>(a.created<b.created?1:-1)).map(d=>`<tr>
-      <td><b>${esc(d.ref)}</b><div class="muted" style="font-size:11px">${(d.created||"").slice(0,10)}</div></td>
-      <td>${esc(d.client_name||"")}${d.client_phone?`<div class="muted" style="font-size:11px">${esc(d.client_phone)}</div>`:""}</td>
-      <td>${(d.items||[]).map(i=>i.qty+"× "+esc(i.name)).join(", ")}${d.note?`<div class="muted" style="font-size:11px">${esc(d.note)}</div>`:""}</td>
-      <td>${d.estTotal!=null?fmt(d.estTotal):"—"}</td>
-      <td><span class="badge ${d.status==="new"?"new":(d.status==="processed"||d.status==="accepted"?"delivered":"cancelled")}">${({new:"À traiter",processed:"Pris en charge",accepted:"Commandé",cancelled:"Refusé"})[d.status]||d.status}</span></td>
-      <td>${d.status==="new"?`<button class="btn sm b" data-webdevis="${d._id}">Créer le devis</button> <button class="btn sm ghost" data-webdevisx="${d._id}">Refuser</button>`:""}</td>
-    </tr>`).join("")}
-  </table></div>`:`<p class="muted">Aucune demande de devis.</p>`}
-  </div>
     <div class="panel"><h3>Rendez-vous (${webAppointments.length})</h3>
     ${webAppointments.length?`<div class="tablewrap"><table><tr><th>Client</th><th>Objet</th><th>Quand</th><th>Statut</th><th></th></tr>
       ${[...webAppointments].sort((a,b)=>(a.created<b.created?1:-1)).map(a=>{
@@ -1466,17 +1482,37 @@ function relancesPanel(toCollect){
   </div>`;
 }
 
+/* ===== Croissance vs mois précédent (style Odoo/QuickBooks) ===== */
+function prevMonthKey(){ const d=new Date(); const x=new Date(d.getFullYear(), d.getMonth()-1, 1); return x.toISOString().slice(0,7); }
+function kpisPrevMonth(){
+  const m = prevMonthKey();
+  const live = S.orders.filter(o=>o.status!=="cancelled");
+  const delivered = live.filter(o=>o.status!=="pending");
+  const inM = delivered.filter(o=>monthKey(o.date)===m);
+  const ca = inM.reduce((a,o)=>a+orderTotal(o),0);
+  const marge = inM.reduce((a,o)=>a+orderTotal(o)-orderCost(o),0);
+  let enc=0; live.forEach(o=>(o.payments||[]).forEach(p=>{ if(monthKey(p.date)===m) enc+=p.amount; }));
+  return {ca, marge, enc};
+}
+function deltaBadge(cur, prev){
+  if(!prev){ return cur>0 ? `<div class="delta up" title="Aucune donnée le mois dernier">▲ nouveau</div>` : ""; }
+  const pct = Math.round((cur-prev)/prev*100);
+  if(pct>0)  return `<div class="delta up" title="Mois dernier : ${fmt(prev)}">▲ +${pct} % vs mois dernier</div>`;
+  if(pct<0)  return `<div class="delta down" title="Mois dernier : ${fmt(prev)}">▼ ${pct} % vs mois dernier</div>`;
+  return `<div class="delta flat" title="Mois dernier : ${fmt(prev)}">= stable vs mois dernier</div>`;
+}
 function vDash(){
   const k = kpis();
+  const kp = kpisPrevMonth();
   const toDeliver = S.orders.filter(o=>o.status!=="cancelled" && !o.delivered);
   const toCollect = S.orders.filter(o=>o.status!=="cancelled" && o.delivered && orderDue(o)>0);
   const overdue = toCollect.filter(o=>o.payMode==="credit" && o.dueDate && o.dueDate<today());
   return `
   <h2>Tableau de bord — ${new Date().toLocaleDateString("fr-FR",{month:"long",year:"numeric"})}</h2>
   <div class="cards">
-    <div class="card nav-card" data-gotab="accounting"><div class="v">${fmt(k.caMonth)}</div><div class="l">CA du mois (livré) ›</div></div>
-    <div class="card g nav-card" data-gotab="control"><div class="v">${fmt(k.margeMonth)}</div><div class="l">Marge brute du mois ›</div></div>
-    <div class="card nav-card" data-gotab="cash"><div class="v">${fmt(k.encMonth)}</div><div class="l">Encaissé ce mois ›</div></div>
+    <div class="card nav-card" data-gotab="accounting"><div class="v">${fmt(k.caMonth)}</div><div class="l">CA du mois (livré) ›</div>${deltaBadge(k.caMonth, kp.ca)}</div>
+    <div class="card g nav-card" data-gotab="control"><div class="v">${fmt(k.margeMonth)}</div><div class="l">Marge brute du mois ›</div>${deltaBadge(k.margeMonth, kp.marge)}</div>
+    <div class="card nav-card" data-gotab="cash"><div class="v">${fmt(k.encMonth)}</div><div class="l">Encaissé ce mois ›</div>${deltaBadge(k.encMonth, kp.enc)}</div>
     <div class="card t nav-card" data-gotab="orders"><div class="v">${fmt(k.credit)}</div><div class="l">Crédit client en cours ›</div></div>
     <div class="card nav-card" data-gotab="products"><div class="v">${fmt(k.stockValue)}</div><div class="l">Valeur du stock (coût) ›</div></div>
     <div class="card ${k.solde<0?'r':'g'} nav-card" data-gotab="cash"><div class="v">${fmt(k.solde)}</div><div class="l">Solde de caisse ›</div></div>
@@ -1554,6 +1590,7 @@ function vProducts(){
     </div>
     <div class="row" style="margin-top:10px"><button class="btn" id="p-add">Ajouter le produit</button>
     <button class="btn ghost" id="p-import">Importer une liste</button>
+    <button class="btn ghost" id="p-tariff-grid">Grille tarifaire</button>
     <span class="muted">Coût de revient = rendu entrepôt Dakar (achat + fret + douane).</span></div>
   </div>`:""}
   <div class="panel"><div class="tablewrap"><table>
@@ -1642,6 +1679,110 @@ function applyPurchaseStock(p){
 }
 function quoteTotal(q){ return (q.lines||[]).reduce((a,l)=>a+l.qty*l.price,0); }
 function quoteTVA(q){ if(q.tvaApplicable===false || !tvaRate()) return 0; const t=quoteTotal(q); return t - t/(1+tvaRate()/100); }
+function parseNegoUnitPrice(d){
+  if(d.askedPrice!=null && !isNaN(+d.askedPrice)) return +d.askedPrice;
+  const qty = ((d.items||[])[0]||{}).qty || 1;
+  if(d.estTotal!=null && !isNaN(+d.estTotal)) return Math.round(+d.estTotal/Math.max(1,qty));
+  const m = String(d.note||"").match(/([\d\s\u202f.,]{3,})\s*(F|FCFA)/i);
+  if(m) return +m[1].replace(/[^\d]/g,"")||null;
+  return null;
+}
+function findClientForNego(d){
+  const em=(d.client_email||"").toLowerCase(), nm=(d.client_name||"").toLowerCase();
+  return S.clients.find(c=> (c.email&&c.email.toLowerCase()===em&&em) || (c.name&&c.name.toLowerCase()===nm&&nm)) || null;
+}
+function negoStatusBadge(s){
+  return s==="new"?'<span class="badge new">À traiter</span>'
+    : s==="accepted"?'<span class="badge delivered">Acceptée</span>'
+    : s==="countered"?'<span class="badge pending">Contre-proposition</span>'
+    : s==="cancelled"?'<span class="badge" style="background:#f0d9d9;color:#A33B3B">Refusée</span>'
+    : `<span class="badge pending">${esc(s||"")}</span>`;
+}
+function negoPanel(){
+  const negos = webDevis.filter(d=>d.kind==="nego").sort((a,b)=>(a.created<b.created?1:-1));
+  if(!negos.length) return "";
+  const todo = negos.filter(d=>d.status==="new").length;
+  return `<div class="panel"><h3>Négociations tarifaires du portail ${todo?`<span class="badge new">${todo} à traiter</span>`:""}</h3>
+  <div class="tablewrap"><table><tr><th>Réf</th><th>Client</th><th>Produit</th><th class="num">Prix catalogue</th><th class="num">Prix proposé</th><th>Statut</th><th></th></tr>
+    ${negos.map(d=>{
+      const it=(d.items||[])[0]||{}; const prod=S.products.find(p=>p.name===it.name);
+      const asked=parseNegoUnitPrice(d);
+      return `<tr>
+      <td><b>${esc(d.ref||"")}</b><div class="muted" style="font-size:11px">${(d.created||"").slice(0,10)}</div></td>
+      <td>${esc(d.client_name||"")}${d.client_phone?`<div class="muted" style="font-size:11px">${esc(d.client_phone)}</div>`:""}</td>
+      <td>${esc(it.name||"")}${it.qty>1?` <span class="muted">× ${it.qty}</span>`:""}</td>
+      <td class="num">${prod?fmt(prod.price):"—"}</td>
+      <td class="num"><b style="color:var(--terra)">${asked!=null?fmt(asked):"—"}</b></td>
+      <td>${negoStatusBadge(d.status)}${d.decidedPrice?`<div class="muted" style="font-size:11px">Accordé : ${fmt(d.decidedPrice)}</div>`:""}</td>
+      <td>${d.status==="new"?`<button class="btn sm b" data-nego="${d._id}">Traiter</button>`:""}</td>
+    </tr>`;}).join("")}
+  </table></div>
+  <p class="muted" style="margin-top:6px;font-size:12px">Accepter une négociation enregistre le prix négocié sur la fiche du client : il s'applique ensuite automatiquement à ses devis, commandes et sur son portail.</p>
+  </div>`;
+}
+function openNegoDialog(id){
+  const d = webDevis.find(x=>x._id===id); if(!d) return;
+  const it=(d.items||[])[0]||{}; const prod=S.products.find(p=>p.name===it.name);
+  const cli=findClientForNego(d);
+  const asked=parseNegoUnitPrice(d);
+  const curNet = (prod&&cli)?clientPrice(prod,cli):null;
+  openModal(`<div class="row" style="justify-content:space-between"><h3>Négociation ${esc(d.ref||"")}</h3><button class="x" onclick="closeModal()">×</button></div>
+    <p><b>${esc(d.client_name||"")}</b> propose un prix pour <b>${esc(it.name||"?")}</b>${it.qty>1?` (volume envisagé : ${it.qty} cartons)`:""}.</p>
+    ${d.note?`<p class="muted" style="font-size:13px;background:var(--creme);padding:8px 10px;border-radius:8px">${esc(d.note)}</p>`:""}
+    <div class="cards" style="margin:10px 0">
+      <div class="card"><div class="v">${prod?fmt(prod.price):"—"}</div><div class="l">Prix catalogue</div></div>
+      <div class="card"><div class="v">${curNet!=null?fmt(curNet):"—"}</div><div class="l">Prix actuel de ce client</div></div>
+      <div class="card t"><div class="v">${asked!=null?fmt(asked):"—"}</div><div class="l">Prix proposé par le client</div></div>
+      ${prod?`<div class="card ${asked!=null&&asked<prod.cost?'r':'g'}"><div class="v">${asked!=null?fmt(asked-prod.cost):"—"}</div><div class="l">Marge / carton au prix proposé${asked!=null&&asked<prod.cost?" ⚠ À PERTE":""}</div></div>`:""}
+    </div>
+    ${!prod?`<p class="muted" style="color:var(--rouge)">⚠ Produit introuvable dans le catalogue (« ${esc(it.name||"")} »). Vous pouvez seulement refuser cette demande.</p>`:""}
+    ${prod&&!cli?`<label>Associer au client</label><select id="ng-client"><option value="">— Choisir le client —</option>${S.clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select><p class="muted" style="font-size:12px">Le compte portail « ${esc(d.client_name||"")} » n'a pas été trouvé automatiquement dans vos clients.</p>`:""}
+    ${prod?`<label>Prix accordé (FCFA / carton)</label><input id="ng-price" type="number" min="0" value="${asked!=null?asked:(prod?prod.price:0)}">
+    <p class="muted" style="font-size:12px">Vous pouvez accorder exactement le prix demandé, ou saisir une contre-proposition.</p>`:""}
+    <div class="row" style="justify-content:space-between;margin-top:16px">
+      <button class="btn r sm" id="ng-refuse">Refuser</button>
+      ${prod?`<button class="btn" id="ng-accept">Accorder ce prix</button>`:""}
+    </div>`);
+  const refuse=el("ng-refuse");
+  if(refuse) refuse.onclick=()=> confirmAction({title:"Refuser la négociation", message:`Refuser la proposition de <b>${esc(d.client_name||"")}</b> ? Le client verra le refus sur son portail.`, okLabel:"Refuser", danger:true}, async ()=>{
+    if(FB.updateDoc) try{ await FB.updateDoc("portal_devis", d._id, {status:"cancelled", decidedAt:new Date().toISOString(), decidedBy:me().name}); }catch(e){}
+    closeModal(); render(); toast("Négociation refusée");
+  });
+  const accept=el("ng-accept");
+  if(accept) accept.onclick=async ()=>{
+    const price=Math.round(+el("ng-price").value||0);
+    if(!(price>0)) return toast("Saisissez un prix valide");
+    let client=cli;
+    if(!client){ const sel=el("ng-client"); const cid=sel?+sel.value:0; client=S.clients.find(c=>c.id===cid); }
+    if(!client) return toast("Choisissez le client à associer");
+    if(prod && price<prod.cost && !accept._warned){ accept._warned=true; toast("⚠ Prix sous le coût de revient ("+fmt(prod.cost)+") — cliquez à nouveau pour confirmer"); return; }
+    client.customPrices = client.customPrices||{};
+    client.customPrices[prod.id]=price;
+    log("Négociation "+(d.ref||"")+" acceptée : "+prod.name+" à "+fmt(price)+" pour "+client.name);
+    await save();
+    const countered = asked!=null && price!==asked;
+    if(FB.updateDoc) try{ await FB.updateDoc("portal_devis", d._id, {status: countered?"countered":"accepted", decidedPrice:price, decidedAt:new Date().toISOString(), decidedBy:me().name}); }catch(e){}
+    closeModal(); render();
+    toast(countered?("Contre-proposition envoyée : "+fmt(price)+" ✓"):("Prix négocié appliqué à "+client.name+" ✓"));
+  };
+}
+function webDevisPanel(){
+  const list = webDevis.filter(d=>d.kind!=="nego");
+  const todo = list.filter(d=>d.status==="new").length;
+  return `  <div class="panel"><h3>Demandes de devis du portail ${todo?`<span class="badge new">${todo} à traiter</span>`:""}</h3>
+  ${list.length?`<div class="tablewrap"><table><tr><th>Réf</th><th>Client</th><th>Articles</th><th>Total estimé</th><th>Statut</th><th></th></tr>
+    ${[...list].sort((a,b)=>(a.created<b.created?1:-1)).map(d=>`<tr>
+      <td><b>${esc(d.ref)}</b><div class="muted" style="font-size:11px">${(d.created||"").slice(0,10)}</div></td>
+      <td>${esc(d.client_name||"")}${d.client_phone?`<div class="muted" style="font-size:11px">${esc(d.client_phone)}</div>`:""}</td>
+      <td>${(d.items||[]).map(i=>i.qty+"× "+esc(i.name)).join(", ")}${d.note?`<div class="muted" style="font-size:11px">${esc(d.note)}</div>`:""}</td>
+      <td>${d.estTotal!=null?fmt(d.estTotal):"—"}</td>
+      <td><span class="badge ${d.status==="new"?"new":(d.status==="processing"?"pending":(d.status==="processed"||d.status==="accepted"?"delivered":"cancelled"))}">${({new:"À traiter",processing:"En préparation",processed:"Devis envoyé",accepted:"Commandé",cancelled:"Refusé"})[d.status]||d.status}</span></td>
+      <td>${d.status==="new"?`<button class="btn sm b" data-webdevis="${d._id}">Créer le devis</button> <button class="btn sm ghost" data-webdevisx="${d._id}">Refuser</button>`:""}</td>
+    </tr>`).join("")}
+  </table></div>`:`<p class="muted">Aucune demande de devis.</p>`}
+  </div>
+`;
+}
 function vQuotes(){
   const oc = can("orders_create");
   let form="";
@@ -1654,7 +1795,8 @@ function vQuotes(){
       form = `<div class="panel"><h3>Nouveau devis — N° ${"DEV-"+String(S.quoteSeq).padStart(4,"0")}</h3>
       <div class="grid2">
         <div><label>Client</label><select id="q-client">${S.clients.map(c=>`<option value="${c.id}" ${c.id==quoteDraft.clientId?"selected":""}>${esc(c.name)}</option>`).join("")}</select>
-          ${(()=>{ const cl=clientById(quoteDraft.clientId); if(!cl) return ""; const nbn=cl.customPrices?Object.keys(cl.customPrices).length:0; return `<div class="muted" style="margin-top:4px">Tarif : <b style="color:var(--terra)">${esc(clientTariffLabel(cl))}</b>${nbn?` · ${nbn} prix négocié(s)`:""}</div>`; })()}
+          ${(()=>{ const cl=clientById(quoteDraft.clientId); if(!cl) return ""; const nbn=cl.customPrices?Object.keys(cl.customPrices).length:0; return `
+<div class="muted" style="margin-top:4px">Tarif : <b style="color:var(--terra)">${esc(clientTariffLabel(cl))}</b>${nbn?` · ${nbn} prix négocié(s)`:""}</div>`; })()}
         </div>
         <div><label>Date</label><input id="q-date" type="date" value="${quoteDraft.date}"></div>
         <div><label>Valable jusqu'au</label><input id="q-valid" type="date" value="${quoteDraft.validity}"></div>
@@ -1676,10 +1818,21 @@ function vQuotes(){
       <span class="muted">Un devis n'impacte pas le stock. Convertis-le en commande une fois accepté.</span></div></div>`;
     }
   }
-  const list = [...S.quotes].sort((a,b)=>b.id-a.id);
+  let quoteFilter = window._quoteFilter||"all";
   const badge = s => s==="converti"?'<span class="badge ok">Converti</span>':s==="accepté"?'<span class="badge delivered">Accepté</span>':s==="refusé"?'<span class="badge" style="background:#f0d9d9;color:#A33B3B">Refusé</span>':'<span class="badge pending">En attente</span>';
-  return `<h2>Devis</h2>${form}
-  <div class="panel"><h3 style="margin:0 0 8px">Devis (${S.quotes.length})</h3>
+  const all = [...S.quotes].sort((a,b)=>b.id-a.id);
+  const counts = { all:all.length, "en attente":0, "accepté":0, "converti":0, "refusé":0 };
+  all.forEach(q=>{ const s=q.status||"en attente"; if(counts[s]!=null) counts[s]++; });
+  const list = all.filter(q=> quoteFilter==="all" || (q.status||"en attente")===quoteFilter);
+  const chips = [["all","Tous"],["en attente","En attente"],["accepté","Acceptés"],["converti","Convertis"],["refusé","Refusés"]];
+  return `<h2>Devis</h2>
+  ${negoPanel()}
+  ${webDevisPanel()}
+  ${form}
+  <div class="panel"><h3 style="margin:0 0 8px">Devis émis (${S.quotes.length})</h3>
+  <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">
+    ${chips.map(([k,l])=>`<button class="btn sm ${quoteFilter===k?'':'ghost'}" data-qf="${k}">${l}${counts[k]?` (${counts[k]})`:k==="all"?"":""}</button>`).join("")}
+  </div>
   <div class="tablewrap"><table>
     <tr><th>N°</th><th>Date</th><th>Client</th><th class="num">Total</th><th>Validité</th><th>Statut</th><th></th></tr>
     ${list.length? list.map(q=>`<tr>
@@ -1688,10 +1841,10 @@ function vQuotes(){
       <td>${badge(q.status)}</td>
       <td class="row" style="gap:4px">
         <button class="btn sm ghost" data-qpdf="${q.id}" title="Télécharger le PDF">PDF</button>
-        ${q.status!=="converti"?`<button class="btn sm b" data-qconv="${q.id}" title="Convertir en commande">→ Commande</button>`:""}
-        ${q.status!=="converti"?`<button class="btn sm ghost" data-qaccept="${q.id}" title="Marquer accepté">✓</button>`:""}
-        <button class="del" data-qdel="${q.id}" title="Supprimer">✕</button>
-      </td></tr>`).join("") : `<tr><td colspan="7" class="empty">Aucun devis. Créez-en un ci-dessus.</td></tr>`}
+        ${q.status==="en attente"?`<button class="btn sm ghost" data-qaccept="${q.id}" title="Le client a accepté ce devis">Marquer accepté</button>`:""}
+        ${q.status!=="converti"?`<button class="btn sm b" data-qconv="${q.id}" title="Créer la commande à partir de ce devis">Convertir en commande</button>`:`<span class="muted" style="font-size:11px">→ ${esc(q.orderNum||"Commande créée")}</span>`}
+        ${q.status!=="converti"?`<button class="del" data-qdel="${q.id}" title="Supprimer ce devis">✕</button>`:""}
+      </td></tr>`).join("") : `<tr><td colspan="7" class="empty">${quoteFilter==="all"?"Aucun devis. Créez-en un ci-dessus.":"Aucun devis dans cette catégorie."}</td></tr>`}
   </table></div></div>`;
 }
 // PDF DEVIS (réutilise l'identité de la facture)
@@ -1747,10 +1900,16 @@ async function convertQuoteToOrder(id){
   const q=S.quotes.find(x=>x.id===id); if(!q) return;
   confirmAction({title:"Convertir en commande", message:`Convertir le devis <b>${esc(q.num)}</b> en commande ? Une commande sera créée pour ${esc(clientName(q.clientId))}.`, okLabel:"Convertir"}, async ()=>{
     const num = "CMD-" + String(S.orderSeq++).padStart(4,"0");
-    S.orders.push({ id:nid(), num, date:today(), clientId:q.clientId, payMode:"comptant", dueDate:null, lines:q.lines.map(l=>({...l})), status:"pending", delivered:false, payments:[], createdBy:me().name, tvaApplicable:q.tvaApplicable!==false, fromQuote:q.num });
+    const newId = nid();
+    S.orders.push({ id:newId, num, date:today(), clientId:q.clientId, payMode:"comptant", dueDate:null, lines:q.lines.map(l=>({...l})), status:"pending", delivered:false, payments:[], createdBy:me().name, tvaApplicable:q.tvaApplicable!==false, fromQuote:q.num });
     q.status="converti"; q.orderNum=num;
     log("Devis "+q.num+" converti en commande "+num);
-    await save(); render(); toast("Commande "+num+" créée depuis le devis ✓");
+    await save();
+    // On bascule sur l'onglet Commandes avec la nouvelle commande en surbrillance
+    const o=S.orders.find(x=>x.id===newId); if(o) o.__hl=true;
+    exitRecord(); tab="orders"; searchQ=""; render();
+    setTimeout(()=>{ const o2=S.orders.find(x=>x.id===newId); if(o2){ delete o2.__hl; } }, 6000);
+    toast("Commande "+num+" créée depuis le devis ✓ — la voici dans Commandes");
   });
 }
 // PDF BON DE LIVRAISON (quantités, sans prix)
@@ -1969,6 +2128,234 @@ function vUsers(){
 }
 
 /* ================== ONGLET PARAMÈTRES (admin) ================== */
+/* ================== RAPPORTS D'ACTIVITÉ ================== */
+let repType="sales";
+let repFrom=new Date().toISOString().slice(0,8)+"01";   // 1er du mois courant
+let repTo=today();
+const REPORTS=[["all","Rapport complet"],["sales","Ventes"],["products","Produits"],["clients","Clients"],["credit","Créances"],["stock","Stock"],["purchases","Achats"],["cash","Trésorerie"],["web","Activité web"]];
+const inRep = d => d && d>=repFrom && d<=repTo;
+const daysAgo = d => Math.floor((new Date(today())-new Date(d))/864e5);
+function repShortcut(key){
+  const d=new Date(); const iso=x=>x.toISOString().slice(0,10);
+  if(key==="month"){ repFrom=iso(d).slice(0,8)+"01"; repTo=today(); }
+  if(key==="lastmonth"){ const f=new Date(d.getFullYear(),d.getMonth()-1,1), t=new Date(d.getFullYear(),d.getMonth(),0); repFrom=iso(f); repTo=iso(t); }
+  if(key==="30d"){ repFrom=iso(new Date(Date.now()-30*864e5)); repTo=today(); }
+  if(key==="quarter"){ const q=Math.floor(d.getMonth()/3)*3; repFrom=iso(new Date(d.getFullYear(),q,1)); repTo=today(); }
+  if(key==="year"){ repFrom=d.getFullYear()+"-01-01"; repTo=today(); }
+}
+function vReports(){
+  return `<h2>Rapports d'activité</h2>
+  <div class="panel">
+    <div class="row" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+      <div><label>Du</label><input type="date" id="rep-from" value="${repFrom}"></div>
+      <div><label>Au</label><input type="date" id="rep-to" value="${repTo}"></div>
+      <button class="btn sm ghost" data-repsc="month">Ce mois</button>
+      <button class="btn sm ghost" data-repsc="lastmonth">Mois dernier</button>
+      <button class="btn sm ghost" data-repsc="30d">30 jours</button>
+      <button class="btn sm ghost" data-repsc="quarter">Trimestre</button>
+      <button class="btn sm ghost" data-repsc="year">Année</button>
+      <span style="flex:1"></span>
+      <button class="btn sm b" id="rep-print">Imprimer / PDF</button>
+      <button class="btn sm" id="rep-csv">Exporter (CSV)</button>
+    </div>
+    <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:12px">
+      ${REPORTS.map(([k,l])=>`<button class="btn sm ${repType===k?"b":"ghost"}" data-reptype="${k}">${l}</button>`).join("")}
+    </div>
+  </div>
+  <div id="rep-area">${repBody()}</div>`;
+}
+function repBody(){
+  const fns={sales:repSales, products:repProducts, clients:repClients, credit:repCredit, stock:repStock, purchases:repPurchases, cash:repCash, web:repWeb};
+  const head=`<p class="muted" style="margin-bottom:10px">Période : <b>${frDate(repFrom)}</b> → <b>${frDate(repTo)}</b></p>`;
+  if(repType==="all"){
+    const co=(S.settings&&S.settings.company)||{};
+    const secs=[["Ventes",repSales],["Produits",repProducts],["Clients",repClients],["Créances",repCredit],["Stock",repStock],["Achats fournisseurs",repPurchases],["Trésorerie",repCash],["Activité web",repWeb]];
+    return `<div class="panel" style="background:linear-gradient(135deg,#0F2A4A,#1B3D63);color:#fff;border:none">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px">
+        <div><div style="font-family:Montserrat,sans-serif;font-weight:700;letter-spacing:.24em;font-size:20px">DISTRIVIA</div>
+        <div style="height:3px;width:64px;background:var(--terra);margin:5px 0"></div>
+        <div style="font-size:11px;letter-spacing:.28em;color:#C9D4E2">RAPPORT D'ACTIVITÉ COMPLET</div></div>
+        <div style="text-align:right;font-size:12px;color:#C9D4E2">Période : <b style="color:#fff">${frDate(repFrom)} → ${frDate(repTo)}</b><br>Édité le ${frDate(today())} par ${esc(me().name)}</div>
+      </div></div>`
+      + secs.map(([titre,fn])=>`<h2 style="margin:22px 0 10px;padding-bottom:6px;border-bottom:3px solid var(--terra)">${titre}</h2>`+fn()).join("");
+  }
+  return head+(fns[repType]||repSales)();
+}
+function repSales(){
+  const os=S.orders.filter(o=>o.status!=="cancelled" && inRep(o.date));
+  const ca=os.reduce((a,o)=>a+orderTotal(o),0), cost=os.reduce((a,o)=>a+orderCost(o),0);
+  let enc=0; S.orders.forEach(o=>{ if(o.status!=="cancelled") (o.payments||[]).forEach(p=>{ if(inRep(p.date)) enc+=p.amount; }); });
+  const byDay={}; os.forEach(o=>{ (byDay[o.date]=byDay[o.date]||{n:0,ca:0}); byDay[o.date].n++; byDay[o.date].ca+=orderTotal(o); });
+  const byMode={}; os.forEach(o=>{ const m=o.payMode||"—"; byMode[m]=(byMode[m]||0)+orderTotal(o); });
+  return `<div class="cards">
+    <div class="card"><div class="v">${fmt(ca)}</div><div class="l">Chiffre d'affaires</div></div>
+    <div class="card g"><div class="v">${fmt(ca-cost)}</div><div class="l">Marge brute (${ca?Math.round((ca-cost)/ca*100):0} %)</div></div>
+    <div class="card"><div class="v">${os.length}</div><div class="l">Commandes · panier moy. ${fmt(os.length?Math.round(ca/os.length):0)}</div></div>
+    <div class="card t"><div class="v">${fmt(enc)}</div><div class="l">Encaissé sur la période</div></div>
+  </div>
+  <div class="grid2">
+  <div class="panel"><h3>Ventes par jour</h3><div class="tablewrap"><table><tr><th>Date</th><th class="num">Commandes</th><th class="num">CA</th></tr>
+    ${Object.keys(byDay).sort().reverse().map(d=>`<tr><td>${frDate(d)}</td><td class="num">${byDay[d].n}</td><td class="num">${fmt(byDay[d].ca)}</td></tr>`).join("")||"<tr><td colspan=3 class='muted'>Aucune vente sur la période.</td></tr>"}
+  </table></div></div>
+  <div class="panel"><h3>CA par mode de paiement</h3><div class="tablewrap"><table><tr><th>Mode</th><th class="num">CA</th><th class="num">Part</th></tr>
+    ${Object.entries(byMode).sort((a,b)=>b[1]-a[1]).map(([m,v])=>`<tr><td>${esc(m)}</td><td class="num">${fmt(v)}</td><td class="num">${ca?Math.round(v/ca*100):0} %</td></tr>`).join("")||"<tr><td colspan=3 class='muted'>—</td></tr>"}
+  </table></div></div>
+  </div>`;
+}
+function repProducts(){
+  const agg={};
+  S.orders.filter(o=>o.status!=="cancelled" && inRep(o.date)).forEach(o=>(o.lines||[]).forEach(l=>{
+    const a=(agg[l.productId]=agg[l.productId]||{qty:0,ca:0,cost:0});
+    const p=S.products.find(x=>x.id===l.productId);
+    a.qty+=l.qty; a.ca+=l.qty*l.price; a.cost+=l.qty*((p&&p.cost)||0);
+  }));
+  const rows=Object.entries(agg).map(([id,a])=>({id:+id, name:prodName(+id)||"(supprimé)", ...a, marge:a.ca-a.cost})).sort((a,b)=>b.ca-a.ca);
+  const dormants=S.products.filter(p=>(+p.stock||0)>0 && !agg[p.id]);
+  return `<div class="panel"><h3>Performance des produits (par CA)</h3><div class="tablewrap"><table>
+    <tr><th>#</th><th>Produit</th><th class="num">Qté vendue</th><th class="num">CA</th><th class="num">Marge</th><th class="num">Taux</th></tr>
+    ${rows.map((r,i)=>`<tr><td>${i+1}</td><td><b>${esc(r.name)}</b></td><td class="num">${r.qty}</td><td class="num">${fmt(r.ca)}</td><td class="num">${fmt(r.marge)}</td><td class="num">${r.ca?Math.round(r.marge/r.ca*100):0} %</td></tr>`).join("")||"<tr><td colspan=6 class='muted'>Aucune vente sur la période.</td></tr>"}
+  </table></div></div>
+  ${dormants.length?`<div class="panel"><h3>Produits dormants (en stock, zéro vente sur la période)</h3><div class="tablewrap"><table>
+    <tr><th>Produit</th><th class="num">Stock</th><th class="num">Valeur immobilisée</th></tr>
+    ${dormants.map(p=>`<tr><td>${esc(p.name)}</td><td class="num">${p.stock}</td><td class="num">${fmt((+p.stock||0)*(+p.cost||0))}</td></tr>`).join("")}
+  </table></div></div>`:""}`;
+}
+function repClients(){
+  const agg={};
+  S.orders.filter(o=>o.status!=="cancelled" && inRep(o.date)).forEach(o=>{
+    const a=(agg[o.clientId]=agg[o.clientId]||{n:0,ca:0}); a.n++; a.ca+=orderTotal(o);
+  });
+  const rows=Object.entries(agg).map(([id,a])=>{ const c=S.clients.find(x=>x.id===+id)||{};
+    const due=S.orders.filter(o=>o.clientId===+id&&o.status!=="cancelled").reduce((s,o)=>s+orderDue(o),0);
+    return {name:c.name||"(supprimé)", zone:c.zone||"—", ...a, due}; }).sort((a,b)=>b.ca-a.ca);
+  const news=S.clients.filter(c=>inRep(c.created));
+  const byZone={}; rows.forEach(r=>{ byZone[r.zone]=(byZone[r.zone]||0)+r.ca; });
+  return `<div class="cards">
+    <div class="card"><div class="v">${rows.length}</div><div class="l">Clients actifs sur la période</div></div>
+    <div class="card g"><div class="v">${news.length}</div><div class="l">Nouveaux clients</div></div>
+  </div>
+  <div class="panel"><h3>Classement clients (par CA)</h3><div class="tablewrap"><table>
+    <tr><th>#</th><th>Client</th><th>Zone</th><th class="num">Commandes</th><th class="num">CA période</th><th class="num">Reste dû (total)</th></tr>
+    ${rows.map((r,i)=>`<tr><td>${i+1}</td><td><b>${esc(r.name)}</b></td><td>${esc(r.zone)}</td><td class="num">${r.n}</td><td class="num">${fmt(r.ca)}</td><td class="num">${r.due?`<b style="color:var(--terra)">${fmt(r.due)}</b>`:"—"}</td></tr>`).join("")||"<tr><td colspan=6 class='muted'>Aucune vente sur la période.</td></tr>"}
+  </table></div></div>
+  <div class="panel"><h3>CA par zone</h3><div class="tablewrap"><table><tr><th>Zone</th><th class="num">CA</th></tr>
+    ${Object.entries(byZone).sort((a,b)=>b[1]-a[1]).map(([z,v])=>`<tr><td>${esc(z)}</td><td class="num">${fmt(v)}</td></tr>`).join("")||"<tr><td colspan=2 class='muted'>—</td></tr>"}
+  </table></div></div>`;
+}
+function repCredit(){
+  const open=S.orders.filter(o=>o.status!=="cancelled" && o.delivered && orderDue(o)>0);
+  const buckets={"0-30 j":0,"31-60 j":0,"61-90 j":0,"+90 j":0};
+  const rows=open.map(o=>{ const ref=o.dueDate||o.date; const age=ref?daysAgo(ref):0; const due=orderDue(o);
+    const b=age<=30?"0-30 j":age<=60?"31-60 j":age<=90?"61-90 j":"+90 j"; buckets[b]+=due;
+    return {num:o.invoiceNum||o.num, client:clientName(o.clientId), date:o.date, ech:o.dueDate||"—", age, due, b};
+  }).sort((a,b)=>b.age-a.age);
+  const tot=rows.reduce((a,r)=>a+r.due,0);
+  return `<div class="cards">
+    ${Object.entries(buckets).map(([b,v],i)=>`<div class="card ${i>=2?"t":""}"><div class="v">${fmt(v)}</div><div class="l">${b}</div></div>`).join("")}
+  </div>
+  <div class="panel"><h3>Balance âgée des créances — total ${fmt(tot)}</h3><div class="tablewrap"><table>
+    <tr><th>Facture</th><th>Client</th><th>Date</th><th>Échéance</th><th class="num">Âge</th><th class="num">Reste dû</th></tr>
+    ${rows.map(r=>`<tr><td><b>${esc(r.num)}</b></td><td>${esc(r.client)}</td><td>${frDate(r.date)}</td><td>${r.ech==="—"?"—":frDate(r.ech)}</td><td class="num">${r.age>90?`<b style="color:var(--rouge)">${r.age} j</b>`:r.age>30?`<b style="color:var(--terra)">${r.age} j</b>`:r.age+" j"}</td><td class="num">${fmt(r.due)}</td></tr>`).join("")||"<tr><td colspan=6 class='muted'>Aucune créance ouverte — bravo.</td></tr>"}
+  </table></div>
+  <p class="muted" style="font-size:11px;margin-top:6px">Relances en un clic : Tableau de bord → Relances clients (WhatsApp).</p></div>`;
+}
+function repStock(){
+  const rows=S.products.map(p=>{ const v=salesVelocity30(p.id); const cov=v>0?Math.floor((+p.stock||0)/v):null;
+    return {p, v, cov, val:(+p.stock||0)*(+p.cost||0)}; }).sort((a,b)=>b.val-a.val);
+  const totVal=rows.reduce((a,r)=>a+r.val,0);
+  const byFam={}; rows.forEach(r=>{ byFam[r.p.family||"—"]=(byFam[r.p.family||"—"]||0)+r.val; });
+  const ruptures=S.products.filter(p=>(+p.stock||0)===0);
+  return `<div class="cards">
+    <div class="card"><div class="v">${fmt(totVal)}</div><div class="l">Valeur du stock (coût)</div></div>
+    <div class="card ${ruptures.length?"r":"g"}"><div class="v">${ruptures.length}</div><div class="l">Produits en rupture</div></div>
+    <div class="card t"><div class="v">${S.products.filter(p=>p.stock<=p.alert).length}</div><div class="l">Sous le seuil d'alerte</div></div>
+  </div>
+  <div class="panel"><h3>État du stock (par valeur)</h3><div class="tablewrap"><table>
+    <tr><th>Produit</th><th class="num">Stock</th><th class="num">Valeur</th><th class="num">Ventes / j (30 j)</th><th class="num">Couverture</th></tr>
+    ${rows.map(r=>`<tr><td><b>${esc(r.p.name)}</b></td><td class="num">${r.p.stock}</td><td class="num">${fmt(r.val)}</td><td class="num">${r.v>0?r.v.toFixed(1):"0"}</td><td class="num">${r.cov===null?"—":r.cov<=5?`<b style="color:var(--rouge)">${r.cov} j</b>`:r.cov<=14?`<b style="color:var(--terra)">${r.cov} j</b>`:r.cov+" j"}</td></tr>`).join("")}
+  </table></div></div>
+  <div class="panel"><h3>Valeur du stock par famille</h3><div class="tablewrap"><table><tr><th>Famille</th><th class="num">Valeur</th><th class="num">Part</th></tr>
+    ${Object.entries(byFam).sort((a,b)=>b[1]-a[1]).map(([f,v])=>`<tr><td>${esc(f)}</td><td class="num">${fmt(v)}</td><td class="num">${totVal?Math.round(v/totVal*100):0} %</td></tr>`).join("")}
+  </table></div></div>`;
+}
+function repPurchases(){
+  const ps=(S.purchases||[]).filter(p=>inRep(p.date));
+  const bySup={}; ps.forEach(p=>{ const s=S.suppliers.find(x=>x.id===p.supplierId); const n=s?s.name:"—"; (bySup[n]=bySup[n]||{n:0,tot:0}); bySup[n].n++; bySup[n].tot+=(+p.amount||0); });
+  const tot=ps.reduce((a,p)=>a+(+p.amount||0),0);
+  const pending=(S.purchases||[]).filter(p=>Array.isArray(p.lines)&&p.lines.length&&!p.stockApplied);
+  return `<div class="cards">
+    <div class="card"><div class="v">${fmt(tot)}</div><div class="l">Achats sur la période</div></div>
+    <div class="card t"><div class="v">${pending.length}</div><div class="l">Réceptions en attente</div></div>
+  </div>
+  <div class="panel"><h3>Achats par fournisseur</h3><div class="tablewrap"><table>
+    <tr><th>Fournisseur</th><th class="num">Achats</th><th class="num">Total</th></tr>
+    ${Object.entries(bySup).sort((a,b)=>b[1].tot-a[1].tot).map(([n,a])=>`<tr><td><b>${esc(n)}</b></td><td class="num">${a.n}</td><td class="num">${fmt(a.tot)}</td></tr>`).join("")||"<tr><td colspan=3 class='muted'>Aucun achat sur la période.</td></tr>"}
+  </table></div></div>
+  ${pending.length?`<div class="panel"><h3>Marchandises à réceptionner</h3><div class="tablewrap"><table>
+    <tr><th>Achat</th><th>Fournisseur</th><th>Statut</th><th class="num">Montant</th></tr>
+    ${pending.map(p=>{ const s=S.suppliers.find(x=>x.id===p.supplierId); return `<tr><td><b>${esc(p.num)}</b></td><td>${esc(s?s.name:"—")}</td><td>${esc(p.status)}</td><td class="num">${fmt(p.amount)}</td></tr>`; }).join("")}
+  </table></div></div>`:""}`;
+}
+function repCash(){
+  let byMethod={}, byCat={}, tin=0, tout=0;
+  S.orders.forEach(o=>{ if(o.status!=="cancelled") (o.payments||[]).forEach(p=>{ if(inRep(p.date)){ tin+=p.amount; const m=p.method||"Espèces"; byMethod[m]=(byMethod[m]||0)+p.amount; } }); });
+  (S.expenses||[]).forEach(e=>{ if(inRep(e.date)){ tout+=e.amount; const c=e.category||"—"; byCat[c]=(byCat[c]||0)+e.amount; } });
+  return `<div class="cards">
+    <div class="card g"><div class="v">${fmt(tin)}</div><div class="l">Encaissements</div></div>
+    <div class="card r"><div class="v">${fmt(tout)}</div><div class="l">Dépenses</div></div>
+    <div class="card ${tin-tout>=0?"g":"r"}"><div class="v">${fmt(tin-tout)}</div><div class="l">Flux net de la période</div></div>
+  </div>
+  <div class="grid2">
+  <div class="panel"><h3>Encaissements par méthode</h3><div class="tablewrap"><table><tr><th>Méthode</th><th class="num">Montant</th></tr>
+    ${Object.entries(byMethod).sort((a,b)=>b[1]-a[1]).map(([m,v])=>`<tr><td>${esc(m)}</td><td class="num">${fmt(v)}</td></tr>`).join("")||"<tr><td colspan=2 class='muted'>—</td></tr>"}
+  </table></div></div>
+  <div class="panel"><h3>Dépenses par catégorie</h3><div class="tablewrap"><table><tr><th>Catégorie</th><th class="num">Montant</th></tr>
+    ${Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<tr><td>${esc(c)}</td><td class="num">${fmt(v)}</td></tr>`).join("")||"<tr><td colspan=2 class='muted'>—</td></tr>"}
+  </table></div></div>
+  </div>`;
+}
+function repWeb(){
+  const wo=webOrders.filter(o=>inRep((o.created||"").slice(0,10)));
+  const wd=webDevis.filter(d=>inRep((d.created||"").slice(0,10)));
+  const done=webDevis.filter(d=>d.status==="processed"||d.status==="accepted");
+  const conv=webDevis.filter(d=>d.status==="accepted");
+  return `<div class="cards">
+    <div class="card"><div class="v">${wo.length}</div><div class="l">Commandes web (période)</div></div>
+    <div class="card t"><div class="v">${webOrders.filter(o=>o.status==="new").length}</div><div class="l">À traiter maintenant</div></div>
+    <div class="card"><div class="v">${wd.length}</div><div class="l">Devis demandés (période)</div></div>
+    <div class="card ${done.length&&conv.length/done.length>=.5?"g":""}"><div class="v">${done.length?Math.round(conv.length/done.length*100)+" %":"—"}</div><div class="l">Conversion devis → commande (global)</div></div>
+  </div>
+  <div class="panel"><h3>Dernières commandes web</h3><div class="tablewrap"><table>
+    <tr><th>Réf</th><th>Client</th><th>Date</th><th>Statut</th></tr>
+    ${[...wo].sort((a,b)=>(a.created<b.created?1:-1)).slice(0,15).map(o=>`<tr><td><b>${esc(o.ref||"")}</b></td><td>${esc(o.client_name||"")}</td><td>${(o.created||"").slice(0,10)}</td><td>${esc(o.status||"")}</td></tr>`).join("")||"<tr><td colspan=4 class='muted'>Aucune commande web sur la période.</td></tr>"}
+  </table></div></div>`;
+}
+function bindReports(){
+  const f=el("rep-from"), t=el("rep-to");
+  if(f) f.onchange=()=>{ repFrom=f.value; el("rep-area").innerHTML=repBody(); };
+  if(t) t.onchange=()=>{ repTo=t.value; el("rep-area").innerHTML=repBody(); };
+  document.querySelectorAll("[data-repsc]").forEach(b=> b.onclick=()=>{ repShortcut(b.dataset.repsc); render(); });
+  document.querySelectorAll("[data-reptype]").forEach(b=> b.onclick=()=>{ repType=b.dataset.reptype; render(); });
+  const pr=el("rep-print"); if(pr) pr.onclick=()=>{
+    const area=el("rep-area"); if(!area) return;
+    let pa=document.getElementById("printarea"); const hadContent=pa?pa.innerHTML:null;
+    if(!pa){ pa=document.createElement("div"); pa.id="printarea"; document.body.appendChild(pa); }
+    pa.innerHTML=`<div style="font-family:Montserrat,sans-serif;font-weight:700;letter-spacing:.2em;font-size:18px;color:#0F2A4A">DISTRIVIA</div><div style="height:3px;width:56px;background:#C85E2D;margin:4px 0 12px"></div>`+area.innerHTML;
+    window.print();
+    setTimeout(()=>{ if(hadContent!==null) pa.innerHTML=hadContent; else pa.remove(); }, 400);
+  };
+  const cs=el("rep-csv"); if(cs) cs.onclick=()=>{
+    const rows=[];
+    document.querySelectorAll("#rep-area table tr").forEach(tr=>{
+      rows.push([...tr.querySelectorAll("th,td")].map(c=>'"'+c.textContent.trim().replace(/"/g,'""')+'"').join(";"));
+    });
+    if(!rows.length) return toast("Rien à exporter");
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob(["\uFEFF"+rows.join("\n")],{type:"text/csv"}));
+    a.download="distrivia-rapport-"+repType+"-"+repFrom+"_"+repTo+".csv"; a.click();
+  };
+}
+
 function vSettings(){
   const co = (S.settings && S.settings.company) || {};
   return `
@@ -2030,6 +2417,20 @@ function vSettings(){
        </div>
        <div class="row" style="margin-top:10px"><button class="btn b" id="adm-login">Connecter cet appareil en administrateur</button></div>
        <p class="muted" style="font-size:11px;margin-top:8px">Le mot de passe est celui du compte Firebase (défini dans la console Firebase → Authentication), pas celui de l'application. Une fois tous vos appareils connectés, déployez le fichier <b>firestore.rules</b> fourni : les données internes seront verrouillées en écriture pour tout autre visiteur.</p>`; })()}
+  </div>
+
+  <div class="panel"><h3>Numérotation des documents</h3>
+    <p class="muted" style="margin-bottom:12px">Le <b>prochain numéro</b> attribué à chaque type de document. Utile pour reprendre une numérotation existante (ex. démarrer les factures à 100). Ne diminuez jamais un compteur : risque de doublon de numéro.</p>
+    <div class="grid2">
+      <div><label>Prochaine commande (CMD-…)</label><input id="seq-order" type="number" min="1" value="${S.orderSeq||1}"></div>
+      <div><label>Prochaine facture (FAC-${new Date().getFullYear()}-…)</label><input id="seq-invoice" type="number" min="1" value="${S.invoiceSeq||1}"></div>
+      <div><label>Prochain devis (DEV-…)</label><input id="seq-quote" type="number" min="1" value="${S.quoteSeq||1}"></div>
+      <div><label>Prochain bon de livraison (BL-…)</label><input id="seq-bl" type="number" min="1" value="${S.blSeq||1}"></div>
+      <div><label>Prochain achat fournisseur (ACH-…)</label><input id="seq-po" type="number" min="1" value="${S.poSeq||1}"></div>
+      <div><label>Prochain matricule client (CLI-…)</label><input id="seq-client" type="number" min="1" value="${S.clientSeq||1}"></div>
+    </div>
+    <div class="row" style="margin-top:12px"><button class="btn b" id="seq-save">Enregistrer la numérotation</button>
+    <span class="muted">Aperçu : CMD-${String(S.orderSeq||1).padStart(4,"0")} · FAC-${new Date().getFullYear()}-${String(S.invoiceSeq||1).padStart(4,"0")} · DEV-${String(S.quoteSeq||1).padStart(4,"0")}</span></div>
   </div>
 
   <div class="panel">
@@ -2199,6 +2600,8 @@ async function deliverOrder(id){
   o.delivered=true; o.deliveredDate=today(); o.deliveredBy=me().name;
   refreshStatus(o);
   log("Commande livrée : "+o.num);
+  // Suivi temps réel : informer le portail client que sa commande est livrée
+  try{ const wo=webOrders.find(w=>w.localNum===o.num); if(wo&&FB.updateDoc) FB.updateDoc("portal_orders", wo._id, { status:"delivered", deliveredAt:today() }); }catch(e){}
   // Programme de fidélité : créditer les points au client
   if(S.settings && S.settings.loyaltyEnabled && !o.pointsAwarded){
     const per = S.settings.loyaltyPer||1000, rate = S.settings.loyaltyRate||1;
@@ -3742,6 +4145,70 @@ function csvDownload(filename, rows){
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=filename; a.click();
   toast("Export CSV téléchargé ✓");
 }
+/* ===== Grille tarifaire (produits × catégories) — pour la force de vente ===== */
+function tariffGridRows(){
+  const tiers = priceTiers();
+  const head = ["Produit","Famille"].concat(tiers.map(t=>t.name+((+t.discount)?" (−"+t.discount+" %)":"")));
+  const body = [...S.products].sort((a,b)=>(a.family+a.name).localeCompare(b.family+b.name)).map(p=>{
+    return [p.name, p.family].concat(tiers.map(t=>{
+      const d=+t.discount||0; return d? Math.round((+p.price||0)*(1-d/100)) : (+p.price||0);
+    }));
+  });
+  return {tiers, head, body};
+}
+function openTariffGrid(){
+  if(!S.products.length) return toast("Créez d'abord des produits.");
+  const {tiers, head, body} = tariffGridRows();
+  openModal(`<div class="row" style="justify-content:space-between"><h3>Grille tarifaire — prix nets par catégorie (FCFA)</h3><button class="x" onclick="closeModal()">×</button></div>
+    <p class="muted" style="margin:2px 0 10px">Prix TTC nets calculés à partir du prix catalogue et de la remise de chaque catégorie. Les remises personnalisées et prix négociés par client ne figurent pas ici (voir la fiche client). Idéale à remettre à la force de vente.</p>
+    <div class="row" style="margin-bottom:10px"><button class="btn sm b" id="tg-csv">Export CSV</button><button class="btn sm ghost" id="tg-pdf">Télécharger le PDF</button></div>
+    <div class="tablewrap" style="max-height:52vh;overflow:auto"><table>
+      <tr>${head.map((h,i)=>`<th ${i>=2?'class="num"':''}>${esc(h)}</th>`).join("")}</tr>
+      ${body.map(r=>`<tr>${r.map((c,i)=> i===0?`<td><b>${esc(c)}</b></td>` : i===1?`<td class="muted">${esc(c)}</td>` : `<td class="num">${fmt(c)}</td>`).join("")}</tr>`).join("")}
+    </table></div>`);
+  const csvBtn=document.getElementById("tg-csv");
+  if(csvBtn) csvBtn.onclick=()=>{ const g=tariffGridRows(); csvDownload("grille_tarifaire_"+today()+".csv", [g.head].concat(g.body)); };
+  const pdfBtn=document.getElementById("tg-pdf");
+  if(pdfBtn) pdfBtn.onclick=()=> tariffGridPDF();
+}
+function tariffGridPDF(){
+  const {head, body} = tariffGridRows();
+  const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:"mm", format:"a4", orientation: head.length>5?"landscape":"portrait"});
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+  const M=12; let y=M;
+  const drawHeader=()=>{
+    doc.setFillColor(15,42,74); doc.rect(0,0,W,16,"F");
+    doc.setTextColor(255,255,255); doc.setFont("helvetica","bold"); doc.setFontSize(12);
+    doc.text("DISTRIVIA — Grille tarifaire", M, 10);
+    doc.setFontSize(8); doc.setFont("helvetica","normal");
+    doc.text("Prix TTC nets (FCFA) · éditée le "+frDate(today()), W-M, 10, {align:"right"});
+    y=22;
+    // ligne d'entête du tableau
+    doc.setFillColor(245,241,232); doc.rect(M, y-4.5, W-2*M, 7, "F");
+    doc.setTextColor(15,42,74); doc.setFont("helvetica","bold"); doc.setFontSize(7.5);
+    colX.forEach((x,i)=> doc.text(String(head[i]).slice(0,i===0?38:22), x, y, {align: i>=2?"right":"left"}));
+    y+=6; doc.setFont("helvetica","normal"); doc.setTextColor(40,40,40);
+  };
+  // colonnes : produit large, famille moyenne, tiers répartis
+  const nT = head.length-2;
+  const wProd = (W-2*M)*0.34, wFam = (W-2*M)*0.16, wT = (W-2*M-wProd-wFam)/nT;
+  const colX = [M, M+wProd].concat(Array.from({length:nT},(_,i)=> M+wProd+wFam+wT*(i+1)-2));
+  drawHeader();
+  doc.setFontSize(7.5);
+  body.forEach((r,ri)=>{
+    if(y>H-12){ doc.addPage(); drawHeader(); doc.setFontSize(7.5); }
+    if(ri%2===1){ doc.setFillColor(250,248,244); doc.rect(M, y-3.6, W-2*M, 5.4, "F"); }
+    r.forEach((c,i)=>{
+      const txt = i>=2 ? new Intl.NumberFormat("fr-FR").format(c) : String(c).slice(0, i===0?52:24);
+      doc.text(txt, colX[i], y, {align: i>=2?"right":"left"});
+    });
+    y+=5.4;
+  });
+  doc.setTextColor(120,120,120); doc.setFontSize(7);
+  doc.text("Document interne DISTRIVIA — remises personnalisées et prix négociés gérés sur la fiche client.", M, H-6);
+  doc.save("Grille_tarifaire_DISTRIVIA_"+today()+".pdf");
+  toast("Grille tarifaire PDF téléchargée ✓");
+}
 function acctBalance(E){ const bal={}; E.forEach(e=>e.lines.forEach(l=>{ const b=bal[l.account]=bal[l.account]||{d:0,c:0}; b.d+=l.debit; b.c+=l.credit; })); return bal; }
 function periodLabelStr(){ const f=acctFrom(),t=acctTo(); if(f&&t) return "du "+frDate(f)+" au "+frDate(t); if(f) return "depuis le "+frDate(f); if(t) return "jusqu'au "+frDate(t); return "(toutes périodes)"; }
 function exportJournalCSV(){
@@ -4053,6 +4520,132 @@ function vControl(){
       <tr><th>Famille</th><th class="num">CA</th><th class="num">Marge</th><th class="num">Taux</th></tr>
       ${Object.keys(fam).length?Object.entries(fam).sort((a,b)=>b[1].ca-a[1].ca).map(([f2,m])=>`<tr><td><b>${esc(f2)}</b></td><td class="num">${fmt(m.ca)}</td><td class="num">${fmt(m.marge)}</td><td class="num">${m.ca?Math.round(m.marge/m.ca*100):0} %</td></tr>`).join(""):`<tr><td colspan="4" class="empty">Aucune vente sur la période.</td></tr>`}
     </table></div></div>
+  </div>
+  ${topProductsPanel(live)}
+  ${rfmPanel()}
+  ${discountsPanel(live)}`;
+}
+
+/* ===== Analytique avancée — Top produits & produits dormants ===== */
+function topProductsPanel(live){
+  const agg={};
+  live.forEach(o=>o.lines.forEach(l=>{
+    const p=S.products.find(p=>p.id===l.productId); if(!p) return;
+    const a=(agg[p.id]=agg[p.id]||{p, qty:0, ca:0, marge:0});
+    a.qty+=l.qty; a.ca+=l.qty*l.price; a.marge+=l.qty*(l.price-p.cost);
+  }));
+  const top=Object.values(agg).sort((a,b)=>b.ca-a.ca).slice(0,10);
+  const soldIds=new Set(Object.keys(agg).map(Number));
+  const dormants=S.products.filter(p=>p.stock>0 && !soldIds.has(p.id)).sort((a,b)=>b.stock*b.cost-a.stock*a.cost);
+  const dormVal=dormants.reduce((a,p)=>a+p.stock*p.cost,0);
+  return `
+  <div class="grid2">
+    <div class="panel"><h3>Top 10 produits (période)</h3><div class="tablewrap"><table>
+      <tr><th>#</th><th>Produit</th><th class="num">Qté</th><th class="num">CA</th><th class="num">Marge</th><th class="num">Taux</th></tr>
+      ${top.length?top.map((a,i)=>`<tr><td class="muted">${i+1}</td><td><b>${esc(a.p.name)}</b><div class="muted" style="font-size:11px">${esc(a.p.family)}</div></td><td class="num">${a.qty}</td><td class="num">${fmt(a.ca)}</td><td class="num">${fmt(a.marge)}</td><td class="num">${a.ca?Math.round(a.marge/a.ca*100):0} %</td></tr>`).join(""):`<tr><td colspan="6" class="empty">Aucune vente sur la période.</td></tr>`}
+    </table></div></div>
+    <div class="panel"><h3>Produits dormants — en stock, aucune vente sur la période</h3>
+      ${dormants.length?`<p class="muted" style="margin-bottom:8px">Valeur immobilisée : <b style="color:var(--terra)">${fmt(dormVal)}</b> — pensez promotion, mise en avant portail ou déstockage.</p>
+      <div class="tablewrap"><table>
+      <tr><th>Produit</th><th class="num">Stock</th><th class="num">Valeur (coût)</th></tr>
+      ${dormants.slice(0,10).map(p=>`<tr><td><b>${esc(p.name)}</b><div class="muted" style="font-size:11px">${esc(p.family)}</div></td><td class="num">${p.stock}</td><td class="num">${fmt(p.stock*p.cost)}</td></tr>`).join("")}
+      ${dormants.length>10?`<tr><td colspan="3" class="muted">… et ${dormants.length-10} autre(s)</td></tr>`:""}
+      </table></div>`:`<p class="empty">Aucun produit dormant : tout le stock tourne. 👍</p>`}
+    </div>
+  </div>`;
+}
+
+/* ===== Segmentation clients RFM (style Salesforce/Odoo CRM) ===== */
+function clientRFM(){
+  const now = today();
+  const daysBetween=(a,b)=>Math.round((new Date(b)-new Date(a))/86400000);
+  const delivered = S.orders.filter(o=>o.status!=="cancelled" && o.delivered);
+  const caAll={};
+  delivered.forEach(o=>{ caAll[o.clientId]=(caAll[o.clientId]||0)+orderTotal(o); });
+  const caVals=Object.values(caAll).sort((a,b)=>b-a);
+  const vipThreshold = caVals.length ? caVals[Math.max(0,Math.floor(caVals.length*0.2)-0)]??caVals[caVals.length-1] : 0;
+  return S.clients.map(c=>{
+    const co = delivered.filter(o=>o.clientId===c.id).sort((a,b)=>a.date<b.date?1:-1);
+    if(!co.length) return {c, seg:"nouveau", recence:null, freq90:0, ca:0, last:null};
+    const last = co[0].date;
+    const recence = daysBetween(last, now);
+    const freq90 = co.filter(o=>daysBetween(o.date, now)<=90).length;
+    const ca = caAll[c.id]||0;
+    let seg;
+    if(recence>60) seg="inactif";
+    else if(recence>30) seg="relancer";
+    else if(caVals.length>=3 && ca>=vipThreshold && vipThreshold>0) seg="vip";
+    else if(freq90>=2) seg="fidele";
+    else seg="fidele";
+    return {c, seg, recence, freq90, ca, last};
+  });
+}
+function waReactivationURL(c){
+  const num=(fullPhone(c)||"").replace(/[^\d]/g,"");
+  if(!num) return null;
+  const msg="Bonjour "+(c.name||"")+",\n\nCela fait un moment que nous n'avons pas eu le plaisir de vous livrer ! DISTRIVIA a reçu de nouveaux arrivages (emballages, consommables) à des prix imbattables.\n\nSouhaitez-vous recevoir notre catalogue à jour ou un devis rapide ?\n\nDISTRIVIA Distribution Group — Dakar";
+  return "https://wa.me/"+num+"?text="+encodeURIComponent(msg);
+}
+function rfmPanel(){
+  if(!S.clients.length) return "";
+  const rows = clientRFM();
+  const count = s => rows.filter(r=>r.seg===s).length;
+  const SEG_LBL = {vip:"VIP", fidele:"Fidèle", relancer:"À relancer", inactif:"Inactif", nouveau:"Jamais commandé"};
+  const toWin = rows.filter(r=>r.seg==="relancer"||r.seg==="inactif").sort((a,b)=>b.ca-a.ca);
+  return `
+  <div class="panel">
+    <h3>Segmentation clients — Récence · Fréquence · Montant</h3>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0 12px">
+      <span class="segchip vip">VIP · ${count("vip")}</span>
+      <span class="segchip fidele">Fidèles · ${count("fidele")}</span>
+      <span class="segchip relancer">À relancer (31–60 j) · ${count("relancer")}</span>
+      <span class="segchip inactif">Inactifs (+60 j) · ${count("inactif")}</span>
+      <span class="segchip nouveau">Jamais commandé · ${count("nouveau")}</span>
+    </div>
+    ${toWin.length?`<p class="muted" style="margin-bottom:8px"><b style="color:var(--terra)">${toWin.length} client(s) à réactiver</b> — classés par chiffre d'affaires historique (les plus gros d'abord) :</p>
+    <div class="tablewrap"><table>
+      <tr><th>Client</th><th>Segment</th><th>Dernière commande</th><th class="num">Cmd 90 j</th><th class="num">CA historique</th><th></th></tr>
+      ${toWin.slice(0,12).map(r=>`<tr>
+        <td><b><a href="#" data-cdetail="${r.c.id}" style="color:var(--bleu);cursor:pointer">${esc(r.c.name)}</a></b><div class="muted" style="font-size:11px">${esc(r.c.zone||"")}</div></td>
+        <td><span class="segchip ${r.seg}">${SEG_LBL[r.seg]}</span></td>
+        <td>${r.last?frDate(r.last)+` <span class="muted">(${r.recence} j)</span>`:"—"}</td>
+        <td class="num">${r.freq90}</td>
+        <td class="num">${fmt(r.ca)}</td>
+        <td>${waReactivationURL(r.c)?`<a class="btn sm" style="background:#25D366" href="${waReactivationURL(r.c)}" target="_blank" rel="noopener">Relancer</a>`:'<span class="muted">—</span>'}</td>
+      </tr>`).join("")}
+      ${toWin.length>12?`<tr><td colspan="6" class="muted">… et ${toWin.length-12} autre(s)</td></tr>`:""}
+    </table></div>`:`<p class="empty">Aucun client à réactiver : toute la base est active. 🎉</p>`}
+    <p class="muted" style="margin-top:6px">VIP = top 20 % du CA et actif · Fidèle = a commandé dans les 30 derniers jours · À relancer = 31–60 jours sans commande · Inactif = plus de 60 jours.</p>
+  </div>`;
+}
+
+/* ===== Analyse des remises accordées (effet Vague 3 sur la marge) ===== */
+function discountsPanel(live){
+  const byClient={};
+  let totalCat=0, totalNet=0;
+  live.forEach(o=>{
+    o.lines.forEach(l=>{
+      const p=S.products.find(p=>p.id===l.productId); if(!p) return;
+      const cat=(+p.price||0)*l.qty, net=(+l.price||0)*l.qty;
+      totalCat+=cat; totalNet+=net;
+      if(cat>net){ const b=(byClient[o.clientId]=byClient[o.clientId]||{cat:0,net:0}); b.cat+=cat; b.net+=net; }
+    });
+  });
+  const totalRemise = Math.max(0, totalCat-totalNet);
+  const tops=Object.entries(byClient).map(([cid,b])=>({cid:+cid, remise:b.cat-b.net, cat:b.cat})).filter(t=>t.remise>0).sort((a,b)=>b.remise-a.remise).slice(0,5);
+  return `
+  <div class="panel">
+    <h3>Remises accordées sur la période</h3>
+    <div class="cards" style="margin:8px 0">
+      <div class="card t"><div class="v">${fmt(totalRemise)}</div><div class="l">Total des remises accordées</div></div>
+      <div class="card"><div class="v">${totalCat?Math.round(totalRemise/totalCat*100):0} %</div><div class="l">Taux de remise moyen (vs catalogue)</div></div>
+      <div class="card"><div class="v">${fmt(totalNet)}</div><div class="l">CA net facturé</div></div>
+    </div>
+    ${tops.length?`<div class="tablewrap"><table>
+      <tr><th>Client</th><th class="num">Remise accordée</th><th class="num">Taux</th></tr>
+      ${tops.map(t=>{const c=clientById(t.cid);return `<tr><td><b>${c?esc(c.name):"—"}</b> ${c?`<span class="badge" style="background:var(--terra)">${esc(clientTariffLabel(c))}</span>`:""}</td><td class="num">${fmt(t.remise)}</td><td class="num">${t.cat?Math.round(t.remise/t.cat*100):0} %</td></tr>`;}).join("")}
+    </table></div>`:`<p class="empty">Aucune remise accordée sur la période : toutes les ventes au prix catalogue.</p>`}
+    <p class="muted" style="margin-top:6px">Estimation calculée par rapport au prix catalogue actuel des produits. Permet de mesurer l'effort commercial consenti (catégories tarifaires, remises perso, prix négociés).</p>
   </div>`;
 }
 function drawControlCharts(){
@@ -4434,7 +5027,7 @@ function render(){
   route = parseRoute();
   if (route) { root.innerHTML = chrome(renderRecordPage(route)); bindApp(); bindRecordPage(route); setTimeout(refreshWebBadge, 20); updateDbBanner(); window.scrollTo(0,0); return; }
   if (isMobileG()) { return renderMobileG(); }
-  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:vInvoices, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
+  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:vInvoices, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
   const guard = {weborders:"orders_create", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
   if ((tab==="users"||tab==="backup"||tab==="settings") && !isAdmin()) tab = "dash";
@@ -4442,6 +5035,7 @@ function render(){
   bindApp();
   if (tab==="dash") setTimeout(drawCharts, 30);
   if (tab==="control") setTimeout(drawControlCharts, 30);
+  if (tab==="reports") setTimeout(bindReports, 20);
   if (tab==="marketing") setTimeout(drawMarketingCharts, 30);
   if (tab==="hr") setTimeout(drawHRCharts, 30);
   if (tab==="monitoring") setTimeout(drawMonitoringCharts, 30);
@@ -4452,8 +5046,18 @@ function render(){
 }
 
 /* ============ INTERFACE MOBILE DÉDIÉE (vraie app) ============ */
-function isMobileG(){ return window.matchMedia && window.matchMedia("(max-width: 760px)").matches; }
-const MG_LABELS = {dash:"Tableau de bord",weborders:"Commandes web",messages:"Messages",quotes:"Devis",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde"};
+const _UA_MOBILE = /Android|iPhone|iPad|iPod|Windows Phone|Mobile/i.test(navigator.userAgent||"");
+function isMobileG(){
+  if(window.matchMedia && window.matchMedia("(max-width: 760px)").matches) return true;
+  // Filet de sécurité : appareil mobile identifié par user-agent + écran tactile,
+  // même si le navigateur rapporte un viewport inhabituel (certains modes PWA/Samsung).
+  if(_UA_MOBILE && (navigator.maxTouchPoints||0)>0 && Math.min(screen.width,screen.height)<=820 && window.innerWidth<=1024) return true;
+  return false;
+}
+let _lastMobileModeG = isMobileG();
+window.addEventListener("resize", ()=>{ clearTimeout(window.__mrszG); window.__mrszG=setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 250); });
+window.addEventListener("orientationchange", ()=>{ setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 350); });
+const MG_LABELS = {dash:"Tableau de bord",weborders:"Commandes web",messages:"Messages",quotes:"Devis",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",reports:"Rapports",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde"};
 function mgIco(name){
   const P={dash:'<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>',
     orders:'<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/>',
@@ -4468,6 +5072,7 @@ function mgIco(name){
     cash:'<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/>',
     accounting:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h8M8 14h5"/>',
     control:'<path d="M3 3v18h18M7 14l3-3 3 3 5-6"/>',
+    reports:'<path d="M6 2h9l5 5v15H6zM14 2v6h6M9 12h7M9 16h7M9 8h2"/>',
     marketing:'<path d="M3 11l18-5v12L3 14zM11.6 16.8a3 3 0 1 1-5.2-3"/>',
     hr:'<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11a4 4 0 0 0 0-7"/>',
     monitoring:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
@@ -4493,7 +5098,7 @@ function mgTabLabel(k){ return {dash:"Accueil",orders:"Commandes",invoices:"Fact
 function renderMobileG(){
   const root=el("root");
   const onHome = tab==="dash";
-  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:vInvoices, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
+  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:vInvoices, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
   // garde de permission
   const guard = {weborders:"orders_create", quotes:"orders_create", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
@@ -4519,6 +5124,7 @@ function renderMobileG(){
     el("content").innerHTML = `<div class="mg-view">${views[tab]()}</div>`;
     bindApp();
     if (tab==="control") setTimeout(drawControlCharts, 30);
+  if (tab==="reports") setTimeout(bindReports, 20);
     if (tab==="marketing") setTimeout(drawMarketingCharts, 30);
     if (tab==="hr") setTimeout(drawHRCharts, 30);
     if (tab==="monitoring") setTimeout(drawMonitoringCharts, 30);
@@ -4545,7 +5151,9 @@ function vMobileHomeG(){
     <div class="mg-hi">${greet},</div>
     <div class="mg-name">${esc((u.name||"").split(" ")[0])}</div>
     <div class="mg-quick">
-      <div class="mg-qchip" data-mggo="orders"><b>${orders.length}</b><span>commandes</span></div>
+      ${(()=>{ const k=kpis(), kp=kpisPrevMonth(); const pct=kp.ca?Math.round((k.caMonth-kp.ca)/kp.ca*100):null;
+        const trend = pct===null?"":(pct>0?` <i style="font-style:normal;color:#8fe3a6;font-size:10px">▲${pct}%</i>`:pct<0?` <i style="font-style:normal;color:#ffb3a7;font-size:10px">▼${pct}%</i>`:"");
+        return `<div class="mg-qchip" data-mggo="control"><b>${fmt(k.caMonth)}${trend}</b><span>CA du mois (F)</span></div>`; })()}
       <div class="mg-qchip" data-mggo="invoices"><b>${fmt(impaye)}</b><span>impayés (F)</span></div>
       <div class="mg-qchip" data-mggo="products"><b>${stockBas}</b><span>stock bas</span></div>
     </div>
@@ -4617,7 +5225,7 @@ function bindLogin(){
 
 function bindApp(){
   document.querySelectorAll("nav button").forEach(b=> b.onclick = ()=>{ exitRecord(); tab=b.dataset.tab; searchQ=""; render(); });
-  el("logout").onclick = async ()=>{ log("Déconnexion"); await save(); session=null; await saveSession(); render(); };
+  const lo = el("logout"); if(lo) lo.onclick = async ()=>{ log("Déconnexion"); await save(); session=null; await saveSession(); render(); };
   const mp = el("myprofile"); if(mp) mp.onclick = openProfile;
   // Cartes KPI cliquables → navigation directe
   document.querySelectorAll("[data-gotab]").forEach(c=> c.onclick = ()=>{ const t=c.dataset.gotab; if(can(t)||["dash","orders","clients","products"].includes(t)){ tab=t; searchQ=""; render(); } });
@@ -4625,7 +5233,10 @@ function bindApp(){
   // ===== Commandes web (portail) =====
   document.querySelectorAll("[data-webaccept]").forEach(b=> b.onclick = async ()=>{
     const wo = webOrders.find(o=>o._id===b.dataset.webaccept); if(!wo) return;
-    if(!confirm("Accepter la commande "+wo.ref+" de "+(wo.client_name||"")+" ?\n\nUn client et une commande seront créés dans DISTRIVIA Gestion.")) return;
+    const _wq = wo.fromDevisRef ? S.quotes.find(q=>q.num===wo.fromDevisRef) : null;
+    confirmAction({title:"Accepter la commande "+wo.ref, message:`Client : <b>${esc(wo.client_name||"")}</b><br>Articles : ${(wo.items||[]).map(i=>(+i.qty||1)+"× "+esc(i.name||"")).join(", ")}<br><span class="muted">${_wq?("Issue du devis <b>"+esc(_wq.num)+"</b> — la commande reprendra ses prix négociés."):"Un client et une commande seront créés dans Gestion (prix catalogue, ajustables)."}</span>`, okLabel:"Accepter la commande"}, async ()=>{ await _acceptWebOrder(wo); });
+  });
+  async function _acceptWebOrder(wo){
     // 1) trouver ou créer le client (par email ou nom)
     let cli = S.clients.find(c=> (wo.client_email && c.email && c.email.toLowerCase()===String(wo.client_email).toLowerCase()) || c.name===wo.client_name );
     const woPhoneLocal = (wo.client_phone||"").replace(/^\+?221/,"").replace(/[^\d]/g,"");
@@ -4637,11 +5248,15 @@ function bindApp(){
       if(!cli.local && woPhoneLocal){ cli.local=woPhoneLocal; cli.phone=wo.client_phone||cli.phone; }
       if(cli.prospect){ cli.prospect=false; } // devient client actif
     }
-    // 2) créer la commande (prix repris du catalogue produits si trouvé, sinon 0 à compléter)
-    const lines = (wo.items||[]).map(it=>{
-      const prod = S.products.find(p=>p.name===it.name);
-      return { name:it.name, qty:it.qty||1, price: prod?prod.price:0, productId: prod?prod.id:null };
-    });
+    // 2) créer la commande — si elle est issue d'un devis, reprendre LES PRIX NÉGOCIÉS du devis
+    const srcQuote = wo.fromDevisRef ? S.quotes.find(q=>q.num===wo.fromDevisRef) : null;
+    const lines = srcQuote
+      ? srcQuote.lines.map(l=>({ name:prodName(l.productId)||"", qty:l.qty, price:l.price, productId:l.productId }))
+      : (wo.items||[]).map(it=>{
+          const prod = S.products.find(p=>p.name===it.name);
+          return { name:it.name, qty:it.qty||1, price: prod?prod.price:0, productId: prod?prod.id:null };
+        });
+    if(srcQuote && srcQuote.status!=="accepté"){ srcQuote.status="accepté"; log("Devis "+srcQuote.num+" accepté (commande web du client)"); }
     const num = "CMD-" + String(S.orderSeq++).padStart(4,"0");
     S.orders.push({ id:nid(), num, date:today(), clientId:cli.id, payMode:"comptant", dueDate:null,
       lines, status:"pending", delivered:false, payments:[], createdBy:(me().name+" (web)"),
@@ -4649,15 +5264,16 @@ function bindApp(){
     log("Commande web acceptée : "+wo.ref+" → "+num);
     await save();
     // 3) marquer la commande web comme confirmée
-    if(FB.updateDoc) await FB.updateDoc("portal_orders", wo._id, { status:"confirmed", localNum:num });
-    toast("Commande "+num+" créée ✓ — complétez les prix si besoin");
+    if(FB.updateDoc) await FB.updateDoc("portal_orders", wo._id, { status:"confirmed", localNum:num, confirmedAt:today() });
+    toast(srcQuote ? ("Commande "+num+" créée aux prix du devis "+srcQuote.num+" ✓") : ("Commande "+num+" créée ✓ — complétez les prix si besoin"));
     tab="orders"; render();
-  });
+  }
   document.querySelectorAll("[data-webreject]").forEach(b=> b.onclick = async ()=>{
     const wo = webOrders.find(o=>o._id===b.dataset.webreject); if(!wo) return;
-    if(!confirm("Refuser la commande "+wo.ref+" ?")) return;
-    if(FB.updateDoc) await FB.updateDoc("portal_orders", wo._id, { status:"cancelled" });
-    toast("Commande web refusée");
+    confirmAction({title:"Refuser la commande web", message:`Refuser <b>${esc(wo.ref)}</b> de <b>${esc(wo.client_name||"")}</b> ?<br><span class="muted">Le client verra « Annulée » sur le portail.</span>`, okLabel:"Refuser la commande", danger:true}, async ()=>{
+      if(FB.updateDoc) await FB.updateDoc("portal_orders", wo._id, { status:"cancelled" });
+      toast("Commande web refusée");
+    });
   });
   document.querySelectorAll("[data-webappt]").forEach(b=> b.onclick = async ()=>{
     if(FB.updateDoc) await FB.updateDoc("portal_appointments", b.dataset.webappt, { status:"confirmed" });
@@ -4668,8 +5284,13 @@ function bindApp(){
     toast("Cotation marquée vue ✓");
   });
   // ===== Demandes de devis (portail) → pré-remplissage de l'éditeur de devis =====
-  document.querySelectorAll("[data-webdevis]").forEach(b=> b.onclick = async ()=>{
+  document.querySelectorAll("[data-webdevis]").forEach(b=> b.onclick = ()=>{
     const dv = webDevis.find(d=>d._id===b.dataset.webdevis); if(!dv) return;
+    const known=(dv.items||[]).filter(it=>S.products.some(p=>p.name===it.name)).length, asked0=(dv.items||[]).length;
+    confirmAction({title:"Prendre en charge la demande "+dv.ref, message:`Client : <b>${esc(dv.client_name||"")}</b><br>Articles : ${(dv.items||[]).map(i=>(+i.qty||1)+"× "+esc(i.name||"")).join(", ")}<br><span class="muted">${known}/${asked0} article(s) reconnu(s) au catalogue · l'éditeur de devis sera pré-rempli au tarif du client.</span>`, okLabel:"Créer le devis"}, async ()=>{ await _takeWebDevis(dv); });
+  });
+  async function _takeWebDevis(dv){
+    if(FB.updateDoc){ try{ await FB.updateDoc("portal_devis", dv._id, { status:"processing", takenAt:Date.now() }); }catch(e){} }
     // 1) trouver, sinon créer, le client (marqué prospect tant qu'il n'a pas commandé)
     let cli = S.clients.find(c=> (dv.client_email && c.email && c.email.toLowerCase()===String(dv.client_email).toLowerCase()) || c.name===dv.client_name );
     const dvPhoneLocal = (dv.client_phone||"").replace(/^\+?221/,"").replace(/[^\d]/g,"");
@@ -4686,12 +5307,13 @@ function bindApp(){
     // NE PAS marquer processed ici — ce sera fait à l'enregistrement du devis avec les données complètes
     toast(matched<asked ? ("Devis pré-rempli — "+matched+"/"+asked+" article(s) reconnu(s)") : ("Devis pré-rempli depuis "+dv.ref+" ✓"));
     tab="quotes"; render();
-  });
+  }
   document.querySelectorAll("[data-webdevisx]").forEach(b=> b.onclick = async ()=>{
     const dv = webDevis.find(d=>d._id===b.dataset.webdevisx); if(!dv) return;
-    if(!confirm("Refuser la demande de devis "+dv.ref+" ?")) return;
-    if(FB.updateDoc) await FB.updateDoc("portal_devis", dv._id, { status:"cancelled" });
-    toast("Demande de devis refusée");
+    confirmAction({title:"Refuser la demande de devis", message:`Refuser la demande <b>${esc(dv.ref)}</b> de <b>${esc(dv.client_name||"")}</b> ?<br><span class="muted">Le client verra le statut « Refusé » sur le portail.</span>`, okLabel:"Refuser la demande", danger:true}, async ()=>{
+      if(FB.updateDoc) await FB.updateDoc("portal_devis", dv._id, { status:"cancelled" });
+      toast("Demande de devis refusée");
+    });
   });
 
   // Recherche globale (en-tête, style NetSuite)
@@ -4732,6 +5354,8 @@ function bindApp(){
   };
   const pImport = el("p-import");
   if(pImport) pImport.onclick = ()=> openImportProducts();
+  const pTariff = el("p-tariff-grid");
+  if(pTariff) pTariff.onclick = ()=> openTariffGrid();
   // changer/ajouter une photo sur un produit existant
   document.querySelectorAll("[data-pimg]").forEach(b=> b.onclick = ()=>{
     const id=+b.dataset.pimg;
@@ -4906,6 +5530,8 @@ function bindApp(){
   document.querySelectorAll("[data-qconv]").forEach(b=> b.onclick=()=> convertQuoteToOrder(+b.dataset.qconv));
   document.querySelectorAll("[data-qaccept]").forEach(b=> b.onclick=async ()=>{ const q=S.quotes.find(x=>x.id===+b.dataset.qaccept); if(q){ q.status="accepté"; await save(); render(); toast("Devis marqué accepté ✓"); } });
   document.querySelectorAll("[data-qdel]").forEach(b=> b.onclick=()=>{ const id=+b.dataset.qdel; const q=S.quotes.find(x=>x.id===id); confirmAction({title:"Supprimer le devis", message:`Supprimer le devis <b>${esc(q.num)}</b> ?`, okLabel:"Supprimer", danger:true}, async ()=>{ S.quotes=S.quotes.filter(x=>x.id!==id); await save(); render(); toast("Devis supprimé"); }); });
+  document.querySelectorAll("[data-nego]").forEach(b=> b.onclick=()=> openNegoDialog(b.dataset.nego));
+  document.querySelectorAll("[data-qf]").forEach(b=> b.onclick=()=>{ window._quoteFilter=b.dataset.qf; render(); });
 
   // Modifier une commande
   document.querySelectorAll("[data-oedit]").forEach(b=> b.onclick = ()=>{ startEditOrder(+b.dataset.oedit); });
@@ -4919,10 +5545,11 @@ function bindApp(){
       <div class="row" style="margin-top:12px"><button class="btn" id="rc-print">Imprimer / PDF</button><button class="btn ghost" onclick="closeModal()">Fermer</button></div>`);
     el("rc-print").onclick = ()=> printHTML(orderReceiptHTML(o));
   });
-  // Ouvrir le détail (clic sur n° de commande)
-  document.querySelectorAll("[data-odetail]").forEach(b=> b.onclick = ()=> openOrderDetail(+b.dataset.odetail));
-  document.querySelectorAll("[data-cdetail]").forEach(b=> b.onclick = ()=> openClientDetail(+b.dataset.cdetail));
-  document.querySelectorAll("[data-sdetail]").forEach(b=> b.onclick = ()=> openSupplierDetail(+b.dataset.sdetail));
+  // Ouvrir le détail (clic sur n° de commande) — preventDefault pour les liens <a href="#">
+  document.querySelectorAll("[data-odetail]").forEach(b=> b.onclick = (e)=>{ e.preventDefault(); openOrderDetail(+b.dataset.odetail); });
+  document.querySelectorAll("[data-cdetail]").forEach(b=> b.onclick = (e)=>{ e.preventDefault(); openClientDetail(+b.dataset.cdetail); });
+  document.querySelectorAll("[data-sdetail]").forEach(b=> b.onclick = (e)=>{ e.preventDefault(); openSupplierDetail(+b.dataset.sdetail); });
+  document.querySelectorAll("[data-pdetail]").forEach(b=> b.onclick = (e)=>{ e.preventDefault(); openProductDetail(+b.dataset.pdetail); });
 
   // Livrer / Encaisser (délèguent aux fonctions réutilisables, avec confirmation)
   document.querySelectorAll("[data-deliver]").forEach(b=> b.onclick = ()=>{
@@ -5358,6 +5985,20 @@ function bindApp(){
     toast("Appareil repassé en mode anonyme");
     render();
   };
+  // ===== Numérotation des documents =====
+  const seqSave = el("seq-save");
+  if(seqSave) seqSave.onclick = async ()=>{
+    const fields=[["seq-order","orderSeq","commandes"],["seq-invoice","invoiceSeq","factures"],["seq-quote","quoteSeq","devis"],["seq-bl","blSeq","bons de livraison"],["seq-po","poSeq","achats"],["seq-client","clientSeq","matricules clients"]];
+    for(const [id,key,label] of fields){
+      const v=Math.floor(+el(id).value||0);
+      if(v<1) return toast("Numéro invalide pour les "+label);
+      if(v < (S[key]||1)) return toast("Impossible de diminuer le compteur des "+label+" ("+(S[key]||1)+" actuel) : risque de doublon.");
+    }
+    if(!confirm("Appliquer la nouvelle numérotation des documents ?")) return;
+    fields.forEach(([id,key])=>{ S[key]=Math.floor(+el(id).value); });
+    log("Numérotation des documents mise à jour");
+    await save(); render(); toast("Numérotation enregistrée ✓");
+  };
   if(coSave) coSave.onclick = async ()=>{
     S.settings = S.settings || {}; S.settings.company = S.settings.company || {};
     const c = S.settings.company;
@@ -5441,7 +6082,11 @@ function bindApp(){
 }
 
 loadAll();
-if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
+if("serviceWorker" in navigator){
+  // Enregistrement + mise à jour forcée : évite qu'une PWA installée reste figée sur une ancienne version en cache
+  navigator.serviceWorker.register("sw.js").then(reg=>{ try{ reg.update(); }catch(e){} }).catch(()=>{});
+  try{ navigator.serviceWorker.getRegistrations().then(regs=> regs.forEach(r=>{ try{ r.update(); }catch(e){} })).catch(()=>{}); }catch(e){}
+}
 </script>
 </body>
 </html>
