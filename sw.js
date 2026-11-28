@@ -1,7 +1,12 @@
-/* DISTRIVIA Workspace — Service Worker (PWA)
-   À placer dans le MÊME dépôt que l'index.html du Workspace. */
-const CACHE = "distrivia-ws-v2";
-const SHELL = ["./", "index.html"];
+/* DISTRIVIA Gestion — Service Worker (PWA)
+   Cache propre à cette application (les 3 apps partagent le même domaine github.io).
+   Réseau d'abord : chaque déploiement est servi immédiatement ; le cache ne sert qu'hors connexion.
+   Pour forcer une mise à jour sur tous les appareils : changer VERSION. */
+const VERSION = "2026-11-28-1";
+const PREFIX = "distrivia-gestion-";
+const CACHE = PREFIX + VERSION;
+const LEGACY = ["distrivia-ws-v1", "distrivia-ws-v2"];   // ancien cache partagé entre les 3 apps
+const SHELL = ["./", "index.html", "manifest.json"];
 
 self.addEventListener("install", e => {
   self.skipWaiting();
@@ -9,22 +14,29 @@ self.addEventListener("install", e => {
 });
 
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
-  self.clients.claim();
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    // on ne supprime QUE nos anciens caches (jamais ceux des deux autres apps)
+    await Promise.all(keys.filter(k => (k.startsWith(PREFIX) && k !== CACHE) || LEGACY.includes(k)).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  // Laisser passer Firebase / Google (temps réel) directement au réseau
+  // Firebase / Google (temps réel, authentification) : toujours en direct
   if (/firebaseio|googleapis|gstatic|firebaseapp|google\.com/.test(url.hostname)) return;
-  // Réseau d'abord, cache en secours (utile hors-ligne)
+  // uniquement les fichiers de cette application
+  if (url.origin !== self.location.origin || !url.pathname.startsWith(new URL("./", self.location).pathname)) return;
   e.respondWith(
     fetch(req).then(res => {
-      const copy = res.clone();
-      caches.open(CACHE).then(c => c.put(req, copy)).catch(()=>{});
+      if (res && res.ok && res.type === "basic") {
+        const copy = res.clone();
+        caches.open(CACHE).then(c => c.put(req, copy)).catch(()=>{});
+      }
       return res;
-    }).catch(() => caches.match(req).then(r => r || caches.match("index.html")))
+    }).catch(() => caches.match(req).then(r => r || (req.mode === "navigate" ? caches.match("index.html") : undefined)))
   );
 });

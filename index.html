@@ -205,6 +205,7 @@
   }
   /* ===== Bannières robustesse ===== */
   #syncbanner{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:78px;z-index:300;background:#1B3D63;color:#fff;padding:11px 16px;border-radius:10px;font-size:13px;max-width:92vw;box-shadow:0 8px 24px rgba(0,0,0,.3);font-family:Arial,sans-serif;}
+  #netbanner{display:none;position:fixed;left:50%;transform:translateX(-50%);top:10px;z-index:290;color:#fff;padding:9px 16px;border-radius:10px;font-size:13px;font-weight:600;font-family:Arial,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:94vw;text-align:center;}
   #dbbanner{display:none;position:fixed;left:0;right:0;top:0;z-index:280;color:#fff;padding:9px 14px;text-align:center;font-size:13px;font-weight:600;font-family:Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.2);}
 
 /* ============================================================
@@ -325,23 +326,36 @@ window.DISTRIVIA_FB = {
     const snap = await fbDoc.get();
     return snap.exists ? (snap.data().blob || null) : null;
   },
-  async set(blob, rev){
+  // Lecture avec numéro de révision (base commune pour la fusion)
+  async getFull(){
     if(!fbDoc) return null;
-    // Écriture transactionnelle avec compteur de révision : empêche un appareil en retard
-    // d'écraser silencieusement des données plus récentes, et permet d'ignorer les échos.
-    try{
-      return await firebase.firestore().runTransaction(async t=>{
-        const snap = await t.get(fbDoc);
-        const remoteRev = snap.exists ? (+snap.data().rev||0) : 0;
-        const newRev = Math.max(+rev||0, remoteRev+1);
-        t.set(fbDoc, { blob, rev:newRev, updated: Date.now() });
-        return newRev;
-      });
-    }catch(e){
-      // repli : écriture directe (mieux vaut sauvegarder que perdre la saisie)
-      await fbDoc.set({ blob, rev:(+rev||0), updated: Date.now() });
-      return (+rev||0);
-    }
+    const snap = await fbDoc.get({ source:"server" });
+    if(!snap.exists) return { blob:null, rev:0 };
+    const d = snap.data()||{};
+    return { blob: d.blob || null, rev: +d.rev || 0 };
+  },
+  /* Écriture transactionnelle SANS écrasement :
+     si le serveur a changé depuis notre dernière lecture (base), on FUSIONNE nos modifications
+     avec les siennes (mergeFn) au lieu de les écraser. La transaction est rejouée automatiquement
+     par Firestore si un troisième appareil écrit pendant l'opération.
+     force=true : remplacement volontaire (restauration d'une sauvegarde, réinitialisation). */
+  async commit(blob, base, mergeFn, force){
+    if(!fbDoc) throw { code:"no-db" };
+    return await firebase.firestore().runTransaction(async t=>{
+      const snap = await t.get(fbDoc);
+      const d = snap.exists ? (snap.data()||{}) : null;
+      const remoteBlob = d && d.blob ? d.blob : null;
+      const remoteRev = d ? (+d.rev||0) : 0;
+      let out = blob, merged = false, info = null;
+      if(!force && remoteBlob && remoteBlob !== blob && remoteBlob !== (base && base.blob)){
+        if(!base || !base.blob) throw { code:"no-base" };      // jamais d'écriture à l'aveugle sur des données inconnues
+        const r = mergeFn(base.blob, blob, remoteBlob);
+        out = r.blob; merged = true; info = r.info;
+      }
+      const newRev = Math.max(remoteRev, +(base && base.rev) || 0) + 1;
+      t.set(fbDoc, { blob: out, rev: newRev, updated: Date.now() });
+      return { rev:newRev, blob:out, merged, info };
+    });
   },
   listen(cb){
     if(!fbDoc) return;
@@ -377,8 +391,8 @@ window.DISTRIVIA_FB = {
   },
   async setDoc(name, id, data){
     if(!FB_OK) return;
-    try{ await firebase.firestore().collection(name).doc(id).set(data); }
-    catch(e){ console.warn("setDoc:", e); }
+    try{ await firebase.firestore().collection(name).doc(id).set(data); return true; }
+    catch(e){ console.warn("setDoc:", e); return false; }
   },
   async deleteDoc(name, id){
     if(!FB_OK) return;
@@ -523,12 +537,7 @@ const store = {
     }
     return await localStore.get(k);
   },
-  async set(k,v,rev){
-    if (FB.ok && k === KEY){
-      try{ return await FB.set(v, rev); }catch(e){ console.warn("FB set:", e); }
-    }
-    return await localStore.set(k,v);
-  },
+  async set(k,v){ return await localStore.set(k,v); },
   async del(k){ return await localStore.del(k); },
 };
 
@@ -614,16 +623,223 @@ function log(action){
   if (S.logs.length > 300) S.logs.length = 300;
 }
 
+/* ===== FUSION À TROIS VOIES (anti-écrasement entre appareils) =====
+   base   = dernier état commun connu (dernier état lu/écrit sur le serveur)
+   local  = état de cet appareil (avec ses modifications)
+   remote = état actuel du serveur (avec les modifications d'un autre appareil)
+   Règles :
+   - un élément (produit, client, commande…) est fusionné champ par champ, par identifiant ;
+   - ajouts des deux côtés conservés ; suppression appliquée seulement si l'autre côté n'a pas modifié l'élément ;
+   - listes sans identifiant (paiements, lignes, journal) : on rejoue les ajouts/retraits locaux sur la version serveur ;
+   - stock : on additionne les mouvements des deux appareils (pas d'écrasement de vente) ;
+   - compteurs (…Seq) : on garde le plus grand ;
+   - vrai conflit sur un même champ : la saisie de cet appareil l'emporte (action la plus récente de l'utilisateur) ;
+   - identifiants ou numéros de document attribués en double par les deux appareils : renumérotés côté local. */
+var DistriviaMerge = (function(){
+  function isObj(v){ return v!==null && typeof v==="object" && !Array.isArray(v); }
+  function stable(v){
+    if(Array.isArray(v)) return "["+v.map(stable).join(",")+"]";
+    if(isObj(v)){ return "{"+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+":"+stable(v[k])).join(",")+"}"; }
+    return v===undefined ? "null" : JSON.stringify(v);
+  }
+  function eq(a,b){ if(a===b) return true; return stable(a)===stable(b); }
+  function hasIds(arr){ return Array.isArray(arr) && arr.length>0 && arr.every(x=>isObj(x) && x.id!==undefined && x.id!==null); }
+  function idArrays(){ for(let i=0;i<arguments.length;i++){ const a=arguments[i]; if(a===undefined) continue; if(!Array.isArray(a)) return false; if(a.length && !hasIds(a)) return false; } return true; }
+  const COUNTER = /(^seq$|Seq$)/;
+  const DELTA = { stock:true };
+
+  function m3(base, local, remote, key, ctx){
+    if(eq(local, base)) return remote;
+    if(eq(remote, base)) return local;
+    if(eq(local, remote)) return local;
+    // les deux côtés ont changé
+    if(typeof local==="number" && typeof remote==="number"){
+      if(COUNTER.test(key||"")) return Math.max(local, remote);
+      if(DELTA[key] && typeof base==="number") return remote + (local - base);
+    }
+    if(isObj(local) && isObj(remote)){
+      const b = isObj(base) ? base : {};
+      const out = {};
+      const keys = Object.keys(remote).concat(Object.keys(local).filter(k=>!(k in remote)));
+      keys.forEach(k=>{
+        const r = m3(b[k], local[k], remote[k], k, ctx);
+        if(r!==undefined) out[k]=r;
+      });
+      return out;
+    }
+    if(Array.isArray(local) && Array.isArray(remote)){
+      const b = Array.isArray(base) ? base : [];
+      if(idArrays(b, local, remote) && (local.length || remote.length)) return mergeById(b, local, remote, ctx);
+      return mergeList(b, local, remote);
+    }
+    ctx.conflicts++;
+    return local; // vrai conflit : la saisie de cet appareil l'emporte
+  }
+  function mergeById(base, local, remote, ctx){
+    const B=new Map(base.map(x=>[String(x.id),x])), L=new Map(local.map(x=>[String(x.id),x]));
+    const out=[], seen=new Set();
+    remote.forEach(r=>{
+      const k=String(r.id); seen.add(k);
+      const l=L.get(k), b=B.get(k);
+      if(l!==undefined){
+        if(b===undefined && !eq(l,r) && typeof l.id==="number" && ctx.next){
+          // même identifiant créé des deux côtés (ex. deux paiements) : on garde les deux
+          out.push(r); out.push(Object.assign({}, l, {id: ctx.next++})); L.delete(k);
+        } else out.push(m3(b, l, r, null, ctx));
+      }
+      else if(b!==undefined){ if(!eq(r,b)) out.push(r); /* supprimé ici, modifié là-bas : on garde */ }
+      else out.push(r); // ajouté par l'autre appareil
+    });
+    local.forEach(l=>{
+      const k=String(l.id); if(seen.has(k)) return;
+      const b=B.get(k);
+      if(b!==undefined){ if(!eq(l,b)) out.push(l); /* supprimé là-bas, modifié ici : on garde */ }
+      else out.push(l); // ajouté ici
+    });
+    return out;
+  }
+  function mergeList(base, local, remote){
+    // rejoue les ajouts/retraits locaux (multiensemble) sur la version serveur
+    const cnt=(arr)=>{ const m=new Map(); arr.forEach(x=>{ const s=stable(x); m.set(s,(m.get(s)||0)+1); }); return m; };
+    const cb=cnt(base), cl=cnt(local);
+    const removed=new Map(), added=[];
+    cb.forEach((n,s)=>{ const d=n-(cl.get(s)||0); if(d>0) removed.set(s,d); });
+    const usedB=new Map();
+    local.forEach(x=>{ const s=stable(x); const u=usedB.get(s)||0; if(u < (cb.get(s)||0)) usedB.set(s,u+1); else added.push(x); });
+    const out=[];
+    remote.forEach(x=>{ const s=stable(x); const r=removed.get(s)||0; if(r>0){ removed.set(s,r-1); return; } out.push(x); });
+    return out.concat(added);
+  }
+
+  /* --- Collisions d'identifiants (nid() = compteur séquentiel par appareil) --- */
+  function remapIds(base, local, remote){
+    const map=new Map();
+    let next=Math.max(+local.seq||1, +remote.seq||1);
+    const allIds=new Set();
+    const collect=(st)=>Object.keys(st).forEach(k=>{ if(hasIds(st[k])) st[k].forEach(x=>{ if(typeof x.id==="number") allIds.add(x.id); }); });
+    collect(local); collect(remote);
+    allIds.forEach(id=>{ if(id>=next) next=id+1; });
+    Object.keys(local).forEach(k=>{
+      const L=local[k], R=remote[k], B=base[k];
+      if(!hasIds(L) || !Array.isArray(R)) return;
+      const bIds=new Set((Array.isArray(B)?B:[]).map(x=>String(x.id)));
+      const rNew=new Map(R.filter(x=>isObj(x)&&!bIds.has(String(x.id))).map(x=>[String(x.id),x]));
+      L.forEach(x=>{
+        if(bIds.has(String(x.id))) return;
+        const r=rNew.get(String(x.id));
+        if(r && !eq(r,x) && typeof x.id==="number" && !map.has(x.id)){ map.set(x.id, next++); }
+      });
+    });
+    if(!map.size) return { local, seq:next, remapped:0 };
+    const walk=(v, key)=>{
+      if(Array.isArray(v)) return v.map(x=>walk(x, key));
+      if(isObj(v)){ const o={}; Object.keys(v).forEach(k=>{ o[k]=walk(v[k], k); }); return o; }
+      if(typeof v==="number" && key && (key==="id" || /Id$/.test(key)) && map.has(v)) return map.get(v);
+      return v;
+    };
+    // on ne réécrit que les éléments locaux nouveaux ou modifiés (les autres renvoient aux données communes)
+    const out=Object.assign({}, local);
+    Object.keys(local).forEach(k=>{
+      const L=local[k];
+      if(!hasIds(L)) return;
+      const B=new Map((Array.isArray(base[k])?base[k]:[]).map(x=>[String(x.id),x]));
+      out[k]=L.map(x=>{ const b=B.get(String(x.id)); return (b && eq(b,x)) ? x : walk(x, null); });
+    });
+    return { local:out, seq:next, remapped:map.size };
+  }
+
+  /* --- Numéros de document attribués en double (CMD-, FAC-, DEV-, BL-, ACH-, CLI-) --- */
+  const NUMS = [
+    ["orders","num","orderSeq"], ["orders","invoiceNum","invoiceSeq"], ["orders","blNum","blSeq"],
+    ["quotes","num","quoteSeq"], ["purchases","num","poSeq"], ["clients","matricule","clientSeq"]
+  ];
+  const NUM_REFS = { num:["orderNum","fromQuote","quoteNum"], invoiceNum:[], blNum:[], matricule:[] };
+  function renumber(base, local, merged){
+    let changed=0;
+    NUMS.forEach(([coll, field, counter])=>{
+      const M=merged[coll]; if(!Array.isArray(M)) return;
+      const B=new Map((Array.isArray(base[coll])?base[coll]:[]).map(x=>[String(x.id),x]));
+      const L=new Map((Array.isArray(local[coll])?local[coll]:[]).map(x=>[String(x.id),x]));
+      const parse=v=>{ const m=/^(.*?)(\d+)$/.exec(String(v||"")); return m?{p:m[1],n:+m[2],w:m[2].length}:null; };
+      const used=new Map(); // valeur -> nb
+      M.forEach(x=>{ if(x && x[field]) used.set(x[field],(used.get(x[field])||0)+1); });
+      M.forEach(x=>{
+        if(!x || !x[field] || (used.get(x[field])||0)<2) return;
+        const l=L.get(String(x.id)), b=B.get(String(x.id));
+        const mineChanged = l && l[field]===x[field] && (!b || b[field]!==l[field]);
+        if(!mineChanged) return;
+        const pv=parse(x[field]); if(!pv) return;
+        let max=0; M.forEach(y=>{ const q=y&&parse(y[field]); if(q && q.p===pv.p && q.n>max) max=q.n; });
+        if(typeof merged[counter]==="number" && merged[counter]-1>max) max=merged[counter]-1;
+        const old=x[field];
+        const nv=pv.p+String(max+1).padStart(pv.w,"0");
+        used.set(old, used.get(old)-1); used.set(nv,1);
+        x[field]=nv; changed++;
+        if(typeof merged[counter]==="number" && merged[counter]<=max+1) merged[counter]=max+2;
+        // mettre à jour les références locales vers l'ancien numéro (ex. devis → n° de commande)
+        (NUM_REFS[field]||[]).forEach(rf=>{
+          Object.keys(merged).forEach(k=>{ const A=merged[k]; if(!Array.isArray(A)) return;
+            const LB=new Map((Array.isArray(local[k])?local[k]:[]).map(y=>[String(y&&y.id),y]));
+            A.forEach(y=>{ if(isObj(y) && y[rf]===old && LB.has(String(y.id)) && LB.get(String(y.id))[rf]===old && y!==x) y[rf]=nv; });
+          });
+        });
+      });
+    });
+    return changed;
+  }
+
+  function mergeStates(base, local, remote){
+    base = base || {};
+    const rm = remapIds(base, local, remote);
+    const ctx={conflicts:0, next:rm.seq};
+    let merged = m3(base, rm.local, remote, null, ctx);
+    merged = JSON.parse(JSON.stringify(merged));
+    if((+merged.seq||0) < ctx.next) merged.seq = ctx.next;
+    const renum = renumber(base, rm.local, merged);
+    if(Array.isArray(merged.logs)){
+      merged.logs.sort((a,b)=> String(b&&b.d||"").localeCompare(String(a&&a.d||"")));
+      if(merged.logs.length>300) merged.logs.length=300;
+    }
+    return { state:merged, conflicts:ctx.conflicts, remapped:rm.remapped, renumbered:renum };
+  }
+  return { mergeStates, stable, eq };
+})();
+
 /* ================== PERSISTANCE ================== */
 let fbSyncing = false;   // true pendant qu'on applique une mise à jour distante
 async function loadAll(){
   if (FB.ok && FB.ready){ try{ await FB.ready(); }catch(e){} }
-  try{ const raw = await store.get(KEY); if(raw) S = JSON.parse(raw); }catch(e){}
-  migrate();
-  // Si Firebase est vide (toute première utilisation), on y écrit l'état initial
-  if (FB.ok){
-    try{ const exists = await FB.get(); if(!exists) await save(); }catch(e){}
+  let firstUse = false;
+  if (FB.ok && FB.getFull){
+    let full = null;
+    try{ full = await FB.getFull(); }catch(e){ console.warn("FB getFull:", e); full = null; }
+    const cache = await readLocalJSON(KEY_CACHE);
+    if(full && full.blob){ S = JSON.parse(full.blob); setBase(full.blob, full.rev); }
+    else if(full && !full.blob){ firstUse = true; }
+    else if(cache && cache.blob){ S = JSON.parse(cache.blob); _base = { blob:cache.blob, rev:+cache.rev||0 }; setNetState("offline"); }
+    else { setNetState("offline"); }
+  } else {
+    try{ const raw = await localStore.get(KEY); if(raw) S = JSON.parse(raw); }catch(e){}
   }
+  migrate();
+  // Saisies faites hors connexion lors d'une session précédente : on les fusionne avec l'état du serveur
+  if (FB.ok){
+    const pend = await readLocalJSON(KEY_PENDING);
+    if(pend && pend.snap){
+      try{
+        const cache = await readLocalJSON(KEY_CACHE);
+        const pbase = (cache && cache.blob && (+cache.rev||0)===(+pend.baseRev||0)) ? cache.blob : null;
+        if(pbase && _base.blob){
+          S = DistriviaMerge.mergeStates(JSON.parse(pbase), JSON.parse(pend.snap), S).state; migrate();
+          setTimeout(()=>{ save().then(()=>toast("Modifications faites hors connexion synchronisées ✓")); }, 300);
+        } else if(!_base.blob){
+          S = JSON.parse(pend.snap); migrate();   // toujours hors ligne : on reprend la saisie locale
+        }
+      }catch(e){ console.warn("pending:", e); }
+    }
+  }
+  // Toute première utilisation (base Firebase vide) : on y écrit l'état initial
+  if (FB.ok && firstUse){ try{ await save(); }catch(e){} }
   try{ const rs = await store.get(KEY_SESSION); if(rs) session = JSON.parse(rs); }catch(e){}
   if (session && !me()) session = null;
   render();
@@ -641,9 +857,10 @@ async function loadAll(){
   // Écoute temps réel : tout changement venu d'un autre appareil rafraîchit l'écran
   if (FB.ok){
     FB.listen((blob, localWrite, rev)=>{
-      if (localWrite) return; // c'est notre propre écriture, on ignore
-      if (typeof rev==="number" && rev>0 && rev <= (+S._rev||0)) return; // blob périmé ou écho : on garde nos données plus récentes
-      if (modalContent){ pendingRemoteBlob = blob; showSyncBanner(); return; } // formulaire ouvert : on préserve la saisie
+      if (localWrite) return;                       // notre propre écriture en cours
+      if (blob === _base.blob) return;              // écho de notre écriture : rien de nouveau
+      if (typeof rev==="number" && rev>0 && rev < (+_base.rev||0)) return; // version plus ancienne que la nôtre
+      if (modalContent){ pendingRemoteBlob = { blob, rev }; showSyncBanner(); return; } // formulaire ouvert : on préserve la saisie
       applyRemoteBlob(blob, rev);
     });
     // Écoute des données du portail clients/fournisseurs
@@ -679,15 +896,95 @@ function refreshWebBadge(){
 
   }
 }
-async function save(){
+/* ===== SYNCHRONISATION SANS ÉCRASEMENT =====
+   _base = dernier état commun connu avec le serveur. Chaque enregistrement part de cette base :
+   si un autre appareil a écrit entre-temps, les deux versions sont FUSIONNÉES (DistriviaMerge)
+   dans une transaction Firestore. Les enregistrements sont mis en file (jamais deux en parallèle).
+   Hors connexion : la saisie est gardée sur l'appareil et renvoyée automatiquement au retour du réseau. */
+const KEY_CACHE   = KEY + "-cache";     // copie locale du dernier état serveur (base commune)
+const KEY_PENDING = KEY + "-pending";   // saisie non encore envoyée (hors connexion)
+let _base = { blob:null, rev:0 };
+let _saveChain = Promise.resolve();
+let _retryTimer = null, _retryDelay = 5000;
+let _netState = "ok";
+async function readLocalJSON(k){ try{ const r = await localStore.get(k); return r ? JSON.parse(r) : null; }catch(e){ return null; } }
+function setBase(blob, rev){
+  _base = { blob, rev:+rev||0 };
+  try{ localStore.set(KEY_CACHE, JSON.stringify(_base)); }catch(e){}
+}
+function mergeBlobs(baseBlob, localBlob, remoteBlob){
+  const r = DistriviaMerge.mergeStates(JSON.parse(baseBlob), JSON.parse(localBlob), JSON.parse(remoteBlob));
+  return { blob: JSON.stringify(r.state), info: { conflicts:r.conflicts, remapped:r.remapped, renumbered:r.renumbered } };
+}
+function setNetState(st, detail){
+  _netState = st;
+  let b = document.getElementById("netbanner");
+  if(st==="ok"){ if(b) b.style.display="none"; return; }
+  if(!b){ b=document.createElement("div"); b.id="netbanner"; document.body.appendChild(b); }
+  const msg = {
+    offline: "Hors connexion — vos modifications sont gardées sur cet appareil et seront envoyées automatiquement au retour du réseau.",
+    denied:  "Enregistrement refusé par Firebase (règles de sécurité). Vos modifications sont gardées sur cet appareil — connectez-le en administrateur (Paramètres).",
+    full:    "Base pleine : impossible d'enregistrer. Archivez d'anciennes commandes (onglet Sauvegarde). Vos modifications sont gardées sur cet appareil.",
+    nobase:  "Données du serveur pas encore chargées — enregistrement en attente du réseau pour ne rien écraser."
+  }[st] || ("Synchronisation impossible"+(detail?" ("+detail+")":"")+" — nouvelle tentative automatique.");
+  b.style.background = st==="offline" ? "#C9962B" : "#A33B3B";
+  b.textContent = msg; b.style.display = "block";
+}
+function scheduleRetry(){
+  clearTimeout(_retryTimer);
+  _retryTimer = setTimeout(()=>{ save(); }, _retryDelay);
+  _retryDelay = Math.min(_retryDelay*2, 60000);
+}
+window.addEventListener("online", ()=>{ if(_netState!=="ok"){ _retryDelay=5000; save(); } });
+function save(opts){
   if (modalContent) savedDuringModal = true;  // un enregistrement a eu lieu pendant un formulaire ouvert
-  S._rev = (+S._rev||0) + 1;
-  try{
-    const written = await store.set(KEY, JSON.stringify(S), S._rev);
-    if(typeof written==="number" && written>S._rev) S._rev = written; // un autre appareil avait écrit entre-temps
+  const p = _saveChain.then(()=>_doSave(opts||{}));
+  _saveChain = p.catch(()=>{});
+  return p;
+}
+function saveForce(){ return save({ force:true }); }   // remplacement volontaire (restauration / réinitialisation)
+async function _doSave(opts){
+  if (S && S._rev !== undefined) delete S._rev;          // ancien compteur intégré au bloc : remplacé par la révision serveur
+  const snap = JSON.stringify(S);
+  if (!FB.ok || !FB.commit){
+    try{ await localStore.set(KEY, snap); }catch(e){ toast("Échec de la sauvegarde — exportez vos données"); }
+    updateDbBanner(); return;
   }
-  catch(e){ toast("Échec de la sauvegarde — exportez vos données"); }
+  const keepPending = async ()=>{ try{ await localStore.set(KEY_PENDING, JSON.stringify({ snap, baseRev:_base.rev, at:Date.now() })); }catch(e){} };
+  let bytes = snap.length; try{ bytes = new Blob([snap]).size; }catch(e){}
+  if (bytes > BLOB_LIMIT - 2048){ await keepPending(); setNetState("full"); updateDbBanner(); return; }
+  try{
+    const res = await FB.commit(snap, _base, mergeBlobs, !!opts.force);
+    setBase(res.blob, res.rev);
+    try{ await localStore.del(KEY_PENDING); }catch(e){}
+    clearTimeout(_retryTimer); _retryDelay = 5000;
+    if(_netState!=="ok") setNetState("ok");
+    if (res.merged){
+      // un autre appareil avait enregistré : on adopte la version fusionnée
+      const cur = JSON.stringify(S);
+      let next = JSON.parse(res.blob);
+      if (cur !== snap){                                   // nouvelles saisies pendant l'envoi : on les garde aussi
+        next = DistriviaMerge.mergeStates(JSON.parse(snap), JSON.parse(cur), next).state;
+        setTimeout(()=>save(), 0);
+      }
+      S = next; migrate();
+      if (session && !me()) session = null;
+      if (!modalContent){ fbSyncing = true; render(); fbSyncing = false; }
+      const inf = res.info||{};
+      toast("Synchronisé avec les modifications d'un autre appareil ✓"+((inf.remapped||inf.renumbered)?" — numéros en double corrigés":""));
+    }
+  }catch(e){
+    await keepPending();
+    const code = e && e.code;
+    console.warn("save:", code||e);
+    if (code==="permission-denied") setNetState("denied");
+    else if (code==="no-base") setNetState("nobase");
+    else if (code==="invalid-argument") setNetState("full");
+    else setNetState("offline");
+    scheduleRetry();
+  }
   publishPublicCatalog();   // SÉCURITÉ : tient à jour le catalogue public assaini lu par le portail
+  publishPortalInvoices();  // SÉCURITÉ : factures par client (le portail ne lit plus la base complète)
   updateDbBanner();
 }
 
@@ -711,10 +1008,113 @@ function buildPublicCatalog(){
     ? S.settings.priceTiers.map(tr=>({ name:tr.name, discount:+tr.discount||0 })) : [];
   return { products, company:co, tiers, updated: Date.now() };
 }
-async function publishPublicCatalog(){
+let _lastCatalogSig = "";
+async function publishPublicCatalog(force){
   if(!FB || !FB.setDoc) return;
-  try{ await FB.setDoc("portal_public", "catalog", buildPublicCatalog()); }
+  try{
+    const cat = buildPublicCatalog();
+    const sig = JSON.stringify(Object.assign({}, cat, { updated:0 }));
+    if(!force && sig === _lastCatalogSig) return;   // rien n'a changé : on évite ~100 Ko d'écriture à chaque enregistrement
+    await FB.setDoc("portal_public", "catalog", cat);
+    _lastCatalogSig = sig;
+  }
   catch(e){ console.warn("publishPublicCatalog:", e); }
+}
+
+/* ===== SÉCURITÉ — factures publiées par client =====
+   Le portail lisait la base complète pour afficher « Mes factures » : tout visiteur pouvait donc
+   télécharger clients, commandes, finances et comptes. Désormais Gestion publie, pour chaque client
+   un document limité à SES factures et SES tarifs dans portal_clientdata/{clé},
+   et, pour le suivi de commande, un document minimal par commande dans portal_track/{clé}.
+   La clé est une empreinte SHA-256 de l'e-mail (ou du nom) du client : le portail la recalcule pour
+   lire uniquement le document du client connecté (lecture par clé seulement, pas de listage). */
+const INV_SALT = "distrivia-inv-v1:";
+async function invoiceKey(kind, value){
+  const v = String(value||"").trim().toLowerCase(); if(!v) return null;
+  const data = new TextEncoder().encode(INV_SALT + kind + ":" + v);
+  const h = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,"0")).join("").slice(0,40);
+}
+function clientInvoicesPayload(cli){
+  const settings = S.settings||{};
+  const invoices = (S.orders||[]).filter(o=>o.clientId===cli.id && o.invoiceNum && o.status!=="cancelled").map(o=>{
+    const lines = o.lines||[];
+    const ttc = lines.reduce((a,l)=>a+(+l.qty||0)*(+l.price||0),0);
+    const paid = (o.payments||[]).reduce((a,p)=>a+(+p.amount||0),0);
+    const due = Math.max(0, ttc-paid);
+    return { num:o.invoiceNum, ref:o.num, date:o.date, ttc, paid, due, st: due<=0?"paid":(paid>0?"partial":"unpaid"),
+      lines: lines.map(l=>({ name:l.name||prodName(l.productId)||"", qty:+l.qty||0, price:+l.price||0 })),
+      payMode:o.payMode||"", dueDate:o.dueDate||null };
+  }).sort((a,b)=>(a.num<b.num?1:-1));
+  return {
+    client:{ name:cli.name||"", matricule:cli.matricule||"", type:cli.type||"", phone:cli.phone||"", zone:cli.zone||"" },
+    company:{ ninea:settings.ninea||"", rccm:settings.rccm||"", tvaEnabled:settings.tvaEnabled, tvaRate:settings.tvaRate||0 },
+    invoices,
+    pricing: clientPricingPayload(cli)
+  };
+}
+function clientPricingPayload(cli){
+  const st = S.settings||{};
+  const tiers = (Array.isArray(st.priceTiers) && st.priceTiers.length) ? st.priceTiers : [{id:"detail",name:"Détail",discount:0}];
+  const tr = tiers.find(x=>x.id===(cli.tier||"detail")) || tiers.find(x=>(+x.discount||0)===0) || tiers[0];
+  return { tierName:(tr&&tr.name)||"Détail", tierDiscount:+(tr&&tr.discount)||0, remise:+cli.remise||0,
+    customPrices:(cli.customPrices&&typeof cli.customPrices==="object")?cli.customPrices:{},
+    matricule:cli.matricule||"", clientName:cli.name||"" };
+}
+function trackPayload(o){
+  const cli = (S.clients||[]).find(c=>c.id===o.clientId)||{};
+  return { num:o.num, status:o.status, date:o.date, delivered:!!o.delivered, clientName:cli.name||"",
+    items:(o.lines||[]).map(l=>({ name:prodName(l.productId)||l.name||"Article", qty:+l.qty||0 })),
+    total:(o.lines||[]).reduce((a,l)=>a+(+l.qty||0)*(+l.price||0),0) };
+}
+const KEY_INVPUB = KEY + "-invpub";
+let _invPubMap = null, _invPubTimer = null, _invPubRunning = false;
+function publishPortalInvoices(){
+  if(!FB || !FB.ok || !FB.setDoc || !(window.crypto && crypto.subtle)) return;
+  clearTimeout(_invPubTimer);
+  _invPubTimer = setTimeout(_publishPortalInvoicesNow, 2500);   // regroupe les enregistrements rapprochés
+}
+async function _publishPortalInvoicesNow(){
+  if(_invPubRunning){ publishPortalInvoices(); return; }
+  _invPubRunning = true;
+  try{
+    if(!_invPubMap){ _invPubMap = (await readLocalJSON(KEY_INVPUB)) || {}; }
+    const seen = new Set(); let writes = 0;
+    for(const cli of (S.clients||[])){
+      if(!cli.email && !cli.name) continue;
+      const payload = clientInvoicesPayload(cli);
+      const sig = JSON.stringify(payload);
+      const keys = [ await invoiceKey("e", cli.email), await invoiceKey("n", cli.name) ].filter(Boolean);
+      for(const k of keys){
+        seen.add(k);
+        if(_invPubMap[k] === sig) continue;
+        if(!(await FB.setDoc("portal_clientdata", k, Object.assign({}, payload, { updated: Date.now() })))) throw new Error("portal_clientdata refusé (règles Firestore à mettre à jour ?)");
+        _invPubMap[k] = sig; writes++;
+      }
+    }
+    // suivi de commande (commandes des 180 derniers jours)
+    const since = new Date(Date.now()-180*864e5).toISOString().slice(0,10);
+    for(const o of (S.orders||[])){
+      if(!o.num || (o.date && o.date < since)) continue;
+      const k = "t:"+(await invoiceKey("t", o.num));
+      seen.add(k);
+      const pl = trackPayload(o), sig = JSON.stringify(pl);
+      if(_invPubMap[k] === sig) continue;
+      if(!(await FB.setDoc("portal_track", k.slice(2), Object.assign({}, pl, { updated: Date.now() })))) throw new Error("portal_track refusé");
+      _invPubMap[k] = sig; writes++;
+    }
+    // client renommé / e-mail changé / commande sortie de la fenêtre : on vide l'ancien document
+    for(const k of Object.keys(_invPubMap)){
+      if(seen.has(k)) continue;
+      if(k.startsWith("t:")){ await FB.setDoc("portal_track", k.slice(2), { num:"", status:"", items:[], updated: Date.now() }); delete _invPubMap[k]; continue; }
+      if(!(await FB.setDoc("portal_clientdata", k, { client:{}, company:{}, invoices:[], updated: Date.now() }))) throw new Error("portal_clientdata refusé");
+      delete _invPubMap[k]; writes++;
+    }
+  }catch(e){ console.warn("publishPortalInvoices:", e); }
+  finally{
+    _invPubRunning = false;
+    try{ await localStore.set(KEY_INVPUB, JSON.stringify(_invPubMap||{})); }catch(e){}
+  }
 }
 window.publishPublicCatalog = publishPublicCatalog;
 
@@ -726,8 +1126,15 @@ let _lastDbLevel = "ok";
 function applyRemoteBlob(blob, rev){
   try{
     const incoming = JSON.parse(blob);
-    S = incoming; migrate();
-    if (typeof rev==="number" && rev>(+S._rev||0)) S._rev = rev;
+    const cur = JSON.stringify(S);
+    if (_base.blob && cur !== _base.blob){
+      // des modifications locales ne sont pas encore sur le serveur (envoi en cours / hors ligne) : on fusionne
+      S = DistriviaMerge.mergeStates(JSON.parse(_base.blob), JSON.parse(cur), incoming).state;
+    } else {
+      S = incoming;
+    }
+    setBase(blob, rev);
+    migrate();
     if (session && !me()) session = null;
     fbSyncing = true; render(); fbSyncing = false;
   }catch(e){ console.warn("sync:", e); }
@@ -738,7 +1145,7 @@ function fmtKo(b){ return (b/1024).toFixed(0); }
 function showSyncBanner(){
   let el0=document.getElementById("syncbanner");
   if(!el0){ el0=document.createElement("div"); el0.id="syncbanner"; document.body.appendChild(el0); }
-  el0.innerHTML='Un autre utilisateur vient d\'enregistrer. Votre saisie est préservée — ses changements s\'afficheront à la fermeture de ce formulaire.';
+  el0.innerHTML='Un autre utilisateur vient d\'enregistrer. Votre saisie est préservée — les deux versions seront fusionnées automatiquement.';
   el0.style.display="block";
 }
 function hideSyncBanner(){ const e=document.getElementById("syncbanner"); if(e) e.style.display="none"; }
@@ -1896,9 +2303,20 @@ function pdfQuote(q){
   return doc;
 }
 function downloadQuotePDF(q){ const doc=pdfQuote(q); doc.save((q.num||"devis")+".pdf"); toast("Devis PDF téléchargé ✓"); }
+let _convertingDevis = false;   // verrou : une seule conversion à la fois (double-clic, double validation)
+function quoteAlreadyConverted(q){
+  return q.status==="converti" || !!q.orderNum || S.orders.some(o=>o.fromQuote===q.num && o.status!=="cancelled");
+}
 async function convertQuoteToOrder(id){
-  const q=S.quotes.find(x=>x.id===id); if(!q) return;
-  confirmAction({title:"Convertir en commande", message:`Convertir le devis <b>${esc(q.num)}</b> en commande ? Une commande sera créée pour ${esc(clientName(q.clientId))}.`, okLabel:"Convertir"}, async ()=>{
+  const q0=S.quotes.find(x=>x.id===id); if(!q0) return;
+  if(quoteAlreadyConverted(q0)){ toast("Ce devis a déjà été converti"+(q0.orderNum?" en commande "+q0.orderNum:"")+"."); return; }
+  confirmAction({title:"Convertir en commande", message:`Convertir le devis <b>${esc(q0.num)}</b> en commande ? Une commande sera créée pour ${esc(clientName(q0.clientId))}.`, okLabel:"Convertir"}, async ()=>{
+    if(_convertingDevis) return;
+    _convertingDevis = true;
+    try{
+    const q=S.quotes.find(x=>x.id===id);               // relu : l'état a pu être synchronisé entre-temps
+    if(!q){ toast("Devis introuvable."); return; }
+    if(quoteAlreadyConverted(q)){ toast("Ce devis a déjà été converti"+(q.orderNum?" en commande "+q.orderNum:"")+"."); return; }
     const num = "CMD-" + String(S.orderSeq++).padStart(4,"0");
     const newId = nid();
     S.orders.push({ id:newId, num, date:today(), clientId:q.clientId, payMode:"comptant", dueDate:null, lines:q.lines.map(l=>({...l})), status:"pending", delivered:false, payments:[], createdBy:me().name, tvaApplicable:q.tvaApplicable!==false, fromQuote:q.num });
@@ -1910,6 +2328,7 @@ async function convertQuoteToOrder(id){
     exitRecord(); tab="orders"; searchQ=""; render();
     setTimeout(()=>{ const o2=S.orders.find(x=>x.id===newId); if(o2){ delete o2.__hl; } }, 6000);
     toast("Commande "+num+" créée depuis le devis ✓ — la voici dans Commandes");
+    } finally { _convertingDevis = false; }
   });
 }
 // PDF BON DE LIVRAISON (quantités, sans prix)
@@ -2524,8 +2943,8 @@ function closeModal(){
   modalContent=null; el("modal").innerHTML="";
   if(pendingRemoteBlob){
     const b=pendingRemoteBlob; pendingRemoteBlob=null; hideSyncBanner();
-    if(savedDuringModal){ toast("Un autre utilisateur a aussi enregistré pendant votre saisie — vérifiez les données."); }
-    else { applyRemoteBlob(b); }
+    // si on a enregistré pendant le formulaire, la fusion a déjà intégré ces changements
+    if(b.blob !== _base.blob && !(b.rev && b.rev <= _base.rev)) applyRemoteBlob(b.blob, b.rev);
   }
   savedDuringModal=false;
 }
@@ -5237,6 +5656,18 @@ function bindApp(){
     confirmAction({title:"Accepter la commande "+wo.ref, message:`Client : <b>${esc(wo.client_name||"")}</b><br>Articles : ${(wo.items||[]).map(i=>(+i.qty||1)+"× "+esc(i.name||"")).join(", ")}<br><span class="muted">${_wq?("Issue du devis <b>"+esc(_wq.num)+"</b> — la commande reprendra ses prix négociés."):"Un client et une commande seront créés dans Gestion (prix catalogue, ajustables)."}</span>`, okLabel:"Accepter la commande"}, async ()=>{ await _acceptWebOrder(wo); });
   });
   async function _acceptWebOrder(wo){
+    if(window._acceptingWeb && window._acceptingWeb[wo._id]) return;
+    window._acceptingWeb = window._acceptingWeb || {};
+    const existing = S.orders.find(o=> o.webRef && o.webRef===wo.ref);
+    if(existing || wo.status==="confirmed"){
+      toast("Commande web "+wo.ref+" déjà acceptée"+(existing?" ("+existing.num+")":"")+".");
+      if(existing && wo.status!=="confirmed" && FB.updateDoc) await FB.updateDoc("portal_orders", wo._id, { status:"confirmed", localNum:existing.num, confirmedAt:today() });
+      return;
+    }
+    window._acceptingWeb[wo._id] = true;
+    try{ await _acceptWebOrderNow(wo); } finally { delete window._acceptingWeb[wo._id]; }
+  }
+  async function _acceptWebOrderNow(wo){
     // 1) trouver ou créer le client (par email ou nom)
     let cli = S.clients.find(c=> (wo.client_email && c.email && c.email.toLowerCase()===String(wo.client_email).toLowerCase()) || c.name===wo.client_name );
     const woPhoneLocal = (wo.client_phone||"").replace(/^\+?221/,"").replace(/[^\d]/g,"");
@@ -5256,8 +5687,10 @@ function bindApp(){
           const prod = S.products.find(p=>p.name===it.name);
           return { name:it.name, qty:it.qty||1, price: prod?prod.price:0, productId: prod?prod.id:null };
         });
+    if(srcQuote && srcQuote.orderNum){ toast("Le devis "+srcQuote.num+" a déjà donné la commande "+srcQuote.orderNum+"."); return; }
     if(srcQuote && srcQuote.status!=="accepté"){ srcQuote.status="accepté"; log("Devis "+srcQuote.num+" accepté (commande web du client)"); }
     const num = "CMD-" + String(S.orderSeq++).padStart(4,"0");
+    if(srcQuote){ srcQuote.orderNum = num; }
     S.orders.push({ id:nid(), num, date:today(), clientId:cli.id, payMode:"comptant", dueDate:null,
       lines, status:"pending", delivered:false, payments:[], createdBy:(me().name+" (web)"),
       webRef:wo.ref, note:wo.note||"", deliveryMode:(wo.delivery||"delivery"), deliveryAddr:(wo.zone||""), deliveryPhone:(wo.client_phone||cli.phone||"") });
@@ -5955,7 +6388,7 @@ function bindApp(){
   if(coLogoRm) coLogoRm.onclick = ()=>{ pendingLogo=""; const prev=el("co-logo-preview"); if(prev) prev.innerHTML='<span style="color:#bbb;font-size:22px">D</span>'; toast("Logo retiré — cliquez sur Enregistrer"); };
   const coSave = el("co-save");
   const pubCat = el("pub-catalog");
-  if(pubCat) pubCat.onclick = async ()=>{ await publishPublicCatalog(); toast("Catalogue public publié ✓ — le portail n'expose plus le blob complet"); };
+  if(pubCat) pubCat.onclick = async ()=>{ await publishPublicCatalog(true); _invPubMap = {}; publishPortalInvoices(); toast("Catalogue public publié ✓ — le portail n'expose plus le blob complet"); };
   // ===== Authentification administrateur (Firebase e-mail) =====
   const admLogin = el("adm-login");
   if(admLogin) admLogin.onclick = async ()=>{
@@ -6066,7 +6499,7 @@ function bindApp(){
       r.onload = async ()=>{ try{ const d=JSON.parse(r.result);
         if(!d.products||!d.clients||!d.orders) throw 0;
         S=d; migrate(); log("Restauration depuis un fichier");
-        await save(); render(); toast("Données restaurées ✓");
+        await saveForce(); render(); toast("Données restaurées ✓");
       }catch(_){ toast("Fichier invalide"); } };
       r.readAsText(f);
     };
@@ -6074,7 +6507,7 @@ function bindApp(){
       if(!confirm("Effacer TOUTES les données (y compris les comptes) ? Irréversible."))return;
       if(!confirm("Vraiment sûr ? Exportez d'abord une sauvegarde."))return;
       S={version:9, users:[], products:[], clients:[], orders:[], expenses:[], suppliers:[], purchases:[], campaigns:[], employees:[], announcements:[], promos:[], objectives:{}, settings:{tvaRate:18,tvaEnabled:true,pricesTTC:true,ninea:"",rccm:"",loyaltyEnabled:true,loyaltyRate:1,loyaltyPer:1000}, logs:[], seq:1, orderSeq:1, poSeq:1, invoiceSeq:1, clientSeq:1};
-      session=null; await save(); await saveSession(); render();
+      session=null; await saveForce(); await saveSession(); render();
     };
     const bkArch=el("bk-archive"); if(bkArch) bkArch.onclick=()=> archiveOrders(el("bk-arch-date").value);
     const bkArchs=el("bk-archives"); if(bkArchs) bkArchs.onclick=()=> openArchives();
