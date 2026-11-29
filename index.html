@@ -750,6 +750,21 @@ const localStore = (() => {
   }
 })();
 
+/* Phase 3 : la copie hors ligne (base + saisies en attente) va dans IndexedDB (plusieurs centaines de Mo)
+   au lieu de localStorage (~5 Mo, saturé dès ~2,5 Mo de données). Repli automatique sur localStorage. */
+(function(){
+  const BIG = new Set([KEY+"-cache", KEY+"-pending"]);
+  let dbp = null;
+  const open = ()=> dbp || (dbp = new Promise((res, rej)=>{
+    try{ const r = indexedDB.open("distrivia-gestion", 1);
+      r.onupgradeneeded = ()=>{ r.result.createObjectStore("kv"); };
+      r.onsuccess = ()=>res(r.result); r.onerror = ()=>rej(r.error); }catch(e){ rej(e); } }));
+  const tx = (mode, fn)=> open().then(db=>new Promise((res, rej)=>{ const t=db.transaction("kv", mode); const st=t.objectStore("kv"); const q=fn(st); t.oncomplete=()=>res(q&&q.result); t.onerror=()=>rej(t.error); }));
+  const g = localStore.get, st = localStore.set, d = localStore.del;
+  localStore.get = async k=>{ if(!BIG.has(k)) return g(k); try{ const v = await tx("readonly", s=>s.get(k)); if(v!==undefined && v!==null) return v; }catch(e){} return g(k); };
+  localStore.set = async (k, v)=>{ if(!BIG.has(k)) return st(k, v); try{ await tx("readwrite", s=>s.put(v, k)); try{ window.localStorage.removeItem(k); }catch(e){} }catch(e){ return st(k, v); } };
+  localStore.del = async k=>{ if(BIG.has(k)){ try{ await tx("readwrite", s=>s.delete(k)); }catch(e){} } return d(k); };
+})();
 const FB = window.DISTRIVIA_FB || { ok:false };
 const store = {
   // mode affiché : firebase si configuré, sinon le stockage local détecté
@@ -839,6 +854,114 @@ function compressImage(file, maxSize, quality){
     };
     reader.onerror=reject; reader.readAsDataURL(file);
   });
+}
+
+
+/* ================== PHASE 3 — MOUVEMENTS DE STOCK, ENTREPÔTS, RÉSERVÉ (A-14) ==================
+   Toute variation de stock passe par stockMove() : la quantité du produit change ET une ligne datée,
+   signée, typée est ajoutée à S.stockMoves. Le stock par entrepôt = somme des mouvements de cet entrepôt.
+   Le stock existant est repris en « solde d'ouverture » (aucune quantité modifiée). */
+const MOVE_TYPES = { ouverture:"Solde d'ouverture", achat:"Réception d'achat", reception:"Réception directe", vente:"Livraison client",
+  comptoir:"Vente comptoir", annulation:"Retour (commande annulée)", correction:"Correction de commande", creation:"Stock initial",
+  import:"Import", inventaire:"Inventaire / ajustement", transfert:"Transfert" };
+function warehouses(){
+  if(!S.settings) S.settings={};
+  if(!Array.isArray(S.settings.warehouses) || !S.settings.warehouses.length) S.settings.warehouses=[{ id:"principal", name:"Entrepôt principal" }];
+  return S.settings.warehouses;
+}
+function whName(id){ const w=warehouses().find(w=>w.id===id); return w?w.name:(id||"Entrepôt principal"); }
+function ensureStockMoves(){
+  if(!Array.isArray(S.stockMoves)) S.stockMoves=[];
+  if(S.settings && S.settings.stockMovesInit) return false;
+  const has = new Set(S.stockMoves.map(m=>m.productId));
+  let n=0;
+  (S.products||[]).forEach(p=>{ const q=+p.stock||0; if(q && !has.has(p.id)){ S.stockMoves.push({ id:nid(), date:today(), ts:now(), productId:p.id, qty:q, type:"ouverture", wh:"principal", by:"Reprise automatique", ref:"" }); n++; } });
+  warehouses(); S.settings.stockMovesInit = today();
+  return n>0 || true;
+}
+/* qty > 0 : entrée ; qty < 0 : sortie. Retourne la quantité réellement appliquée (le stock ne passe jamais sous 0). */
+function stockMove(p, qty, type, ref, note, wh){
+  if(!p) return 0;
+  if(!Array.isArray(S.stockMoves)) S.stockMoves=[];
+  const before = +p.stock||0;
+  const after = Math.max(0, before + (+qty||0));
+  const applied = after - before;
+  p.stock = after;
+  if(applied!==0) S.stockMoves.push({ id:nid(), date:today(), ts:now(), productId:p.id, qty:applied, type, ref:ref||"", note:note||"", wh:wh||"principal", by:(me()&&me().name)||"" });
+  return applied;
+}
+function stockByWh(p){
+  const out={}; warehouses().forEach(w=>out[w.id]=0);
+  let opened=false;   // un seul solde d'ouverture par produit (protège contre une reprise faite deux fois en parallèle)
+  (S.stockMoves||[]).slice().sort((x,y)=>x.id-y.id).forEach(m=>{ if(m.productId!==p.id) return; if(m.type==="ouverture"){ if(opened) return; opened=true; } const k=m.wh||"principal"; out[k]=(out[k]||0)+(+m.qty||0); });
+  return out;
+}
+function reservedQty(p){
+  let r=0; (S.orders||[]).forEach(o=>{ if(o.status==="cancelled" || o.delivered) return; (o.lines||[]).forEach(l=>{ if(l.productId===p.id) r+=(+l.qty||0); }); });
+  return r;
+}
+function availableQty(p){ return (+p.stock||0) - reservedQty(p); }
+function movesTableHTML(list, withProduct){
+  if(!list.length) return `<p class="muted">Aucun mouvement enregistré.</p>`;
+  return `<div class="tablewrap"><table><tr><th>Date</th>${withProduct?"<th>Produit</th>":""}<th>Type</th><th>Entrepôt</th><th class="num">Quantité</th><th>Référence</th><th>Par</th></tr>
+    ${list.map(m=>`<tr><td class="muted">${esc(frDateTime(m.ts||m.date))}</td>${withProduct?`<td>${esc(prodName(m.productId)||"—")}</td>`:""}<td>${esc(MOVE_TYPES[m.type]||m.type)}${m.note?` <span class="muted">— ${esc(m.note)}</span>`:""}</td><td>${esc(whName(m.wh))}</td><td class="num" style="color:${m.qty<0?"var(--rouge)":"var(--vert)"};font-weight:700">${m.qty>0?"+":""}${m.qty}</td><td>${esc(m.ref||"")}</td><td class="muted">${esc(m.by||"")}</td></tr>`).join("")}
+  </table></div>`;
+}
+/* Inventaire : quantité comptée dans un entrepôt → mouvement d'ajustement */
+function openInventory(pid){
+  if(!can("products_manage") && !can("stock_receive")) return toast("Droit insuffisant");
+  const p=S.products.find(x=>x.id===+pid); if(!p) return;
+  const byWh=stockByWh(p);
+  openModal(`<h3>Inventaire — ${esc(p.name)}</h3>
+    <p class="muted">Saisissez la quantité réellement comptée. L'écart est enregistré comme mouvement d'ajustement.</p>
+    <label>Entrepôt</label><select id="inv-wh">${warehouses().map(w=>`<option value="${esc(w.id)}">${esc(w.name)} (théorique : ${byWh[w.id]||0})</option>`).join("")}</select>
+    <label>Quantité comptée</label><input id="inv-qty" type="number" min="0" step="1" value="${byWh[warehouses()[0].id]||0}">
+    <label>Motif</label><select id="inv-why"><option>Inventaire périodique</option><option>Casse / produit abîmé</option><option>Perte / vol</option><option>Erreur de saisie</option><option>Autre</option></select>
+    <div class="row" style="margin-top:14px;gap:8px"><button class="btn" id="inv-ok">Enregistrer l'ajustement</button><button class="btn ghost" onclick="closeModal()">Annuler</button></div>`);
+  el("inv-wh").onchange=()=>{ el("inv-qty").value = stockByWh(p)[el("inv-wh").value]||0; };
+  el("inv-ok").onclick=async ()=>{
+    const wh=el("inv-wh").value, counted=Math.round(+el("inv-qty").value), why=el("inv-why").value;
+    if(!(counted>=0)) return toast("Quantité invalide");
+    const diff = counted - (stockByWh(p)[wh]||0);
+    if(!diff){ closeModal(); return toast("Aucun écart ✓"); }
+    const applied = stockMove(p, diff, "inventaire", "", why, wh);
+    log("Inventaire "+p.name+" ("+whName(wh)+") : "+(applied>0?"+":"")+applied+" — "+why);
+    await save(); closeModal(); render(); toast("Ajustement enregistré : "+(applied>0?"+":"")+applied);
+  };
+}
+/* Transfert entre entrepôts : sortie d'un côté, entrée de l'autre, stock total inchangé */
+function openTransfer(pid){
+  if(!can("products_manage") && !can("stock_receive")) return toast("Droit insuffisant");
+  const p=S.products.find(x=>x.id===+pid); if(!p) return;
+  if(warehouses().length<2) return toast("Créez d'abord un second entrepôt (onglet Produits & Stock)");
+  const byWh=stockByWh(p);
+  const opts=sel=>warehouses().map((w,i)=>`<option value="${esc(w.id)}" ${i===sel?"selected":""}>${esc(w.name)} (${byWh[w.id]||0})</option>`).join("");
+  openModal(`<h3>Transfert — ${esc(p.name)}</h3>
+    <div class="grid2"><div><label>De</label><select id="tr-from">${opts(0)}</select></div><div><label>Vers</label><select id="tr-to">${opts(1)}</select></div></div>
+    <label>Quantité</label><input id="tr-qty" type="number" min="1" step="1" value="1">
+    <div class="row" style="margin-top:14px;gap:8px"><button class="btn" id="tr-ok">Transférer</button><button class="btn ghost" onclick="closeModal()">Annuler</button></div>`);
+  el("tr-ok").onclick=async ()=>{
+    const from=el("tr-from").value, to=el("tr-to").value, q=Math.round(+el("tr-qty").value);
+    if(from===to) return toast("Choisissez deux entrepôts différents");
+    if(!(q>0)) return toast("Quantité invalide");
+    if(q>(stockByWh(p)[from]||0)) return toast("Quantité supérieure au stock de "+whName(from));
+    if(!Array.isArray(S.stockMoves)) S.stockMoves=[];
+    const ref="TR-"+Date.now().toString(36).toUpperCase(), by=(me()&&me().name)||"";
+    S.stockMoves.push({ id:nid(), date:today(), ts:now(), productId:p.id, qty:-q, type:"transfert", ref, note:"vers "+whName(to), wh:from, by });
+    S.stockMoves.push({ id:nid(), date:today(), ts:now(), productId:p.id, qty:q, type:"transfert", ref, note:"depuis "+whName(from), wh:to, by });
+    log("Transfert "+p.name+" : "+q+" de "+whName(from)+" vers "+whName(to));
+    await save(); closeModal(); render(); toast("Transfert enregistré ✓");
+  };
+}
+window.openInventory=openInventory; window.openTransfer=openTransfer;
+function stockPanelHTML(){
+  const moves=(S.stockMoves||[]).slice().sort((a,b)=>String(b.ts||b.date).localeCompare(String(a.ts||a.date))).slice(0,300);
+  const whs=warehouses();
+  return `<div class="panel"><h3>Entrepôts</h3>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${whs.map(w=>{ let tot=0; (S.products||[]).forEach(p=>tot+=stockByWh(p)[w.id]||0); return `<span class="badge ok" style="font-size:13px;padding:6px 10px">${esc(w.name)} · ${tot} unités</span>`; }).join("")}</div>
+    ${isAdmin()?`<div class="row" style="margin-top:10px;gap:8px"><input id="wh-new" placeholder="Nom du nouvel entrepôt (ex. Dépôt Pikine)" style="max-width:320px"><button class="btn sm" id="wh-add">Ajouter l'entrepôt</button></div>`:""}
+  </div>
+  <div class="panel"><h3>Journal des mouvements de stock</h3><p class="muted" style="margin-top:0">${(S.stockMoves||[]).length} mouvement(s). Chaque entrée, sortie, correction ou ajustement est tracé, daté et signé.</p>${movesTableHTML(moves, true)}</div>`;
 }
 
 /* ================== AUTH ================== */
@@ -1091,7 +1214,7 @@ var DistriviaMerge = (function(){
    qu'avant : versements, stock, anti double encaissement).
    Migration automatique au premier chargement : distrivia/etat est recopié, puis GELÉ (gardé en secours). */
 var StoreV2 = (function(){
-  const SECTIONS = ["orders","clients","products","suppliers","purchases","expenses","quotes","campaigns","employees","announcements","promos","cashMoves","cashSessions"];
+  const SECTIONS = ["orders","clients","products","suppliers","purchases","expenses","quotes","campaigns","employees","announcements","promos","cashMoves","cashSessions","stockMoves"];
   const BUCKET = { products:10 };
   const SHARD_MAX = 900*1024;                 // marge sous la limite de 1 Mo par document
   const META = ()=>firebase.firestore().collection("erp").doc("meta");
@@ -1359,6 +1482,7 @@ async function loadAll(){
   }
   // Toute première utilisation (base Firebase vide) : on y écrit l'état initial
   if (FB.ok && firstUse){ try{ await save(); }catch(e){} }
+  try{ if(S.users && S.users.length && !(S.settings&&S.settings.stockMovesInit) && (!FB.ok || (session && isAdmin()))){ ensureStockMoves(); if(FB.ok) setTimeout(()=>save(), 800); } }catch(e){ console.warn("stockMoves:", e); }
   if (FB.ok) session = window.__staffSession || null;      // phase 1 : session = compte Firebase vérifié
   else { try{ const rs = await store.get(KEY_SESSION); if(rs) session = JSON.parse(rs); }catch(e){} }
   if (session && !me()) session = null;
@@ -2688,11 +2812,12 @@ function vProducts(){
       <td><b><a href="#" data-pdetail="${p.id}" style="color:var(--bleu);cursor:pointer">${esc(p.name)}</a></b></td><td class="muted">${esc(p.family)}</td>
       <td class="num">${fmt(p.cost)}</td><td class="num">${fmt(p.price)}</td><td class="num">${mg} %</td>
       <td class="num"><b>${p.stock}</b></td>
-      <td>${(+p.stock||0)<=0?'<span class="badge alert">RUPTURE</span>':(+p.stock||0)<=(+(p.alert??p.min)||0)?'<span class="badge pending">BAS</span>':'<span class="badge ok">OK</span>'}</td>
+      <td>${reservedQty(p)?`<div class="muted" style="font-size:11.5px;white-space:nowrap">réservé ${reservedQty(p)} · dispo ${availableQty(p)}</div>`:""}${(+p.stock||0)<=0?'<span class="badge alert">RUPTURE</span>':(+p.stock||0)<=(+(p.alert??p.min)||0)?'<span class="badge pending">BAS</span>':'<span class="badge ok">OK</span>'}</td>
       ${sr?`<td><div class="row"><input type="number" min="1" style="width:64px" id="rcv-${p.id}" placeholder="qté"><button class="btn sm b" data-rcv="${p.id}">+ Stock</button></div></td>`:""}
       ${pm?`<td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm ghost" data-pimg="${p.id}" title="Photo (fichier)">Photo</button><button class="btn sm ghost" data-pimgurl="${p.id}" title="Lien image (URL)">Lien</button><button class="del" data-delp="${p.id}" title="Supprimer">✕</button></div></td>`:""}</tr>`;
     }).join("") : `<tr><td colspan="10" class="empty">Aucun produit.</td></tr>`}
-  </table></div></div>`;
+  </table></div></div>
+  ${stockPanelHTML()}`;
 }
 
 function vClients(){
@@ -2761,7 +2886,7 @@ function applyPurchaseStock(p){
     const qty=+l.qty||0; if(qty<=0) return;
     const lineCost=+l.cost||0;
     if(lineCost>0){ const oldQ=Math.max(0,+prod.stock||0), oldC=+prod.cost||0, newQ=oldQ+qty; prod.cost = newQ>0 ? Math.round((oldQ*oldC + qty*lineCost)/newQ) : lineCost; }
-    prod.stock=(+prod.stock||0)+qty; units+=qty;
+    stockMove(prod, qty, "achat", p.num||"", (p.supplierName||""), p.wh||"principal"); units+=qty;
   });
   p.stockApplied=true; p.received=true; p.receivedAt=today(); if(p.status!=="Reçu") p.status="Reçu";
   return units;
@@ -4206,7 +4331,7 @@ async function deliverOrder(id){
   // Point 6 : on ne peut pas livrer plus que le stock disponible
   for(const l of o.lines){ const p=S.products.find(p=>p.id===l.productId);
     if(p && p.stock<l.qty){ return toast("Stock insuffisant : "+p.name+" ("+p.stock+" en stock, "+l.qty+" demandés). Réapprovisionnez d'abord."); } }
-  o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) p.stock=Math.max(0,p.stock-l.qty); });
+  o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockMove(p, -l.qty, "vente", o.num); });
   o.delivered=true; o.deliveredDate=today(); o.deliveredBy=me().name;
   refreshStatus(o);
   log("Commande livrée : "+o.num);
@@ -4300,7 +4425,7 @@ function cancelOrderWithReason(orderId){
   el("cobg").onclick=e=>{ if(e.target.id==="cobg") el("confirm").innerHTML=""; };
   el("co-ok").onclick=async ()=>{
     const reason = sel.value==="Autre" ? (other.value.trim()||"Autre") : sel.value;
-    if(o.delivered){ o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) p.stock+=l.qty; }); }
+    if(o.delivered){ o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockMove(p, +l.qty, "annulation", o.num, reason); }); }
     o.status="cancelled"; o.delivered=false; o.cancelReason=reason; o.cancelledBy=me().name; o.cancelledAt=now();
     log("Commande ANNULÉE : "+o.num+" — "+reason);
     el("confirm").innerHTML=""; await save(); render(); closeModal(); toast("Commande "+o.num+" annulée");
@@ -4558,8 +4683,16 @@ function recProductPage(id){
   const A=[];
   if(can("products_manage")) A.push(`<button class="btn ghost" data-md-pedit="${p.id}">Modifier le produit</button>`);
 
+  const byWh = stockByWh(p), resv = reservedQty(p);
+  const whSection = `<div class="recgrid">${warehouses().map(w=>`<div class="recfield"><div class="reclbl">${esc(w.name)}</div><div class="recval"><b>${byWh[w.id]||0}</b></div></div>`).join("")}
+    <div class="recfield"><div class="reclbl">Réservé (commandes non livrées)</div><div class="recval">${resv}</div></div>
+    <div class="recfield"><div class="reclbl">Disponible à la vente</div><div class="recval"><b style="color:${availableQty(p)<0?"var(--rouge)":"var(--vert)"}">${availableQty(p)}</b></div></div></div>
+    ${(can("products_manage")||can("stock_receive"))?`<div class="row" style="margin-top:12px;gap:8px"><button class="btn sm" onclick="openInventory(${p.id})">Inventaire / ajustement</button><button class="btn sm ghost" onclick="openTransfer(${p.id})">Transférer entre entrepôts</button></div>`:""}`;
+  const movesSection = movesTableHTML((S.stockMoves||[]).filter(m=>m.productId===p.id).sort((a,b)=>String(b.ts||b.date).localeCompare(String(a.ts||a.date))).slice(0,100), false);
   const sum=[
     {k:"En stock", v:String(p.stock), cls:stockLow?"due":""},
+    {k:"Réservé", v:String(resv)},
+    {k:"Disponible", v:String(availableQty(p)), cls:availableQty(p)<0?"due":""},
     {k:"Valeur du stock", v:fmt(p.stock*(p.cost||0))},
     {k:"Quantité vendue", v:String(qtyVendue)},
     {k:"CA généré", v:fmt(caGen), cls:"total"},
@@ -4567,7 +4700,7 @@ function recProductPage(id){
   ];
   const pstatus = stockLow ? {label:"Stock bas", kind:"bad"} : {label:"En stock", kind:"ok"};
   return recShell({ type:"product", id:p.id, title:p.name, sub:esc(p.family||""), status:pstatus, actions:A,
-    sections:[ {title:"Informations principales", html:infoSection}, {title:"Ventes récentes", html:histSection} ],
+    sections:[ {title:"Informations principales", html:infoSection}, {title:"Stock par entrepôt", html:whSection}, {title:"Mouvements de stock", html:movesSection}, {title:"Ventes récentes", html:histSection} ],
     summary:sum, summaryTitle:"Performance" });
 }
 
@@ -5392,7 +5525,7 @@ async function posValidate(){
     const due = new Date(); due.setDate(due.getDate()+30);
     const o = { id:nid(), num, date:today(), clientId:c.id, payMode:(paid<total?"credit":"comptant"), dueDate:(paid<total?due.toISOString().slice(0,10):null),
       lines, status:"pending", delivered:true, deliveredDate:today(), deliveredBy:me().name, payments:[], createdBy:me().name, channel:"comptoir", deliveryMode:"pickup" };
-    lines.forEach(l=>{ const p=S.products.find(x=>x.id===l.productId); p.stock=Math.max(0,(+p.stock||0)-l.qty); });
+    lines.forEach(l=>{ const p=S.products.find(x=>x.id===l.productId); stockMove(p, -l.qty, "comptoir", num); });
     let pay=null;
     if(paid>0){ pay={ id:nid(), date:today(), amount:paid, method:posState.method, by:me().name, ts:now() }; if(posState.method==="Espèces" && recv>=paid){ pay.received=recv; pay.change=recv-paid; } o.payments.push(pay); }
     refreshStatus(o);
@@ -7119,7 +7252,7 @@ Sac poubelle 100L (rouleau x10)	Hygiène	1800	2600	0	30"></textarea>
   };
   el("imp-go").onclick=async ()=>{
     if(!parsed.length) return;
-    parsed.forEach(p=> S.products.push({ id:nid(), name:p.name, family:p.family, cost:p.cost, price:p.price, stock:p.stock, alert:p.alert, img:p.img||null }));
+    parsed.forEach(p=>{ const np={ id:nid(), name:p.name, family:p.family, cost:p.cost, price:p.price, stock:0, alert:p.alert, img:p.img||null }; S.products.push(np); if(+p.stock) stockMove(np, +p.stock, "import", "", "Import de fichier"); });
     log("Import catalogue : "+parsed.length+" produits");
     await save(); closeModal(); render(); toast(parsed.length+" produits importés ✓");
   };
@@ -7543,7 +7676,8 @@ function bindApp(){
   if(pAdd) pAdd.onclick = async ()=>{
     const name = el("p-name").value.trim(); if(!name) return toast("Nom du produit requis");
     const imgUrl = (el("p-imgurl")&&el("p-imgurl").value.trim())||"";
-    S.products.push({ id:nid(), name, family:el("p-fam").value, cost:+el("p-cost").value||0, price:+el("p-price").value||0, stock:+el("p-stock").value||0, alert:+el("p-alert").value||0, img: pendingImg || imgUrl || null });
+    S.products.push({ id:nid(), name, family:el("p-fam").value, cost:+el("p-cost").value||0, price:+el("p-price").value||0, stock:0, alert:+el("p-alert").value||0, img: pendingImg || imgUrl || null });
+    { const np=S.products[S.products.length-1], q0=+el("p-stock").value||0; if(q0) stockMove(np, q0, "creation", "", "Stock initial à la création"); }
     log("Produit créé : "+name);
     await save(); render(); toast("Produit ajouté ✓");
   };
@@ -7577,7 +7711,7 @@ function bindApp(){
   document.querySelectorAll("[data-rcv]").forEach(b=> b.onclick = async ()=>{
     const id=+b.dataset.rcv, q=+el("rcv-"+id).value;
     if(!q||q<1) return toast("Indiquez la quantité reçue");
-    const p=S.products.find(p=>p.id===id); p.stock+=q;
+    const p=S.products.find(p=>p.id===id); stockMove(p, q, "reception", "", "Réception directe");
     log("Réception stock : +"+q+" "+p.name);
     await save(); render(); toast("+"+q+" en stock ✓");
   });
@@ -7667,8 +7801,8 @@ function bindApp(){
         const o = S.orders.find(o=>o.id===editOrder.id);
         // Si déjà livrée : réajuster le stock (remettre l'ancien, retirer le nouveau)
         if(o.delivered){
-          o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) p.stock+=l.qty; });
-          draft.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) p.stock=Math.max(0,p.stock-l.qty); });
+          o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockMove(p, +l.qty, "correction", o.num, "annulation des anciennes lignes"); });
+          draft.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockMove(p, -l.qty, "correction", o.num, "nouvelles lignes"); });
         }
         o.clientId=draft.clientId; o.date=draft.date; o.payMode=draft.payMode; o.lines=draft.lines; o.dueDate=dueDate;
         o.tvaApplicable = draft.tvaApplicable!==false;
@@ -7907,6 +8041,13 @@ function bindApp(){
       const rows = snap.docs.map(d=>d.data()).map(a=>{ const t=a.at&&a.at.toDate?a.at.toDate():null; return `<tr><td class="muted">${t?frDateTime(t.toISOString()):""}</td><td><b>${esc(a.user||a.email||"")}</b></td><td>${esc(a.action||"")}</td></tr>`; }).join("");
       box.innerHTML = `<div class="tablewrap" style="max-height:420px;overflow:auto"><table><tr><th>Date (serveur)</th><th>Compte</th><th>Action</th></tr>${rows||'<tr><td colspan="3" class="empty">Aucune entrée.</td></tr>'}</table></div>`;
     }catch(e){ box.innerHTML = `<div class="alertbox">Lecture impossible (${esc((e&&e.code)||"erreur")}). Réservé aux administrateurs.</div>`; }
+  };
+  const whAdd = el("wh-add");
+  if(whAdd) whAdd.onclick = async ()=>{
+    const name=(el("wh-new").value||"").trim(); if(!name) return toast("Nom de l'entrepôt requis");
+    const id = name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || ("wh"+Date.now());
+    if(warehouses().some(w=>w.id===id)) return toast("Cet entrepôt existe déjà");
+    warehouses().push({ id, name }); log("Entrepôt créé : "+name); await save(); render(); toast("Entrepôt « "+name+" » créé ✓");
   };
   const uCancel = el("u-cancel");
   if(uCancel) uCancel.onclick = ()=>{ editUserId=null; render(); };
@@ -8446,6 +8587,8 @@ async function enterAsStaff(u){
     }
   }
   if(!me() || me().active===false){ try{ await firebase.auth().signOut(); }catch(e){} staffAuth={user:null,doc:null}; return showStaffLogin("Compte non rattaché à un utilisateur actif de Gestion."); }
+  // Phase 3 : reprise du stock existant en soldes d'ouverture (une seule fois, par un administrateur)
+  try{ if(!(S.settings && S.settings.stockMovesInit) && isAdmin()){ ensureStockMoves(); log("Mouvements de stock : reprise des soldes d'ouverture"); await save(); } }catch(e){ console.warn("stockMoves:", e); }
   log("Connexion"); render();
 }
 async function bootStaff(){
