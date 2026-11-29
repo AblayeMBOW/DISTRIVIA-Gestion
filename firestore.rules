@@ -1,0 +1,116 @@
+rules_version = '2';
+// ================================================================
+// DISTRIVIA — Règles Firestore v2 (phase 1, 29/11/2026)
+// Source de vérité versionnée : ce fichier (dépôt DISTRIVIA-Gestion).
+// Publication : console Firebase → Firestore → Règles → coller → Publier.
+//
+// Principe : plus aucun accès anonyme aux données internes.
+// - Personnel : compte Firebase e-mail/mot de passe + fiche staff/{uid} active,
+//   créée par un administrateur depuis Gestion → Utilisateurs.
+// - Propriétaire : e-mail listé dans isOwner() (secours, même sans fiche staff).
+// - Clients et fournisseurs du Portail : compte Firebase ; chacun ne lit que
+//   ses propres documents (client_id / supplier_id = son identifiant Firebase).
+// ================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn()    { return request.auth != null; }
+    function isEmailUser() { return signedIn() && request.auth.token.firebase.sign_in_provider == 'password'; }
+    function myEmail()     { return request.auth.token.email.lower(); }
+    function verified()    { return isEmailUser() && request.auth.token.email_verified == true; }
+    function isOwner()     { return isEmailUser() && myEmail() in ['mbow8383@gmail.com']; }
+    function staffPath()   { return /databases/$(database)/documents/staff/$(request.auth.uid); }
+    function isStaff()     { return isOwner() || (isEmailUser() && exists(staffPath()) && get(staffPath()).data.active == true); }
+    function isStaffAdmin(){ return isOwner() || (isStaff() && get(staffPath()).data.role == 'admin'); }
+    function mine(field)   { return signedIn() && resource.data[field] == request.auth.uid; }
+    function makesMine(field){ return isEmailUser() && request.resource.data[field] == request.auth.uid; }
+    function keepsOwner(field){ return request.resource.data[field] == resource.data[field]; }
+
+    // ===== PERSONNEL =====
+    match /staff/{uid} {
+      allow read: if isStaff() || (signedIn() && request.auth.uid == uid);
+      allow write: if isStaffAdmin();
+    }
+    // Annuaire de connexion : identifiant → e-mail technique (aucune donnée sensible)
+    match /staff_directory/{login} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isStaffAdmin();
+    }
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if isOwner() && request.auth.uid == uid;
+    }
+
+    // ===== GESTION — base principale (personnel uniquement) =====
+    match /distrivia/{docId}      { allow read, write: if isStaff(); }
+    match /distrivia_data/{docId} { allow read, write: if isStaff(); }
+
+    // ===== PORTAIL — publié par Gestion =====
+    match /portal_public/{id}       { allow read: if true; allow write: if isStaff(); }
+    match /portal_announcements/{id}{ allow read: if true; allow write: if isStaff(); }
+    match /portal_clientdata/{key} {
+      allow get: if isStaff() || (verified() && resource.data.ownerEmail == myEmail());
+      allow list: if false;
+      allow write: if isStaff();
+    }
+    match /portal_track/{key} { allow get: if true; allow list: if false; allow write: if isStaff(); }
+
+    // ===== PORTAIL — comptes (document = identifiant Firebase) =====
+    match /portal_clients/{uid} {
+      allow read: if isStaff() || (signedIn() && request.auth.uid == uid);
+      allow create: if isEmailUser() && request.auth.uid == uid && request.resource.data.email == myEmail();
+      allow update: if isStaff() || (signedIn() && request.auth.uid == uid && keepsOwner('email'));
+      allow delete: if false;
+    }
+    match /portal_suppliers/{uid} {
+      allow read: if isStaff() || (signedIn() && request.auth.uid == uid);
+      allow create: if isEmailUser() && request.auth.uid == uid && request.resource.data.email == myEmail();
+      allow update: if isStaff() || (signedIn() && request.auth.uid == uid && keepsOwner('email'));
+      allow delete: if false;
+    }
+
+    // ===== PORTAIL — échanges (chacun ne voit que les siens) =====
+    match /portal_orders/{id} {
+      allow read: if isStaff() || mine('client_id');
+      allow create: if verified() && makesMine('client_id') && request.resource.data.status == 'new';
+      allow update, delete: if isStaff();
+    }
+    match /portal_devis/{id} {
+      allow read: if isStaff() || mine('client_id');
+      allow create: if verified() && makesMine('client_id');
+      allow update: if isStaff() || (mine('client_id') && keepsOwner('client_id'));
+      allow delete: if isStaff();
+    }
+    match /portal_appointments/{id} {
+      allow read: if isStaff() || mine('client_id');
+      allow create: if isEmailUser() && makesMine('client_id');
+      allow update: if isStaff() || (mine('client_id') && keepsOwner('client_id'));
+      allow delete: if isStaff();
+    }
+    match /portal_quotes/{id} {
+      allow read: if isStaff() || mine('supplier_id');
+      allow create: if isEmailUser() && makesMine('supplier_id');
+      allow update, delete: if isStaff();
+    }
+    match /portal_threads/{tid} {
+      allow read: if isStaff() || (signedIn() && (tid == 'c_' + request.auth.uid || tid == 's_' + request.auth.uid));
+      allow create, update: if isStaff() || (isEmailUser() && (tid == 'c_' + request.auth.uid || tid == 's_' + request.auth.uid));
+      allow delete: if false;
+    }
+    match /portal_claims/{id} { allow read, update: if isStaff(); allow create: if isEmailUser(); allow delete: if false; }
+
+    // ===== WORKSPACE — personnel uniquement =====
+    match /ws_messages/{id}      { allow read, create, update: if isStaff(); allow delete: if false; }
+    match /ws_tasks/{id}         { allow read, write: if isStaff(); }
+    match /ws_approvals/{id}     { allow read, write: if isStaff(); }
+    match /ws_announcements/{id} { allow read, write: if isStaff(); }
+    match /ws_leave/{id}         { allow read, write: if isStaff(); }
+    match /ws_objectives/{id}    { allow read, write: if isStaff(); }
+    match /ws_presence/{id}      { allow read, write: if isStaff(); }
+    match /ws_attendance/{id}    { allow read, write: if isStaff(); }
+    match /ws_expenses/{id}      { allow read, write: if isStaff(); }
+
+    // Tout le reste est refusé.
+  }
+}

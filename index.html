@@ -450,12 +450,8 @@ if (FB_OK) {
     fbDoc = firebase.firestore().collection("distrivia").doc(FB_DOCID);
     // Connexion : on restaure d'abord une éventuelle session admin (e-mail) persistée.
     // L'anonyme n'est utilisé QUE s'il n'y a aucune session — sinon il l'écraserait.
-    if (firebase.auth) {
-      const _u = firebase.auth().onAuthStateChanged(u=>{
-        _u();
-        if(!u) firebase.auth().signInAnonymously().catch(e=>console.warn("Auth anonyme:", e && e.code));
-      });
-    }
+    // Phase 1 : plus de connexion anonyme. Les données ne sont lues qu'après connexion
+    // d'un compte du personnel (Firebase e-mail / mot de passe), voir bootStaff().
   } catch(e){ console.error("Firebase init:", e); }
 }
 window.DISTRIVIA_FB = {
@@ -594,6 +590,15 @@ window.DISTRIVIA_FB = {
 
 <script>
 "use strict";
+/* ===== Graphiques : un canevas réutilisé (double rendu rapproché) détruit d'abord l'ancien graphique
+   — évite l'erreur Chart.js « Canvas is already in use » et les graphiques figés. ===== */
+(function(){
+  try{
+    const _C = window.Chart; if(!_C || !_C.getChart) return;
+    const W = function(item, cfg){ try{ const ex=_C.getChart(item); if(ex) ex.destroy(); }catch(e){} return new _C(item, cfg); };
+    Object.setPrototypeOf(W, _C); W.prototype = _C.prototype; window.Chart = W;
+  }catch(e){}
+})();
 /* ===== Garde universelle anti double-clic (anti-doublon) =====
    Bloque un second clic sur le MÊME bouton pendant 1,2 s, en phase capture,
    avant tout gestionnaire. Complète les verrous spécifiques des formulaires. */
@@ -1053,7 +1058,8 @@ async function loadAll(){
   }
   // Toute première utilisation (base Firebase vide) : on y écrit l'état initial
   if (FB.ok && firstUse){ try{ await save(); }catch(e){} }
-  try{ const rs = await store.get(KEY_SESSION); if(rs) session = JSON.parse(rs); }catch(e){}
+  if (FB.ok) session = window.__staffSession || null;      // phase 1 : session = compte Firebase vérifié
+  else { try{ const rs = await store.get(KEY_SESSION); if(rs) session = JSON.parse(rs); }catch(e){} }
   if (session && !me()) session = null;
   render();
   // QR agent : ?fac=FAC-XXXX → ouvre directement la facture une fois connecté
@@ -1278,6 +1284,7 @@ function clientInvoicesPayload(cli){
     lines:(o.lines||[]).map(l=>({ name:lineName(l), qty:+l.qty||0, price:+l.price||0, productId:l.productId }))
   })).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")) || String(b.num).localeCompare(String(a.num)));
   return {
+    ownerEmail: String(cli.email||"").trim().toLowerCase(),   // phase 1 : seul ce compte (e-mail vérifié) peut lire ce document
     client:{ name:cli.name||"", matricule:cli.matricule||"", type:cli.type||"", phone:cli.phone||"", zone:cli.zone||"" },
     company:{ ninea:settings.ninea||"", rccm:settings.rccm||"", tvaEnabled:settings.tvaEnabled, tvaRate:settings.tvaRate||0 },
     invoices,
@@ -2900,11 +2907,12 @@ function vUsers(){
     </div>
   </div>
   <div class="panel"><h3>Comptes</h3><div class="tablewrap"><table>
-    <tr><th>Nom</th><th>Identifiant</th><th>Rôle</th><th>Droits</th><th>Statut</th><th></th></tr>
+    <tr><th>Nom</th><th>Identifiant</th><th>Rôle</th><th>Droits</th><th>Statut</th>${FB.ok?"<th>Accès sécurisé</th>":""}<th></th></tr>
     ${S.users.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.login)}</td>
       <td>${x.role==="admin"?'<span class="badge admin">Admin</span>':'<span class="badge emp">Employé</span>'}</td>
       <td class="muted">${x.role==="admin"?"Tous les droits":PERMS.filter(([k])=>x.perms&&x.perms[k]).map(([,l])=>l).join(", ")||"Lecture seule"}</td>
       <td>${x.active===false?'<span class="badge off">Désactivé</span>':'<span class="badge ok">Actif</span>'}</td>
+      ${FB.ok?`<td>${x.authUid?'<span class="badge ok">Créé</span>':'<span class="badge pending">À créer</span> <span class="muted" style="font-size:12px">Modifier → mot de passe</span>'}</td>`:""}
       <td class="row">
         <button class="btn sm ghost" data-uedit="${x.id}">Modifier</button>
         ${x.id!==me().id?`<button class="btn sm ${x.active===false?"b":""}" style="${x.active!==false?"background:var(--rouge)":""}" data-utoggle="${x.id}">${x.active===false?"Réactiver":"Désactiver"}</button>`:""}
@@ -4535,6 +4543,16 @@ function openProfile(){
     <div class="row" style="margin-top:14px"><button class="btn" id="pf-save">Changer mon mot de passe</button><button class="btn ghost" onclick="closeModal()">Fermer</button></div>`);
   el("pf-save").onclick = async ()=>{
     const old=el("pf-old").value, n1=el("pf-new").value, n2=el("pf-new2").value;
+    if(FB.ok && firebase.auth().currentUser){
+      if(n1.length<8) return toast("Nouveau mot de passe : 8 caractères minimum");
+      if(n1!==n2) return toast("Les mots de passe ne correspondent pas");
+      try{
+        const cu = firebase.auth().currentUser;
+        await cu.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(cu.email, old));
+        await cu.updatePassword(n1);
+      }catch(e){ return toast(authErrMsg(e)); }
+      log("Mot de passe changé (profil)"); await save(); closeModal(); return toast("Mot de passe mis à jour ✓");
+    }
     const h = await sha256(u.salt+old);
     if(h!==u.hash) return toast("Mot de passe actuel incorrect");
     if(n1.length<4) return toast("Nouveau mot de passe : 4 caractères minimum");
@@ -6768,8 +6786,9 @@ Sac poubelle 100L (rouleau x10)	Hygiène	1800	2600	0	30"></textarea>
 
 function render(){
   const root = el("root");
+  if (FB.ok && !(staffAuth && staffAuth.user)) { if(!el("sl-go")) showStaffLogin(); return; }
   if (!S.users.length) { root.innerHTML = vSetup(); bindSetup(); return; }
-  if (!session || !me()) { root.innerHTML = vLogin(); bindLogin(); return; }
+  if (!session || !me()) { if(FB.ok){ showStaffLogin(); return; } root.innerHTML = vLogin(); bindLogin(); return; }
   route = parseRoute();
   if (route) { root.innerHTML = chrome(renderRecordPage(route)); bindApp(); bindRecordPage(route); setTimeout(refreshWebBadge, 20); updateDbBanner(); window.scrollTo(0,0); return; }
   if (isMobileG()) { return renderMobileG(); }
@@ -6949,6 +6968,7 @@ function bindSetup(){
     const salt = Math.random().toString(36).slice(2,10);
     S.users.push({ id:nid(), name, login, salt, hash:await sha256(salt+p1), role:"admin", perms:{}, active:true });
     session = { userId:S.users[0].id };
+    if(FB.ok && staffAuth.user){ const a=S.users[0]; a.authUid=staffAuth.user.uid; a.authEmail=String(staffAuth.user.email||"").toLowerCase(); await syncStaffDoc(a); }
     log("Compte administrateur créé");
     await save(); await saveSession(); render(); toast("Bienvenue, "+name+" ✓");
   };
@@ -6971,7 +6991,9 @@ function bindLogin(){
 
 function bindApp(){
   document.querySelectorAll("nav button").forEach(b=> b.onclick = ()=>{ exitRecord(); tab=b.dataset.tab; searchQ=""; render(); });
-  const lo = el("logout"); if(lo) lo.onclick = async ()=>{ log("Déconnexion"); await save(); session=null; await saveSession(); render(); };
+  const lo = el("logout"); if(lo) lo.onclick = async ()=>{ log("Déconnexion"); await save(); session=null; await saveSession();
+    if(FB.ok){ try{ await firebase.auth().signOut(); }catch(e){} staffAuth={user:null,doc:null}; window.__staffSession=null; return showStaffLogin(); }
+    render(); };
   const mp = el("myprofile"); if(mp) mp.onclick = openProfile;
   // Cartes KPI cliquables → navigation directe
   document.querySelectorAll("[data-gotab]").forEach(c=> c.onclick = ()=>{ const t=c.dataset.gotab; if(can(t)||["dash","orders","clients","products"].includes(t)){ tab=t; searchQ=""; render(); } });
@@ -7451,16 +7473,26 @@ function bindApp(){
     const dupe = S.users.find(u=>u.login===login && u.id!==editUserId);
     if(dupe) return toast("Identifiant déjà utilisé");
     const perms = {}; PERMS.forEach(([k])=>{ perms[k] = el("perm-"+k).checked; });
+    const minLen = FB.ok ? 8 : 4;
+    if(!/^[a-z0-9._-]{2,40}$/.test(login)) return toast("Identifiant : lettres minuscules, chiffres, point, tiret (2 à 40)");
     if(editUserId){
       const u = S.users.find(u=>u.id===editUserId);
+      const oldLogin = u.login;
+      if(pass && pass.length<minLen) return toast("Mot de passe : "+minLen+" caractères minimum");
       u.name=name; u.login=login; u.role=role; u.perms=perms;
-      if(pass){ if(pass.length<4) return toast("Mot de passe : 4 caractères minimum"); u.salt=Math.random().toString(36).slice(2,10); u.hash=await sha256(u.salt+pass); }
-      log("Utilisateur modifié : "+name);
-      editUserId=null; await save(); render(); toast("Compte mis à jour ✓");
+      if(pass){
+        if(FB.ok){ try{ await provisionStaff(u, pass); }catch(e){ return toast("Accès non créé : "+authErrMsg(e)); } }
+        else { u.salt=Math.random().toString(36).slice(2,10); u.hash=await sha256(u.salt+pass); }
+      } else await syncStaffDoc(u);
+      if(FB.ok && oldLogin!==login && u.authUid){ try{ await firebase.firestore().collection("staff_directory").doc(oldLogin).delete(); }catch(e){} }
+      log("Utilisateur modifié : "+name+(pass&&FB.ok?" (accès sécurisé créé)":""));
+      editUserId=null; await save(); render(); toast(pass&&FB.ok ? "Accès créé ✓ Identifiant : "+login : "Compte mis à jour ✓");
     } else {
-      if(pass.length<4) return toast("Mot de passe : 4 caractères minimum");
-      const salt = Math.random().toString(36).slice(2,10);
-      S.users.push({ id:nid(), name, login, salt, hash:await sha256(salt+pass), role, perms, active:true });
+      if(pass.length<minLen) return toast("Mot de passe : "+minLen+" caractères minimum");
+      const nu = { id:nid(), name, login, role, perms, active:true };
+      if(FB.ok){ try{ await provisionStaff(nu, pass); }catch(e){ return toast("Accès non créé : "+authErrMsg(e)); } }
+      else { nu.salt = Math.random().toString(36).slice(2,10); nu.hash = await sha256(nu.salt+pass); }
+      S.users.push(nu);
       log("Utilisateur créé : "+name+" ("+(role==="admin"?"admin":"employé")+")");
       await save(); render(); toast("Compte créé ✓ Transmettez l'identifiant et le mot de passe à "+name);
     }
@@ -7472,6 +7504,7 @@ function bindApp(){
     const u=S.users.find(u=>u.id===+b.dataset.utoggle);
     if(u.role==="admin" && u.active!==false && S.users.filter(x=>x.role==="admin"&&x.active!==false).length<=1) return toast("Impossible : il faut au moins un administrateur actif");
     u.active = u.active===false ? true : false;
+    await syncStaffDoc(u);                       // phase 1 : la désactivation coupe aussi l'accès à la base
     log((u.active?"Réactivation":"Désactivation")+" du compte : "+u.name);
     await save(); render();
   });
@@ -7783,9 +7816,8 @@ function bindApp(){
   const admLogout = el("adm-logout");
   if(admLogout) admLogout.onclick = async ()=>{
     if(!confirm("Repasser cet appareil en mode anonyme ? Si les règles renforcées sont déployées, Gestion ne pourra plus écrire les données depuis cet appareil.")) return;
-    try{ await firebase.auth().signOut(); await firebase.auth().signInAnonymously(); }catch(e){}
-    toast("Appareil repassé en mode anonyme");
-    render();
+    try{ await firebase.auth().signOut(); }catch(e){}
+    staffAuth={user:null,doc:null}; window.__staffSession=null; showStaffLogin("Déconnecté.");
   };
   // ===== Numérotation des documents =====
   const seqSave = el("seq-save");
@@ -7883,7 +7915,139 @@ function bindApp(){
   }
 }
 
-loadAll();
+/* ================== PHASE 1 — CONNEXION SÉCURISÉE DU PERSONNEL ==================
+   Chaque membre du personnel a un compte Firebase (e-mail technique <identifiant>@staff.distrivia.app,
+   ou e-mail réel pour le propriétaire). Les règles Firestore n'ouvrent la base qu'aux comptes listés
+   dans staff/{uid} (actifs) et au propriétaire. Aucune donnée n'est lue avant la connexion. */
+const STAFF_DOMAIN = "staff.distrivia.app";
+const OWNER_EMAILS = ["mbow8383@gmail.com"];          // identique à isOwner() dans firestore.rules
+let staffAuth = { user:null, doc:null };
+function isPasswordUser(u){ return !!(u && !u.isAnonymous && u.email); }
+function waitAuthState(){ return new Promise(res=>{ const un=firebase.auth().onAuthStateChanged(x=>{ un(); res(x); }); }); }
+async function readStaffDoc(uid){
+  try{ const s=await firebase.firestore().collection("staff").doc(uid).get({ source:"server" }); return s.exists ? s.data() : null; }
+  catch(e){ console.warn("staff:", e && e.code); return null; }
+}
+function staffDocFor(u, email){
+  return { userId:u.id, login:u.login, name:u.name, role:u.role==="admin"?"admin":"staff", active:u.active!==false,
+    email: email || u.authEmail || "", updated: new Date().toISOString() };
+}
+async function syncStaffDoc(u){
+  if(!FB.ok || !u || !u.authUid) return;
+  try{
+    await firebase.firestore().collection("staff").doc(u.authUid).set(staffDocFor(u), { merge:true });
+    if(u.login && u.authEmail) await firebase.firestore().collection("staff_directory").doc(u.login).set({ email:u.authEmail, updated:Date.now() });
+  }catch(e){ console.warn("syncStaff:", e); toast("Accès sécurisé non mis à jour ("+((e&&e.code)||"erreur")+")"); }
+}
+/* Crée le compte Firebase d'un membre du personnel SANS déconnecter l'administrateur
+   (instance Firebase secondaire, sans persistance). Remplace l'ancien accès s'il existe. */
+async function provisionStaff(u, pass){
+  const app2 = firebase.initializeApp(firebase.app().options, "prov-"+Date.now());
+  try{
+    try{ await app2.auth().setPersistence(firebase.auth.Auth.Persistence.NONE); }catch(e){}
+    let email = (u.login+"@"+STAFF_DOMAIN).toLowerCase(), cred;
+    try{ cred = await app2.auth().createUserWithEmailAndPassword(email, pass); }
+    catch(e){
+      if(e && e.code==="auth/email-already-in-use"){ email = (u.login+"."+Date.now().toString(36)+"@"+STAFF_DOMAIN).toLowerCase(); cred = await app2.auth().createUserWithEmailAndPassword(email, pass); }
+      else throw e;
+    }
+    const uid = cred.user.uid;
+    try{ await app2.auth().signOut(); }catch(e){}
+    const db = firebase.firestore();
+    if(u.authUid && u.authUid!==uid){ try{ await db.collection("staff").doc(u.authUid).set({ active:false, replacedBy:uid, updated:new Date().toISOString() }, { merge:true }); }catch(e){} }
+    u.authUid = uid; u.authEmail = email;
+    await db.collection("staff").doc(uid).set(staffDocFor(u, email));
+    await db.collection("staff_directory").doc(u.login).set({ email, updated:Date.now() });
+    return email;
+  } finally { try{ await app2.delete(); }catch(e){} }
+}
+function authErrMsg(e){
+  const c = e && e.code;
+  return c==="auth/wrong-password"||c==="auth/invalid-credential"||c==="auth/invalid-login-credentials" ? "Identifiant ou mot de passe incorrect."
+    : c==="auth/user-not-found" ? "Aucun compte avec cet identifiant."
+    : c==="auth/too-many-requests" ? "Trop de tentatives — réessayez dans quelques minutes."
+    : c==="auth/network-request-failed" ? "Pas de connexion internet."
+    : c==="auth/weak-password" ? "Mot de passe trop faible (8 caractères minimum)."
+    : c==="auth/operation-not-allowed" ? "Connexion e-mail désactivée dans Firebase."
+    : "Connexion impossible ("+(c||(e&&e.message)||"erreur")+").";
+}
+function vStaffLogin(msg){
+  return `<div class="loginpage"><div class="login">
+    <div class="wordmark">DISTRIVIA</div><div class="bar"></div><div class="sub">DISTRIBUTION GROUP</div>
+    <h2 style="text-align:center;margin-top:16px">Connexion</h2>
+    <label>Identifiant ou e-mail</label><input id="sl-id" autocomplete="username" placeholder="Ex. moussa">
+    <label>Mot de passe</label><input id="sl-pass" type="password" autocomplete="current-password">
+    <button class="btn" id="sl-go" style="width:100%;margin-top:14px">Se connecter</button>
+    <div id="sl-fb" style="margin-top:10px;text-align:center">${msg?`<div class="alertbox">${esc(msg)}</div>`:""}</div>
+    <p class="muted" style="margin-top:12px;text-align:center"><a href="#" id="sl-forgot" style="color:var(--terra)">Mot de passe oublié ?</a></p>
+    <p class="muted" style="margin-top:4px;text-align:center;font-size:12px">Accès créé par l'administrateur dans Gestion → Utilisateurs.</p>
+  </div><div class="footnote">DISTRIVIA Distribution Group · Dakar · Sénégal</div></div>`;
+}
+async function resolveStaffEmail(id){
+  id = String(id||"").trim().toLowerCase();
+  if(!id) return null;
+  if(id.includes("@")) return id;
+  try{ const d = await firebase.firestore().collection("staff_directory").doc(id).get({ source:"server" }); if(d.exists && d.data().email) return d.data().email; }catch(e){ console.warn("annuaire:", e && e.code); }
+  return null;
+}
+function showStaffLogin(msg){
+  el("root").innerHTML = vStaffLogin(msg);
+  const fb = t=>{ el("sl-fb").innerHTML = t; };
+  const go = async ()=>{
+    const id = el("sl-id").value, pass = el("sl-pass").value, btn = el("sl-go");
+    if(!id || !pass) return fb(`<div class="alertbox">Identifiant et mot de passe requis.</div>`);
+    btn.disabled = true; btn.textContent = "Connexion…";
+    try{
+      const email = await resolveStaffEmail(id);
+      if(!email){ btn.disabled=false; btn.textContent="Se connecter"; return fb(`<div class="alertbox">Identifiant inconnu, ou accès pas encore créé par l'administrateur.</div>`); }
+      const cred = await firebase.auth().signInWithEmailAndPassword(email, pass);
+      await enterAsStaff(cred.user);
+    }catch(e){ btn.disabled=false; btn.textContent="Se connecter"; fb(`<div class="alertbox">${esc(authErrMsg(e))}</div>`); }
+  };
+  el("sl-go").onclick = go;
+  el("sl-pass").onkeydown = e=>{ if(e.key==="Enter") go(); };
+  el("sl-forgot").onclick = async e=>{
+    e.preventDefault();
+    const id = String(el("sl-id").value||"").trim().toLowerCase();
+    if(!id.includes("@")) return fb(`<div class="alertbox">Saisissez votre e-mail ci-dessus. Pour un identifiant du personnel, demandez à l'administrateur de recréer votre accès.</div>`);
+    try{ await firebase.auth().sendPasswordResetEmail(id); fb(`<div class="infobox">E-mail de réinitialisation envoyé à ${esc(id)}.</div>`); }
+    catch(err){ fb(`<div class="alertbox">${esc(authErrMsg(err))}</div>`); }
+  };
+}
+async function enterAsStaff(u){
+  el("root").innerHTML = `<div class="loginpage"><div class="login" style="text-align:center"><div class="wordmark">DISTRIVIA</div><div class="bar"></div><p class="muted" style="margin-top:16px">Chargement sécurisé…</p></div></div>`;
+  const email = String(u.email||"").toLowerCase();
+  const doc = await readStaffDoc(u.uid);
+  const owner = OWNER_EMAILS.includes(email);
+  if(doc && doc.active===false){ try{ await firebase.auth().signOut(); }catch(e){} return showStaffLogin("Accès désactivé — voir l'administrateur."); }
+  if(!doc && !owner){ try{ await firebase.auth().signOut(); }catch(e){} return showStaffLogin("Ce compte n'a pas accès à Gestion."); }
+  staffAuth = { user:u, doc };
+  window.__staffSession = (doc && doc.userId!=null) ? { userId:doc.userId } : null;
+  await loadAll();
+  if(!S.users.length){ render(); return; }                     // première utilisation (propriétaire)
+  if(!me() && owner){
+    // propriétaire sans fiche : rattaché à son utilisateur administrateur
+    const adm = S.users.find(x=>x.authUid===u.uid) || S.users.find(x=>x.role==="admin" && x.active!==false);
+    if(adm){
+      session = { userId:adm.id }; adm.authUid = u.uid; adm.authEmail = email;
+      try{ await firebase.firestore().collection("staff").doc(u.uid).set(staffDocFor(adm, email)); await firebase.firestore().collection("staff_directory").doc(adm.login).set({ email, updated:Date.now() }); }catch(e){ console.warn("staff owner:", e); }
+      log("Connexion sécurisée activée pour "+adm.name); await save();
+    }
+  }
+  if(!me() || me().active===false){ try{ await firebase.auth().signOut(); }catch(e){} staffAuth={user:null,doc:null}; return showStaffLogin("Compte non rattaché à un utilisateur actif de Gestion."); }
+  log("Connexion"); render();
+}
+async function bootStaff(){
+  if(!FB.ok) return loadAll();                                  // mode local (sans Firebase)
+  const u = await waitAuthState();
+  if(!isPasswordUser(u)){
+    if(u && u.isAnonymous){ try{ await firebase.auth().signOut(); }catch(e){} }
+    return showStaffLogin();
+  }
+  await enterAsStaff(u);
+}
+
+bootStaff();
 if("serviceWorker" in navigator){
   // Enregistrement + mise à jour forcée : évite qu'une PWA installée reste figée sur une ancienne version en cache
   navigator.serviceWorker.register("sw.js").then(reg=>{ try{ const u=reg.update(); if(u&&u.catch) u.catch(()=>{}); }catch(e){} }).catch(()=>{});
