@@ -865,7 +865,7 @@ async function loadAll(){
     });
     // Écoute des données du portail clients/fournisseurs
     if (FB.listenCollection){
-      FB.listenCollection("portal_orders", rows=>{ webOrders=rows; webLoaded=true; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
+      FB.listenCollection("portal_orders", rows=>{ webOrders=rows; webLoaded=true; if(tab==="weborders"&&me()&&!modalContent) render(); refreshWebBadge(); syncWebOrderStatuses(); });
       FB.listenCollection("portal_clients", rows=>{ webSignups=rows; if((tab==="weborders"||tab==="clients")&&me()) render(); refreshWebBadge(); });
       FB.listenCollection("portal_appointments", rows=>{ webAppointments=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
       FB.listenCollection("portal_threads", rows=>{ webThreads=rows; if((tab==="weborders"||tab==="messages")&&me()) render(); refreshWebBadge(); });
@@ -876,7 +876,7 @@ async function loadAll(){
 }
 // Met à jour les pastilles des menus
 function refreshWebBadge(){
-  const n = webOrders.filter(o=>o.status==="new").length
+  const n = webOrders.filter(o=>o.status==="new" && !S.orders.some(x=>x.webRef===o.ref)).length + orphanWebOrders().length
           + webAppointments.filter(a=>a.status==="pending").length
           + webQuotes.filter(q=>q.status==="pending").length
           + webDevis.filter(d=>d.status==="new").length;
@@ -944,18 +944,21 @@ function save(opts){
 }
 function saveForce(){ return save({ force:true }); }   // remplacement volontaire (restauration / réinitialisation)
 async function _doSave(opts){
+  _lastSaveOk = false;
   if (S && S._rev !== undefined) delete S._rev;          // ancien compteur intégré au bloc : remplacé par la révision serveur
   const snap = JSON.stringify(S);
   if (!FB.ok || !FB.commit){
-    try{ await localStore.set(KEY, snap); }catch(e){ toast("Échec de la sauvegarde — exportez vos données"); }
-    updateDbBanner(); return;
+    try{ await localStore.set(KEY, snap); _lastSaveOk = true; }catch(e){ toast("Échec de la sauvegarde — exportez vos données"); }
+    updateDbBanner(); return _lastSaveOk;
   }
   const keepPending = async ()=>{ try{ await localStore.set(KEY_PENDING, JSON.stringify({ snap, baseRev:_base.rev, at:Date.now() })); }catch(e){} };
   let bytes = snap.length; try{ bytes = new Blob([snap]).size; }catch(e){}
-  if (bytes > BLOB_LIMIT - 2048){ await keepPending(); setNetState("full"); updateDbBanner(); return; }
+  if (bytes > BLOB_LIMIT - 2048){ await keepPending(); setNetState("full"); updateDbBanner(); return false; }
   try{
+    _lastSaveOk = false;
     const res = await FB.commit(snap, _base, mergeBlobs, !!opts.force);
     setBase(res.blob, res.rev);
+    _lastSaveOk = true;
     try{ await localStore.del(KEY_PENDING); }catch(e){}
     clearTimeout(_retryTimer); _retryDelay = 5000;
     if(_netState!=="ok") setNetState("ok");
@@ -974,6 +977,7 @@ async function _doSave(opts){
       toast("Synchronisé avec les modifications d'un autre appareil ✓"+((inf.remapped||inf.renumbered)?" — numéros en double corrigés":""));
     }
   }catch(e){
+    _lastSaveOk = false;
     await keepPending();
     const code = e && e.code;
     console.warn("save:", code||e);
@@ -985,8 +989,11 @@ async function _doSave(opts){
   }
   publishPublicCatalog();   // SÉCURITÉ : tient à jour le catalogue public assaini lu par le portail
   publishPortalInvoices();  // SÉCURITÉ : factures par client (le portail ne lit plus la base complète)
+  if(_lastSaveOk) syncWebOrderStatuses();
   updateDbBanner();
+  return _lastSaveOk;
 }
+let _lastSaveOk = false;
 
 /* ===== SÉCURITÉ — catalogue public assaini =====
    Le portail ne doit JAMAIS lire le blob complet (clients, commandes, finances).
@@ -1037,19 +1044,26 @@ async function invoiceKey(kind, value){
 }
 function clientInvoicesPayload(cli){
   const settings = S.settings||{};
-  const invoices = (S.orders||[]).filter(o=>o.clientId===cli.id && o.invoiceNum && o.status!=="cancelled").map(o=>{
-    const lines = o.lines||[];
-    const ttc = lines.reduce((a,l)=>a+(+l.qty||0)*(+l.price||0),0);
-    const paid = (o.payments||[]).reduce((a,p)=>a+(+p.amount||0),0);
-    const due = Math.max(0, ttc-paid);
-    return { num:o.invoiceNum, ref:o.num, date:o.date, ttc, paid, due, st: due<=0?"paid":(paid>0?"partial":"unpaid"),
-      lines: lines.map(l=>({ name:l.name||prodName(l.productId)||"", qty:+l.qty||0, price:+l.price||0 })),
+  const mine = (S.orders||[]).filter(o=>o.clientId===cli.id);
+  const invoices = mine.filter(o=>o.invoiceNum && o.status!=="cancelled").map(o=>{
+    const ttc = orderTotal(o), paid = orderPaid(o), due = orderDue(o);
+    return { num:o.invoiceNum, ref:o.num, date:o.invoiceDate||o.date, ttc, paid, due, st: due<=0?"paid":(paid>0?"partial":"unpaid"),
+      lines: (o.lines||[]).map(l=>({ name:lineName(l), qty:+l.qty||0, price:+l.price||0 })),
       payMode:o.payMode||"", dueDate:o.dueDate||null };
   }).sort((a,b)=>(a.num<b.num?1:-1));
+  // Toutes les commandes du client (portail ET saisies par l'équipe), 12 derniers mois
+  const since = new Date(Date.now()-365*864e5).toISOString().slice(0,10);
+  const orders = mine.filter(o=>!o.date || o.date>=since).map(o=>({
+    num:o.num, webRef:o.webRef||"", channel:o.webRef?"web":"staff", date:o.date, stage:orderStage(o),
+    deliveredDate:o.deliveredDate||"", blNum:o.blNum||"", invoiceNum:o.invoiceNum||"",
+    deliveryMode:o.deliveryMode||"", total:orderTotal(o), paid:orderPaid(o), due:orderDue(o),
+    lines:(o.lines||[]).map(l=>({ name:lineName(l), qty:+l.qty||0, price:+l.price||0, productId:l.productId }))
+  })).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")) || String(b.num).localeCompare(String(a.num)));
   return {
     client:{ name:cli.name||"", matricule:cli.matricule||"", type:cli.type||"", phone:cli.phone||"", zone:cli.zone||"" },
     company:{ ninea:settings.ninea||"", rccm:settings.rccm||"", tvaEnabled:settings.tvaEnabled, tvaRate:settings.tvaRate||0 },
     invoices,
+    orders,
     pricing: clientPricingPayload(cli)
   };
 }
@@ -1063,9 +1077,40 @@ function clientPricingPayload(cli){
 }
 function trackPayload(o){
   const cli = (S.clients||[]).find(c=>c.id===o.clientId)||{};
-  return { num:o.num, status:o.status, date:o.date, delivered:!!o.delivered, clientName:cli.name||"",
-    items:(o.lines||[]).map(l=>({ name:prodName(l.productId)||l.name||"Article", qty:+l.qty||0 })),
-    total:(o.lines||[]).reduce((a,l)=>a+(+l.qty||0)*(+l.price||0),0) };
+  return { num:o.num, webRef:o.webRef||"", status:o.status, stage:orderStage(o), date:o.date, delivered:!!o.delivered, clientName:cli.name||"",
+    items:(o.lines||[]).map(l=>({ name:lineName(l), qty:+l.qty||0 })),
+    total:orderTotal(o) };
+}
+/* ===== STATUTS DES COMMANDES WEB → PORTAIL =====
+   Source de vérité : la commande Gestion (liée par webRef). À chaque enregistrement réussi ou mise à jour
+   reçue, on aligne le document portal_orders : acceptée / en livraison / livrée / payée / annulée.
+   Le portail n'est donc JAMAIS marqué « acceptée » tant que la commande n'est pas réellement enregistrée. */
+const _webSyncInFlight = {};
+async function syncWebOrderStatuses(){
+  if(!FB || !FB.ok || !FB.updateDoc || !webLoaded) return;
+  for(const wo of webOrders){
+    if(!wo || !wo._id || !wo.ref) continue;
+    const o = S.orders.find(x=>x.webRef===wo.ref);
+    if(!o) continue;
+    const stage = orderStage(o);
+    const status = stage==="cancelled" ? "cancelled" : (stage==="delivered"||stage==="paid") ? "delivered" : "confirmed";
+    const patch = { status, stage, localNum:o.num, total:orderTotal(o) };
+    if(status!=="cancelled" && !wo.confirmedAt) patch.confirmedAt = o.date || today();
+    if(status==="delivered" && !wo.deliveredAt) patch.deliveredAt = o.deliveredDate || today();
+    const changed = Object.keys(patch).some(k=>String(wo[k]??"")!==String(patch[k]));
+    if(!changed) continue;
+    const sig = wo._id+JSON.stringify(patch);
+    if(_webSyncInFlight[sig]) continue;
+    _webSyncInFlight[sig] = true;
+    try{ await FB.updateDoc("portal_orders", wo._id, patch); Object.assign(wo, patch); }
+    catch(e){ console.warn("syncWeb:", e); }
+    finally{ delete _webSyncInFlight[sig]; }
+  }
+}
+/* Commandes marquées « acceptées » sur le portail mais absentes de Gestion (perdues avant la correction
+   de synchronisation) : listées dans l'onglet Commandes web avec un bouton « Rétablir ». */
+function orphanWebOrders(){
+  return webOrders.filter(wo=> (wo.status==="confirmed"||wo.status==="delivered") && !S.orders.some(o=>o.webRef===wo.ref));
 }
 const KEY_INVPUB = KEY + "-invpub";
 let _invPubMap = null, _invPubTimer = null, _invPubRunning = false;
@@ -1096,12 +1141,14 @@ async function _publishPortalInvoicesNow(){
     const since = new Date(Date.now()-180*864e5).toISOString().slice(0,10);
     for(const o of (S.orders||[])){
       if(!o.num || (o.date && o.date < since)) continue;
-      const k = "t:"+(await invoiceKey("t", o.num));
-      seen.add(k);
       const pl = trackPayload(o), sig = JSON.stringify(pl);
-      if(_invPubMap[k] === sig) continue;
-      if(!(await FB.setDoc("portal_track", k.slice(2), Object.assign({}, pl, { updated: Date.now() })))) throw new Error("portal_track refusé");
-      _invPubMap[k] = sig; writes++;
+      for(const ref of [o.num, o.webRef].filter(Boolean)){
+        const k = "t:"+(await invoiceKey("t", ref));
+        seen.add(k);
+        if(_invPubMap[k] === sig) continue;
+        if(!(await FB.setDoc("portal_track", k.slice(2), Object.assign({}, pl, { lookup:ref, updated: Date.now() })))) throw new Error("portal_track refusé");
+        _invPubMap[k] = sig; writes++;
+      }
     }
     // client renommé / e-mail changé / commande sortie de la fenêtre : on vide l'ancien document
     for(const k of Object.keys(_invPubMap)){
@@ -1137,6 +1184,7 @@ function applyRemoteBlob(blob, rev){
     migrate();
     if (session && !me()) session = null;
     fbSyncing = true; render(); fbSyncing = false;
+    syncWebOrderStatuses();
   }catch(e){ console.warn("sync:", e); }
 }
 function dbBytes(){ try{ return new Blob([JSON.stringify(S)]).size; }catch(e){ return JSON.stringify(S).length; } }
@@ -1366,6 +1414,38 @@ function purchaseTVA(p){
 }
 const clientName = id => S.clients.find(c=>c.id===id)?.name || "—";
 const prodName   = id => S.products.find(p=>p.id===id)?.name || "—";
+const lineName   = l => (l.productId!=null && S.products.some(p=>p.id===l.productId)) ? prodName(l.productId) : (l.name || "Article");
+/* Étape visible par le client (portail) — calculée UNIQUEMENT à partir de Gestion (source de vérité) */
+function orderStage(o){
+  if(o.status==="cancelled") return "cancelled";
+  if(o.delivered && orderDue(o)<=0 && orderTotal(o)>0) return "paid";
+  if(o.delivered) return "delivered";
+  if(o.blNum) return "shipping";
+  return "confirmed";
+}
+/* Correspondance article du portail → produit Gestion : identifiant d'abord, puis nom (sans casse ni accents) */
+function normName(x){ return String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim(); }
+function matchWebItem(it){
+  if(it && it.productId!=null){ const p=S.products.find(p=>String(p.id)===String(it.productId)); if(p) return p; }
+  const n=normName(it&&it.name); return n ? (S.products.find(p=>normName(p.name)===n)||null) : null;
+}
+/* Lignes d'une commande web aux TARIFS DU CLIENT (devis négocié > prix négocié > remise/catégorie > catalogue) */
+function webOrderLines(wo, cli){
+  const srcQuote = wo.fromDevisRef ? S.quotes.find(q=>q.num===wo.fromDevisRef) : null;
+  if(srcQuote) return { srcQuote, lines: srcQuote.lines.map(l=>({ name:prodName(l.productId)||"", qty:l.qty, price:l.price, productId:l.productId })), unknown:[] };
+  const c = cli || { tier:"detail", remise:0, customPrices:{} };
+  const unknown=[];
+  const lines=(wo.items||[]).map(it=>{
+    const prod=matchWebItem(it); const qty=Math.max(1, +it.qty||1);
+    if(!prod){ unknown.push(it.name||"?"); return { name:it.name||"Article", qty, price:0, productId:null }; }
+    return { name:prod.name, qty, price:clientPrice(prod, c), productId:prod.id };
+  });
+  return { srcQuote:null, lines, unknown };
+}
+function findWebClient(wo){
+  const em=String(wo.client_email||"").toLowerCase();
+  return S.clients.find(c=> (em && c.email && c.email.toLowerCase()===em)) || S.clients.find(c=> wo.client_name && normName(c.name)===normName(wo.client_name)) || null;
+}
 
 /* ===== Vague 3 : Tarifs & remises par client ===== */
 // Catégories tarifaires (toujours au moins "Détail")
@@ -1565,7 +1645,7 @@ function orderRow(o){
   }
   const overdue = o.payMode==="credit" && o.dueDate && due>0 && o.dueDate < today();
   const dueCell = due&&o.status!=="cancelled" ? '<b style="color:var(--terra)">'+fmt(due)+'</b>'+(overdue?' <span class="badge alert">échue</span>':o.dueDate?' <span class="muted">éch. '+o.dueDate+'</span>':'') : "—";
-  return `<tr${o.__hl?' style="background:#FFF7E6"':''}><td><b><a href="#" data-odetail="${o.id}" style="color:var(--bleu);text-decoration:underline;cursor:pointer">${esc(o.num)}</a></b></td><td>${o.date}</td><td><a href="#" data-cdetail="${o.clientId}" style="color:var(--anthra);cursor:pointer">${esc(clientName(o.clientId))}</a></td>
+  return `<tr${o.__hl?' style="background:#FFF7E6"':''}><td><b><a href="#" data-odetail="${o.id}" style="color:var(--bleu);text-decoration:underline;cursor:pointer">${esc(o.num)}</a></b>${o.webRef?` <span class="badge pending" title="${esc(o.webRef)}">Web</span>`:""}${o.needsReview&&o.lines.some(l=>l.productId==null||!(l.price>0))?` <span class="badge alert" title="Articles non reconnus ou sans prix">À compléter</span>`:""}</td><td>${o.date}</td><td><a href="#" data-cdetail="${o.clientId}" style="color:var(--anthra);cursor:pointer">${esc(clientName(o.clientId))}</a></td>
     <td class="num">${fmt(orderTotal(o))}</td><td class="num">${dueCell}</td><td>${deliveryLabel(o)}</td><td>${payLabel(o)}</td><td>${act}</td></tr>`;
 }
 function orderTableHead(){
@@ -1760,7 +1840,7 @@ function vWebOrders(){
   if(!FB.ok){
     return `<h2>Commandes web</h2><div class="infobox">Cette boîte de réception affiche les commandes, rendez-vous, réclamations et cotations envoyés depuis le <b>portail clients/fournisseurs</b>.<br><br>Firebase n'est pas configuré : la liaison avec le portail est inactive. Renseignez vos clés Firebase pour activer la réception en temps réel.</div>`;
   }
-  const pendingOrders = webOrders.filter(o=>o.status==="new");
+  const pendingOrders = webOrders.filter(o=>(o.status==="new" && !S.orders.some(x=>x.webRef===o.ref))).concat(orphanWebOrders());
   const pendingAppts = webAppointments.filter(a=>a.status==="pending");
   const pendingClaims = webClaims.filter(c=>c.status==="pending");
   const pendingQuotes = webQuotes.filter(q=>q.status==="pending");
@@ -1774,6 +1854,7 @@ function vWebOrders(){
     <div class="card"><div class="v">${pendingQuotes.length}</div><div class="l">Cotations fournisseurs</div></div>
   </div>
 
+  ${(()=>{ const orph=orphanWebOrders(); return orph.length?`<div class="infobox" style="border-left-color:var(--rouge);margin-bottom:14px"><b>${orph.length} commande(s) web acceptée(s) mais absente(s) de Gestion</b> (${orph.map(o=>esc(o.ref)).join(", ")}). Elles ont été perdues lors d'un enregistrement simultané avant la correction de synchronisation. Vérifiez-les puis cliquez sur « Rétablir dans Gestion » (bouton jaune) — ou refusez-les si c'étaient des essais.</div>`:""; })()}
   <div class="panel"><h3>Commandes clients (${webOrders.length})</h3>
   ${webOrders.length?`<div class="tablewrap"><table>
     <tr><th>Réf</th><th>Date</th><th>Client</th><th>Contact</th><th>Articles</th><th>Livraison</th><th>Statut</th><th></th></tr>
@@ -1784,7 +1865,11 @@ function vWebOrders(){
       <td class="muted">${(o.items||[]).map(i=>i.qty+"× "+esc(i.name)).join(", ")}${o.note?`<div style="margin-top:6px;background:#FFF3E0;border-left:3px solid var(--terra);padding:6px 9px;border-radius:4px;color:#7a3d12;font-weight:600">Note client : ${esc(o.note)}</div>`:""}</td>
       <td class="muted">${o.delivery==="pickup"?"Retrait":"Livraison"}${o.zone?"<br>"+esc(o.zone):""}</td>
       <td><span class="badge ${webBadge(o.status)}">${webStatusLabel(o.status)}</span></td>
-      <td class="row">${o.status==="new"?`<button class="btn sm b" data-webaccept="${esc(o._id)}">Accepter</button><button class="btn sm" style="background:var(--rouge)" data-webreject="${esc(o._id)}">Refuser</button>`:`<span class="muted">${o.localNum?("→ "+esc(o.localNum)):"traitée"}</span>`}</td>
+      <td class="row">${(()=>{ const g=S.orders.find(x=>x.webRef===o.ref);
+        if(g) return `<span class="muted">→ <b>${esc(g.num)}</b> · ${({confirmed:"acceptée",shipping:"en livraison",delivered:"livrée",paid:"payée",cancelled:"annulée"})[orderStage(g)]}</span>`;
+        if(o.status==="new") return `<button class="btn sm b" data-webaccept="${esc(o._id)}">Accepter</button><button class="btn sm" style="background:var(--rouge)" data-webreject="${esc(o._id)}">Refuser</button>`;
+        if(o.status==="confirmed"||o.status==="delivered") return `<button class="btn sm" style="background:var(--jaune)" data-webrestore="${esc(o._id)}">Rétablir dans Gestion</button><button class="btn sm" style="background:var(--rouge)" data-webreject="${esc(o._id)}">Annuler</button>`;
+        return `<span class="muted">traitée</span>`; })()}</td>
     </tr>`).join("")}
   </table></div>`:`<p class="empty">Aucune commande web pour l'instant. Elles apparaîtront ici dès qu'un client commande sur le portail.</p>`}
   </div>
@@ -3020,7 +3105,7 @@ async function deliverOrder(id){
   refreshStatus(o);
   log("Commande livrée : "+o.num);
   // Suivi temps réel : informer le portail client que sa commande est livrée
-  try{ const wo=webOrders.find(w=>w.localNum===o.num); if(wo&&FB.updateDoc) FB.updateDoc("portal_orders", wo._id, { status:"delivered", deliveredAt:today() }); }catch(e){}
+  // (le portail est mis à jour par syncWebOrderStatuses après l'enregistrement)
   // Programme de fidélité : créditer les points au client
   if(S.settings && S.settings.loyaltyEnabled && !o.pointsAwarded){
     const per = S.settings.loyaltyPer||1000, rate = S.settings.loyaltyRate||1;
@@ -4969,7 +5054,7 @@ function topProductsPanel(live){
       <tr><th>Produit</th><th class="num">Stock</th><th class="num">Valeur (coût)</th></tr>
       ${dormants.slice(0,10).map(p=>`<tr><td><b>${esc(p.name)}</b><div class="muted" style="font-size:11px">${esc(p.family)}</div></td><td class="num">${p.stock}</td><td class="num">${fmt(p.stock*p.cost)}</td></tr>`).join("")}
       ${dormants.length>10?`<tr><td colspan="3" class="muted">… et ${dormants.length-10} autre(s)</td></tr>`:""}
-      </table></div>`:`<p class="empty">Aucun produit dormant : tout le stock tourne. 👍</p>`}
+      </table></div>`:`<p class="empty">Aucun produit dormant : tout le stock tourne.</p>`}
     </div>
   </div>`;
 }
@@ -5033,7 +5118,7 @@ function rfmPanel(){
         <td>${waReactivationURL(r.c)?`<a class="btn sm" style="background:#25D366" href="${waReactivationURL(r.c)}" target="_blank" rel="noopener">Relancer</a>`:'<span class="muted">—</span>'}</td>
       </tr>`).join("")}
       ${toWin.length>12?`<tr><td colspan="6" class="muted">… et ${toWin.length-12} autre(s)</td></tr>`:""}
-    </table></div>`:`<p class="empty">Aucun client à réactiver : toute la base est active. 🎉</p>`}
+    </table></div>`:`<p class="empty">Aucun client à réactiver : toute la base est active.</p>`}
     <p class="muted" style="margin-top:6px">VIP = top 20 % du CA et actif · Fidèle = a commandé dans les 30 derniers jours · À relancer = 31–60 jours sans commande · Inactif = plus de 60 jours.</p>
   </div>`;
 }
@@ -5650,55 +5735,65 @@ function bindApp(){
   document.querySelectorAll("[data-gotab]").forEach(c=> c.onclick = ()=>{ const t=c.dataset.gotab; if(can(t)||["dash","orders","clients","products"].includes(t)){ tab=t; searchQ=""; render(); } });
 
   // ===== Commandes web (portail) =====
-  document.querySelectorAll("[data-webaccept]").forEach(b=> b.onclick = async ()=>{
-    const wo = webOrders.find(o=>o._id===b.dataset.webaccept); if(!wo) return;
-    const _wq = wo.fromDevisRef ? S.quotes.find(q=>q.num===wo.fromDevisRef) : null;
-    confirmAction({title:"Accepter la commande "+wo.ref, message:`Client : <b>${esc(wo.client_name||"")}</b><br>Articles : ${(wo.items||[]).map(i=>(+i.qty||1)+"× "+esc(i.name||"")).join(", ")}<br><span class="muted">${_wq?("Issue du devis <b>"+esc(_wq.num)+"</b> — la commande reprendra ses prix négociés."):"Un client et une commande seront créés dans Gestion (prix catalogue, ajustables)."}</span>`, okLabel:"Accepter la commande"}, async ()=>{ await _acceptWebOrder(wo); });
+  document.querySelectorAll("[data-webaccept],[data-webrestore]").forEach(b=> b.onclick = async ()=>{
+    const restore = !!b.dataset.webrestore;
+    const wo = webOrders.find(o=>o._id===(b.dataset.webaccept||b.dataset.webrestore)); if(!wo) return;
+    const already = S.orders.find(o=>o.webRef===wo.ref);
+    if(already){ toast("Déjà dans Gestion : "+already.num); syncWebOrderStatuses(); return; }
+    const cli = findWebClient(wo);
+    const { srcQuote, lines, unknown } = webOrderLines(wo, cli);
+    const total = lines.reduce((a,l)=>a+l.qty*l.price,0);
+    const rows = lines.map(l=>`<tr><td>${esc(l.name)}${l.productId==null?' <span class="badge off">non reconnu</span>':''}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.price)}</td><td class="num"><b>${fmt(l.qty*l.price)}</b></td></tr>`).join("");
+    const msg = `<div style="margin-bottom:8px">Client : <b>${esc(wo.client_name||"")}</b> ${cli?`<span class="badge paid">client existant · ${esc(clientTariffLabel(cli))}</span>`:'<span class="badge pending">nouveau client (créé automatiquement)</span>'}</div>
+      <div class="tablewrap"><table><tr><th>Article</th><th class="num">Qté</th><th class="num">Prix</th><th class="num">Total</th></tr>${rows}
+      <tr><td colspan="3" style="text-align:right"><b>Total</b></td><td class="num"><b>${fmt(total)}</b></td></tr></table></div>
+      <div class="muted" style="margin-top:8px">${srcQuote?("Prix négociés du devis <b>"+esc(srcQuote.num)+"</b>."):"Prix au tarif du client (remise / prix négociés)."} ${wo.delivery==="pickup"?"Retrait à l'entrepôt.":"Livraison"+(wo.zone?" — "+esc(wo.zone):"")+"."}</div>
+      ${unknown.length?`<div class="infobox" style="margin-top:8px;border-left-color:var(--rouge)"><b>${unknown.length} article(s) non reconnu(s)</b> au catalogue : ${unknown.map(esc).join(", ")}. La commande sera créée avec un prix à 0 — corrigez-la ensuite dans Commandes.</div>`:""}
+      ${wo.note?`<div class="infobox" style="margin-top:8px">Note client : ${esc(wo.note)}</div>`:""}
+      ${restore?`<div class="infobox" style="margin-top:8px">Cette commande avait été acceptée mais n'a pas été enregistrée dans Gestion. Elle va être recréée.</div>`:""}`;
+    confirmAction({title:(restore?"Rétablir ":"Accepter ")+"la commande "+wo.ref, message:msg, okLabel:restore?"Rétablir dans Gestion":"Accepter la commande"}, async ()=>{ await _acceptWebOrder(wo, restore); });
   });
-  async function _acceptWebOrder(wo){
-    if(window._acceptingWeb && window._acceptingWeb[wo._id]) return;
+  async function _acceptWebOrder(wo, restore){
     window._acceptingWeb = window._acceptingWeb || {};
+    if(window._acceptingWeb[wo._id]) return;
     const existing = S.orders.find(o=> o.webRef && o.webRef===wo.ref);
-    if(existing || wo.status==="confirmed"){
-      toast("Commande web "+wo.ref+" déjà acceptée"+(existing?" ("+existing.num+")":"")+".");
-      if(existing && wo.status!=="confirmed" && FB.updateDoc) await FB.updateDoc("portal_orders", wo._id, { status:"confirmed", localNum:existing.num, confirmedAt:today() });
-      return;
-    }
+    if(existing){ toast("Commande web "+wo.ref+" déjà dans Gestion ("+existing.num+")."); syncWebOrderStatuses(); return; }
+    if(!restore && wo.status!=="new"){ toast("Cette commande web n'est plus en attente."); return; }
     window._acceptingWeb[wo._id] = true;
     try{ await _acceptWebOrderNow(wo); } finally { delete window._acceptingWeb[wo._id]; }
   }
   async function _acceptWebOrderNow(wo){
-    // 1) trouver ou créer le client (par email ou nom)
-    let cli = S.clients.find(c=> (wo.client_email && c.email && c.email.toLowerCase()===String(wo.client_email).toLowerCase()) || c.name===wo.client_name );
+    // 1) trouver ou créer le client (par email, puis par nom)
+    let cli = findWebClient(wo);
     const woPhoneLocal = (wo.client_phone||"").replace(/^\+?221/,"").replace(/[^\d]/g,"");
     if(!cli){
-      cli = { id:nid(), matricule:nextMatricule(), name:wo.client_name||"Client web", type:"Boutique / revendeur", zone:wo.zone||"", dial:"+221", local:woPhoneLocal, phone:(wo.client_phone||""), email:(wo.client_email||""), points:0, created:today(), source:"portail" };
+      cli = { id:nid(), matricule:nextMatricule(), name:wo.client_name||"Client web", type:"Boutique / revendeur", zone:wo.zone||"", dial:"+221", local:woPhoneLocal, phone:(wo.client_phone||""), email:(wo.client_email||""), points:0, tier:"detail", remise:0, customPrices:{}, created:today(), source:"portail" };
       S.clients.push(cli);
     } else {
-      // compléter le téléphone si absent
       if(!cli.local && woPhoneLocal){ cli.local=woPhoneLocal; cli.phone=wo.client_phone||cli.phone; }
-      if(cli.prospect){ cli.prospect=false; } // devient client actif
+      if(!cli.email && wo.client_email){ cli.email=wo.client_email; }
+      if(cli.prospect){ cli.prospect=false; }
     }
-    // 2) créer la commande — si elle est issue d'un devis, reprendre LES PRIX NÉGOCIÉS du devis
-    const srcQuote = wo.fromDevisRef ? S.quotes.find(q=>q.num===wo.fromDevisRef) : null;
-    const lines = srcQuote
-      ? srcQuote.lines.map(l=>({ name:prodName(l.productId)||"", qty:l.qty, price:l.price, productId:l.productId }))
-      : (wo.items||[]).map(it=>{
-          const prod = S.products.find(p=>p.name===it.name);
-          return { name:it.name, qty:it.qty||1, price: prod?prod.price:0, productId: prod?prod.id:null };
-        });
+    // 2) lignes aux tarifs du client (ou prix négociés du devis d'origine)
+    const { srcQuote, lines, unknown } = webOrderLines(wo, cli);
     if(srcQuote && srcQuote.orderNum){ toast("Le devis "+srcQuote.num+" a déjà donné la commande "+srcQuote.orderNum+"."); return; }
     if(srcQuote && srcQuote.status!=="accepté"){ srcQuote.status="accepté"; log("Devis "+srcQuote.num+" accepté (commande web du client)"); }
     const num = "CMD-" + String(S.orderSeq++).padStart(4,"0");
     if(srcQuote){ srcQuote.orderNum = num; }
-    S.orders.push({ id:nid(), num, date:today(), clientId:cli.id, payMode:"comptant", dueDate:null,
+    const newId = nid();
+    S.orders.push({ id:newId, num, date:today(), clientId:cli.id, payMode:"comptant", dueDate:null,
       lines, status:"pending", delivered:false, payments:[], createdBy:(me().name+" (web)"),
-      webRef:wo.ref, note:wo.note||"", deliveryMode:(wo.delivery||"delivery"), deliveryAddr:(wo.zone||""), deliveryPhone:(wo.client_phone||cli.phone||"") });
+      webRef:wo.ref, webId:wo._id, fromQuote:srcQuote?srcQuote.num:undefined, needsReview:unknown.length?true:undefined,
+      note:wo.note||"", deliveryMode:(wo.delivery||"delivery"), deliveryAddr:(wo.zone||""), deliveryPhone:(wo.client_phone||cli.phone||"") });
     log("Commande web acceptée : "+wo.ref+" → "+num);
-    await save();
-    // 3) marquer la commande web comme confirmée
-    if(FB.updateDoc) await FB.updateDoc("portal_orders", wo._id, { status:"confirmed", localNum:num, confirmedAt:today() });
-    toast(srcQuote ? ("Commande "+num+" créée aux prix du devis "+srcQuote.num+" ✓") : ("Commande "+num+" créée ✓ — complétez les prix si besoin"));
+    const ok = await save();
+    const o = S.orders.find(x=>x.webRef===wo.ref);   // numéro définitif (peut avoir été renuméroté par la fusion)
+    if(ok){
+      await syncWebOrderStatuses();
+      toast("Commande "+(o?o.num:num)+" créée ✓"+(unknown.length?" — "+unknown.length+" article(s) à compléter":"")+" · le client voit « Acceptée »");
+    } else {
+      toast("Commande "+num+" créée sur cet appareil — envoi au serveur en attente du réseau. Le client sera notifié dès l'envoi.");
+    }
     tab="orders"; render();
   }
   document.querySelectorAll("[data-webreject]").forEach(b=> b.onclick = async ()=>{
@@ -6517,8 +6612,8 @@ function bindApp(){
 loadAll();
 if("serviceWorker" in navigator){
   // Enregistrement + mise à jour forcée : évite qu'une PWA installée reste figée sur une ancienne version en cache
-  navigator.serviceWorker.register("sw.js").then(reg=>{ try{ reg.update(); }catch(e){} }).catch(()=>{});
-  try{ navigator.serviceWorker.getRegistrations().then(regs=> regs.forEach(r=>{ try{ r.update(); }catch(e){} })).catch(()=>{}); }catch(e){}
+  navigator.serviceWorker.register("sw.js").then(reg=>{ try{ const u=reg.update(); if(u&&u.catch) u.catch(()=>{}); }catch(e){} }).catch(()=>{});
+  // (mise à jour limitée au service worker de CETTE app ; erreurs de mise à jour ignorées proprement)
 }
 </script>
 </body>
