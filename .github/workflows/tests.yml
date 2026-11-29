@@ -1,0 +1,32 @@
+# Tests automatiques à chaque modification (A-15) : les trois applications sont testées ensemble
+# dans un vrai navigateur, avec un Firebase simulé (aucune donnée réelle touchée).
+name: Tests DISTRIVIA
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: distrivia-gestion }
+      - uses: actions/checkout@v4
+        with: { repository: AblayeMBOW/DISTRIVIA-PORTAIL, path: distrivia-portail }
+      - uses: actions/checkout@v4
+        with: { repository: AblayeMBOW/DISTRIVIA-WORKSPACE, path: distrivia-workspace }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Dépendances
+        run: |
+          pip install playwright==1.47.0
+          python -m playwright install --with-deps chromium
+          cd distrivia-gestion/tests && npm install --no-audit --no-fund
+      - name: Suite complète
+        env:
+          DISTRIVIA_ROOT: ${{ github.workspace }}
+        run: python distrivia-gestion/tests/run_all.py

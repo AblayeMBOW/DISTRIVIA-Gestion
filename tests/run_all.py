@@ -1,0 +1,55 @@
+"""Lance toute la suite de tests DISTRIVIA (Gestion + Portail + Workspace) dans un vrai navigateur.
+
+Prérequis : les trois dépôts côte à côte (distrivia-gestion, distrivia-portail, distrivia-workspace),
+Python 3 + playwright, et `npm install` dans ce dossier (bibliothèques servies localement).
+Firebase est simulé (fakefb.js) : aucune donnée réelle n'est lue ni modifiée.
+
+    python3 tests/run_all.py            # tout
+    python3 tests/run_all.py t17_alerts # une campagne
+Code de sortie non nul au moindre échec.
+"""
+import os, re, subprocess, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SUITE = [
+    ("t1_smoke",   "Gestion : 20 onglets, ordinateur et mobile"),
+    ("t6_smoke2",  "Workspace et Portail : toutes les vues"),
+    ("t10_phase0", "Phase 0 : archivage, double encaissement, devis, clé par nom"),
+    ("t11_phase1", "Phase 1 : connexion sécurisée, comptes, e-mail confirmé"),
+    ("t13_v2",     "Base découpée : migration, croissance, concurrence, suivi"),
+    ("t14_race",   "Concurrence entre deux postes"),
+    ("t15_tables", "Tableaux : tri et pagination"),
+    ("t16_phase3", "Phase 3 : stock, entrepôts, hors ligne, adresses, décisions"),
+    ("t17_alerts", "Phase 4 : alertes intelligentes"),
+]
+
+def run(name):
+    t0 = time.time()
+    p = subprocess.run([sys.executable, "-I", os.path.join(HERE, name + ".py")], capture_output=True, text=True, timeout=1500)
+    out = p.stdout + p.stderr
+    fails = [l for l in out.splitlines() if l.startswith("FAIL")]
+    m = re.search(r"échecs:\s*(\d+)", out)
+    crashed = p.returncode != 0 or "Traceback" in out
+    bad = bool(fails) or crashed or (m and int(m.group(1)) > 0)
+    ok_count = len([l for l in out.splitlines() if l.startswith("OK")])
+    return bad, ok_count, fails, out, time.time() - t0
+
+def main():
+    only = sys.argv[1:]
+    failed = 0
+    for name, label in SUITE:
+        if only and name not in only:
+            continue
+        bad, n, fails, out, dt = run(name)
+        print(f"{'ÉCHEC' if bad else 'OK   '} {name:<11} {label} — {n} vérifications réussies ({dt:.0f} s)")
+        if bad:
+            failed += 1
+            for l in fails[:10]:
+                print("       ", l)
+            if "Traceback" in out:
+                print("\n".join("        " + l for l in out.splitlines()[-12:]))
+    print(f"\n{'Tout est vert.' if not failed else str(failed) + ' campagne(s) en échec.'}")
+    sys.exit(1 if failed else 0)
+
+if __name__ == "__main__":
+    main()
