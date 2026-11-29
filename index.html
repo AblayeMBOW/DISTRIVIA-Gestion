@@ -161,7 +161,7 @@
 
   /* ===== Commandes v2 ===== */
   .ord-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
-  .pipes{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:12px;}
+  .pipes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px;}
   .pipe{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:1px;background:#fff;border:1px solid #E6E0D2;border-radius:12px;padding:11px 13px 10px;cursor:pointer;font:inherit;text-align:left;overflow:hidden;transition:box-shadow .15s,border-color .15s;}
   .pipe:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c);}
   .pipe:hover{box-shadow:0 6px 16px rgba(15,42,74,.08);} .pipe.on{border-color:var(--c);box-shadow:0 0 0 2px var(--c) inset;}
@@ -189,7 +189,7 @@
   .oform{border:2px solid var(--terra);} .oform-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
   @media (max-width:1100px){ .orow{grid-template-columns:140px 1fr 110px 120px auto;} .o-items{display:none;} }
   @media (max-width:820px){
-    .pipes{grid-template-columns:repeat(3,1fr);} .pipe .ps{display:none;} .pipe .pn{font-size:20px;}
+    .pipes{grid-template-columns:repeat(2,1fr);} .pipe:first-child{grid-column:1/-1;} .pipe .ps{display:none;} .pipe .pn{font-size:20px;}
     .orow{grid-template-columns:1fr auto;gap:6px 10px;padding:11px 12px 11px 14px;}
     .o-id{grid-column:1;} .o-amt{grid-column:2;grid-row:1;} .o-cli{grid-column:1/-1;} .o-items{display:-webkit-box;grid-column:1/-1;}
     .o-st{grid-column:1;flex-direction:row;flex-wrap:wrap;align-items:center;} .o-act{grid-column:2;}
@@ -213,6 +213,9 @@
   .cash-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px;}
   .ck{background:#fff;border-radius:12px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,0,0,.05);} .ck .l{font-size:11.5px;color:var(--gris);font-weight:600;text-transform:uppercase;letter-spacing:.3px;}
   .ck .v{font-size:19px;font-weight:900;color:var(--bleu);margin-top:3px;} .ck .s{font-size:11.5px;color:var(--gris);} .ck-main{background:var(--bleu);} .ck-main .l,.ck-main .s{color:rgba(255,255,255,.75);} .ck-main .v{color:#fff;font-size:22px;}
+  .c2-findpanel{border-top:4px solid var(--vert);}
+  .c2-find{display:flex;align-items:center;gap:10px;background:#fff;border:2px solid var(--bleu);border-radius:12px;padding:0 14px;color:var(--bleu);}
+  .c2-find svg{width:22px;height:22px;} .c2-find input{border:none!important;box-shadow:none!important;padding:14px 0!important;margin:0!important;font-size:17px!important;font-weight:600;flex:1;background:transparent;}
   .c2-search{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #DDD6C6;border-radius:10px;padding:0 10px;min-width:260px;color:var(--gris);}
   .c2-search input{border:none!important;box-shadow:none!important;padding:9px 0!important;margin:0!important;background:transparent;flex:1;}
   .c2-list{display:grid;gap:6px;} .c2-row{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid #EEE8DC;border-radius:10px;}
@@ -960,7 +963,7 @@ async function loadAll(){
     const facParam = new URLSearchParams(location.search).get("fac");
     if(facParam && me()){
       const o = S.orders.find(x=> x.invoiceNum===facParam || x.num===facParam);
-      if(o){ tab="invoices"; render(); setTimeout(()=>openOrderDetail(o.id), 150); }
+      if(o){ tab="orders"; render(); setTimeout(()=>openOrderDetail(o.id), 150); }
       else { setTimeout(()=>toast("Facture "+facParam+" introuvable"), 400); }
       // nettoie l'URL pour éviter de rouvrir au refresh
       try{ history.replaceState(null,"",location.pathname); }catch(e){}
@@ -1158,9 +1161,10 @@ async function invoiceKey(kind, value){
 function clientInvoicesPayload(cli){
   const settings = S.settings||{};
   const mine = (S.orders||[]).filter(o=>o.clientId===cli.id);
-  const invoices = mine.filter(o=>o.invoiceNum && o.status!=="cancelled").map(o=>{
+  // Plus de factures : le client voit ses commandes livrées ou réglées, avec leurs paiements (versements)
+  const invoices = mine.filter(o=>o.status!=="cancelled" && (o.delivered || orderPaid(o)>0)).map(o=>{
     const ttc = orderTotal(o), paid = orderPaid(o), due = orderDue(o);
-    return { num:o.invoiceNum, ref:o.num, date:o.invoiceDate||o.date, ttc, paid, due, st: due<=0?"paid":(paid>0?"partial":"unpaid"),
+    return { num:o.num, ref:o.num, date:o.date, payments:(o.payments||[]).map(p=>({ date:p.date, amount:+p.amount||0, method:p.method||"" })), ttc, paid, due, st: due<=0?"paid":(paid>0?"partial":"unpaid"),
       lines: (o.lines||[]).map(l=>({ name:lineName(l), qty:+l.qty||0, price:+l.price||0 })),
       payMode:o.payMode||"", dueDate:o.dueDate||null };
   }).sort((a,b)=>(a.num<b.num?1:-1));
@@ -1168,7 +1172,7 @@ function clientInvoicesPayload(cli){
   const since = new Date(Date.now()-365*864e5).toISOString().slice(0,10);
   const orders = mine.filter(o=>!o.date || o.date>=since).map(o=>({
     num:o.num, webRef:o.webRef||"", channel:o.webRef?"web":"staff", date:o.date, stage:orderStage(o),
-    deliveredDate:o.deliveredDate||"", blNum:o.blNum||"", invoiceNum:o.invoiceNum||"",
+    deliveredDate:o.deliveredDate||"", blNum:o.blNum||"", invoiceNum:"",
     deliveryMode:o.deliveryMode||"", total:orderTotal(o), paid:orderPaid(o), due:orderDue(o),
     lines:(o.lines||[]).map(l=>({ name:lineName(l), qty:+l.qty||0, price:+l.price||0, productId:l.productId }))
   })).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")) || String(b.num).localeCompare(String(a.num)));
@@ -1663,7 +1667,6 @@ function chrome(content){
     ["quotes","Devis",can("orders_create")],
     ["messages","Messages",true],
     ["weborders","Portail",can("orders_create")],
-    ["invoices","Factures",true],
     ["clients","Clients",true],
     ["products","Produits & Stock",true],
     ["suppliers","Fournisseurs",can("suppliers")],
@@ -1750,7 +1753,7 @@ function orderRow(o){
   let act = "";
   if (o.status!=="cancelled") {
     if (!o.delivered && can("orders_deliver")) act += `<button class="btn sm b" data-deliver="${o.id}">Livrer</button> `;
-    if (o.delivered && !o.invoiceNum && can("orders_pay")) act += `<button class="btn sm" data-makeinv-row="${o.id}">Facturer</button> `;
+    if (orderDue(o)>0 && can("orders_pay")) act += `<button class="btn sm" style="background:var(--vert)" data-gopay="${o.id}">Encaisser</button> `;
     if (can("orders_edit")) act += `<button class="btn sm ghost" data-oedit="${o.id}">Modifier</button> `;
     act += `<button class="btn sm ghost" data-oreceipt="${o.id}">Reçu</button> `;
     if (can("orders_cancel")) act += `<button class="btn sm" style="background:var(--rouge)" data-ocancel="${o.id}">Annuler</button>`;
@@ -2555,7 +2558,7 @@ async function issueDeliveryNote(id){
 
 /* =====================================================================
    COMMANDES v2 — un seul écran pour TOUTES les commandes (portail, équipe, comptoir)
-   Organisé comme un pipeline : À valider → À livrer → À facturer → À encaisser → Terminées
+   Organisé comme un pipeline : À valider → À livrer → À encaisser → Terminées (paiements uniquement à la Caisse)
    Chaque ligne propose LA prochaine action ; le reste est dans le menu « ⋯ ».
    ===================================================================== */
 let ordStage = "active";     // active | validate | deliver | invoice | collect | done | cancelled | all
@@ -2566,7 +2569,6 @@ let orderFormOpen = false;
 const ORD_STAGES = {
   validate:{ label:"À valider", color:"#C85E2D" },
   deliver: { label:"À livrer",  color:"#C9962B" },
-  invoice: { label:"À facturer",color:"#1B3D63" },
   collect: { label:"À encaisser",color:"#A33B3B" },
   done:    { label:"Terminée",  color:"#2E6B3E" },
   cancelled:{label:"Annulée",   color:"#8A8A8A" }
@@ -2574,7 +2576,6 @@ const ORD_STAGES = {
 function orderPipeStage(o){
   if(o.status==="cancelled") return "cancelled";
   if(!o.delivered) return "deliver";
-  if(orderDue(o)>0 && !o.invoiceNum) return "invoice";
   if(orderDue(o)>0) return "collect";
   return "done";
 }
@@ -2602,18 +2603,18 @@ function vOrders(){
   const base = all.filter(inCh);
   const cnt = k => base.filter(e=>e.stage===k).length;
   const sum = (k,f) => base.filter(e=>e.stage===k).reduce((s,e)=>s+(+e[f]||0),0);
-  const activeN = base.filter(e=>["validate","deliver","invoice","collect"].includes(e.stage)).length;
+  const activeN = base.filter(e=>["validate","deliver","collect"].includes(e.stage)).length;
   const q = normName(ordQ);
-  let list = base.filter(e=> ordStage==="all" ? true : ordStage==="active" ? ["validate","deliver","invoice","collect"].includes(e.stage) : e.stage===ordStage);
-  if(q) list = list.filter(e=> normName(e.ref+" "+e.client+" "+(e.o?(e.o.invoiceNum||"")+" "+(e.o.webRef||"")+" "+(S.clients.find(c=>c.id===e.o.clientId)||{}).phone:"")).includes(q));
-  const order = {validate:0, deliver:1, invoice:2, collect:3, done:4, cancelled:5};
+  let list = base.filter(e=> ordStage==="all" ? true : ordStage==="active" ? ["validate","deliver","collect"].includes(e.stage) : e.stage===ordStage);
+  if(q) list = list.filter(e=> normName(e.ref+" "+e.client+" "+(e.o?(e.o.webRef||"")+" "+(S.clients.find(c=>c.id===e.o.clientId)||{}).phone:"")).includes(q));
+  const order = {validate:0, deliver:1, collect:2, done:3, cancelled:4};
   list.sort((a,b)=> (ordStage==="active" ? order[a.stage]-order[b.stage] : 0) || String(b.date).localeCompare(String(a.date)) || String(b.ref).localeCompare(String(a.ref)));
   const shown = list.slice(0, ordLimit);
   const tile = (k,l,n,sub,color) => `<button class="pipe ${ordStage===k?"on":""}" data-ostage="${k}" style="--c:${color}"><span class="pn">${n}</span><span class="pl">${l}</span>${sub?`<span class="ps">${sub}</span>`:""}</button>`;
   return `
   <div class="ord2">
   <div class="ord-head">
-    <div><h2 style="margin:0">Commandes</h2><div class="muted">Portail, équipe et comptoir réunis — chaque commande affiche sa prochaine étape.</div></div>
+    <div><h2 style="margin:0">Commandes</h2><div class="muted">Portail, équipe et comptoir réunis — chaque commande affiche sa prochaine étape. Les paiements se font à la Caisse.</div></div>
     <div class="row" style="gap:8px">
       ${can("orders_create")?`<button class="btn" id="ord-new">+ Nouvelle commande</button>`:""}
       <details class="omenu"><summary class="btn ghost">Exporter</summary><div><button id="exp-orders-xlsx">Excel</button><button id="exp-orders-csv">CSV</button><button id="exp-orders-pdf">PDF</button></div></details>
@@ -2624,12 +2625,11 @@ function vOrders(){
     ${tile("active","En cours",activeN,"",  "#0F2A4A")}
     ${tile("validate","À valider",cnt("validate"), cnt("validate")?"portail":"", ORD_STAGES.validate.color)}
     ${tile("deliver","À livrer",cnt("deliver"), fmt(sum("deliver","total")), ORD_STAGES.deliver.color)}
-    ${tile("invoice","À facturer",cnt("invoice"), fmt(sum("invoice","due")), ORD_STAGES.invoice.color)}
     ${tile("collect","À encaisser",cnt("collect"), fmt(sum("collect","due")), ORD_STAGES.collect.color)}
     ${tile("done","Terminées",cnt("done"), "", ORD_STAGES.done.color)}
   </div>
   <div class="ord-tools">
-    <div class="c2-search" style="flex:1">${mIco("search")}<input id="ord-q" placeholder="Rechercher : client, téléphone, n° de commande, facture, réf. web…" value="${esc(ordQ)}" autocomplete="off"></div>
+    <div class="c2-search" style="flex:1">${mIco("search")}<input id="ord-q" placeholder="Rechercher : client, téléphone, n° de commande, réf. web…" value="${esc(ordQ)}" autocomplete="off"></div>
     <div class="seg">${["all","web","staff","comptoir"].map(c=>`<button class="${ordChannel===c?"on":""}" data-och="${c}">${c==="all"?"Tous":CH_LABEL[c]}</button>`).join("")}</div>
     <div class="seg"><button class="${ordStage==="cancelled"?"on":""}" data-ostage="cancelled">Annulées</button><button class="${ordStage==="all"?"on":""}" data-ostage="all">Toutes</button></div>
   </div>
@@ -2659,21 +2659,21 @@ function orderEntryHTML(e){
   const late = o.payMode==="credit" && o.dueDate && e.due>0 && o.dueDate<today();
   let primary="";
   if(e.stage==="deliver" && can("orders_deliver")) primary=`<button class="btn sm b" data-deliver="${o.id}">Livrer</button>`;
-  else if(e.stage==="invoice" && can("orders_pay")) primary=`<button class="btn sm b" data-makeinv-row="${o.id}">Facturer</button>`;
-  else if(e.stage==="collect" && can("orders_pay")) primary=`<button class="btn sm" style="background:var(--vert)" data-c2pay="${o.id}">Encaisser</button>`;
+  else if(e.stage==="collect" && can("orders_pay")) primary=`<button class="btn sm" style="background:var(--vert)" data-gopay="${o.id}" title="Encaissement à la Caisse">Encaisser</button>`;
   const items=(o.lines||[]).map(l=>l.qty+"× "+esc(lineName(l))).join(", ");
   return `<div class="orow ${o.__hl?"hl":""}" style="--c:${st.color}" data-oopen="${o.id}">
     <div class="o-id"><b>${esc(o.num)}</b>${chTag}${o.needsReview&&o.lines.some(l=>l.productId==null||!(l.price>0))?`<span class="och" style="background:#FBE9E9;color:var(--rouge)">À compléter</span>`:""}<div class="muted">${frDate(o.date)}${relDays(o.date)?" · "+relDays(o.date):""}</div></div>
     <div class="o-cli"><b>${esc(c.name||"—")}</b><div class="muted">${esc(c.phone||"")}${c.zone?" · "+esc(c.zone):""}</div></div>
     <div class="o-items">${items}</div>
     <div class="o-amt"><b>${fmt(e.total)}</b>${e.due>0&&e.due<e.total?`<div class="muted">reste <b style="color:var(--terra)">${fmt(e.due)}</b></div>`:e.due>0&&o.delivered?`<div class="muted">non payée</div>`:""}</div>
-    <div class="o-st"><span class="opill" style="--c:${st.color}">${e.stage==="done"?(e.total>0?"Payée":"Terminée"):st.label}</span>${late?`<span class="opill" style="--c:#A33B3B">échue</span>`:""}${o.blNum&&!o.delivered?`<div class="muted" style="font-size:11px">BL ${esc(o.blNum)}</div>`:""}${o.invoiceNum?`<div class="muted" style="font-size:11px">${esc(o.invoiceNum)}</div>`:""}</div>
+    <div class="o-st"><span class="opill" style="--c:${st.color}">${e.stage==="done"?(e.total>0?"Livrée · payée":"Terminée"):st.label}</span>${e.stage==="deliver"&&e.total>0?(e.due<=0?`<span class="opill" style="--c:#2E6B3E">payée</span>`:orderPaid(o)>0?`<span class="opill" style="--c:#1B3D63">acompte ${fmt(orderPaid(o))}</span>`:""):""}${late?`<span class="opill" style="--c:#A33B3B">échue</span>`:""}${o.blNum&&!o.delivered?`<div class="muted" style="font-size:11px">BL ${esc(o.blNum)}</div>`:""}</div>
     <div class="o-act">${primary}
       <details class="omenu"><summary class="btn sm ghost" title="Plus d'actions">⋯</summary><div>
         <button data-odetail="${o.id}">Ouvrir la fiche</button>
         ${o.status!=="cancelled"&&can("orders_edit")?`<button data-oedit="${o.id}">Modifier</button>`:""}
         ${o.status!=="cancelled"?`<button data-obl="${o.id}">Bon de livraison${o.blNum?" ("+esc(o.blNum)+")":""}</button>`:""}
-        ${o.invoiceNum?`<button data-oinvpdf="${o.id}">Facture PDF</button>`:""}
+        ${o.status!=="cancelled"&&e.due>0&&can("orders_pay")&&e.stage!=="collect"?`<button data-gopay="${o.id}">Encaisser un acompte (caisse)</button>`:""}
+        <button data-oinvpdf="${o.id}">Bon de commande PDF</button>
         <button data-oreceipt="${o.id}">Imprimer le reçu</button>
         ${c.local?`<a href="https://wa.me/${esc(((c.dial||"+221")+c.local).replace(/[^\d]/g,""))}" target="_blank" rel="noopener">WhatsApp client</a>`:""}
         ${o.status!=="cancelled"&&can("orders_cancel")?`<button data-ocancel="${o.id}" style="color:var(--rouge)">Annuler la commande</button>`:""}
@@ -2883,14 +2883,14 @@ function repCredit(){
   const buckets={"0-30 j":0,"31-60 j":0,"61-90 j":0,"+90 j":0};
   const rows=open.map(o=>{ const ref=o.dueDate||o.date; const age=ref?daysAgo(ref):0; const due=orderDue(o);
     const b=age<=30?"0-30 j":age<=60?"31-60 j":age<=90?"61-90 j":"+90 j"; buckets[b]+=due;
-    return {num:o.invoiceNum||o.num, client:clientName(o.clientId), date:o.date, ech:o.dueDate||"—", age, due, b};
+    return {num:o.num, client:clientName(o.clientId), date:o.date, ech:o.dueDate||"—", age, due, b};
   }).sort((a,b)=>b.age-a.age);
   const tot=rows.reduce((a,r)=>a+r.due,0);
   return `<div class="cards">
     ${Object.entries(buckets).map(([b,v],i)=>`<div class="card ${i>=2?"t":""}"><div class="v">${fmt(v)}</div><div class="l">${b}</div></div>`).join("")}
   </div>
   <div class="panel"><h3>Balance âgée des créances — total ${fmt(tot)}</h3><div class="tablewrap"><table>
-    <tr><th>Facture</th><th>Client</th><th>Date</th><th>Échéance</th><th class="num">Âge</th><th class="num">Reste dû</th></tr>
+    <tr><th>Commande</th><th>Client</th><th>Date</th><th>Échéance</th><th class="num">Âge</th><th class="num">Reste dû</th></tr>
     ${rows.map(r=>`<tr><td><b>${esc(r.num)}</b></td><td>${esc(r.client)}</td><td>${frDate(r.date)}</td><td>${r.ech==="—"?"—":frDate(r.ech)}</td><td class="num">${r.age>90?`<b style="color:var(--rouge)">${r.age} j</b>`:r.age>30?`<b style="color:var(--terra)">${r.age} j</b>`:r.age+" j"}</td><td class="num">${fmt(r.due)}</td></tr>`).join("")||"<tr><td colspan=6 class='muted'>Aucune créance ouverte — bravo.</td></tr>"}
   </table></div>
   <p class="muted" style="font-size:11px;margin-top:6px">Relances en un clic : Tableau de bord → Relances clients (WhatsApp).</p></div>`;
@@ -2996,7 +2996,7 @@ function vSettings(){
   const co = (S.settings && S.settings.company) || {};
   return `
   <h2>Paramètres</h2>
-  <div class="infobox" style="margin-bottom:14px">Les coordonnées ci-dessous s'appliquent <b>automatiquement à Gestion ET au portail</b> (factures, reçus, en-têtes PDF, pied de page du portail…). Modifiez-les ici, sans toucher au code.</div>
+  <div class="infobox" style="margin-bottom:14px">Les coordonnées ci-dessous s'appliquent <b>automatiquement à Gestion ET au portail</b> (bons de commande, reçus, en-têtes PDF, pied de page du portail…). Modifiez-les ici, sans toucher au code.</div>
 
   <div class="panel">
     <h3 style="margin-bottom:4px">Identité de l'entreprise</h3>
@@ -3018,7 +3018,7 @@ function vSettings(){
 
   <div class="panel">
     <h3 style="margin-bottom:4px">Coordonnées & contacts</h3>
-    <p class="muted" style="margin-bottom:12px">Utilisées sur les factures, reçus, le portail et le bouton WhatsApp.</p>
+    <p class="muted" style="margin-bottom:12px">Utilisées sur les bons de commande, reçus, le portail et le bouton WhatsApp.</p>
     <div class="grid2">
       <div><label>Téléphone principal</label><input id="co-phone1" value="${esc(co.phone1||"")}" placeholder="+221 77 …"></div>
       <div><label>Téléphone secondaire</label><input id="co-phone2" value="${esc(co.phone2||"")}" placeholder="+221 77 …"></div>
@@ -3056,10 +3056,10 @@ function vSettings(){
   </div>
 
   <div class="panel"><h3>Numérotation des documents</h3>
-    <p class="muted" style="margin-bottom:12px">Le <b>prochain numéro</b> attribué à chaque type de document. Utile pour reprendre une numérotation existante (ex. démarrer les factures à 100). Ne diminuez jamais un compteur : risque de doublon de numéro.</p>
+    <p class="muted" style="margin-bottom:12px">Le <b>prochain numéro</b> attribué à chaque type de document. Utile pour reprendre une numérotation existante (ex. démarrer les commandes à 100). Ne diminuez jamais un compteur : risque de doublon de numéro.</p>
     <div class="grid2">
       <div><label>Prochaine commande (CMD-…)</label><input id="seq-order" type="number" min="1" value="${S.orderSeq||1}"></div>
-      <div><label>Prochaine facture (FAC-${new Date().getFullYear()}-…)</label><input id="seq-invoice" type="number" min="1" value="${S.invoiceSeq||1}"></div>
+      <div style="display:none"><label>Prochaine facture</label><input id="seq-invoice" type="number" min="1" value="${S.invoiceSeq||1}"></div>
       <div><label>Prochain devis (DEV-…)</label><input id="seq-quote" type="number" min="1" value="${S.quoteSeq||1}"></div>
       <div><label>Prochain bon de livraison (BL-…)</label><input id="seq-bl" type="number" min="1" value="${S.blSeq||1}"></div>
       <div><label>Prochain achat fournisseur (ACH-…)</label><input id="seq-po" type="number" min="1" value="${S.poSeq||1}"></div>
@@ -3187,7 +3187,15 @@ function confirmAction(opts, cb){
 }
 
 /* ===== Dialogue d'encaissement (paiement partiel + moyen) ===== */
-function payOrderDialog(id){
+/* Les paiements se font UNIQUEMENT à la Caisse : tout bouton « encaisser » ailleurs y renvoie */
+function goPayAtCash(id){
+  if(!can("orders_pay")) return toast("Droit insuffisant");
+  closeModal(); if(location.hash) location.hash=""; tab="cash"; render(); window.scrollTo(0,0);
+  setTimeout(()=>openPayment(id), 80);
+}
+window.goPayAtCash=goPayAtCash;
+function payOrderDialog(id){ return goPayAtCash(id); }
+function payOrderDialogOld(id){
   if(!can("orders_pay")) return toast("Droit insuffisant");
   const o=S.orders.find(o=>o.id===id); if(!o) return;
   const due = orderDue(o);
@@ -3244,11 +3252,12 @@ async function deliverOrder(id){
     const pts = Math.floor(orderTotal(o)/per)*rate;
     if(pts>0){ const c=S.clients.find(c=>c.id===o.clientId); if(c){ c.points=(c.points||0)+pts; o.pointsAwarded=pts; log("Fidélité : +"+pts+" pts à "+c.name); } }
   }
-  // Point 5+7 : PLUS de paiement automatique. Le paiement se fait à la Caisse, sur facture.
+  // Le paiement se fait uniquement à la Caisse (avant ou après livraison).
   await save(); render();
-  toast("Commande livrée ✓ — générez la facture puis encaissez à la Caisse");
+  toast("Commande livrée ✓"+(orderDue(o)>0?" — reste "+fmt(orderDue(o))+" à encaisser à la Caisse":" — déjà payée"));
 }
-async function quickPay(id){
+async function quickPay(id){ return goPayAtCash(id); }
+async function quickPayOld(id){
   if(!can("orders_pay")) return toast("Droit insuffisant");
   const o=S.orders.find(o=>o.id===id); if(!o) return;
   const due = orderDue(o);
@@ -3287,7 +3296,7 @@ function cancelPayment(orderId, payId){
   confirmAction({title:"Annuler ce versement", message:`Annuler le versement de <b>${fmt(p.amount)}</b> (${esc(p.method||"")}) du ${frDate(p.date)} ?<br><br>Le reste dû de la facture sera recalculé. Une trace est conservée dans le journal.`, okLabel:"Annuler le versement", danger:true}, async ()=>{
     o.payments = o.payments.filter(x=>x.id!==payId);
     refreshStatus(o);
-    log("Versement ANNULÉ : "+(o.invoiceNum||o.num)+" — "+fmt(p.amount)+" ("+(p.method||"")+")");
+    log("Versement ANNULÉ : "+o.num+" — "+fmt(p.amount)+" ("+(p.method||"")+")");
     await save(); render(); if(el("modal").innerHTML) openOrderDetail(orderId); toast("Versement annulé");
   });
 }
@@ -3333,7 +3342,7 @@ function cancelOrderWithReason(orderId){
 }
 window.cancelOrderWithReason = cancelOrderWithReason;
 /* ===================== VAGUE 4 : FICHES PLEIN ÉCRAN (style NetSuite) ===================== */
-const RECORD_TABS  = { client:"clients", order:"orders", invoice:"invoices", supplier:"suppliers", product:"products", quote:"quotes" };
+const RECORD_TABS  = { client:"clients", order:"orders", invoice:"orders", supplier:"suppliers", product:"products", quote:"quotes" };
 const RECBACK_LABEL = { clients:"Clients", orders:"Commandes", invoices:"Factures", quotes:"Devis", suppliers:"Fournisseurs", products:"Produits", cash:"Caisse", dash:"Accueil" };
 const RECGUARD = { supplier:"suppliers", quote:"orders_create" };
 
@@ -3423,7 +3432,7 @@ function recOrderPage(id){
   const c = S.clients.find(c=>c.id===o.clientId)||{};
   const due = orderDue(o), paid = orderPaid(o), total = orderTotal(o);
   const overdue = o.payMode==="credit" && o.dueDate && due>0 && o.dueDate<today();
-  const isInv = !!o.invoiceNum;
+  const isInv = false;   // plus de factures : la commande est le document de référence
   let st;
   if(o.status==="cancelled") st={label:"Annulée", kind:"bad"};
   else if(isInv && due<=0) st={label:"Payée", kind:"ok"};
@@ -3454,9 +3463,8 @@ function recOrderPage(id){
   if(o.status!=="cancelled"&&can("orders_edit")) A.push(`<button class="btn ghost" data-md-edit="${o.id}">Modifier</button>`);
   A.push(`<button class="btn ghost" data-md-receipt="${o.id}">Reçu</button>`);
   A.push(`<button class="btn" style="background:var(--vert)" data-md-bl="${o.id}">Bon de livraison${o.blNum?" ("+esc(o.blNum)+")":""}</button>`);
-  A.push(`<button class="btn b" data-md-invoice="${o.id}">Facture</button>`);
-  A.push(`<button class="btn ghost" data-md-invpdf="${o.id}">PDF</button>`);
-  if(o.invoiceNum&&orderPaid(o)===0&&can("orders_pay")) A.push(`<button class="btn ghost" style="color:var(--rouge)" data-md-cancelinv="${o.id}">Annuler facture</button>`);
+  if(o.status!=="cancelled"&&due>0&&can("orders_pay")) A.push(`<button class="btn" style="background:var(--vert)" data-md-gopay="${o.id}">Encaisser à la Caisse</button>`);
+  A.push(`<button class="btn ghost" data-md-invpdf="${o.id}">Bon de commande PDF</button>`);
   if(o.status!=="cancelled"&&can("orders_cancel")) A.push(`<button class="btn" style="background:var(--rouge)" data-md-cancelorder="${o.id}">Annuler commande</button>`);
 
   const sum=[];
@@ -3656,8 +3664,9 @@ function bindRecordPage(r){
     if(Q("[data-md-edit]")) Q("[data-md-edit]").onclick=()=>{ exitRecord(); startEditOrder(o.id); };
     if(Q("[data-md-receipt]")) Q("[data-md-receipt]").onclick=()=>{ printHTML(orderReceiptHTML(o)); };
     if(Q("[data-md-bl]")) Q("[data-md-bl]").onclick=async ()=>{ await issueDeliveryNote(o.id); render(); };
+    if(Q("[data-md-gopay]")) Q("[data-md-gopay]").onclick=()=>goPayAtCash(o.id);
     if(Q("[data-md-invoice]")) Q("[data-md-invoice]").onclick=async ()=>{ assignInvoiceNum(o); await save(); render(); toast("Facture "+o.invoiceNum+" générée ✓ — encaissement à la Caisse"); printHTML(invoiceHTML(o)); };
-    if(Q("[data-md-invpdf]")) Q("[data-md-invpdf]").onclick=async ()=>{ assignInvoiceNum(o); await save(); render(); downloadInvoicePDF(o); };
+    if(Q("[data-md-invpdf]")) Q("[data-md-invpdf]").onclick=()=>downloadInvoicePDF(o);
     if(Q("[data-md-cancelinv]")) Q("[data-md-cancelinv]").onclick=()=> cancelInvoice(o.id);
     if(Q("[data-md-cancelorder]")) Q("[data-md-cancelorder]").onclick=()=> cancelOrderWithReason(o.id);
     QA("[data-cancelpay]").forEach(b=> b.onclick=()=> cancelPayment(o.id, +b.dataset.cancelpay));
@@ -3714,10 +3723,9 @@ function openOrderDetail(id){
       ${o.status!=="cancelled"&&can("orders_edit")?`<button class="btn ghost" data-md-edit="${o.id}">Modifier</button>`:""}
       <button class="btn ghost" data-md-receipt="${o.id}">Reçu / imprimer</button>
       <button class="btn" style="background:var(--vert)" data-md-bl="${o.id}">Bon de livraison${o.blNum?" ("+esc(o.blNum)+")":""}</button>
-      <button class="btn b" data-md-invoice="${o.id}">Facture</button>
-      <button class="btn ghost" data-md-invpdf="${o.id}">PDF</button>
-      ${due>0&&o.invoiceNum?`<span class="muted" style="align-self:center;font-size:13px">Encaissement à la Caisse</span>`:""}
-      ${o.invoiceNum&&orderPaid(o)===0&&can("orders_pay")?`<button class="btn ghost" style="color:var(--rouge)" data-md-cancelinv="${o.id}">Annuler facture</button>`:""}
+      ${o.status!=="cancelled"&&due>0&&can("orders_pay")?`<button class="btn" style="background:var(--vert)" data-md-gopay="${o.id}">Encaisser à la Caisse</button>`:""}
+      <button class="btn ghost" data-md-invpdf="${o.id}">Bon de commande PDF</button>
+      
       ${o.status!=="cancelled"&&can("orders_cancel")?`<button class="btn" style="background:var(--rouge)" data-md-cancelorder="${o.id}">Annuler commande</button>`:""}
       <button class="btn ghost" onclick="closeModal()">Fermer</button>
     </div>`);
@@ -3730,7 +3738,8 @@ function openOrderDetail(id){
   if(q("[data-md-receipt]")) q("[data-md-receipt]").onclick=()=>{ printHTML(orderReceiptHTML(o)); };
   if(q("[data-md-bl]")) q("[data-md-bl]").onclick=async ()=>{ await issueDeliveryNote(o.id); };
   if(q("[data-md-invoice]")) q("[data-md-invoice]").onclick=async ()=>{ assignInvoiceNum(o); await save(); closeModal(); render(); toast("Facture "+o.invoiceNum+" générée ✓ — encaissement à la Caisse"); printHTML(invoiceHTML(o)); };
-  if(q("[data-md-invpdf]")) q("[data-md-invpdf]").onclick=async ()=>{ assignInvoiceNum(o); await save(); downloadInvoicePDF(o); };
+  if(q("[data-md-invpdf]")) q("[data-md-invpdf]").onclick=()=>downloadInvoicePDF(o);
+  if(q("[data-md-gopay]")) q("[data-md-gopay]").onclick=()=>goPayAtCash(o.id);
   if(q("[data-md-cancelinv]")) q("[data-md-cancelinv]").onclick=()=> cancelInvoice(o.id);
   if(q("[data-md-cancelorder]")) q("[data-md-cancelorder]").onclick=()=> cancelOrderWithReason(o.id);
   el("modal").querySelectorAll("[data-cancelpay]").forEach(b=> b.onclick=()=> cancelPayment(o.id, +b.dataset.cancelpay));
@@ -3980,18 +3989,18 @@ function pdfInvoice(o){
   const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:"mm",format:"a4"});
   const W = doc.internal.pageSize.getWidth();
   const c = S.clients.find(c=>c.id===o.clientId)||{};
-  const num = o.invoiceNum || "—";
+  const num = o.num || "—";
   const ttc=orderTotal(o), tva=orderTVA(o), ht=ttc-tva, paid=orderPaid(o), due=orderDue(o);
   pdfBrandHeader(doc, {});
   // bloc numéro facture
   doc.setFillColor(15,42,74); doc.roundedRect(W-74, 30, 60, 16, 2, 2, "F");
-  doc.setTextColor(200,210,225); doc.setFontSize(7); doc.text("FACTURE", W-70, 36);
+  doc.setTextColor(200,210,225); doc.setFontSize(7); doc.text("BON DE COMMANDE", W-70, 36);
   doc.setTextColor(255,255,255); doc.setFont("helvetica","bold"); doc.setFontSize(13); doc.text(num, W-70, 43);
   doc.setTextColor(90,90,90); doc.setFont("helvetica","normal"); doc.setFontSize(9);
   doc.text("Date : "+frDate(o.date), W-14, 52, {align:"right"});
   doc.text("Réf. commande : "+(o.num||""), W-14, 57, {align:"right"});
   // client
-  doc.setTextColor(140,140,140); doc.setFontSize(8); doc.text("FACTURÉ À", 14, 36);
+  doc.setTextColor(140,140,140); doc.setFontSize(8); doc.text("CLIENT", 14, 36);
   doc.setTextColor(26,26,26); doc.setFont("helvetica","bold"); doc.setFontSize(12);
   doc.text((c.name||"Client")+(c.matricule?" ("+c.matricule+")":""), 14, 43);
   doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(80,80,80);
@@ -4035,18 +4044,18 @@ function pdfInvoice(o){
   doc.setFontSize(9.5);
   if(paid>0){ doc.setTextColor(46,107,62); doc.setFont("helvetica","normal"); doc.text("Déjà payé", bx, y); doc.text(pdfMoney(paid), W-16, y, {align:"right"}); y+=6; }
   if(due>0){ doc.setTextColor(200,94,45); doc.setFont("helvetica","bold"); doc.text("Reste à payer", bx, y); doc.text(pdfMoney(due), W-16, y, {align:"right"}); y+=6; }
-  else { doc.setTextColor(46,107,62); doc.setFont("helvetica","bold"); doc.text("✓ Facture acquittée", bx, y); y+=6; }
+  else { doc.setTextColor(46,107,62); doc.setFont("helvetica","bold"); doc.text("Commande soldée", bx, y); y+=6; }
   // QR agent
   const qr = qrDataURL(orderTrackURL(o));
-  if(qr){ try{ doc.addImage(qr, "GIF", 14, y-2, 24, 24); doc.setFontSize(7); doc.setTextColor(140,140,140); doc.setFont("helvetica","normal"); doc.text("Scan agent : facture", 14, y+25); }catch(e){} }
+  if(qr){ try{ doc.addImage(qr, "GIF", 14, y-2, 24, 24); doc.setFontSize(7); doc.setTextColor(140,140,140); doc.setFont("helvetica","normal"); doc.text("Scan : suivi commande", 14, y+25); }catch(e){} }
   // mention
   doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(90,90,90);
-  doc.text("Arrêtée la présente facture à la somme de "+pdfMoney(ttc)+".", 44, y+6, {maxWidth:W-58});
+  doc.text("Arrêté le présent bon de commande à la somme de "+pdfMoney(ttc)+".", 44, y+6, {maxWidth:W-58});
   doc.text("Règlement par espèces, Wave, Orange Money, virement ou chèque à l'ordre de DISTRIVIA. Merci de votre confiance.", 44, y+11, {maxWidth:W-58});
   pdfFooter(doc);
   return doc;
 }
-function downloadInvoicePDF(o){ const doc=pdfInvoice(o); doc.save((o.invoiceNum||o.num||"facture")+".pdf"); toast("Facture PDF téléchargée ✓"); }
+function downloadInvoicePDF(o){ const doc=pdfInvoice(o); doc.save((o.num||"commande")+".pdf"); toast("Bon de commande PDF téléchargé ✓"); }
 
 // REÇU DE VERSEMENT en PDF (avec logo)
 function pdfPaymentReceipt(o, p){
@@ -4058,7 +4067,7 @@ function pdfPaymentReceipt(o, p){
   doc.setDrawColor(225,221,212); doc.setFillColor(250,249,246); doc.roundedRect(14, y, W-28, 44, 2, 2, "FD");
   doc.setFont("helvetica","normal"); doc.setFontSize(9.5); doc.setTextColor(80,80,80);
   const rows=[["Client", (c.name||"")+(c.matricule?" ("+c.matricule+")":"")],
-    ["Facture / commande", (o.invoiceNum||o.num||"")],
+    ["Commande", (o.num||"")],
     ["Moyen de paiement", p.method||"Espèces"],
     ["Encaissé par", p.by||""]];
   let ry=y+8; rows.forEach(r=>{ doc.setTextColor(140,140,140); doc.text(r[0], 18, ry); doc.setTextColor(40,40,40); doc.text(String(r[1]).slice(0,40), W-18, ry, {align:"right"}); ry+=8; });
@@ -4069,13 +4078,13 @@ function pdfPaymentReceipt(o, p){
   doc.setFont("helvetica","bold"); doc.setFontSize(15); doc.text(pdfMoney(p.amount), W-18, y+11, {align:"right"});
   y+=22;
   doc.setTextColor(90,90,90); doc.setFont("helvetica","normal"); doc.setFontSize(9);
-  doc.text("Reste dû sur la facture : "+pdfMoney(orderDue(o)), 14, y); y+=10;
+  doc.text("Reste dû sur la commande : "+pdfMoney(orderDue(o)), 14, y); y+=10;
   doc.setDrawColor(180,180,180); doc.line(W-70, y+8, W-18, y+8);
   doc.setFontSize(8); doc.setTextColor(120,120,120); doc.text("Cachet & signature DISTRIVIA", W-44, y+12, {align:"center"});
   pdfFooter(doc, "Reçu de versement · DISTRIVIA");
   return doc;
 }
-function downloadReceiptPDF(o, p){ const doc=pdfPaymentReceipt(o,p); doc.save("recu-"+(o.invoiceNum||o.num||"")+".pdf"); toast("Reçu PDF téléchargé ✓"); }
+function downloadReceiptPDF(o, p){ const doc=pdfPaymentReceipt(o,p); doc.save("recu-"+(o.num||"")+".pdf"); toast("Reçu PDF téléchargé ✓"); }
 
 // REÇU DE DÉPENSE en PDF (avec logo)
 function pdfExpenseReceipt(e){
@@ -4104,8 +4113,8 @@ function withinDay(d, lo, hi){ if(!d) return false; const loD=String(lo).slice(0
 /* =====================================================================
    CAISSE v2 — pensée pour l'activité DISTRIVIA (gros / demi-gros)
    Gestes du quotidien, en 1 à 2 clics :
-     1. Vente comptoir : le client choisit, paie, repart (commande + livraison + facture + paiement en une fois)
-     2. Encaisser : factures avec reste dû (ou livrées à facturer), paiement partiel, rendu monnaie
+     1. Vente comptoir : le client choisit, paie, repart (commande + livraison + paiement en une fois)
+     2. Encaisser : toute commande avec un reste dû (acompte avant livraison possible), paiement partiel, rendu monnaie
      3. Sortie : dépense payée depuis la caisse (carburant, manutention…)
      4. Banque / apport : versement en banque ou apport d'espèces (ce ne sont PAS des dépenses)
      5. Clôture : billetage, rapprochement Wave / Orange Money / Free Money, arrêté PDF
@@ -4145,7 +4154,7 @@ function cashMovesBetween(lo, hi){
   const inTs = (ts, d) => { const v = ts ? t(ts) : (d ? d+" 12:00" : ""); return v && (!lo || v>=t(lo)) && (!hi || v<=t(hi)); };
   const ins=[], outs=[];
   S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(inTs(p.ts, p.date)) ins.push({ kind:"pay", ts:p.ts||p.date, date:p.date, amount:+p.amount||0, method:p.method||"Espèces", by:p.by,
-    label:(o.channel==="comptoir"?"Vente comptoir ":"Encaissement ")+(o.invoiceNum||o.num)+" — "+clientName(o.clientId), oid:o.id, pid:p.id }); }));
+    label:(o.channel==="comptoir"?"Vente comptoir ":"Encaissement ")+o.num+" — "+clientName(o.clientId), oid:o.id, pid:p.id }); }));
   S.expenses.forEach(e=>{ if(inTs(e.ts, e.date)) outs.push({ kind:"expense", ts:e.ts||e.date, date:e.date, amount:+e.amount||0, method:e.method||"Espèces", by:e.by, label:e.label+" ("+e.category+")", id:e.id }); });
   (S.cashMoves||[]).forEach(m=>{ if(!inTs(m.ts, m.date)) return;
     const row={ kind:m.kind, ts:m.ts||m.date, date:m.date, amount:+m.amount||0, method:m.method||"Espèces", by:m.by, label:(m.kind==="deposit"?"Versement en banque":"Apport en caisse")+(m.label?" — "+m.label:""), mid:m.id };
@@ -4172,9 +4181,10 @@ function vCash(){
   const T = cashTotals(mvS, sess?sess.openingFloat:0);
   // À encaisser : factures avec reste dû + livrées non facturées
   const q = normName(cashSearch);
-  const todo = S.orders.filter(o=>o.status!=="cancelled" && orderDue(o)>0 && (o.invoiceNum || o.delivered))
-    .filter(o=>!q || normName(clientName(o.clientId)+" "+o.num+" "+(o.invoiceNum||"")).includes(q))
-    .sort((a,b)=>{ const oa=a.dueDate&&a.dueDate<today()?0:1, ob=b.dueDate&&b.dueDate<today()?0:1; return oa-ob || String(a.date).localeCompare(String(b.date)); });
+  const match = o => !q || normName(clientName(o.clientId)+" "+o.num+" "+(o.webRef||"")+" "+((S.clients.find(c=>c.id===o.clientId)||{}).phone||"")).includes(q) || (q.replace(/\D/g,"") && o.num.replace(/\D/g,"").replace(/^0+/,"")===q.replace(/\D/g,"").replace(/^0+/,""));
+  const todo = S.orders.filter(o=>o.status!=="cancelled" && orderDue(o)>0).filter(match)
+    .sort((a,b)=>{ const r=o=>(o.dueDate&&o.dueDate<today())?0:(o.delivered?1:2); return r(a)-r(b) || String(a.date).localeCompare(String(b.date)); });
+  const settled = q ? S.orders.filter(o=>o.status!=="cancelled" && orderDue(o)<=0 && orderTotal(o)>0).filter(match).slice(0,5) : [];
   const todoTotal = todo.reduce((s,o)=>s+orderDue(o),0);
   // Journal
   let jm;
@@ -4202,7 +4212,7 @@ function vCash(){
 
   <div class="cash-actions">
     ${canPay?`<button class="ca ca-main" id="c2-pos"><span>${mIco("cart")}</span><b>Vente comptoir</b><i>Le client paie et repart</i></button>
-    <button class="ca" id="c2-pay"><span>${mIco("in")}</span><b>Encaisser</b><i>${todo.length} facture(s) · ${fmt(todoTotal)}</i></button>`:""}
+    <button class="ca" id="c2-pay"><span>${mIco("in")}</span><b>Encaisser</b><i>${todo.length} commande(s) · ${fmt(todoTotal)}</i></button>`:""}
     ${canOut?`<button class="ca" id="c2-out"><span>${mIco("out")}</span><b>Sortie de caisse</b><i>Carburant, manutention…</i></button>
     <button class="ca" id="c2-bank"><span>${mIco("bank")}</span><b>Banque / apport</b><i>Versement ou apport d'espèces</i></button>`:""}
   </div>
@@ -4216,17 +4226,19 @@ function vCash(){
     <div class="ck"><div class="l">Sorties</div><div class="v" style="color:var(--rouge)">${fmt(T.sorties)}</div>${T.depots?`<div class="s">+ ${fmt(T.depots)} versé en banque</div>`:""}</div>
   </div>
 
-  ${canPay?`<div class="panel">
-    <div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
-      <h3 style="margin:0">À encaisser <span class="muted" style="font-size:13px;font-weight:600">${todo.length} · ${fmt(todoTotal)}</span></h3>
-      <div class="c2-search">${mIco("search")}<input id="c2-q" placeholder="Client, n° de commande ou de facture" value="${esc(cashSearch)}"></div>
+  ${canPay?`<div class="panel c2-findpanel">
+    <div class="c2-find">${mIco("search")}<input id="c2-q" placeholder="Encaisser une commande : n° (ex. 25), client ou téléphone…" value="${esc(cashSearch)}" autocomplete="off" enterkeyhint="go"></div>
+    <div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 10px">
+      <h3 style="margin:0">${q?"Résultats":"À encaisser"} <span class="muted" style="font-size:13px;font-weight:600">${todo.length} commande(s) · ${fmt(todoTotal)}</span></h3>
+      ${q?`<button class="btn sm ghost" id="c2-qclear">Effacer la recherche</button>`:`<span class="muted" style="font-size:12px">Échues d'abord, puis livrées, puis acomptes avant livraison</span>`}
     </div>
     ${todo.length?`<div class="c2-list">${todo.slice(0,60).map(o=>{ const c=S.clients.find(x=>x.id===o.clientId)||{}; const late=o.dueDate&&o.dueDate<today();
       return `<div class="c2-row">
-        <div class="c2-who"><b>${esc(c.name||"—")}</b><div class="muted">${esc(o.invoiceNum||"à facturer")} · ${esc(o.num)} · ${frDate(o.date)}${late?` <span class="badge alert">échue</span>`:""}</div></div>
-        <div class="c2-amt"><b>${fmt(orderDue(o))}</b>${orderPaid(o)>0?`<div class="muted">sur ${fmt(orderTotal(o))}</div>`:""}</div>
-        <button class="btn sm b" data-c2pay="${o.id}">${o.invoiceNum?"Encaisser":"Facturer & encaisser"}</button>
-      </div>`; }).join("")}</div>`:`<p class="empty">${q?"Aucun résultat.":"Rien à encaisser : toutes les factures sont réglées."}</p>`}
+        <div class="c2-who"><b>${esc(o.num)}</b> · ${esc(c.name||"—")}<div class="muted">${frDate(o.date)} · ${o.delivered?"livrée":"<b style='color:var(--jaune)'>non livrée — acompte</b>"}${c.phone?" · "+esc(c.phone):""}${late?` <span class="badge alert">échue</span>`:""}</div></div>
+        <div class="c2-amt"><b>${fmt(orderDue(o))}</b>${orderPaid(o)>0?`<div class="muted">reste sur ${fmt(orderTotal(o))}</div>`:`<div class="muted">à payer</div>`}</div>
+        <button class="btn sm b" data-c2pay="${o.id}">Encaisser</button>
+      </div>`; }).join("")}</div>`:`<p class="empty">${q?"Aucune commande à encaisser ne correspond.":"Rien à encaisser : toutes les commandes sont réglées."}</p>`}
+    ${settled.length?`<div class="c2-list" style="margin-top:8px">${settled.map(o=>`<div class="c2-row" style="opacity:.7"><div class="c2-who"><b>${esc(o.num)}</b> · ${esc(clientName(o.clientId))}<div class="muted">${frDate(o.date)}</div></div><div class="c2-amt"><b style="color:var(--vert)">Soldée</b><div class="muted">${fmt(orderTotal(o))}</div></div><span class="muted" style="font-size:12px">rien à encaisser</span></div>`).join("")}</div>`:""}
   </div>`:""}
 
   <div class="panel">
@@ -4361,7 +4373,7 @@ function _posRenderNow(){
         <div><label>Montant payé</label><input id="pos-paid" type="number" min="0" inputmode="numeric" value="${paid}" ${c?"":"readonly"}></div>
         <div class="muted" style="font-size:12px;align-self:end;padding-bottom:10px">${c&&paid<total?`Reste <b style="color:var(--terra)">${fmt(total-paid)}</b> à crédit`:(c?"Paiement partiel possible":"Client non identifié : paiement complet")}</div></div>
         ${posState.method==="Espèces"?changeBlockHTML()+`<div class="row" style="gap:6px;margin-top:6px">${cashQuickAmounts(paid).map(v=>`<button class="btn sm ghost" data-precv="${v}">${fmt(v)}</button>`).join("")}</div>`:""}`
-        :`<div class="infobox" style="margin-top:8px">Facture à crédit : ${fmt(total)} à encaisser plus tard (échéance 30 jours).</div>`}
+        :`<div class="infobox" style="margin-top:8px">Vente à crédit : ${fmt(total)} à encaisser plus tard à la caisse (échéance 30 jours).</div>`}
       <button class="btn full pos-go" id="pos-go">${mIco("check")} Valider la vente · ${fmt(posState.method==="Crédit"?total:paid)}</button>`:""}
     </div></div>`;
   // liaisons
@@ -4405,13 +4417,12 @@ async function posValidate(){
     const o = { id:nid(), num, date:today(), clientId:c.id, payMode:(paid<total?"credit":"comptant"), dueDate:(paid<total?due.toISOString().slice(0,10):null),
       lines, status:"pending", delivered:true, deliveredDate:today(), deliveredBy:me().name, payments:[], createdBy:me().name, channel:"comptoir", deliveryMode:"pickup" };
     lines.forEach(l=>{ const p=S.products.find(x=>x.id===l.productId); p.stock=Math.max(0,(+p.stock||0)-l.qty); });
-    assignInvoiceNum(o);
     let pay=null;
     if(paid>0){ pay={ id:nid(), date:today(), amount:paid, method:posState.method, by:me().name, ts:now() }; if(posState.method==="Espèces" && recv>=paid){ pay.received=recv; pay.change=recv-paid; } o.payments.push(pay); }
     refreshStatus(o);
     if(!c.walkin && S.settings && S.settings.loyaltyEnabled){ const per=S.settings.loyaltyPer||1000, rate=S.settings.loyaltyRate||1; const pts=Math.floor(total/per)*rate; if(pts>0){ c.points=(c.points||0)+pts; o.pointsAwarded=pts; } }
     S.orders.push(o);
-    log("Vente comptoir "+num+" ("+o.invoiceNum+") — "+fmt(total)+(paid<total?" dont "+fmt(total-paid)+" à crédit":"")+" ["+(credit?"crédit":posState.method)+"]");
+    log("Vente comptoir "+num+" — "+fmt(total)+(paid<total?" dont "+fmt(total-paid)+" à crédit":"")+" ["+(credit?"crédit":posState.method)+"]");
     const ok = await save();
     posState=null;
     showSaleDone(o, pay, ok);
@@ -4423,14 +4434,14 @@ function showSaleDone(o, pay, ok){
   openModal(`<div style="text-align:center">
     <div class="done-ico">${mIco("check")}</div>
     <h3 style="color:var(--bleu);margin:6px 0 2px">${pay?(pay.amount>=orderTotal(o)?"Vente encaissée":"Vente enregistrée"):"Vente à crédit enregistrée"}</h3>
-    <div class="muted">${esc(o.invoiceNum)} · ${esc(o.num)} · ${esc(c.name||"")}</div>
+    <div class="muted">${esc(o.num)} · ${esc(c.name||"")}</div>
     <div style="font-size:30px;font-weight:900;color:var(--bleu);margin:12px 0 2px">${fmt(orderTotal(o))}</div>
     ${pay&&pay.change?`<div class="chg-big">Rendre <b>${fmt(pay.change)}</b> au client</div>`:""}
     ${orderDue(o)>0?`<div class="muted">Reste dû : <b style="color:var(--terra)">${fmt(orderDue(o))}</b></div>`:""}
     ${ok===false?`<div class="infobox" style="margin-top:8px;text-align:left">Enregistrée sur cet appareil — envoi au serveur dès le retour du réseau.</div>`:""}
     <div class="done-acts">
       <button class="btn ghost" id="sd-print">${mIco("print")} Ticket</button>
-      <button class="btn ghost" id="sd-pdf">${mIco("file")} Facture PDF</button>
+      <button class="btn ghost" id="sd-pdf">${mIco("file")} Bon de commande PDF</button>
       ${wa?`<a class="btn" style="background:#25D366" href="${wa}" target="_blank" rel="noopener">${mIco("wa")} WhatsApp</a>`:""}
     </div>
     <div class="row" style="gap:8px;margin-top:14px"><button class="btn ghost" style="flex:1" id="sd-close">Terminer</button><button class="btn b" style="flex:1" id="sd-new">${mIco("cart")} Nouvelle vente</button></div>
@@ -4445,8 +4456,8 @@ function waReceiptURL(o, pay){
   const num=((c.dial||"+221")+(c.local||"")).replace(/[^\d]/g,"");
   if(!c.local || num.length<9) return null;
   const lines=o.lines.map(l=>"• "+l.qty+" × "+lineName(l)+" : "+fmt(l.qty*l.price)).join("\n");
-  const msg="Bonjour "+(c.name||"")+",\n\nMerci pour votre achat chez DISTRIVIA.\n\nFacture "+o.invoiceNum+" du "+frDate(o.date)+"\n"+lines+"\n\nTotal : "+fmt(orderTotal(o))
-    +(pay?"\nPayé ("+pay.method+") : "+fmt(pay.amount):"")+(orderDue(o)>0?"\nReste à payer : "+fmt(orderDue(o)):"\nFacture soldée ✓")+"\n\nDISTRIVIA Distribution Group — Dakar";
+  const msg="Bonjour "+(c.name||"")+",\n\nMerci pour votre achat chez DISTRIVIA.\n\nCommande "+o.num+" du "+frDate(o.date)+"\n"+lines+"\n\nTotal : "+fmt(orderTotal(o))
+    +(pay?"\nPayé ("+pay.method+") : "+fmt(pay.amount):"")+(orderDue(o)>0?"\nReste à payer : "+fmt(orderDue(o)):"\nCommande soldée ✓")+"\n\nDISTRIVIA Distribution Group — Dakar";
   return "https://wa.me/"+num+"?text="+encodeURIComponent(msg);
 }
 /* Ticket de caisse 80 mm (imprimante thermique ou A4) */
@@ -4457,7 +4468,7 @@ function printTicket(o, pay){
     <div style="text-align:center;font-weight:900;font-size:16px;letter-spacing:2px">DISTRIVIA</div>
     <div style="text-align:center;font-size:9px">DISTRIBUTION GROUP${co.phone1||co.phone?"<br>"+esc(co.phone1||co.phone):""}${st.ninea?"<br>NINEA "+esc(st.ninea):""}</div>
     <div style="border-top:1px dashed #000;margin:6px 0"></div>
-    <div>Facture <b>${esc(o.invoiceNum)}</b><br>${frDateTime(pay&&pay.ts||now())} · ${esc(o.num)}<br>Client : ${esc(c.name||"")}</div>
+    <div>Commande <b>${esc(o.num)}</b><br>${frDateTime(pay&&pay.ts||now())}<br>Client : ${esc(c.name||"")}</div>
     <div style="border-top:1px dashed #000;margin:6px 0"></div>
     ${o.lines.map(l=>`<div>${esc(lineName(l))}</div><div style="display:flex;justify-content:space-between"><span>${l.qty} × ${fmt(l.price)}</span><b>${fmt(l.qty*l.price)}</b></div>`).join("")}
     <div style="border-top:1px dashed #000;margin:6px 0"></div>
@@ -4469,7 +4480,7 @@ function printTicket(o, pay){
     <div style="text-align:center;font-size:9px">Merci de votre confiance !<br>Servi par ${esc(me().name)}</div></div>`);
 }
 
-/* ---------- ENCAISSER une facture ---------- */
+/* ---------- ENCAISSER une commande (seul point de paiement) ---------- */
 function openPayment(oid){
   if(!can("orders_pay")) return toast("Droit insuffisant");
   const o0=S.orders.find(x=>x.id===oid);
@@ -4482,7 +4493,8 @@ function openPayment(oid){
     const c=S.clients.find(x=>x.id===o.clientId)||{};
     const due=orderDue(o); let method="Espèces";
     openModal(`<div class="row" style="justify-content:space-between"><h3>Encaisser</h3><button class="x" onclick="closeModal()">×</button></div>
-      <div class="pay-sum"><div><b>${esc(c.name||"")}</b><div class="muted">${esc(o.invoiceNum||"Facture générée à l'encaissement")} · ${esc(o.num)} · ${frDate(o.date)}</div></div>
+      <div class="pay-sum"><div><b>${esc(o.num)}</b> · ${esc(c.name||"")}<div class="muted">${frDate(o.date)} · ${o.delivered?"livrée":"non livrée — paiement d'acompte"}</div>
+        <div class="muted" style="font-size:12px;margin-top:4px">${o.lines.map(l=>l.qty+"× "+esc(lineName(l))).join(", ")}</div></div>
         <div style="text-align:right"><div class="muted">Reste dû</div><div style="font-size:22px;font-weight:900;color:var(--terra)">${fmt(due)}</div>${orderPaid(o)>0?`<div class="muted" style="font-size:12px">déjà payé ${fmt(orderPaid(o))} / ${fmt(orderTotal(o))}</div>`:""}</div></div>
       <label>Moyen de paiement</label>${payMethodsHTML(method,false)}
       <label style="margin-top:10px">Montant encaissé (FCFA)</label>
@@ -4492,7 +4504,7 @@ function openPayment(oid){
       <div id="py-rest" class="muted" style="margin-top:6px"></div>
       <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="py-ok">${mIco("check")} Encaisser</button></div>`);
     const amt=el("py-amt");
-    const upd=()=>{ const a=Math.max(0,Math.min(due,Math.round(+amt.value||0))); el("py-rest").innerHTML = a>=due?'<span style="color:var(--vert)">La facture sera soldée.</span>':`Reste après encaissement : <b>${fmt(due-a)}</b>`; el("py-chg").style.display=method==="Espèces"?"":"none"; };
+    const upd=()=>{ const a=Math.max(0,Math.min(due,Math.round(+amt.value||0))); el("py-rest").innerHTML = a>=due?'<span style="color:var(--vert)">La commande sera soldée.</span>':`Reste après encaissement : <b>${fmt(due-a)}</b>`; el("py-chg").style.display=method==="Espèces"?"":"none"; };
     amt.oninput=()=>{ upd(); const r=el("chg-recv"); if(r&&r.oninput) r.oninput(); }; upd();
     bindPayMethods(m=>{ method=m; upd(); });
     bindChange(()=>Math.max(0,Math.min(due,Math.round(+amt.value||0))));
@@ -4503,12 +4515,11 @@ function openPayment(oid){
       if(!(a>0)) return toast("Montant invalide");
       if(a>orderDue(o)) return toast("Montant supérieur au reste dû ("+fmt(orderDue(o))+")");
       busy=true;
-      if(!o.invoiceNum) assignInvoiceNum(o);
       const recv=Math.round(+((el("chg-recv")||{}).value)||0);
       const p={ id:nid(), date:today(), amount:a, method, by:me().name, ts:now() };
       if(method==="Espèces" && recv>=a){ p.received=recv; p.change=recv-a; }
       o.payments.push(p); refreshStatus(o);
-      log("Encaissement "+o.invoiceNum+" — "+fmt(a)+" ["+method+"]"+(orderDue(o)>0?" (reste "+fmt(orderDue(o))+")":" (soldée)"));
+      log("Encaissement "+o.num+" — "+fmt(a)+" ["+method+"]"+(orderDue(o)>0?" (reste "+fmt(orderDue(o))+")":" (soldée)"));
       const ok=await save();
       showPaymentDone(o, p, ok);
     };
@@ -4520,9 +4531,9 @@ function showPaymentDone(o, p, ok){
   openModal(`<div style="text-align:center">
     <div class="done-ico">${mIco("check")}</div>
     <h3 style="color:var(--bleu);margin:6px 0 2px">${fmt(p.amount)} encaissé</h3>
-    <div class="muted">${esc(c.name||"")} · ${esc(o.invoiceNum)} · ${esc(p.method)}</div>
+    <div class="muted">${esc(o.num)} · ${esc(c.name||"")} · ${esc(p.method)}</div>
     ${p.change?`<div class="chg-big">Rendre <b>${fmt(p.change)}</b> au client</div>`:""}
-    <div style="margin-top:8px">${orderDue(o)>0?`Reste dû : <b style="color:var(--terra)">${fmt(orderDue(o))}</b>`:`<b style="color:var(--vert)">Facture soldée</b>`}</div>
+    <div style="margin-top:8px">${orderDue(o)>0?`Reste dû : <b style="color:var(--terra)">${fmt(orderDue(o))}</b>`:`<b style="color:var(--vert)">Commande soldée</b>`}</div>
     ${ok===false?`<div class="infobox" style="margin-top:8px;text-align:left">Enregistré sur cet appareil — envoi au serveur dès le retour du réseau.</div>`:""}
     <div class="done-acts">
       <button class="btn ghost" id="pd-print">${mIco("print")} Ticket</button>
@@ -4721,7 +4732,7 @@ function qrDataURL(text, cell){
 // Lien interne vers la facture dans Gestion (pour les agents)
 function orderTrackURL(o){
   const base = (S.settings && S.settings.gestionUrl) ? S.settings.gestionUrl.replace(/\/$/,"") : "https://ablayembow.github.io/DISTRIVIA-Gestion/";
-  const ref = o.invoiceNum || o.num;
+  const ref = o.num;
   return base + "?fac=" + encodeURIComponent(ref);
 }
 function orderReceiptHTML(o){
@@ -4736,7 +4747,7 @@ function orderReceiptHTML(o){
     <div style="display:flex;justify-content:space-between"><b>Bon de commande</b><b style="color:#0F2A4A">${esc(o.num)}</b></div>
     <div style="font-size:12px;color:#555;margin:6px 0">Date : ${o.date} · Paiement : ${o.payMode==="credit"?"Crédit":"Comptant"} · Statut : ${o.status==="cancelled"?"ANNULÉE":o.status}</div>
     <div style="font-size:12px;margin-bottom:8px"><b>Client :</b> ${esc(c.name||"")}${c.matricule?" ("+esc(c.matricule)+")":""}${c.phone?" · "+esc(c.phone):""}${c.zone?" · "+esc(c.zone):""}</div>
-    ${qrDataURL(orderTrackURL(o))?`<div style="text-align:center;margin:6px 0"><img src="${qrDataURL(orderTrackURL(o),3)}" width="78" height="78" alt="QR"><div style="font-size:9px;color:#888">Scan agent : ouvrir la facture</div></div>`:""}
+    ${qrDataURL(orderTrackURL(o))?`<div style="text-align:center;margin:6px 0"><img src="${qrDataURL(orderTrackURL(o),3)}" width="78" height="78" alt="QR"><div style="font-size:9px;color:#888">Scan agent : ouvrir la commande</div></div>`:""}
     <table style="width:100%;border-collapse:collapse;font-size:12px"><tr style="background:#0F2A4A;color:#fff">
       <th style="padding:5px 6px;text-align:left">Produit</th><th style="padding:5px 6px;text-align:right">Qté</th><th style="padding:5px 6px;text-align:right">P.U.</th><th style="padding:5px 6px;text-align:right">Total</th></tr>
       ${rows}</table>
@@ -4756,7 +4767,7 @@ function assignInvoiceNum(o){
 function invoiceHTML(o){
   const c = S.clients.find(c=>c.id===o.clientId)||{};
   const st = S.settings||{};
-  const num = o.invoiceNum || "FAC-(à générer)";
+  const num = o.num;
   const ttc=orderTotal(o), tva=orderTVA(o), ht=ttc-tva, paid=orderPaid(o), due=orderDue(o);
   const rows = o.lines.map(l=>{
     const puTTC=l.price, lineTTC=l.qty*l.price;
@@ -4777,14 +4788,14 @@ function invoiceHTML(o){
         <div style="font-size:11px;color:#555;margin-top:8px;line-height:1.5">Dakar · Sénégal<br>contact@distrivia.sn · +221 77 527 82 24${st.ninea?`<br>NINEA : ${esc(st.ninea)}`:""}${st.rccm?` · RCCM : ${esc(st.rccm)}`:""}</div>
       </div>
       <div style="text-align:right">
-        <div style="background:#0F2A4A;color:#fff;padding:10px 18px;border-radius:8px"><div style="font-size:11px;letter-spacing:2px;opacity:.8">FACTURE</div><div style="font-size:18px;font-weight:800">${esc(num)}</div></div>
+        <div style="background:#0F2A4A;color:#fff;padding:10px 18px;border-radius:8px"><div style="font-size:11px;letter-spacing:2px;opacity:.8">BON DE COMMANDE</div><div style="font-size:18px;font-weight:800">${esc(num)}</div></div>
         <div style="font-size:12px;color:#555;margin-top:8px">Date : ${frDate(o.date)}</div>
         <div style="font-size:11px;color:#888">Réf. commande : ${esc(o.num)}</div>
-        ${qrDataURL(orderTrackURL(o))?`<div style="margin-top:8px;text-align:right"><img src="${qrDataURL(orderTrackURL(o))}" width="92" height="92" alt="QR commande" style="border:1px solid #eee;border-radius:6px"><div style="font-size:9px;color:#888;margin-top:2px">Scan agent : ouvrir la facture</div></div>`:""}
+        ${qrDataURL(orderTrackURL(o))?`<div style="margin-top:8px;text-align:right"><img src="${qrDataURL(orderTrackURL(o))}" width="92" height="92" alt="QR commande" style="border:1px solid #eee;border-radius:6px"><div style="font-size:9px;color:#888;margin-top:2px">Scan agent : ouvrir la commande</div></div>`:""}
       </div>
     </div>
     <div style="display:flex;justify-content:space-between;margin:16px 0">
-      <div style="font-size:12px"><div style="font-size:10px;color:#888;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">Facturé à</div>
+      <div style="font-size:12px"><div style="font-size:10px;color:#888;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">Client</div>
         <b style="font-size:14px">${esc(c.name||"Client")}</b>${c.matricule?` <span style="color:#0F2A4A;font-weight:700">(${esc(c.matricule)})</span>`:""}${c.type?`<br>${esc(c.type)}`:""}${fullPhone(c)?`<br>${esc(fullPhone(c))}`:""}${c.zone?`<br>${esc(c.zone)}, Dakar`:""}</div>
       <div style="font-size:12px;text-align:right"><div style="font-size:10px;color:#888;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">Conditions</div>
         ${o.payMode==="credit"?`Crédit${o.dueDate?` — échéance ${frDate(o.dueDate)}`:""}`:"Comptant"}<br>Livraison : ${o.delivered?"effectuée":"à venir"}</div>
@@ -4803,7 +4814,7 @@ function invoiceHTML(o){
       </table>
     </div>
     <div style="margin-top:20px;font-size:11px;color:#666;border-top:1px solid #eee;padding-top:10px;line-height:1.6">
-      Arrêtée la présente facture à la somme de <b>${fmt(ttc)}</b>.<br>
+      Arrêté le présent bon de commande à la somme de <b>${fmt(ttc)}</b>.<br>
       Règlement par espèces, Wave, Orange Money, virement ou chèque à l'ordre de DISTRIVIA. Merci de votre confiance.
     </div>
     <div style="margin-top:24px;display:flex;justify-content:space-between;font-size:11px;color:#888">
@@ -5409,7 +5420,7 @@ function closingData(from, to){
   const chargesByCat={}; S.expenses.filter(e=>inR(e.date)).forEach(e=>{ chargesByCat[e.category||"Autre"]=(chargesByCat[e.category||"Autre"]||0)+e.amount; });
   // achats marchandises
   const achats=(S.purchases||[]).filter(p=>inR(p.date||p.created||"")).reduce((a,p)=>a+(p.amount||0),0);
-  const creances=S.orders.filter(o=>o.status!=="cancelled"&&o.invoiceNum&&orderDue(o)>0).reduce((a,o)=>a+orderDue(o),0);
+  const creances=S.orders.filter(o=>o.status!=="cancelled"&&o.delivered&&orderDue(o)>0).reduce((a,o)=>a+orderDue(o),0);
   const tva=live.reduce((a,o)=>a+orderTVA(o),0);
   const resultat=ventesHT - cogs - depenses;
   return {ca,ventesHT,cogs,encaisse,depenses,chargesByCat,achats,creances,tva,resultat,nbOrders:live.length,nbClients:S.clients.length};
@@ -5750,7 +5761,7 @@ function discountsPanel(live){
     <div class="cards" style="margin:8px 0">
       <div class="card t"><div class="v">${fmt(totalRemise)}</div><div class="l">Total des remises accordées</div></div>
       <div class="card"><div class="v">${totalCat?Math.round(totalRemise/totalCat*100):0} %</div><div class="l">Taux de remise moyen (vs catalogue)</div></div>
-      <div class="card"><div class="v">${fmt(totalNet)}</div><div class="l">CA net facturé</div></div>
+      <div class="card"><div class="v">${fmt(totalNet)}</div><div class="l">CA net</div></div>
     </div>
     ${tops.length?`<div class="tablewrap"><table>
       <tr><th>Client</th><th class="num">Remise accordée</th><th class="num">Taux</th></tr>
@@ -6138,7 +6149,7 @@ function render(){
   route = parseRoute();
   if (route) { root.innerHTML = chrome(renderRecordPage(route)); bindApp(); bindRecordPage(route); setTimeout(refreshWebBadge, 20); updateDbBanner(); window.scrollTo(0,0); return; }
   if (isMobileG()) { return renderMobileG(); }
-  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:vInvoices, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
+  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
   const guard = {weborders:"orders_create", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
   if ((tab==="users"||tab==="backup"||tab==="settings") && !isAdmin()) tab = "dash";
@@ -6151,7 +6162,7 @@ function render(){
   if (tab==="hr") setTimeout(drawHRCharts, 30);
   if (tab==="monitoring") setTimeout(drawMonitoringCharts, 30);
   if (tab==="messages") setTimeout(bindMessages, 20);
-  if (tab==="invoices") setTimeout(bindInvoices, 20);
+  // (onglet Factures supprimé : redirigé vers Commandes)
   setTimeout(refreshWebBadge, 20);
   updateDbBanner();
 }
@@ -6204,12 +6215,12 @@ function mgAllowed(){
     return true;
   });
 }
-const MG_TABS = ["dash","orders","invoices","clients","__more"]; // barre du bas
+const MG_TABS = ["dash","orders","cash","clients","__more"]; // barre du bas
 function mgTabLabel(k){ return {dash:"Accueil",orders:"Commandes",invoices:"Factures",clients:"Clients",__more:"Plus"}[k]||MG_LABELS[k]; }
 function renderMobileG(){
   const root=el("root");
   const onHome = tab==="dash";
-  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:vInvoices, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
+  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
   // garde de permission
   const guard = {weborders:"orders_create", quotes:"orders_create", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
@@ -6240,7 +6251,7 @@ function renderMobileG(){
     if (tab==="hr") setTimeout(drawHRCharts, 30);
     if (tab==="monitoring") setTimeout(drawMonitoringCharts, 30);
     if (tab==="messages") setTimeout(bindMessages, 20);
-    if (tab==="invoices") setTimeout(bindInvoices, 20);
+    // (onglet Factures supprimé : redirigé vers Commandes)
   }
   setTimeout(refreshWebBadge, 20);
   updateDbBanner();
@@ -6265,7 +6276,7 @@ function vMobileHomeG(){
       ${(()=>{ const k=kpis(), kp=kpisPrevMonth(); const pct=kp.ca?Math.round((k.caMonth-kp.ca)/kp.ca*100):null;
         const trend = pct===null?"":(pct>0?` <i style="font-style:normal;color:#8fe3a6;font-size:10px">▲${pct}%</i>`:pct<0?` <i style="font-style:normal;color:#ffb3a7;font-size:10px">▼${pct}%</i>`:"");
         return `<div class="mg-qchip" data-mggo="control"><b>${fmt(k.caMonth)}${trend}</b><span>CA du mois (F)</span></div>`; })()}
-      <div class="mg-qchip" data-mggo="invoices"><b>${fmt(impaye)}</b><span>impayés (F)</span></div>
+      <div class="mg-qchip" data-mggo="cash"><b>${fmt(impaye)}</b><span>impayés (F)</span></div>
       <div class="mg-qchip" data-mggo="products"><b>${stockBas}</b><span>stock bas</span></div>
     </div>
   </div>
@@ -6625,6 +6636,7 @@ function bindApp(){
   }
   const oCancelEdit = el("o-canceledit"); if(oCancelEdit) oCancelEdit.onclick = ()=>{ editOrder=null; draft=null; orderFormOpen=false; render(); };
   // ===== Commandes v2
+  document.querySelectorAll("[data-gopay]").forEach(b=> b.onclick=()=>goPayAtCash(+b.dataset.gopay));
   const ob=(id,fn)=>{ const b=el(id); if(b) b.onclick=fn; };
   document.querySelectorAll("[data-goto-orders]").forEach(x=> x.onclick=(e)=>{ e.preventDefault(); tab="orders"; ordStage="validate"; render(); });
   ob("ord-new", ()=>{ editOrder=null; draft=null; orderFormOpen=true; render(); window.scrollTo({top:0,behavior:"smooth"}); });
@@ -6776,8 +6788,9 @@ function bindApp(){
   // ===== Caisse v2
   const c2=(id,fn)=>{ const b=el(id); if(b) b.onclick=fn; };
   c2("c2-open", ()=>openCashSession()); c2("c2-close", closeCashSession); c2("c2-history", showCashHistory);
-  c2("c2-pos", openPOS); c2("c2-pay", ()=>openPayment(null)); c2("c2-out", openCashOut); c2("c2-bank", openCashTransfer);
-  const c2q=el("c2-q"); if(c2q) c2q.oninput=()=>{ cashSearch=c2q.value; const pos=c2q.selectionStart; render(); const n=el("c2-q"); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } };
+  c2("c2-pos", openPOS); c2("c2-pay", ()=>openPayment(null)); c2("c2-qclear", ()=>{ cashSearch=""; render(); }); c2("c2-out", openCashOut); c2("c2-bank", openCashTransfer);
+  const c2q=el("c2-q"); if(c2q) c2q.onkeydown=(e)=>{ if(e.key==="Enter"){ const f=document.querySelector("[data-c2pay]"); if(f){ e.preventDefault(); f.click(); } } };
+  if(c2q) c2q.oninput=()=>{ cashSearch=c2q.value; const pos=c2q.selectionStart; render(); const n=el("c2-q"); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } };
   document.querySelectorAll("[data-c2pay]").forEach(b=> b.onclick=()=>openPayment(+b.dataset.c2pay));
   document.querySelectorAll("[data-cscope]").forEach(b=> b.onclick=()=>{ cashScope=b.dataset.cscope; render(); });
   document.querySelectorAll("[data-delmove]").forEach(b=> b.onclick=()=>{
