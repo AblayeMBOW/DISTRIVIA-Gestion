@@ -811,6 +811,17 @@ const can = p => isAdmin() || !!me()?.perms?.[p];
 function log(action){
   S.logs.unshift({ d: now(), u: me()?.name || "—", a: action });
   if (S.logs.length > 300) S.logs.length = 300;
+  auditWrite(action);
+}
+/* Journal d'audit serveur (phase 1, A-12) : ajout seul, horodaté par le serveur, lié au compte Firebase.
+   Les règles interdisent toute modification ou suppression, y compris par un administrateur. */
+function auditWrite(action){
+  try{
+    if(!FB.ok || typeof firebase==="undefined" || !firebase.auth) return;
+    const cu = firebase.auth().currentUser; if(!cu || cu.isAnonymous) return;
+    firebase.firestore().collection("audit_log").add({ uid:cu.uid, email:cu.email||"", user:(me()&&me().name)||"", userId:(me()&&me().id)||null,
+      action:String(action||"").slice(0,500), at:firebase.firestore.FieldValue.serverTimestamp(), app:"gestion" }).catch(e=>console.warn("audit:", e && e.code));
+  }catch(e){}
 }
 
 /* ===== FUSION À TROIS VOIES (anti-écrasement entre appareils) =====
@@ -1023,6 +1034,252 @@ var DistriviaMerge = (function(){
   return { mergeStates, stable, eq };
 })();
 
+/* ================== STOCKAGE v2 — base découpée en blocs (phase 1, A-04) ==================
+   Avant : toute l'entreprise dans UN document distrivia/etat (plafond 1 Mo ≈ 1 700 commandes),
+   réécrit en entier à chaque clic.
+   Maintenant :
+   - erp/meta           : en-tête { rev, core (JSON : paramètres, utilisateurs, compteurs, journal…), shards (index) }
+   - erp_shards/{clé}   : blocs d'environ 50 enregistrements d'une même section (10 pour les produits, à cause des photos)
+                          clé = "<section>.<n° de bloc>", n° = floor(id / taille)
+   Un enregistrement ne réécrit QUE les blocs modifiés + l'en-tête, dans une transaction.
+   Si un autre appareil a écrit entre-temps : les identifiants et numéros créés ici sont décalés au-delà
+   de ceux du serveur, puis les blocs touchés sont fusionnés à trois voies (même moteur DistriviaMerge
+   qu'avant : versements, stock, anti double encaissement).
+   Migration automatique au premier chargement : distrivia/etat est recopié, puis GELÉ (gardé en secours). */
+var StoreV2 = (function(){
+  const SECTIONS = ["orders","clients","products","suppliers","purchases","expenses","quotes","campaigns","employees","announcements","promos","cashMoves","cashSessions"];
+  const BUCKET = { products:10 };
+  const SHARD_MAX = 900*1024;                 // marge sous la limite de 1 Mo par document
+  const META = ()=>firebase.firestore().collection("erp").doc("meta");
+  const SHARDS = ()=>firebase.firestore().collection("erp_shards");
+  const NUMS = [ ["orders","num","orderSeq"], ["orders","invoiceNum","invoiceSeq"], ["orders","blNum","blSeq"],
+                 ["quotes","num","quoteSeq"], ["purchases","num","poSeq"], ["clients","matricule","clientSeq"] ];
+  const NUM_REFS = { num:["orderNum","fromQuote","quoteNum"] };
+  let active = false, lastRev = 0;
+  const isObj = v => v!==null && typeof v==="object" && !Array.isArray(v);
+  const bytes = s => { try{ return new Blob([s]).size; }catch(e){ return s.length; } };
+  function bucketOf(sec, id){
+    if(typeof id==="number" && isFinite(id)) return String(Math.floor(id/(BUCKET[sec]||50)));
+    let h=0; const t=String(id); for(let i=0;i<t.length;i++) h=(h*31+t.charCodeAt(i))|0; return "s"+(Math.abs(h)%20);
+  }
+  const shardKey = (sec,id) => sec+"."+bucketOf(sec,id);
+  const byId = (a,b) => (typeof a.id==="number" && typeof b.id==="number") ? a.id-b.id : String(a.id).localeCompare(String(b.id));
+  /* état → { core, shards:{clé:[…]} } */
+  function split(state){
+    const core = {}, shards = {};
+    Object.keys(state||{}).forEach(k=>{ if(!SECTIONS.includes(k)) core[k]=state[k]; });
+    SECTIONS.forEach(sec=>{
+      (Array.isArray(state[sec])?state[sec]:[]).forEach(it=>{
+        const id = isObj(it) && it.id!=null ? it.id : ("x"+JSON.stringify(it).length);
+        const k = shardKey(sec, id); (shards[k]=shards[k]||[]).push(it);
+      });
+    });
+    Object.keys(shards).forEach(k=>shards[k].sort(byId));
+    return { core, shards };
+  }
+  /* { core, shards } → état canonique (sections triées par identifiant) */
+  function assemble(core, shards){
+    const st = Object.assign({}, core||{});
+    SECTIONS.forEach(sec=>{ st[sec]=[]; });
+    Object.keys(shards||{}).sort().forEach(k=>{ const sec=k.slice(0,k.indexOf(".")); if(SECTIONS.includes(sec)) st[sec]=st[sec].concat(shards[k]||[]); });
+    SECTIONS.forEach(sec=>st[sec].sort(byId));
+    return st;
+  }
+  const canon = state => { const p=split(state); return assemble(p.core, p.shards); };
+  async function loadShards(){
+    const snap = await SHARDS().get({ source:"server" });
+    const out = {}; snap.docs.forEach(d=>{ const v=d.data(); try{ out[d.id]=JSON.parse(v.items||"[]"); }catch(e){ out[d.id]=[]; } });
+    return out;
+  }
+  function checkSizes(coreStr, shardStrs){
+    if(bytes(coreStr) > SHARD_MAX) throw { code:"invalid-argument", message:"En-tête trop volumineux ("+Math.round(bytes(coreStr)/1024)+" Ko)" };
+    Object.keys(shardStrs).forEach(k=>{ if(bytes(shardStrs[k]) > SHARD_MAX) throw { code:"invalid-argument", message:"Bloc "+k+" trop volumineux ("+Math.round(bytes(shardStrs[k])/1024)+" Ko)" }; });
+  }
+  /* ---- Migration unique depuis distrivia/etat ---- */
+  async function migrate(){
+    const fs = firebase.firestore(), etatRef = fs.collection("distrivia").doc("etat");
+    for(let attempt=0; attempt<3; attempt++){
+      const es = await etatRef.get({ source:"server" });
+      if(!es.exists || !es.data().blob) return null;
+      const ed = es.data();
+      if(ed.frozen) throw new Error("Ancienne base gelée mais nouvelle base introuvable — contactez l'administrateur.");
+      const state = canon(JSON.parse(ed.blob));
+      const { core, shards } = split(state);
+      const strs = {}; Object.keys(shards).forEach(k=>strs[k]=JSON.stringify(shards[k]));
+      const coreStr = JSON.stringify(core);
+      checkSizes(coreStr, strs);
+      const keys = Object.keys(strs);
+      for(let i=0;i<keys.length;i+=400){
+        const b = fs.batch();
+        keys.slice(i,i+400).forEach(k=>b.set(SHARDS().doc(k), { items:strs[k], rev:(+ed.rev||0)+1, updated:Date.now() }));
+        await b.commit();
+      }
+      const rev = (+ed.rev||0)+1;
+      const ok = await fs.runTransaction(async t=>{
+        const cur = await t.get(etatRef), m = await t.get(META());
+        if(m.exists) return "exists";
+        if(!cur.exists || (+cur.data().rev||0)!==(+ed.rev||0)) return "changed";   // écrit pendant la copie : on recommence
+        const index = {}; keys.forEach(k=>index[k]=true);
+        t.set(META(), { schema:2, rev, core:coreStr, shards:index, updated:Date.now(), migratedFrom:"distrivia/etat", migratedRev:+ed.rev||0 });
+        t.update(etatRef, { frozen:true, migratedTo:"erp", frozenAt:Date.now() });
+        return "ok";
+      });
+      if(ok==="ok" || ok==="exists") return true;
+    }
+    throw new Error("Migration interrompue : la base change sans cesse. Réessayez.");
+  }
+  async function getFull(){
+    let m = await META().get({ source:"server" });
+    if(!m.exists){
+      const done = await migrate();
+      if(!done){ active = true; lastRev = 0; return { blob:null, rev:0 }; }   // toute première utilisation
+      m = await META().get({ source:"server" });
+    }
+    active = true;
+    const d = m.data();
+    const st = assemble(JSON.parse(d.core||"{}"), await loadShards());
+    lastRev = +d.rev||0;
+    return { blob:JSON.stringify(st), rev:lastRev };
+  }
+  /* ---- Décalage des identifiants / numéros créés ici quand le serveur a avancé aussi ---- */
+  function shiftNew(B, L, R, info){
+    const out = JSON.parse(JSON.stringify(L));
+    const bSeq = +B.seq||1, lSeq = +L.seq||1, rSeq = +R.seq||1;
+    const idMap = new Map();
+    if(lSeq>bSeq && rSeq>bSeq){
+      const d = rSeq - bSeq;
+      const visit = v=>{ if(Array.isArray(v)) v.forEach(visit); else if(isObj(v)){ if(typeof v.id==="number" && v.id>=bSeq) idMap.set(v.id, v.id+d); Object.values(v).forEach(visit); } };
+      visit(out);
+      const bIds = new Set(); const vb = v=>{ if(Array.isArray(v)) v.forEach(vb); else if(isObj(v)){ if(typeof v.id==="number") bIds.add(v.id); Object.values(v).forEach(vb); } }; vb(B);
+      bIds.forEach(id=>idMap.delete(id));
+      const walk = (v,key)=>{
+        if(Array.isArray(v)) return v.map(x=>walk(x,key));
+        if(isObj(v)){ const o={}; Object.keys(v).forEach(k=>o[k]=walk(v[k],k)); return o; }
+        if(typeof v==="number" && key && (key==="id" || /Id$/.test(key)) && idMap.has(v)) return idMap.get(v);
+        return v;
+      };
+      Object.keys(out).forEach(k=>{ if(k!=="seq") out[k]=walk(out[k], null); });
+      out.seq = lSeq + d;
+    }
+    const parse = v=>{ const m=/^(.*?)(\d+)$/.exec(String(v||"")); return m?{p:m[1],n:+m[2],w:m[2].length}:null; };
+    NUMS.forEach(([coll, field, counter])=>{
+      const bc=+B[counter]||0, lc=+L[counter]||0, rc=+R[counter]||0;
+      if(!(lc>bc && rc>bc)) return;
+      const d = rc-bc, bIds = new Set((B[coll]||[]).map(x=>String(x.id)));
+      (out[coll]||[]).forEach(x=>{
+        if(!x || bIds.has(String(x.id)) || !x[field]) return;
+        const pv = parse(x[field]); if(!pv || pv.n<bc) return;
+        const old = x[field], nv = pv.p+String(pv.n+d).padStart(pv.w,"0");
+        x[field] = nv; info.renumbered++;
+        (NUM_REFS[field]||[]).forEach(rf=>SECTIONS.forEach(s=>(out[s]||[]).forEach(y=>{ if(isObj(y) && y[rf]===old && !bIds.has(String(y.id))) y[rf]=nv; })));
+      });
+      out[counter] = lc + d;
+    });
+    info.remapped = idMap.size; info.idMap = [...idMap.entries()];
+    return out;
+  }
+  /* ---- Enregistrement : même contrat que l'ancien FB.commit(blob, base, mergeFn, force) ---- */
+  async function commit(blob, base, _mergeFn, force){
+    const fs = firebase.firestore();
+    const L0 = canon(JSON.parse(blob));
+    const B = base && base.blob ? canon(JSON.parse(base.blob)) : null;
+    const baseRev = +(base && base.rev) || 0;
+    return await fs.runTransaction(async t=>{
+      const info = { conflicts:0, remapped:0, renumbered:0, rejectedPayments:[], idMap:[] };
+      const ms = await t.get(META());
+      const meta = ms.exists ? ms.data() : null;
+      const remoteRev = meta ? (+meta.rev||0) : 0;
+      const index = Object.assign({}, (meta && meta.shards) || {});
+      const lp = split(L0);
+      if(force || remoteRev===baseRev || !meta){
+        if(!force && !meta && remoteRev!==baseRev) throw { code:"no-base" };
+        if(!force && !B && meta) throw { code:"no-base" };
+        const bp = B ? split(B) : { core:{}, shards:{} };
+        const keys = new Set(Object.keys(lp.shards).concat(force ? Object.keys(index) : Object.keys(bp.shards)));
+        const strs = {}; keys.forEach(k=>{ if(lp.shards[k] && lp.shards[k].length) strs[k]=JSON.stringify(lp.shards[k]); });
+        const coreStr = JSON.stringify(lp.core); checkSizes(coreStr, strs);
+        const newRev = Math.max(remoteRev, baseRev)+1;
+        keys.forEach(k=>{
+          const l = strs[k], b = bp.shards[k] ? JSON.stringify(bp.shards[k]) : undefined;
+          if(!force && l===b) return;
+          if(l){ t.set(SHARDS().doc(k), { items:l, rev:newRev, updated:Date.now() }); index[k]=true; }
+          else if(index[k] || b){ t.delete(SHARDS().doc(k)); delete index[k]; }
+        });
+        t.set(META(), { schema:2, rev:newRev, core:coreStr, shards:index, updated:Date.now() }, { merge:false });
+        lastRev = newRev;
+        return { rev:newRev, blob:JSON.stringify(L0), merged:false, info };
+      }
+      // ---- le serveur a changé depuis notre dernière lecture : fusion des seuls blocs touchés ----
+      if(!B) throw { code:"no-base" };
+      const R0core = JSON.parse(meta.core||"{}");
+      const L = canon(shiftNew(B, L0, R0core, info));
+      const bp = split(B), lq = split(L);
+      const touched = new Set();
+      Object.keys(lq.shards).concat(Object.keys(bp.shards)).forEach(k=>{
+        const l = lq.shards[k] ? JSON.stringify(lq.shards[k]) : "", b = bp.shards[k] ? JSON.stringify(bp.shards[k]) : "";
+        if(l!==b) touched.add(k);
+      });
+      const remoteShards = {};
+      for(const k of touched){ const s = await t.get(SHARDS().doc(k)); remoteShards[k] = s.exists ? JSON.parse(s.data().items||"[]") : []; }
+      const pick = (core, shards)=>{ const st = Object.assign({}, core); SECTIONS.forEach(sec=>st[sec]=[]); touched.forEach(k=>{ const sec=k.slice(0,k.indexOf(".")); st[sec]=st[sec].concat(shards[k]||[]); }); return st; };
+      const mb = pick(bp.core, bp.shards), ml = pick(lq.core, lq.shards), mr = pick(R0core, remoteShards);
+      const r = DistriviaMerge.mergeStates(mb, ml, mr);
+      info.conflicts += r.conflicts; info.remapped += r.remapped; info.renumbered += r.renumbered; info.rejectedPayments = r.rejectedPayments||[];
+      const mp = split(r.state);
+      const strs = {}; Object.keys(mp.shards).forEach(k=>strs[k]=JSON.stringify(mp.shards[k]));
+      const coreStr = JSON.stringify(mp.core); checkSizes(coreStr, strs);
+      const newRev = remoteRev+1;
+      const writeKeys = new Set([...touched, ...Object.keys(strs)]);
+      writeKeys.forEach(k=>{
+        if(strs[k] && mp.shards[k].length){ t.set(SHARDS().doc(k), { items:strs[k], rev:newRev, updated:Date.now() }); index[k]=true; }
+        else { t.delete(SHARDS().doc(k)); delete index[k]; }
+      });
+      t.set(META(), { schema:2, rev:newRev, core:coreStr, shards:index, updated:Date.now() }, { merge:false });
+      // nouvel état local : notre état décalé, avec l'en-tête et les blocs touchés tels qu'écrits
+      const full = split(L);
+      full.core = mp.core;
+      writeKeys.forEach(k=>{ if(mp.shards[k] && mp.shards[k].length) full.shards[k]=mp.shards[k]; else delete full.shards[k]; });
+      lastRev = newRev;
+      return { rev:newRev, blob:JSON.stringify(assemble(full.core, full.shards)), merged:true, info };
+    });
+  }
+  /* ---- Temps réel : en-tête + blocs, réassemblés (les écritures sont atomiques côté serveur) ---- */
+  let unsubs = [];
+  function listen(cb, getBase){
+    unsubs.forEach(u=>{ try{ u(); }catch(e){} }); unsubs = [];
+    let core = null, rev = 0; const shards = {}; let timer = null, gotShards = false;
+    const fire = ()=>{ clearTimeout(timer); timer = setTimeout(()=>{
+      if(core===null || !gotShards) return;
+      const b = getBase ? getBase() : { rev:0 };
+      if(rev < (+b.rev||0)) return;
+      const json = JSON.stringify(assemble(core, shards));
+      if(json === b.blob) return;
+      cb(json, false, rev);
+    }, 250); };
+    unsubs.push(META().onSnapshot(s=>{ if(!s.exists || s.metadata.hasPendingWrites) return; const d=s.data(); try{ core = JSON.parse(d.core||"{}"); }catch(e){ return; } rev = +d.rev||0; fire(); }, e=>console.warn("meta:", e && e.code)));
+    unsubs.push(SHARDS().onSnapshot(s=>{
+      if(s.metadata.hasPendingWrites) return;
+      s.docChanges().forEach(ch=>{ if(ch.type==="removed") delete shards[ch.doc.id]; else { try{ shards[ch.doc.id]=JSON.parse(ch.doc.data().items||"[]"); }catch(e){} } });
+      gotShards = true; fire();
+    }, e=>console.warn("shards:", e && e.code)));
+  }
+  /* Santé : plus gros bloc par rapport à la limite d'un document */
+  function health(state){
+    const { core, shards } = split(state);
+    let max = bytes(JSON.stringify(core)), where = "en-tête";
+    Object.keys(shards).forEach(k=>{ const b = bytes(JSON.stringify(shards[k])); if(b>max){ max=b; where=k; } });
+    return { bytes:max, where, count:Object.keys(shards).length, total:bytes(JSON.stringify(state)) };
+  }
+  return { getFull, commit, listen, health, split, assemble, canon, isActive:()=>active, SECTIONS };
+})();
+
+/* Branchement : en mode Firebase, la couche d'accès passe au stockage v2 (le reste de l'application est inchangé) */
+if(FB.ok){
+  FB.getFull = ()=>StoreV2.getFull();
+  FB.get = async ()=>{ const f = await StoreV2.getFull(); return f.blob; };
+  FB.commit = (blob, base, mergeFn, force)=>StoreV2.commit(blob, base, mergeFn, force);
+  FB.listen = cb=>StoreV2.listen(cb, ()=>_base);
+}
 /* ================== PERSISTANCE ================== */
 let fbSyncing = false;   // true pendant qu'on applique une mise à jour distante
 async function loadAll(){
@@ -1173,7 +1430,7 @@ async function _doSave(opts){
   }
   const keepPending = async ()=>{ try{ await localStore.set(KEY_PENDING, JSON.stringify({ snap, baseRev:_base.rev, at:Date.now() })); }catch(e){} };
   let bytes = snap.length; try{ bytes = new Blob([snap]).size; }catch(e){}
-  if (bytes > BLOB_LIMIT - 2048){ await keepPending(); setNetState("full"); updateDbBanner(); return false; }
+  if (!(FB.ok && StoreV2.isActive()) && bytes > BLOB_LIMIT - 2048){ await keepPending(); setNetState("full"); updateDbBanner(); return false; }
   try{
     _lastSaveOk = false;
     const res = await FB.commit(snap, _base, mergeBlobs, !!opts.force);
@@ -1300,6 +1557,15 @@ function clientPricingPayload(cli){
     customPrices:(cli.customPrices&&typeof cli.customPrices==="object")?cli.customPrices:{},
     matricule:cli.matricule||"", clientName:cli.name||"" };
 }
+function trackTokenNew(){
+  const a = new Uint8Array(12); crypto.getRandomValues(a);
+  return Array.from(a).map(b=>"abcdefghjkmnpqrstuvwxyz23456789"[b%31]).join("");
+}
+/* Lien de suivi public d'une commande (jeton aléatoire, non devinable) */
+function portalTrackURL(o){
+  const base = (S.settings && S.settings.portalUrl) ? S.settings.portalUrl.replace(/\/$/,"") : "https://ablayembow.github.io/DISTRIVIA-PORTAIL/";
+  return o && o.trackToken ? base + "/?cmd=" + encodeURIComponent(o.trackToken) : "";
+}
 function trackPayload(o){
   const cli = (S.clients||[]).find(c=>c.id===o.clientId)||{};
   return { num:o.num, webRef:o.webRef||"", status:o.status, stage:orderStage(o), date:o.date, delivered:!!o.delivered, clientName:cli.name||"",
@@ -1374,11 +1640,15 @@ async function _publishPortalInvoicesNow(){
       }
     }
     // suivi de commande (commandes des 180 derniers jours)
+    // Phase 1 (A-11) : publié sous un jeton aléatoire propre à chaque commande (plus sous le numéro
+    // séquentiel CMD-0001, que n'importe qui pouvait deviner et parcourir).
     const since = new Date(Date.now()-180*864e5).toISOString().slice(0,10);
+    let newTokens = 0;
     for(const o of (S.orders||[])){
       if(!o.num || (o.date && o.date < since)) continue;
+      if(!o.trackToken){ o.trackToken = trackTokenNew(); newTokens++; }
       const pl = trackPayload(o), sig = JSON.stringify(pl);
-      for(const ref of [o.num, o.webRef].filter(Boolean)){
+      for(const ref of [o.trackToken]){
         const k = "t:"+(await invoiceKey("t", ref));
         seen.add(k);
         if(_invPubMap[k] === sig) continue;
@@ -1394,6 +1664,7 @@ async function _publishPortalInvoicesNow(){
       if(!(await FB.setDoc("portal_clientdata", k, { client:{}, company:{}, invoices:[], updated: Date.now() }))) throw new Error("portal_clientdata refusé");
       delete _invPubMap[k]; writes++;
     }
+    if(newTokens){ setTimeout(()=>save(), 0); }
   }catch(e){ console.warn("publishPortalInvoices:", e); }
   finally{
     _invPubRunning = false;
@@ -1437,7 +1708,10 @@ function applyRemoteBlob(blob, rev){
   }catch(e){ console.warn("sync:", e); }
 }
 function dbBytes(){ try{ return new Blob([JSON.stringify(S)]).size; }catch(e){ return JSON.stringify(S).length; } }
-function dbHealth(){ const b=dbBytes(); const pct=b/BLOB_LIMIT; return { bytes:b, pct, level: pct>=0.9?"crit":(pct>=0.75?"warn":"ok") }; }
+function dbHealth(){
+  if(FB.ok && StoreV2.isActive()){ const h=StoreV2.health(S); const pct=h.bytes/BLOB_LIMIT; return { bytes:h.bytes, pct, level: pct>=0.9?"crit":(pct>=0.75?"warn":"ok"), v2:h }; }
+  const b=dbBytes(); const pct=b/BLOB_LIMIT; return { bytes:b, pct, level: pct>=0.9?"crit":(pct>=0.75?"warn":"ok") };
+}
 function fmtKo(b){ return (b/1024).toFixed(0); }
 function showSyncBanner(){
   let el0=document.getElementById("syncbanner");
@@ -2918,6 +3192,8 @@ function vUsers(){
         ${x.id!==me().id?`<button class="btn sm ${x.active===false?"b":""}" style="${x.active!==false?"background:var(--rouge)":""}" data-utoggle="${x.id}">${x.active===false?"Réactiver":"Désactiver"}</button>`:""}
       </td></tr>`).join("")}
   </table></div></div>
+  ${FB.ok?`<div class="panel"><h3>Journal d'audit sécurisé</h3><p class="muted" style="margin-top:0">Toutes les actions, horodatées par le serveur et liées au compte connecté. Ce journal ne peut être ni modifié ni effacé.</p>
+    <div class="row"><button class="btn sm" id="audit-load">Afficher les 200 dernières entrées</button></div><div id="audit-box" style="margin-top:10px"></div></div>`:""}
   <div class="panel"><h3>Journal d'activité (300 dernières actions)</h3><div class="tablewrap"><table>
     <tr><th>Date</th><th>Utilisateur</th><th>Action</th></tr>
     ${S.logs.length? S.logs.map(l=>`<tr><td class="muted">${l.d}</td><td><b>${esc(l.u)}</b></td><td>${esc(l.a)}</td></tr>`).join("") : `<tr><td colspan="3" class="empty">Aucune action enregistrée.</td></tr>`}
@@ -3763,7 +4039,7 @@ function vBackup(){
   </div>
   ${store.mode==="firebase"?`<div class="panel">
     <h3>Santé de la base de données</h3>
-    <p style="margin-bottom:8px">Espace utilisé : <b>${fmtKo(dbHealth().bytes)} Ko</b> / 1024 Ko (<b>${Math.round(dbHealth().pct*100)}%</b>)</p>
+    <p style="margin-bottom:8px">${dbHealth().v2 ? `Base découpée en <b>${dbHealth().v2.count} blocs</b> (${fmtKo(dbHealth().v2.total)} Ko au total, sans limite globale). Plus gros bloc : <b>${fmtKo(dbHealth().bytes)} Ko</b> / 1024 Ko (<b>${Math.round(dbHealth().pct*100)}%</b>)` : `Espace utilisé : <b>${fmtKo(dbHealth().bytes)} Ko</b> / 1024 Ko (<b>${Math.round(dbHealth().pct*100)}%</b>)`}</p>
     <div style="height:14px;background:#EFEAdd;border-radius:8px;overflow:hidden;max-width:420px">
       <div style="height:100%;width:${Math.min(100,Math.round(dbHealth().pct*100))}%;background:${dbHealth().level==='crit'?'var(--rouge)':dbHealth().level==='warn'?'var(--jaune)':'var(--vert)'};border-radius:8px;transition:width .4s"></div>
     </div>
@@ -5092,7 +5368,7 @@ function waReceiptURL(o, pay){
   if(!c.local || num.length<9) return null;
   const lines=o.lines.map(l=>"• "+l.qty+" × "+lineName(l)+" : "+fmt(l.qty*l.price)).join("\n");
   const msg="Bonjour "+(c.name||"")+",\n\nMerci pour votre achat chez DISTRIVIA.\n\nCommande "+o.num+" du "+frDate(o.date)+"\n"+lines+"\n\nTotal : "+fmt(orderTotal(o))
-    +(pay?"\nPayé ("+pay.method+") : "+fmt(pay.amount):"")+(orderDue(o)>0?"\nReste à payer : "+fmt(orderDue(o)):"\nCommande soldée ✓")+"\n\nDISTRIVIA Distribution Group — Dakar";
+    +(pay?"\nPayé ("+pay.method+") : "+fmt(pay.amount):"")+(orderDue(o)>0?"\nReste à payer : "+fmt(orderDue(o)):"\nCommande soldée ✓")+(o.trackToken?"\nSuivi de votre commande : "+portalTrackURL(o):"")+"\n\nDISTRIVIA Distribution Group — Dakar";
   return "https://wa.me/"+num+"?text="+encodeURIComponent(msg);
 }
 /* Ticket de caisse 80 mm (imprimante thermique ou A4) */
@@ -7496,6 +7772,15 @@ function bindApp(){
       log("Utilisateur créé : "+name+" ("+(role==="admin"?"admin":"employé")+")");
       await save(); render(); toast("Compte créé ✓ Transmettez l'identifiant et le mot de passe à "+name);
     }
+  };
+  const auditBtn = el("audit-load");
+  if(auditBtn) auditBtn.onclick = async ()=>{
+    const box = el("audit-box"); box.innerHTML = `<p class="muted">Chargement…</p>`;
+    try{
+      const snap = await firebase.firestore().collection("audit_log").orderBy("at","desc").limit(200).get();
+      const rows = snap.docs.map(d=>d.data()).map(a=>{ const t=a.at&&a.at.toDate?a.at.toDate():null; return `<tr><td class="muted">${t?frDateTime(t.toISOString()):""}</td><td><b>${esc(a.user||a.email||"")}</b></td><td>${esc(a.action||"")}</td></tr>`; }).join("");
+      box.innerHTML = `<div class="tablewrap" style="max-height:420px;overflow:auto"><table><tr><th>Date (serveur)</th><th>Compte</th><th>Action</th></tr>${rows||'<tr><td colspan="3" class="empty">Aucune entrée.</td></tr>'}</table></div>`;
+    }catch(e){ box.innerHTML = `<div class="alertbox">Lecture impossible (${esc((e&&e.code)||"erreur")}). Réservé aux administrateurs.</div>`; }
   };
   const uCancel = el("u-cancel");
   if(uCancel) uCancel.onclick = ()=>{ editUserId=null; render(); };

@@ -1,6 +1,6 @@
 rules_version = '2';
 // ================================================================
-// DISTRIVIA — Règles Firestore v2 (phase 1, 29/11/2026)
+// DISTRIVIA — Règles Firestore v2.1 (phase 1, 29/11/2026 : base découpée + journal d'audit)
 // Source de vérité versionnée : ce fichier (dépôt DISTRIVIA-Gestion).
 // Publication : console Firebase → Firestore → Règles → coller → Publier.
 //
@@ -43,8 +43,22 @@ service cloud.firestore {
     }
 
     // ===== GESTION — base principale (personnel uniquement) =====
-    match /distrivia/{docId}      { allow read, write: if isStaff(); }
+    // Base découpée (stockage v2, A-04)
+    match /erp/{docId}            { allow read, write: if isStaff(); }
+    match /erp_shards/{docId}     { allow read, write: if isStaff(); }
+    // Ancienne base : lisible, mais plus modifiable une fois gelée par la migration
+    match /distrivia/{docId} {
+      allow read: if isStaff();
+      allow write: if isStaff() && !(resource != null && resource.data.get('frozen', false) == true);
+    }
     match /distrivia_data/{docId} { allow read, write: if isStaff(); }
+    // Journal d'audit : ajout seul — ni modification ni suppression, même par un administrateur (A-12)
+    match /audit_log/{id} {
+      allow read: if isStaffAdmin();
+      allow create: if isStaff() && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.at == request.time;
+      allow update, delete: if false;
+    }
 
     // ===== PORTAIL — publié par Gestion =====
     match /portal_public/{id}       { allow read: if true; allow write: if isStaff(); }
