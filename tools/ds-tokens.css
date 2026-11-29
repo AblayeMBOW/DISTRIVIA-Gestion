@@ -1,0 +1,81 @@
+/* ==========================================================================
+   DISTRIVIA Design System — jetons (communs aux 3 applications)
+   Charte : bleu nuit dominant, terracotta en accent (≤ 20 %), crème en fond.
+   Montserrat : titres, boutons, libellés · Inter : texte, tableaux, chiffres.
+   ========================================================================== */
+:root{
+  /* Typographie */
+  --ds-font-display:"Montserrat","Segoe UI",system-ui,sans-serif;
+  --ds-font-ui:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;
+  --ds-fs-2xs:11px; --ds-fs-xs:12px; --ds-fs-sm:13px; --ds-fs-md:14px; --ds-fs-lg:16px;
+  --ds-fs-xl:20px; --ds-fs-2xl:24px; --ds-fs-3xl:28px;
+  /* Espacements (base 4) */
+  --ds-1:4px; --ds-2:8px; --ds-3:12px; --ds-4:16px; --ds-5:20px; --ds-6:24px; --ds-8:32px; --ds-10:40px;
+  /* Rayons */
+  --ds-r-sm:6px; --ds-r-md:8px; --ds-r-lg:12px; --ds-r-xl:16px; --ds-r-full:999px;
+  /* Hauteurs de contrôles */
+  --ds-h-sm:32px; --ds-h-md:38px; --ds-h-lg:44px;
+  /* Mouvement */
+  --ds-ease:cubic-bezier(.2,.8,.2,1); --ds-dur:150ms; --ds-dur-lg:220ms;
+
+  /* Couleurs — thème clair */
+  --ds-bg:#F6F4EF;            /* fond de page : crème adouci */
+  --ds-surface:#FFFFFF;       /* cartes, panneaux */
+  --ds-surface-2:#FAF9F6;     /* en-têtes de tableau, zones secondaires */
+  --ds-sunken:#F1EEE7;        /* survol, champs désactivés */
+  --ds-border:#E6E1D7;
+  --ds-border-strong:#D3CCBE;
+  --ds-text:#17202B;          /* anthracite bleuté */
+  --ds-text-2:#4F5B69;
+  --ds-text-3:#6B6B64;
+  --ds-primary:#0F2A4A;       /* bleu nuit */
+  --ds-primary-hover:#1B3D63;
+  --ds-primary-soft:#E8EEF5;
+  --ds-on-primary:#FFFFFF;
+  --ds-accent:#AD4F1D;        /* terracotta (variante lisible AA) */
+  --ds-accent-hover:#963F12;
+  --ds-accent-soft:#F7EBE3;
+  --ds-accent-text:#9A4516;
+  --ds-success:#2E6B3E; --ds-success-soft:#E7F1EA;
+  --ds-warning:#7F5F18; --ds-warning-soft:#F8F0DC;
+  --ds-danger:#A33B3B;  --ds-danger-soft:#F9E8E8;
+  --ds-info:#1B3D63;    --ds-info-soft:#E8EEF5;
+  --ds-focus:0 0 0 3px rgba(27,61,99,.28);
+  --ds-sh-1:0 1px 2px rgba(16,24,40,.05);
+  --ds-sh-2:0 1px 3px rgba(16,24,40,.08),0 1px 2px rgba(16,24,40,.04);
+  --ds-sh-3:0 16px 40px -12px rgba(16,24,40,.25),0 4px 12px -4px rgba(16,24,40,.08);
+  --ds-backdrop:rgba(12,20,32,.45);
+  --ds-chart-1:#0F2A4A; --ds-chart-2:#AD4F1D; --ds-chart-3:#2E6B3E; --ds-chart-4:#8C6A1E; --ds-chart-5:#5B7FA6; --ds-chart-6:#9AA3AE;
+}
+html[data-theme="dark"]{
+  --ds-bg:#0E1217;
+  --ds-surface:#161B22;
+  --ds-surface-2:#1B2129;
+  --ds-sunken:#202733;
+  --ds-border:#28303B;
+  --ds-border-strong:#384250;
+  --ds-text:#E7E9EC;
+  --ds-text-2:#AEB6C0;
+  --ds-text-3:#A2AAB4;
+  --ds-primary:#3E6FA6;
+  --ds-primary-hover:#4C7DB4;
+  --ds-primary-soft:#1D2B3D;
+  --ds-on-primary:#FFFFFF;
+  --ds-accent:#AD4F1D;
+  --ds-accent-hover:#C05A25;
+  --ds-accent-soft:#33241C;
+  --ds-accent-text:#EE9A6E;
+  --ds-success:#7CC88E; --ds-success-soft:#1B2E22;
+  --ds-warning:#E8C278; --ds-warning-soft:#33291A;
+  --ds-danger:#F0A0A0;  --ds-danger-soft:#3A2226;
+  --ds-info:#A9C4E6;    --ds-info-soft:#1D2B3D;
+  --ds-focus:0 0 0 3px rgba(143,180,224,.35);
+  --ds-sh-1:0 1px 2px rgba(0,0,0,.3);
+  --ds-sh-2:0 1px 3px rgba(0,0,0,.4);
+  --ds-sh-3:0 18px 44px -12px rgba(0,0,0,.6);
+  --ds-backdrop:rgba(0,0,0,.6);
+  --ds-chart-1:#8FB4E0; --ds-chart-2:#EE9A6E; --ds-chart-3:#7CC88E; --ds-chart-4:#E8C278; --ds-chart-5:#B49BE0; --ds-chart-6:#8C949E;
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:.001ms!important; scroll-behavior:auto!important;}
+}
