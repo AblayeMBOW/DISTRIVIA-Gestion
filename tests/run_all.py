@@ -25,6 +25,7 @@ SUITE = [
     ("t19_theme",  "Thème sombre et contraste WCAG AA (Gestion, Portail)"),
     ("t20_preprod", "Pré-production : base de test isolée"),
     ("t21_design", "Design System : 3 applications, menu, en-tête, contraste Workspace"),
+    ("t22_logistics", "Logistique : historique des livraisons, réceptions, barre du haut, logo fixe"),
 ]
 
 def run(name):
