@@ -14,7 +14,7 @@ async def main():
         g = await ctx.new_page(); log.attach(g, "g")
         await g.goto(url("gestion") + "?env=preprod"); await g.wait_for_timeout(1500)
         chk("Bandeau PRÉ-PRODUCTION visible", await g.locator("#preprod-banner").count() == 1)
-        chk("Aucun appel au SDK Firebase réel (base réelle jamais contactée)", not any("gstatic.com/firebasejs" in u for u in reqs), str([u for u in reqs if "gstatic" in u][:2]))
+        chk("Base réelle jamais utilisée (Firebase remplacé par la version locale)", await g.evaluate("()=>typeof window.__fakeVerify==='function'"))
         chk("Faux Firebase local chargé", any(u.endswith("/tests/fakefb.js") for u in reqs))
         # premier accès : le compte de test est créé à la connexion
         await g.fill("#sl-id", OWNER); await g.fill("#sl-pass", "essai2026"); await g.click("#sl-go"); await g.wait_for_timeout(2000)

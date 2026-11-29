@@ -24,6 +24,7 @@ SUITE = [
     ("t18_sessions", "Sessions séparées entre applications, reprise des saisies"),
     ("t19_theme",  "Thème sombre et contraste WCAG AA (Gestion, Portail)"),
     ("t20_preprod", "Pré-production : base de test isolée"),
+    ("t21_design", "Design System : 3 applications, menu, en-tête, contraste Workspace"),
 ]
 
 def run(name):

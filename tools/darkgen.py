@@ -3,7 +3,17 @@ usage: python3 darkgen.py index.html  (régénère le bloc /*DARK-START*/…/*DA
 import re,sys,colorsys
 p=sys.argv[1]; s=open(p).read()
 s=re.sub(r'\n?/\*DARK-START\*/.*?/\*DARK-END\*/\n?','',s,flags=re.S)
-st=s.find("<style"); st=s.find(">",st)+1; en=s.find("</style>",st); css=s[st:en]
+s=re.sub(r'\n?<style id="ds-dark">.*?</style>','',s,flags=re.S)
+head_end=s.find("</head>")
+blocks=re.findall(r'<style[^>]*>(.*?)</style>',s[:head_end],re.S)
+css="\n".join(blocks)
+en=s.find("</style>",s.find("<style"))   # styles inline du HTML généré : analysés après la 1re feuille
+# Design System : ses composants sont déjà thémés par jetons — on ne génère rien pour ses sélecteurs
+DS=set(); m=re.search(r'/\*DS-START\*/(.*?)/\*DS-END\*/',css,re.S)
+if m:
+    for sel in re.findall(r'([^{}]+)\{[^{}]*\}',re.sub(r'/\*.*?\*/','',m.group(1),flags=re.S)):
+        for x in sel.split(","): DS.add(re.sub(r'\s+',' ',x.strip()))
+    css=css.replace(m.group(0),"")
 VARS={"--bleu":"#0F2A4A","--bleu2":"#1B3D63","--terra":"#AD4F1D","--creme":"#F5F1E8","--anthra":"#1A1A1A","--gris":"#6B6B64","--blanc":"#FFFFFF","--vert":"#2E6B3E","--rouge":"#A33B3B","--jaune":"#C9962B"}
 NAMED={"white":"#FFFFFF","black":"#000000"}
 def hx(c):
@@ -52,6 +62,10 @@ def handle(sel,body):
                 t=hx(m.group(1))
                 if t and lum(t)>0.55:
                     decl.append(f"{prop}:{v.replace(m.group(1),tohex(bd_dark(t)))}")
+    if DS:
+        keep=[x for x in sel.split(",") if re.sub(r'\s+',' ',x.strip()) not in DS]
+        if not keep: return
+        sel=",".join(keep)
     if decl:
         sels=",".join(f'html[data-theme="dark"] {x.strip()}' if x.strip() not in("body","html") else 'html[data-theme="dark"] body' for x in sel.split(","))
         out.append(sels+"{"+";".join(decl)+"}")
@@ -77,9 +91,9 @@ for d in sorted(inline):
     else: continue
     out.append(f'html[data-theme="dark"] [style*="{d}"]{{{rep}}}')
 head=('html[data-theme="dark"]{color-scheme:dark;--creme:#12161C;--anthra:#E7E3DA;--gris:#A3A39C;--blanc:#1B2129}'
-      'html[data-theme="dark"] body{background:#12161C;color:#E7E3DA}'
+      +('' if DS else 'html[data-theme="dark"] body{background:#12161C;color:#E7E3DA}'
       'html[data-theme="dark"] h2{color:#A9C4E6}'
-      'html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{color:#E7E3DA;border-color:#3A4350}'
+      'html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{color:#E7E3DA;border-color:#3A4350}')+
       'html[data-theme="dark"] ::placeholder{color:#8A8F96}'
       'html[data-theme="dark"]{--al-crit:#F0A0A0;--al-crit-bg:#3A2226;--al-warn:#E8C278;--al-warn-bg:#3A3020;--al-info:#A9C4E6;--al-info-bg:#1F2E42;--al-on:#12161C;--jaune-txt:#8C6A1E}'
       'html[data-theme="dark"] .opill{color:color-mix(in srgb,var(--c) 45%,#fff);background:color-mix(in srgb,var(--c) 30%,#1B2129)}'
@@ -87,6 +101,7 @@ head=('html[data-theme="dark"]{color-scheme:dark;--creme:#12161C;--anthra:#E7E3D
       'html[data-theme="dark"] table tbody tr:hover,html[data-theme="dark"] table tr:hover td{background:rgba(255,255,255,.06)}'
       'html[data-theme="dark"] .prod-fav{background:rgba(27,33,41,.88);color:#D9D4CA}'
       'html[data-theme="dark"] img:not([src$=".svg"]){filter:brightness(.92)}')
-block="\n/*DARK-START*/\n@media screen{"+head+"\n"+"\n".join(out)+"\n}\n/*DARK-END*/\n"
-s=s[:en]+block+s[en:]
+block='\n<style id="ds-dark">/*DARK-START*/\n@media screen{'+head+"\n"+"\n".join(out)+"\n}\n/*DARK-END*/</style>"
+he=s.find("</head>")
+s=s[:he].rstrip("\n")+block+"\n"+s[he:]
 open(p,"w").write(s); print(p,len(out),"règles")
