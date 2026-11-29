@@ -556,6 +556,31 @@ window.DISTRIVIA_FB = {
     if(!FB_OK) return;
     try{ await firebase.firestore().collection("distrivia").doc("archive").set({ blob, updated: Date.now() }); }
     catch(e){ console.warn("setArchive:", e); }
+  },
+  /* ---- Archive SÛRE (phase 0, A-03) : aucune erreur avalée ----
+     getArchiveStrict : lit l'archive sur le SERVEUR ; lève une erreur au lieu de renvoyer « vide ».
+     appendArchiveVerified : ajoute dans une transaction qui refuse d'écrire si l'archive a changé
+     depuis la lecture, puis relit sur le serveur et vérifie que chaque commande y figure. */
+  async getArchiveStrict(){
+    if(!FB_OK) throw new Error("Firebase non configuré");
+    const s = await firebase.firestore().collection("distrivia").doc("archive").get({ source:"server" });
+    return s.exists ? (s.data().blob || null) : null;
+  },
+  async appendArchiveVerified(expectedRaw, newRaw, ids){
+    if(!FB_OK) throw new Error("Firebase non configuré");
+    const fs = firebase.firestore(), ref = fs.collection("distrivia").doc("archive");
+    await fs.runTransaction(async t=>{
+      const s = await t.get(ref);
+      const cur = s.exists ? (s.data().blob || null) : null;
+      if(cur !== expectedRaw) throw new Error("L'archive a été modifiée par un autre appareil pendant l'opération");
+      t.set(ref, { blob:newRaw, updated: Date.now() });
+    });
+    const back = await ref.get({ source:"server" });
+    const arr = JSON.parse((back.exists && back.data().blob) || "[]");
+    const have = new Set(arr.map(o=>String(o.id)));
+    const missing = ids.filter(id=>!have.has(String(id)));
+    if(missing.length) throw new Error(missing.length+" commande(s) absente(s) de l'archive après écriture");
+    return true;
   }
 };
 </script>
@@ -956,11 +981,39 @@ var DistriviaMerge = (function(){
     merged = JSON.parse(JSON.stringify(merged));
     if((+merged.seq||0) < ctx.next) merged.seq = ctx.next;
     const renum = renumber(base, rm.local, merged);
+    const rejected = guardOverpayments(remote, merged);
     if(Array.isArray(merged.logs)){
+      rejected.forEach(r=> merged.logs.unshift({ d:r.d, u:r.by||"—", a:"Versement REJETÉ (double encaissement) : "+r.num+" — "+r.amount+" F ["+r.method+"], la commande était déjà réglée sur un autre poste" }));
       merged.logs.sort((a,b)=> String(b&&b.d||"").localeCompare(String(a&&a.d||"")));
       if(merged.logs.length>300) merged.logs.length=300;
     }
-    return { state:merged, conflicts:ctx.conflicts, remapped:rm.remapped, renumbered:renum };
+    return { state:merged, conflicts:ctx.conflicts, remapped:rm.remapped, renumbered:renum, rejectedPayments:rejected };
+  }
+  /* ===== Anti double encaissement (phase 0, A-05) =====
+     La version du SERVEUR (remote) a été enregistrée en premier : ses versements font foi.
+     Un versement venu de cet appareil qui ferait dépasser le total de la commande est retiré
+     (du plus récent au plus ancien), et signalé à l'utilisateur. Le serveur ne perd jamais un versement. */
+  function guardOverpayments(remote, merged){
+    const out=[];
+    const R=new Map(((remote&&remote.orders)||[]).map(o=>[String(o.id),o]));
+    ((merged&&merged.orders)||[]).forEach(o=>{
+      if(!o || !Array.isArray(o.payments) || !Array.isArray(o.lines)) return;
+      const total=o.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.price||0),0);
+      const ro=R.get(String(o.id));
+      const remoteIds=new Set(((ro&&ro.payments)||[]).map(p=>String(p&&p.id)));
+      const remotePaid=((ro&&ro.payments)||[]).reduce((a,p)=>a+(+(p&&p.amount)||0),0);
+      let paid=o.payments.reduce((a,p)=>a+(+(p&&p.amount)||0),0);
+      const ceiling=Math.max(total, remotePaid);
+      if(paid<=ceiling) return;
+      const mine=o.payments.filter(p=>p && !remoteIds.has(String(p.id))).sort((a,b)=>String(b.ts||b.date||"").localeCompare(String(a.ts||a.date||"")));
+      for(const p of mine){
+        if(paid<=ceiling) break;
+        o.payments=o.payments.filter(x=>x!==p); paid-= +p.amount||0;
+        out.push({ num:o.num, amount:+p.amount||0, method:p.method||"", by:p.by||"", d:(p.ts||p.date||"") });
+      }
+      if(o.status!=="cancelled") o.status = !o.delivered ? "pending" : (paid>=total ? "paid" : "delivered");
+    });
+    return out;
   }
   return { mergeStates, stable, eq };
 })();
@@ -990,7 +1043,7 @@ async function loadAll(){
         const cache = await readLocalJSON(KEY_CACHE);
         const pbase = (cache && cache.blob && (+cache.rev||0)===(+pend.baseRev||0)) ? cache.blob : null;
         if(pbase && _base.blob){
-          S = DistriviaMerge.mergeStates(JSON.parse(pbase), JSON.parse(pend.snap), S).state; migrate();
+          { const mr0 = DistriviaMerge.mergeStates(JSON.parse(pbase), JSON.parse(pend.snap), S); S = mr0.state; migrate(); notifyRejectedPayments(mr0.rejectedPayments); }
           setTimeout(()=>{ save().then(()=>toast("Modifications faites hors connexion synchronisées ✓")); }, 300);
         } else if(!_base.blob){
           S = JSON.parse(pend.snap); migrate();   // toujours hors ligne : on reprend la saisie locale
@@ -1075,7 +1128,7 @@ function setBase(blob, rev){
 }
 function mergeBlobs(baseBlob, localBlob, remoteBlob){
   const r = DistriviaMerge.mergeStates(JSON.parse(baseBlob), JSON.parse(localBlob), JSON.parse(remoteBlob));
-  return { blob: JSON.stringify(r.state), info: { conflicts:r.conflicts, remapped:r.remapped, renumbered:r.renumbered } };
+  return { blob: JSON.stringify(r.state), info: { conflicts:r.conflicts, remapped:r.remapped, renumbered:r.renumbered, rejectedPayments:r.rejectedPayments||[] } };
 }
 function setNetState(st, detail){
   _netState = st;
@@ -1128,14 +1181,17 @@ async function _doSave(opts){
       const cur = JSON.stringify(S);
       let next = JSON.parse(res.blob);
       if (cur !== snap){                                   // nouvelles saisies pendant l'envoi : on les garde aussi
-        next = DistriviaMerge.mergeStates(JSON.parse(snap), JSON.parse(cur), next).state;
+        const mr2 = DistriviaMerge.mergeStates(JSON.parse(snap), JSON.parse(cur), next);
+        next = mr2.state; notifyRejectedPayments(mr2.rejectedPayments);
         setTimeout(()=>save(), 0);
       }
       S = next; migrate();
       if (session && !me()) session = null;
       if (!modalContent){ fbSyncing = true; render(); fbSyncing = false; }
       const inf = res.info||{};
-      toast("Synchronisé avec les modifications d'un autre appareil ✓"+((inf.remapped||inf.renumbered)?" — numéros en double corrigés":""));
+      if (!notifyRejectedPayments(inf.rejectedPayments)){
+        toast("Synchronisé avec les modifications d'un autre appareil ✓"+((inf.remapped||inf.renumbered)?" — numéros en double corrigés":""));
+      }
     }
   }catch(e){
     _lastSaveOk = false;
@@ -1291,7 +1347,18 @@ async function _publishPortalInvoicesNow(){
       if(!cli.email && !cli.name) continue;
       const payload = clientInvoicesPayload(cli);
       const sig = JSON.stringify(payload);
-      const keys = [ await invoiceKey("e", cli.email), await invoiceKey("n", cli.name) ].filter(Boolean);
+      // Phase 0 (A-08) : plus de publication sous une clé calculée depuis le NOM du client
+      // (n'importe qui connaissant le nom pouvait lire le dossier). Seule la clé e-mail reste,
+      // et l'ancien document « par nom » est vidé une fois.
+      const keys = [ await invoiceKey("e", cli.email) ].filter(Boolean);
+      const kN = await invoiceKey("n", cli.name);
+      if(kN){
+        seen.add("x:"+kN);
+        if(_invPubMap["x:"+kN] !== 1){
+          if(!(await FB.setDoc("portal_clientdata", kN, { client:{}, company:{}, invoices:[], orders:[], pricing:null, retired:true, updated: Date.now() }))) throw new Error("portal_clientdata refusé");
+          _invPubMap["x:"+kN] = 1; writes++;
+        }
+      }
       for(const k of keys){
         seen.add(k);
         if(_invPubMap[k] === sig) continue;
@@ -1315,6 +1382,7 @@ async function _publishPortalInvoicesNow(){
     // client renommé / e-mail changé / commande sortie de la fenêtre : on vide l'ancien document
     for(const k of Object.keys(_invPubMap)){
       if(seen.has(k)) continue;
+      if(k.startsWith("x:")){ delete _invPubMap[k]; continue; }   // marqueur « ancienne clé par nom déjà vidée »
       if(k.startsWith("t:")){ await FB.setDoc("portal_track", k.slice(2), { num:"", status:"", items:[], updated: Date.now() }); delete _invPubMap[k]; continue; }
       if(!(await FB.setDoc("portal_clientdata", k, { client:{}, company:{}, invoices:[], updated: Date.now() }))) throw new Error("portal_clientdata refusé");
       delete _invPubMap[k]; writes++;
@@ -1332,13 +1400,25 @@ const BLOB_LIMIT = 1048576; // 1 Mo : limite d'un document Firebase
 let pendingRemoteBlob = null;   // mise à jour distante en attente (formulaire ouvert)
 let savedDuringModal = false;
 let _lastDbLevel = "ok";
+/* Phase 0 (A-05) : prévient l'utilisateur qu'un de ses versements a été rejeté (commande déjà réglée ailleurs) */
+function notifyRejectedPayments(rej){
+  if(!Array.isArray(rej) || !rej.length) return false;
+  const lines = rej.map(r=>`<li><b>${esc(r.num)}</b> — ${fmt(r.amount)} (${esc(r.method)})</li>`).join("");
+  setTimeout(()=>openModal(`<h3 style="color:var(--rouge)">Encaissement annulé : commande déjà réglée</h3>
+    <p>Un autre poste a encaissé ${rej.length>1?"ces commandes":"cette commande"} avant vous. Votre versement n'a <b>pas</b> été enregistré :</p>
+    <ul style="margin:8px 0 8px 18px">${lines}</ul>
+    <p class="muted">Si vous avez reçu l'argent, rendez-le au client ou enregistrez-le comme avance après vérification.</p>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" onclick="closeModal()">J'ai compris</button></div>`), 60);
+  return true;
+}
 function applyRemoteBlob(blob, rev){
   try{
     const incoming = JSON.parse(blob);
     const cur = JSON.stringify(S);
     if (_base.blob && cur !== _base.blob){
       // des modifications locales ne sont pas encore sur le serveur (envoi en cours / hors ligne) : on fusionne
-      S = DistriviaMerge.mergeStates(JSON.parse(_base.blob), JSON.parse(cur), incoming).state;
+      const mr = DistriviaMerge.mergeStates(JSON.parse(_base.blob), JSON.parse(cur), incoming);
+      S = mr.state; notifyRejectedPayments(mr.rejectedPayments);
     } else {
       S = incoming;
     }
@@ -1379,14 +1459,36 @@ async function archiveOrders(beforeISO){
   if(!beforeISO) return toast("Choisissez une date");
   const toArch = S.orders.filter(o=> o.date && o.date < beforeISO && orderTotal(o)>0 && orderPaid(o) >= orderTotal(o));
   if(!toArch.length) return toast("Aucune commande soldée avant cette date.");
+  // SÉCURITÉ DES DONNÉES (phase 0, A-03) : les commandes ne quittent la base QU'APRÈS une écriture
+  // de l'archive confirmée et relue sur le serveur. Toute erreur annule l'opération sans rien retirer.
+  if(!FB.ok || !FB.getArchiveStrict || !FB.appendArchiveVerified) return toast("Archivage indisponible : connexion à la base Firebase requise.");
+  if(typeof navigator!=="undefined" && navigator.onLine===false) return toast("Archivage impossible hors connexion.");
   confirmAction({title:"Archiver des commandes", message:`Archiver ${toArch.length} commande(s) soldée(s) avant le ${frDate(beforeISO)} ? Elles quitteront les listes actives mais resteront consultables dans les archives.`, okLabel:"Archiver"}, async ()=>{
-    let arch=[];
-    if(FB.getArchive){ const raw=await FB.getArchive(); if(raw){ try{ arch=JSON.parse(raw);}catch(e){} } }
-    arch = arch.concat(toArch);
-    if(FB.setArchive) await FB.setArchive(JSON.stringify(arch));
+    let raw, arch;
+    try{
+      raw = await FB.getArchiveStrict();
+      arch = raw ? JSON.parse(raw) : [];
+      if(!Array.isArray(arch)) throw new Error("format d'archive inattendu");
+    }catch(e){
+      console.warn("archiveOrders/lecture:", e);
+      return toast("Archivage annulé : l'archive existante n'a pas pu être lue ("+((e&&e.message)||"erreur")+"). Aucune commande retirée.");
+    }
+    const already = new Set(arch.map(o=>String(o.id)));
+    const fresh = toArch.filter(o=>!already.has(String(o.id)));
+    const next = JSON.stringify(arch.concat(fresh.map(o=>JSON.parse(JSON.stringify(o)))));
+    const bytes = new Blob([next]).size;
+    if(bytes > BLOB_LIMIT*0.9){
+      return toast("Archivage annulé : l'archive atteindrait "+fmtKo(bytes)+" Ko (limite "+fmtKo(BLOB_LIMIT*0.9)+" Ko). Aucune commande retirée.");
+    }
+    try{
+      await FB.appendArchiveVerified(raw||null, next, toArch.map(o=>o.id));
+    }catch(e){
+      console.warn("archiveOrders/écriture:", e);
+      return toast("Archivage annulé : écriture non confirmée ("+((e&&e.message)||"erreur")+"). Aucune commande retirée.");
+    }
     const ids=new Set(toArch.map(o=>o.id));
     S.orders = S.orders.filter(o=>!ids.has(o.id));
-    log("Archivage de "+toArch.length+" commandes soldées");
+    log("Archivage de "+toArch.length+" commandes soldées (archive vérifiée, "+fmtKo(bytes)+" Ko)");
     await save(); render(); toast(toArch.length+" commande(s) archivée(s) ✓");
   });
 }
@@ -1594,7 +1696,10 @@ function matchWebItem(it){
 }
 /* Lignes d'une commande web aux TARIFS DU CLIENT (devis négocié > prix négocié > remise/catégorie > catalogue) */
 function webOrderLines(wo, cli){
-  const srcQuote = wo.fromDevisRef ? S.quotes.find(q=>q.num===wo.fromDevisRef) : null;
+  let srcQuote = wo.fromDevisRef ? (S.quotes||[]).find(q=>q.num===wo.fromDevisRef) : null;
+  // Phase 0 (A-13) : un devis n'applique ses prix négociés qu'à SON client. Sinon il est ignoré
+  // et la commande est chiffrée au tarif normal du client (signalé à la validation).
+  if(srcQuote && (!cli || srcQuote.clientId!==cli.id)){ wo._foreignQuote = srcQuote.num; srcQuote = null; }
   if(srcQuote) return { srcQuote, lines: srcQuote.lines.map(l=>({ name:prodName(l.productId)||"", qty:l.qty, price:l.price, productId:l.productId })), unknown:[] };
   const c = cli || { tier:"detail", remise:0, customPrices:{} };
   const unknown=[];
@@ -5033,7 +5138,11 @@ function openPayment(oid){
       o.payments.push(p); refreshStatus(o);
       log("Encaissement "+o.num+" — "+fmt(a)+" ["+method+"]"+(orderDue(o)>0?" (reste "+fmt(orderDue(o))+")":" (soldée)"));
       const ok=await save();
-      showPaymentDone(o, p, ok);
+      // Phase 0 (A-05) : si un autre poste a réglé la commande entre-temps, la fusion a rejeté ce versement
+      const o2=S.orders.find(x=>x.id===o.id || x.num===o.num);
+      const kept=o2 && (o2.payments||[]).some(x=>x.ts===p.ts && +x.amount===+p.amount && x.by===p.by);
+      if(!kept){ render(); return; }
+      showPaymentDone(o2, p, ok);
     };
   });
 }
@@ -6665,7 +6774,7 @@ function render(){
   if (route) { root.innerHTML = chrome(renderRecordPage(route)); bindApp(); bindRecordPage(route); setTimeout(refreshWebBadge, 20); updateDbBanner(); window.scrollTo(0,0); return; }
   if (isMobileG()) { return renderMobileG(); }
   const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
-  const guard = {weborders:"orders_create", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
+  const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
   if ((tab==="users"||tab==="backup"||tab==="settings") && !isAdmin()) tab = "dash";
   root.innerHTML = chrome(views[tab]());
@@ -6723,7 +6832,7 @@ function mgIco(name){
 function mgAllowed(){
   // sections accessibles selon les permissions, dans l'ordre
   const order=["dash","weborders","messages","quotes","orders","invoices","clients","products","suppliers","logistics","cash","accounting","control","marketing","hr","monitoring","users","settings","backup"];
-  const guard = {weborders:"orders_create", quotes:"orders_create", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
+  const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   return order.filter(k=>{
     if(["users","settings","backup"].includes(k)) return isAdmin();
     if(guard[k]) return can(guard[k]);
@@ -6737,7 +6846,7 @@ function renderMobileG(){
   const onHome = tab==="dash";
   const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
   // garde de permission
-  const guard = {weborders:"orders_create", quotes:"orders_create", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
+  const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
   if ((tab==="users"||tab==="backup"||tab==="settings") && !isAdmin()) tab="dash";
   root.innerHTML = `
@@ -6881,6 +6990,7 @@ function bindApp(){
       <div class="tablewrap"><table><tr><th>Article</th><th class="num">Qté</th><th class="num">Prix</th><th class="num">Total</th></tr>${rows}
       <tr><td colspan="3" style="text-align:right"><b>Total</b></td><td class="num"><b>${fmt(total)}</b></td></tr></table></div>
       <div class="muted" style="margin-top:8px">${srcQuote?("Prix négociés du devis <b>"+esc(srcQuote.num)+"</b>."):"Prix au tarif du client (remise / prix négociés)."} ${wo.delivery==="pickup"?"Retrait à l'entrepôt.":"Livraison"+(wo.zone?" — "+esc(wo.zone):"")+"."}</div>
+      ${wo._foreignQuote?`<div class="infobox" style="margin-top:8px;border-left-color:var(--rouge)"><b>Devis ${esc(wo._foreignQuote)} ignoré</b> : il appartient à un autre client. La commande est chiffrée au tarif normal de ce client.</div>`:""}
       ${unknown.length?`<div class="infobox" style="margin-top:8px;border-left-color:var(--rouge)"><b>${unknown.length} article(s) non reconnu(s)</b> au catalogue : ${unknown.map(esc).join(", ")}. La commande sera créée avec un prix à 0 — corrigez-la ensuite dans Commandes.</div>`:""}
       ${wo.note?`<div class="infobox" style="margin-top:8px">Note client : ${esc(wo.note)}</div>`:""}
       ${restore?`<div class="infobox" style="margin-top:8px">Cette commande avait été acceptée mais n'a pas été enregistrée dans Gestion. Elle va être recréée.</div>`:""}`;
@@ -6918,7 +7028,7 @@ function bindApp(){
       lines, status:"pending", delivered:false, payments:[], createdBy:(me().name+" (web)"),
       webRef:wo.ref, webId:wo._id, fromQuote:srcQuote?srcQuote.num:undefined, needsReview:unknown.length?true:undefined,
       note:wo.note||"", deliveryMode:(wo.delivery||"delivery"), deliveryAddr:(wo.zone||""), deliveryPhone:(wo.client_phone||cli.phone||"") });
-    log("Commande web acceptée : "+wo.ref+" → "+num);
+    log("Commande web acceptée : "+wo.ref+" → "+num+(wo._foreignQuote?" (devis "+wo._foreignQuote+" d'un autre client ignoré)":""));
     const ok = await save();
     const o = S.orders.find(x=>x.webRef===wo.ref);   // numéro définitif (peut avoir été renuméroté par la fusion)
     if(ok){
