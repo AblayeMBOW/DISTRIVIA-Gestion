@@ -12,7 +12,7 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23C85E2D'/%3E%3Ctext x='32' y='42' font-family='Arial,sans-serif' font-size='34' font-weight='bold' fill='%23F5F1E8' text-anchor='middle'%3ED%3C/text%3E%3Crect x='20' y='48' width='24' height='4' fill='%230F2A4A'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon-gestion-192.png">
 <style>
-  :root{
+  :root{ --jaune:#C9962B;
     --bleu:#0F2A4A; --bleu2:#1B3D63; --terra:#C85E2D; --creme:#F5F1E8;
     --anthra:#1A1A1A; --gris:#888880; --blanc:#FFFFFF; --vert:#2E6B3E; --rouge:#A33B3B;
   }
@@ -1868,7 +1868,7 @@ function vWebOrders(){
       <td class="row">${(()=>{ const g=S.orders.find(x=>x.webRef===o.ref);
         if(g) return `<span class="muted">→ <b>${esc(g.num)}</b> · ${({confirmed:"acceptée",shipping:"en livraison",delivered:"livrée",paid:"payée",cancelled:"annulée"})[orderStage(g)]}</span>`;
         if(o.status==="new") return `<button class="btn sm b" data-webaccept="${esc(o._id)}">Accepter</button><button class="btn sm" style="background:var(--rouge)" data-webreject="${esc(o._id)}">Refuser</button>`;
-        if(o.status==="confirmed"||o.status==="delivered") return `<button class="btn sm" style="background:var(--jaune)" data-webrestore="${esc(o._id)}">Rétablir dans Gestion</button><button class="btn sm" style="background:var(--rouge)" data-webreject="${esc(o._id)}">Annuler</button>`;
+        if(o.status==="confirmed"||o.status==="delivered") return `<button class="btn sm" style="background:#C9962B;color:#fff" data-webrestore="${esc(o._id)}">Rétablir dans Gestion</button><button class="btn sm" style="background:var(--rouge)" data-webreject="${esc(o._id)}">Annuler</button>`;
         return `<span class="muted">traitée</span>`; })()}</td>
     </tr>`).join("")}
   </table></div>`:`<p class="empty">Aucune commande web pour l'instant. Elles apparaîtront ici dès qu'un client commande sur le portail.</p>`}
