@@ -21,6 +21,7 @@ SUITE = [
     ("t15_tables", "Tableaux : tri et pagination"),
     ("t16_phase3", "Phase 3 : stock, entrepôts, hors ligne, adresses, décisions"),
     ("t17_alerts", "Phase 4 : alertes intelligentes"),
+    ("t18_sessions", "Sessions séparées entre applications, reprise des saisies"),
 ]
 
 def run(name):
