@@ -964,6 +964,115 @@ function stockPanelHTML(){
   <div class="panel"><h3>Journal des mouvements de stock</h3><p class="muted" style="margin-top:0">${(S.stockMoves||[]).length} mouvement(s). Chaque entrée, sortie, correction ou ajustement est tracé, daté et signé.</p>${movesTableHTML(moves, true)}</div>`;
 }
 
+/* ================== PHASE 4 — ALERTES INTELLIGENTES & DÉTECTION D'ANOMALIES ==================
+   Fonction pure : lit l'état de Gestion et renvoie des alertes classées (crit / warn / info), chacune avec
+   un lien vers l'écran à ouvrir. Identique dans Gestion et Workspace. Aucune donnée inventée : chaque
+   alerte cite ses chiffres. */
+function distriviaAlerts(st, todayStr){
+  const T = todayStr || new Date().toISOString().slice(0,10);
+  const day = d => Math.floor((Date.parse(T) - Date.parse(String(d).slice(0,10)))/864e5);
+  const fmtF = n => (Math.round(n)||0).toLocaleString("fr-FR")+" F";
+  const orders = (st.orders||[]).filter(o=>o && o.status!=="cancelled");
+  const products = st.products||[], clients = st.clients||[];
+  const P = new Map(products.map(p=>[p.id,p])), C = new Map(clients.map(c=>[c.id,c]));
+  const total = o => (o.lines||[]).reduce((a,l)=>a+(+l.qty||0)*(+l.price||0),0);
+  const paid = o => (o.payments||[]).reduce((a,p)=>a+(+p.amount||0),0);
+  const cname = id => (C.get(id)||{}).name || "Client";
+  const out = [];
+  const add = (lvl, cat, title, detail, go) => out.push({ lvl, cat, title, detail, go });
+  // --- Stock ---
+  const sold30 = new Map(), reserved = new Map();
+  orders.forEach(o=>{
+    (o.lines||[]).forEach(l=>{
+      if(!o.delivered) reserved.set(l.productId, (reserved.get(l.productId)||0)+(+l.qty||0));
+      else if(o.date && day(o.date)<=30) sold30.set(l.productId, (sold30.get(l.productId)||0)+(+l.qty||0));
+    });
+  });
+  products.forEach(p=>{
+    const stock=+p.stock||0, alert=+(p.alert??p.min)||0, res=reserved.get(p.id)||0, vel=(sold30.get(p.id)||0)/30;
+    if(stock - res < 0) add("crit","Stock","Commandes non livrables : "+p.name, "Réservé "+res+" pour "+stock+" en stock (manque "+(res-stock)+").", {type:"product", id:p.id});
+    else if(stock<=0 && (vel>0 || alert>0)) add("crit","Stock","Rupture : "+p.name, vel>0 ? "Vendu "+Math.round(vel*30)+" sur 30 jours." : "Seuil d'alerte "+alert+".", {type:"product", id:p.id});
+    else if(stock<=alert && alert>0) add("warn","Stock","Stock bas : "+p.name, stock+" en stock, seuil "+alert+".", {type:"product", id:p.id});
+    else if(vel>0 && stock/vel<7) add("warn","Stock","Couverture courte : "+p.name, "≈ "+Math.max(0,Math.floor(stock/vel))+" jours au rythme de "+(Math.round(vel*10)/10)+"/jour.", {type:"product", id:p.id});
+  });
+  // --- Livraisons en retard ---
+  const late = orders.filter(o=>!o.delivered && o.date && day(o.date)>3).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  if(late.length) add(late.some(o=>day(o.date)>7)?"crit":"warn","Livraison", late.length+" commande(s) non livrée(s) depuis plus de 3 jours",
+    late.slice(0,4).map(o=>o.num+" ("+cname(o.clientId)+", "+day(o.date)+" j)").join(" · "), {tab:"logistics"});
+  // --- Impayés ---
+  const byClient = new Map();
+  orders.forEach(o=>{
+    const due = total(o)-paid(o); if(due<=0) return;
+    const overdue = o.dueDate ? o.dueDate < T : (o.delivered && o.deliveredDate && day(o.deliveredDate)>30);
+    if(!overdue) return;
+    const k=o.clientId, e=byClient.get(k)||{ due:0, n:0, oldest:o.dueDate||o.deliveredDate };
+    e.due+=due; e.n++; if(String(o.dueDate||o.deliveredDate)<String(e.oldest)) e.oldest=o.dueDate||o.deliveredDate; byClient.set(k,e);
+  });
+  [...byClient.entries()].sort((a,b)=>b[1].due-a[1].due).forEach(([cid,e])=>{
+    add(e.due>=500000 || day(e.oldest)>30 ? "crit":"warn","Encaissement","Impayé échu : "+cname(cid), fmtF(e.due)+" sur "+e.n+" commande(s), depuis "+Math.max(0,day(e.oldest))+" j.", {type:"client", id:cid});
+  });
+  // --- Prix : ventes à perte, remises inhabituelles (30 derniers jours) ---
+  const loss=[], disc=[];
+  orders.forEach(o=>{ if(!o.date || day(o.date)>30) return; (o.lines||[]).forEach(l=>{ const p=P.get(l.productId); if(!p) return;
+    if(+p.cost>0 && +l.price>0 && +l.price < +p.cost) loss.push({o,p,l});
+    else if(+p.price>0 && +l.price>0 && +l.price < 0.75*(+p.price)) disc.push({o,p,l}); }); });
+  if(loss.length) add("warn","Prix", loss.length+" vente(s) sous le coût d'achat (30 j)", loss.slice(0,4).map(x=>x.o.num+" : "+x.p.name+" à "+fmtF(x.l.price)+" (coût "+fmtF(x.p.cost)+")").join(" · "), {type:"order", id:loss[0].o.id});
+  if(disc.length) add("info","Prix", disc.length+" remise(s) de plus de 25 % (30 j)", disc.slice(0,4).map(x=>x.o.num+" : "+x.p.name+" "+Math.round((1-x.l.price/x.p.price)*100)+" %").join(" · "), {type:"order", id:disc[0].o.id});
+  // --- Caisse ---
+  (st.cashSessions||[]).filter(s=>s.closedAt && day(s.closedAt)<=30 && Math.abs(+s.gap||0)>=1000).forEach(s=>{
+    add(Math.abs(+s.gap)>=10000?"crit":"warn","Caisse","Écart de caisse de "+fmtF(s.gap), "Clôture du "+String(s.closedAt).slice(0,10)+" par "+(s.closedBy||"—")+" : compté "+fmtF(s.countedAmount)+", attendu "+fmtF(s.expectedCash)+".", {tab:"cash"});
+  });
+  const rejected = (st.logs||[]).filter(l=>/REJETÉ/.test(l.a||"") && day(l.d)<=7);
+  if(rejected.length) add("info","Caisse", rejected.length+" double(s) encaissement(s) bloqué(s) cette semaine", "Vérifiez que l'argent a bien été rendu ou enregistré.", {tab:"cash"});
+  // --- Objectif du mois ---
+  const mk=T.slice(0,7), obj=(st.objectives||{})[mk];
+  if(obj && +obj.ca>0){
+    const ca=orders.filter(o=>o.delivered && String(o.deliveredDate||o.date).slice(0,7)===mk).reduce((a,o)=>a+total(o),0);
+    const d=+T.slice(8,10), dim=new Date(+T.slice(0,4), +T.slice(5,7), 0).getDate(), pace=obj.ca*d/dim;
+    if(d>=5 && ca < 0.85*pace) add("warn","Objectifs","Objectif de CA en retard", "Réalisé "+fmtF(ca)+" au "+d+"/"+dim+" pour un rythme attendu de "+fmtF(pace)+" (objectif "+fmtF(obj.ca)+").", {tab:"monitoring"});
+  }
+  // --- Clients réguliers devenus inactifs ---
+  const lastBy=new Map(), cnt=new Map();
+  orders.forEach(o=>{ if(!o.date) return; cnt.set(o.clientId,(cnt.get(o.clientId)||0)+1); if(!lastBy.has(o.clientId)||o.date>lastBy.get(o.clientId)) lastBy.set(o.clientId,o.date); });
+  const lost=[...lastBy.entries()].filter(([cid,d])=>(cnt.get(cid)||0)>=3 && day(d)>60);
+  if(lost.length) add("info","Clients", lost.length+" client(s) régulier(s) sans commande depuis 60 jours", lost.slice(0,5).map(([cid,d])=>cname(cid)+" ("+day(d)+" j)").join(" · "), {tab:"clients"});
+  const rank={crit:0,warn:1,info:2};
+  return out.sort((a,b)=>rank[a.lvl]-rank[b.lvl]);
+}
+
+const ALVL = { crit:{l:"Critique", c:"var(--rouge)", bg:"#FBEBEB"}, warn:{l:"À surveiller", c:"#B7791F", bg:"#FFF6E5"}, info:{l:"Information", c:"var(--bleu)", bg:"#E7F1FB"} };
+let _alertsCache = { at:0, list:[] };
+function currentAlerts(){ if(Date.now()-_alertsCache.at > 300){ _alertsCache = { at:Date.now(), list:distriviaAlerts(S, today()) }; } return _alertsCache.list; }
+function alertItemHTML(a, i){
+  const L=ALVL[a.lvl];
+  return `<div class="al-item" data-alert="${i}" tabindex="0" role="button" style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:${L.bg};margin-bottom:8px;cursor:pointer">
+    <span style="flex:0 0 auto;font-size:10.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#fff;background:${L.c};border-radius:6px;padding:3px 7px;margin-top:1px">${esc(a.cat)}</span>
+    <div><div style="font-weight:700;color:var(--bleu)">${esc(a.title)}</div><div class="muted" style="font-size:12.5px;margin-top:2px">${esc(a.detail||"")}</div></div></div>`;
+}
+function alertsPanelHTML(max){
+  const list=currentAlerts(); const n={crit:0,warn:0,info:0}; list.forEach(a=>n[a.lvl]++);
+  if(!list.length) return `<div class="panel"><h3>Alertes intelligentes</h3><p class="muted">Aucune alerte : stock, livraisons, encaissements, prix et caisse sont dans les normes.</p></div>`;
+  return `<div class="panel"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Alertes intelligentes</h3>
+    <div class="row" style="gap:6px">${n.crit?`<span class="badge" style="background:var(--rouge);color:#fff">${n.crit} critique(s)</span>`:""}${n.warn?`<span class="badge" style="background:#B7791F;color:#fff">${n.warn} à surveiller</span>`:""}${n.info?`<span class="badge" style="background:var(--bleu);color:#fff">${n.info} info</span>`:""}</div></div>
+    <div style="margin-top:10px">${list.slice(0,max||6).map(alertItemHTML).join("")}</div>
+    ${list.length>(max||6)?`<button class="btn sm ghost" id="al-all">Voir les ${list.length} alertes</button>`:""}</div>`;
+}
+function openAlerts(){
+  const list=currentAlerts();
+  openModal(`<div class="row" style="justify-content:space-between"><h3>Alertes intelligentes (${list.length})</h3><button class="x" onclick="closeModal()" aria-label="Fermer">×</button></div>
+    <p class="muted" style="margin-top:0">Calculées en continu à partir des données réelles : stock, livraisons, encaissements, prix, caisse, objectifs et clients.</p>
+    <div style="max-height:62vh;overflow:auto">${list.length?list.map(alertItemHTML).join(""):`<p class="muted">Aucune alerte.</p>`}</div>`);
+  bindAlertItems();
+}
+function bindAlertItems(){
+  const list=currentAlerts();
+  document.querySelectorAll("[data-alert]").forEach(e=>{ const go=()=>{ const a=list[+e.dataset.alert]; if(!a||!a.go) return; closeModal();
+    if(a.go.type) goRecord(a.go.type, a.go.id); else { exitRecord(); tab=a.go.tab; render(); window.scrollTo(0,0); } };
+    e.onclick=go; e.onkeydown=ev=>{ if(ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); go(); } }; });
+  const all=el("al-all"); if(all) all.onclick=openAlerts;
+}
+window.openAlerts=openAlerts;
+
 /* ================== AUTH ================== */
 async function sha256(txt){
   if (window.crypto && crypto.subtle) {
@@ -2310,6 +2419,7 @@ function chrome(content){
       <div class="hsearch-results ${searchQ.trim().length>=2?"show":""}" id="hsearch-results">${searchQ.trim().length>=2?globalSearchHTML():""}</div>
     </div>
     <div class="uzone"><span><b>${esc(u.name)}</b> ${u.role==="admin"?'<span class="badge admin">Admin</span>':'<span class="badge emp">Employé</span>'}</span>
+    ${(()=>{ const n=currentAlerts().filter(a=>a.lvl!=="info").length; return `<button class="btn sm ghost" onclick="openAlerts()" aria-label="Alertes (${n})" title="Alertes intelligentes" style="position:relative">${mgIco("bell")}${n?`<span class="navbadge" style="position:absolute;top:-6px;right:-8px;margin:0">${n}</span>`:""}</button>`; })()}
     <button class="btn sm ghost" id="myprofile">Mon profil</button>
     <button class="btn sm ghost" id="logout">Déconnexion</button></div>
   </header>
@@ -2719,6 +2829,7 @@ function vDash(){
   const overdue = toCollect.filter(o=>o.payMode==="credit" && o.dueDate && o.dueDate<today());
   return `
   <h2>Tableau de bord — ${new Date().toLocaleDateString("fr-FR",{month:"long",year:"numeric"})}</h2>
+  ${alertsPanelHTML(5)}
   <div class="cards">
     <div class="card nav-card" data-gotab="accounting"><div class="v">${fmt(k.caMonth)}</div><div class="l">CA du mois (livré) ›</div>${deltaBadge(k.caMonth, kp.ca)}</div>
     <div class="card g nav-card" data-gotab="control"><div class="v">${fmt(k.margeMonth)}</div><div class="l">Marge brute du mois ›</div>${deltaBadge(k.margeMonth, kp.marge)}</div>
@@ -7283,6 +7394,7 @@ function render(){
   setTimeout(refreshWebBadge, 20);
   updateDbBanner();
   setTimeout(uiEnhance, 40);
+  setTimeout(bindAlertItems, 30);
 }
 
 /* ===== Phase 2 — tableaux professionnels (tri par colonne, pagination) + accessibilité =====

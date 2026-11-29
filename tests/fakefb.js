@@ -1,0 +1,102 @@
+/* Faux Firebase compat (tests locaux) — Firestore en mémoire persisté dans localStorage,
+   partagé entre les 3 apps (même origine) avec notifications inter-onglets. */
+(function(){
+  const KEY="__fakefs__";
+  const load=()=>{ try{ return JSON.parse(localStorage.getItem(KEY)||"{}"); }catch(e){ return {}; } };
+  const save=db=>{ localStorage.setItem(KEY, JSON.stringify(db)); };
+  const listeners=new Set();
+  const clone=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
+  window.__fsWrites=[];
+  function notify(){ listeners.forEach(l=>{ try{ l(); }catch(e){ console.error(e); } }); }
+  window.addEventListener("storage", e=>{ if(e.key===KEY) notify(); });
+  function docSnap(coll,id,data){ return { id, exists: data!==undefined, data:()=>clone(data), metadata:{hasPendingWrites:false}, ref:docRef(coll,id) }; }
+  function docRef(coll,id){
+    return {
+      id, _coll:coll,
+      async get(){ const db=load(); return docSnap(coll,id,(db[coll]||{})[id]); },
+      async set(data,opt){ const db=load(); db[coll]=db[coll]||{}; db[coll][id]= opt&&opt.merge ? Object.assign({},db[coll][id]||{},clone(data)) : clone(data); db.__ver=db.__ver||{}; db.__ver[coll+"/"+id]=(db.__ver[coll+"/"+id]||0)+1; save(db); window.__fsWrites.push(["set",coll,id]); setTimeout(notify,0); },
+      async update(p){ const db=load(); if(!db[coll]||!db[coll][id]) throw {code:"not-found"}; Object.assign(db[coll][id],clone(p)); db.__ver=db.__ver||{}; db.__ver[coll+"/"+id]=(db.__ver[coll+"/"+id]||0)+1; save(db); window.__fsWrites.push(["update",coll,id]); setTimeout(notify,0); },
+      async delete(){ const db=load(); if(db[coll]) delete db[coll][id]; db.__ver=db.__ver||{}; db.__ver[coll+"/"+id]=(db.__ver[coll+"/"+id]||0)+1; save(db); setTimeout(notify,0); },
+      onSnapshot(cb,err){ let last; const f=()=>{ const d=(load()[coll]||{})[id]; const s=JSON.stringify(d); if(s===last) return; last=s; cb(docSnap(coll,id,d)); }; listeners.add(f); setTimeout(f,0); return ()=>listeners.delete(f); },
+    };
+  }
+  function query(coll,filters,lim){
+    const run=()=>{ const all=load()[coll]||{}; let rows=Object.entries(all).filter(([id,d])=>filters.every(([f,op,v])=> op==="=="? d[f]===v : true)); if(lim) rows=rows.slice(0,lim);
+      const docs=rows.map(([id,d])=>docSnap(coll,id,d)); return { docs, empty:!docs.length, size:docs.length, forEach:fn=>docs.forEach(fn), metadata:{hasPendingWrites:false}, docChanges:()=>docs.map(d=>({type:"added",doc:d})) }; };
+    return {
+      where(f,op,v){ return query(coll,filters.concat([[f,op,v]]),lim); },
+      limit(n){ return query(coll,filters,n); },
+      orderBy(){ return query(coll,filters,lim); },
+      async get(){ return run(); },
+      onSnapshot(cb,err){ let last, prev={}; const f=()=>{ const r=run(); const s=JSON.stringify(r.docs.map(d=>[d.id,d.data()])); if(s===last) return; last=s;
+          const cur={}; r.docs.forEach(d=>cur[d.id]=JSON.stringify(d.data()));
+          const ch=[]; r.docs.forEach(d=>{ if(prev[d.id]!==cur[d.id]) ch.push({type:prev[d.id]===undefined?"added":"modified",doc:d}); });
+          Object.keys(prev).forEach(id=>{ if(cur[id]===undefined) ch.push({type:"removed",doc:docSnap(coll,id,undefined)}); });
+          prev=cur; r.docChanges=()=>ch; cb(r); }; listeners.add(f); setTimeout(f,0); return ()=>listeners.delete(f); },
+    };
+  }
+  function collection(name){
+    const q=query(name,[],0);
+    return Object.assign(q,{ doc:id=>docRef(name,id||("auto"+Date.now().toString(36)+Math.random().toString(36).slice(2,8))),
+      async add(data){ const r=docRef(name,"auto"+Date.now().toString(36)+Math.random().toString(36).slice(2,8)); await r.set(data); return r; } });
+  }
+  const fs={ collection, enablePersistence:()=>Promise.resolve(),
+    async runTransaction(fn){
+      // Concurrence optimiste comme Firestore : si un document lu a changé avant la validation, on rejoue.
+      for(let attempt=0; attempt<8; attempt++){
+        const reads={}, writes=[];
+        const t={
+          get:async r=>{ const db=load(); const k=r._coll+"/"+r.id; reads[k]=((db.__ver||{})[k])||0; return docSnap(r._coll,r.id,(db[r._coll]||{})[r.id]); },
+          set:(r,d,o)=>{ writes.push(["set",r,d,o]); return t; }, update:(r,d)=>{ writes.push(["update",r,d]); return t; }, delete:r=>{ writes.push(["delete",r]); return t; } };
+        const out=await fn(t);
+        await new Promise(res=>setTimeout(res, Math.random()*30));
+        const db=load(); db.__ver=db.__ver||{};
+        if(Object.keys(reads).some(k=>(db.__ver[k]||0)!==reads[k])){ window.__txRetries=(window.__txRetries||0)+1; continue; }
+        writes.forEach(([op,r,d,o])=>{ const k=r._coll+"/"+r.id; db[r._coll]=db[r._coll]||{};
+          if(op==="set") db[r._coll][r.id]= o&&o.merge ? Object.assign({},db[r._coll][r.id]||{},clone(d)) : clone(d);
+          else if(op==="update") Object.assign(db[r._coll][r.id],clone(d));
+          else delete db[r._coll][r.id];
+          db.__ver[k]=(db.__ver[k]||0)+1; });
+        save(db); setTimeout(notify,0);
+        window.__txCount=(window.__txCount||0)+1; window.__txWrites=(window.__txWrites||[]); window.__txWrites.push(writes.length);
+        return out;
+      }
+      throw {code:"aborted"};
+    },
+    batch(){ const w=[]; return { set:(r,d,o)=>w.push(()=>r.set(d,o)), update:(r,d)=>w.push(()=>r.update(d)), delete:r=>w.push(()=>r.delete()), async commit(){ for(const x of w) await x(); } }; } };
+  /* ---- Auth simulée : comptes e-mail persistés (localStorage partagé, comme un vrai navigateur) ---- */
+  const AK="__fakeauth__";
+  const accts=()=>{ try{ return JSON.parse(localStorage.getItem(AK)||"{}"); }catch(e){ return {}; } };
+  const saveAccts=a=>localStorage.setItem(AK, JSON.stringify(a));
+  window.__fakeVerify=email=>{ const a=accts(); if(a[email]){ a[email].verified=true; saveAccts(a); } };
+  window.__resetMails=[];
+  function makeAuth(appName, persist){
+    const CK="__fakeauth_cur__:"+appName;
+    let user=null; const cbs=new Set();
+    const mk=(email)=>{ const a=accts()[email]; if(!a) return null; const u={ uid:a.uid, email, isAnonymous:false, emailVerified:!!a.verified, displayName:a.name||null,
+        async reload(){ const b=accts()[email]; u.emailVerified=!!(b&&b.verified); }, async getIdToken(){ return "tok"; },
+        async sendEmailVerification(){ (window.__verifyMails=window.__verifyMails||[]).push(email); },
+        async updateProfile(p){ const b=accts(); b[email].name=p.displayName; saveAccts(b); },
+        async updatePassword(np){ if(np.length<6) throw {code:"auth/weak-password"}; const b=accts(); b[email].pass=np; saveAccts(b); },
+        async reauthenticateWithCredential(c){ if(accts()[email].pass!==c.pass) throw {code:"auth/wrong-password"}; } }; return u; };
+    if(persist){ try{ const cur=localStorage.getItem(CK); if(cur) user= cur.startsWith("anon:") ? {uid:cur.slice(5), isAnonymous:true} : mk(cur); }catch(e){} }
+    const setUser=u=>{ user=u; if(persist){ if(u) localStorage.setItem(CK, u.isAnonymous?("anon:"+u.uid):u.email); else localStorage.removeItem(CK); } cbs.forEach(c=>c(user)); };
+    return {
+      get currentUser(){ return user; },
+      onAuthStateChanged(cb){ cbs.add(cb); setTimeout(()=>cb(user),0); return ()=>cbs.delete(cb); },
+      async signInAnonymously(){ setUser({uid:"anon-"+Math.random().toString(36).slice(2,8), isAnonymous:true}); return {user}; },
+      async createUserWithEmailAndPassword(e,p){ e=String(e).toLowerCase(); const a=accts(); if(a[e]) throw {code:"auth/email-already-in-use"}; if(String(p).length<6) throw {code:"auth/weak-password"};
+        a[e]={uid:"u"+Math.random().toString(36).slice(2,12), pass:p, verified:false}; saveAccts(a); setUser(mk(e)); return {user}; },
+      async signInWithEmailAndPassword(e,p){ e=String(e).toLowerCase(); const a=accts()[e]; if(!a||a.pass!==p) throw {code:"auth/invalid-credential"}; setUser(mk(e)); return {user}; },
+      async sendPasswordResetEmail(e){ window.__resetMails.push(String(e).toLowerCase()); },
+      async signOut(){ setUser(null); }, setPersistence:()=>Promise.resolve() };
+  }
+  const apps={ "[DEFAULT]": { name:"[DEFAULT]", options:{projectId:"distrivia-group"}, _auth:null } };
+  apps["[DEFAULT]"]._auth=makeAuth("[DEFAULT]", true);
+  const authFn=()=>apps["[DEFAULT]"]._auth; authFn.Auth={Persistence:{LOCAL:"local",NONE:"none"}};
+  authFn.EmailAuthProvider={ credential:(email,pass)=>({email,pass}) };
+  const fsFn=()=>fs; fsFn.FieldValue={ serverTimestamp:()=>({ __ts:Date.now() }) };
+  window.firebase={
+    initializeApp(cfg, name){ if(!name) return apps["[DEFAULT]"]; const a={ name, options:cfg, _auth:makeAuth(name,false), auth(){ return a._auth; }, firestore:fsFn, async delete(){ delete apps[name]; } }; apps[name]=a; return a; },
+    app(){ return apps["[DEFAULT]"]; }, auth:authFn, firestore:fsFn };
+})();

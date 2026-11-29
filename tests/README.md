@@ -1,0 +1,23 @@
+# Tests DISTRIVIA
+
+Suite de non-régression des trois applications (Gestion, Portail, Workspace), exécutée dans un vrai navigateur
+avec un Firebase simulé (`fakefb.js`) : aucune donnée réelle n'est lue ni modifiée.
+
+Elle tourne automatiquement à chaque modification (GitHub Actions, `.github/workflows/tests.yml`).
+En local : placer les trois dépôts côte à côte, puis
+
+```
+pip install playwright && python -m playwright install chromium
+cd distrivia-gestion/tests && npm install
+python3 run_all.py
+```
+
+| Campagne | Ce qui est vérifié |
+| --- | --- |
+| t1_smoke, t6_smoke2 | Tous les écrans des trois applications, ordinateur et mobile, sans erreur |
+| t10_phase0 | Archivage sûr, anti double encaissement, devis réservé à son client, clé par nom |
+| t11_phase1 | Connexion du personnel, accès, désactivation, sessions forgées, e-mail confirmé |
+| t13_v2, t14_race | Base découpée : migration sans perte, croissance, concurrence entre postes |
+| t15_tables | Tri et pagination des tableaux |
+| t16_phase3 | Mouvements de stock, entrepôts, hors ligne, carnet d'adresses, décisions |
+| t17_alerts | Alertes intelligentes et détection d'anomalies |
