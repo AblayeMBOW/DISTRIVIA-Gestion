@@ -157,6 +157,74 @@
   #toast{position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--bleu); color:#fff; padding:11px 18px; border-radius:8px; font-weight:600; display:none; z-index:110; box-shadow:0 4px 14px rgba(0,0,0,.25); max-width:90vw; text-align:center;}
   .modalbg{position:fixed; inset:0; background:rgba(15,42,74,.55); display:flex; align-items:center; justify-content:center; padding:14px; z-index:100;}
   .modal{background:#fff; border-radius:12px; padding:20px; width:100%; max-width:480px; max-height:92vh; overflow:auto; box-shadow:0 10px 40px rgba(0,0,0,.3);}
+
+  /* ===== Caisse v2 ===== */
+  .cash2 .cash-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:14px;border-left:5px solid var(--gris);box-shadow:0 1px 3px rgba(0,0,0,.05);}
+  .cash2 .cash-head.open{border-left-color:var(--vert);} .cash2 .cash-head.closed{border-left-color:var(--rouge);}
+  .cash2 .ch-state{display:flex;gap:12px;align-items:center;} .cash2 .ch-state b{font-size:16px;color:var(--bleu);}
+  .cash2 .ch-ico{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--creme);color:var(--bleu);flex:0 0 auto;}
+  .cash2 .open .ch-ico{background:#E7F1EA;color:var(--vert);}
+  .cash-actions{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:10px;margin-bottom:14px;}
+  .ca{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;background:#fff;border:1px solid #E6E0D2;border-radius:12px;padding:14px;cursor:pointer;color:var(--bleu);font:inherit;transition:transform .08s,box-shadow .15s;}
+  .ca:hover{box-shadow:0 6px 16px rgba(15,42,74,.1);} .ca:active{transform:scale(.98);}
+  .ca span{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:var(--creme);margin-bottom:4px;}
+  .ca b{font-size:15px;} .ca i{font-style:normal;font-size:12px;color:var(--gris);}
+  .ca-main{background:var(--terra);border-color:var(--terra);color:#fff;} .ca-main span{background:rgba(255,255,255,.18);} .ca-main i{color:rgba(255,255,255,.85);} .ca-main b{font-size:18px;}
+  .cash-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px;}
+  .ck{background:#fff;border-radius:12px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,0,0,.05);} .ck .l{font-size:11.5px;color:var(--gris);font-weight:600;text-transform:uppercase;letter-spacing:.3px;}
+  .ck .v{font-size:19px;font-weight:900;color:var(--bleu);margin-top:3px;} .ck .s{font-size:11.5px;color:var(--gris);} .ck-main{background:var(--bleu);} .ck-main .l,.ck-main .s{color:rgba(255,255,255,.75);} .ck-main .v{color:#fff;font-size:22px;}
+  .c2-search{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #DDD6C6;border-radius:10px;padding:0 10px;min-width:260px;color:var(--gris);}
+  .c2-search input{border:none!important;box-shadow:none!important;padding:9px 0!important;margin:0!important;background:transparent;flex:1;}
+  .c2-list{display:grid;gap:6px;} .c2-row{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid #EEE8DC;border-radius:10px;}
+  .c2-row:hover{background:#FBF9F4;} .c2-amt{text-align:right;} .c2-amt b{color:var(--terra);font-size:15px;}
+  .seg{display:inline-flex;background:var(--creme);border-radius:10px;padding:3px;gap:2px;} .seg button{border:none;background:none;padding:7px 12px;border-radius:8px;font:inherit;font-weight:700;font-size:13px;color:var(--gris);cursor:pointer;} .seg button.on{background:#fff;color:var(--bleu);box-shadow:0 1px 3px rgba(0,0,0,.08);}
+  .c2-journal{display:grid;gap:2px;} .c2-j{display:grid;grid-template-columns:64px 1fr auto auto;gap:10px;align-items:center;padding:8px 6px;border-bottom:1px solid #F0EBE0;}
+  .c2-jt{font-weight:800;color:var(--bleu);font-size:13px;} .c2-jt .muted{font-weight:400;font-size:10.5px;} .c2-jl{font-size:13px;} .c2-ja{font-weight:800;white-space:nowrap;} .c2-j.in .c2-ja{color:var(--vert);} .c2-j.out .c2-ja{color:var(--rouge);}
+  .c2-jx{display:flex;gap:4px;align-items:center;} .c2-jx .btn{padding:4px 6px;}
+  .cm-tag{display:inline-block;font-size:10.5px;font-weight:800;color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff);border-radius:6px;padding:1px 7px;margin-top:3px;}
+  .modal.xl{max-width:1120px;padding:16px;}
+  .pos{display:grid;grid-template-columns:1.5fr 1fr;gap:16px;min-height:70vh;}
+  .pos-fams{display:flex;gap:6px;overflow-x:auto;padding:10px 0;scrollbar-width:none;} .pos-fams button{flex:0 0 auto;border:1px solid #DDD6C6;background:#fff;border-radius:20px;padding:6px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--bleu);} .pos-fams button.on{background:var(--bleu);color:#fff;border-color:var(--bleu);}
+  .pos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;max-height:58vh;overflow:auto;padding:2px;}
+  .pt{position:relative;display:flex;flex-direction:column;gap:4px;text-align:left;background:#fff;border:1px solid #E6E0D2;border-radius:10px;padding:10px;cursor:pointer;font:inherit;min-height:84px;}
+  .pt:hover{border-color:var(--terra);} .pt.in{border:2px solid var(--terra);background:#FFF7F2;} .pt.out{opacity:.45;cursor:not-allowed;}
+  .pt-n{font-weight:700;font-size:13px;color:var(--bleu);line-height:1.25;} .pt-p{font-weight:900;color:var(--terra);} .pt-s{font-size:11px;color:var(--gris);}
+  .pt-q{position:absolute;top:-7px;right:-7px;background:var(--terra);color:#fff;border-radius:12px;min-width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;padding:0 6px;}
+  .pos-r{background:var(--creme);border-radius:12px;padding:14px;display:flex;flex-direction:column;}
+  .pos-cart{background:#fff;border-radius:10px;margin:10px 0;max-height:30vh;overflow:auto;}
+  .pc{display:grid;grid-template-columns:1fr auto auto auto;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #F0EBE0;} .pc-n{font-size:13px;font-weight:700;color:var(--bleu);} .pc-t{font-weight:800;white-space:nowrap;}
+  .pc .qty{display:flex;align-items:center;gap:3px;} .pc .qty button{width:28px;height:28px;border-radius:8px;border:1px solid #DDD6C6;background:#fff;font-weight:800;cursor:pointer;} .pc .qty input{width:48px;text-align:center;padding:4px!important;margin:0!important;}
+  .pos-tot{display:flex;justify-content:space-between;align-items:center;padding:8px 2px;border-top:2px solid var(--bleu);margin-bottom:6px;} .pos-tot span{font-weight:700;color:var(--bleu);} .pos-tot b{font-size:26px;font-weight:900;color:var(--bleu);}
+  .pm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;} .pm{border:1px solid #DDD6C6;background:#fff;border-radius:10px;padding:10px 6px;font:inherit;font-weight:700;font-size:13px;color:var(--bleu);cursor:pointer;} .pm.on{background:var(--bleu);color:#fff;border-color:var(--bleu);}
+  .chg{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end;margin-top:8px;} .chg-out{text-align:right;padding-bottom:10px;} .chg-out span{display:block;font-size:11px;color:var(--gris);font-weight:700;text-transform:uppercase;} .chg-out b{font-size:20px;}
+  .pos-go{margin-top:auto;padding:14px!important;font-size:16px!important;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--vert)!important;}
+  .pos-go svg,.btn svg{vertical-align:-4px;}
+  .pay-sum{display:flex;justify-content:space-between;gap:10px;background:var(--creme);border-radius:10px;padding:12px;margin:8px 0 12px;}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;} .chip{border:1px solid #DDD6C6;background:#fff;border-radius:20px;padding:6px 11px;font:inherit;font-size:12.5px;font-weight:600;color:var(--bleu);cursor:pointer;} .chip.on{background:var(--rouge);border-color:var(--rouge);color:#fff;}
+  .billet{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px;} .billet label{display:flex;flex-direction:column;font-size:11px;font-weight:700;color:var(--gris);margin:0;} .billet input{padding:7px!important;margin:2px 0 0!important;text-align:center;}
+  .clo-sum{background:var(--creme);border-radius:10px;padding:10px 12px;margin:8px 0 12px;font-size:13.5px;} .clo-sum div{display:flex;justify-content:space-between;padding:2px 0;} .clo-sum .tot{border-top:1px solid #D8D0BE;margin-top:4px;padding-top:6px;font-size:15px;} .clo-sum .tot b{color:var(--bleu);}
+  .mm-rec{display:grid;gap:6px;} .mm-rec div{display:grid;grid-template-columns:120px 1fr 120px 90px;gap:8px;align-items:center;font-size:13px;} .mm-rec input{padding:6px 8px!important;margin:0!important;}
+  .done-ico{width:64px;height:64px;border-radius:50%;background:var(--vert);color:#fff;display:flex;align-items:center;justify-content:center;margin:4px auto;} .done-ico svg{width:34px;height:34px;}
+  .chg-big{display:inline-block;background:#FFF3E0;color:#7a3d12;border-radius:10px;padding:8px 14px;margin:6px 0;font-size:15px;} .chg-big b{font-size:20px;}
+  .done-acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px;}
+  @media (max-width:820px){
+    .cash-actions{grid-template-columns:1fr 1fr;} .ca-main{grid-column:1/-1;}
+    .cash-kpis{grid-template-columns:repeat(2,1fr);} .ck-main{grid-column:1/-1;}
+    .c2-search{min-width:0;width:100%;}
+    .c2-row{grid-template-columns:1fr auto;} .c2-row .btn{grid-column:1/-1;}
+    .c2-j{grid-template-columns:48px 1fr auto;} .c2-jx{grid-column:2/-1;justify-content:flex-end;}
+    .modal.xl{max-width:none;width:100%;height:100%;max-height:100%;border-radius:0;padding:12px;}
+    .modalbg:has(.modal.xl){padding:0;}
+    .pos{grid-template-columns:1fr;min-height:0;} .pos-grid{grid-template-columns:repeat(2,1fr);max-height:none;}
+    .pos-cart{max-height:none;}
+    .pos-m.pos-v-products .pos-r{display:none;} .pos-m.pos-v-cart .pos-l{display:none;}
+    .pos-m .pos-grid{padding-bottom:76px;}
+    .pos-bar{position:fixed;left:10px;right:10px;bottom:12px;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--vert);color:#fff;border:none;border-radius:14px;padding:14px 16px;font:inherit;font-weight:700;box-shadow:0 8px 20px rgba(0,0,0,.25);cursor:pointer;}
+    .pos-bar b{font-size:18px;} .pos-bar:disabled{background:var(--gris);opacity:.85;}
+    .cash-actions .ca:last-child:nth-child(odd):not(.ca-main){grid-column:1/-1;}
+    body:has(.pos-m) #toast{bottom:90px;}
+    .billet{grid-template-columns:repeat(3,1fr);} .mm-rec div{grid-template-columns:1fr 1fr;} .pm-grid{grid-template-columns:repeat(2,1fr);}
+  }
   .modal h3{margin-top:0;}
   .x{background:none; border:none; font-size:22px; color:var(--gris); cursor:pointer; line-height:1;}
   @media(max-width:560px){ .lines .ln{grid-template-columns:1fr 64px 88px 30px;} main{padding:10px;} }
@@ -465,7 +533,7 @@ const COUNTRY_CODES = [
 const CHANNELS = ["WhatsApp","SMS","Facebook","Instagram","Terrain / visite","Affichage","Radio","Bouche à oreille","Autre"];
 const HR_CONTRACTS = ["CDI","CDD","Stage","Prestation","Journalier"];
 const HR_DEPARTMENTS = ["Direction","Commercial","Logistique / entrepôt","Administratif / finance","Marketing","Livraison"];
-const PAY_METHODS = ["Espèces","Wave","Orange Money","Virement bancaire","Chèque"];
+const PAY_METHODS = ["Espèces","Wave","Orange Money","Free Money","Virement bancaire","Chèque"];
 const SUPPLIER_ZONES = ["Chine","Turquie","Maroc","Local Sénégal","Autre"];
 // Plan de comptes SYSCOHADA simplifié (classes principales)
 const COA = [
@@ -1351,6 +1419,7 @@ function migrate(){
   if (!S.announcements) S.announcements = [];
   if (!S.promos) S.promos = [];
   if (!S.cashSessions) S.cashSessions = []; // sessions de caisse (ouverture/fermeture)
+  if (!S.cashMoves) S.cashMoves = [];       // versements en banque / apports d'espèces
   // Coordonnées entreprise éditables (partagées Gestion + Portail)
   if (!S.settings.company) S.settings.company = {};
   const co = S.settings.company;
@@ -2509,87 +2578,6 @@ function vOrders(){
   <div class="tablewrap"><table>
     ${orderTableHead()}
     ${live.length? live.map(o=>orderRow(o)).join("") : `<tr><td colspan="7" class="empty">Aucune commande.</td></tr>`}
-  </table></div></div>`;
-}
-
-function vCash(){
-  const openSession = (S.cashSessions||[]).find(s=>!s.closedAt) || null;
-  const payable = S.orders.filter(o=>o.status!=="cancelled" && o.invoiceNum && orderDue(o)>0).sort((a,b)=>b.id-a.id);
-  const notInvoiced = S.orders.filter(o=>o.status!=="cancelled" && !o.invoiceNum && o.delivered && orderDue(o)>0).length;
-  const cf = cashPeriod.from, ct = cashPeriod.to;
-  const inR = d => (!cf || d>=cf) && (!ct || d<=ct);
-  const moves = [];
-  S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(inR(p.date)) moves.push({date:p.date, label:"Versement "+o.num+" — "+clientName(o.clientId)+(p.method?" ["+p.method+"]":"")+(orderDue(o)>0?" (reste "+fmt(orderDue(o))+")":""), amount:p.amount, in:true, by:p.by, oid:o.id, pid:p.id}); }));
-  S.expenses.forEach(e=>{ if(inR(e.date)) moves.push({date:e.date, label:e.label+" ("+e.category+")"+(e.method?" ["+e.method+"]":""), amount:e.amount, in:false, id:e.id, by:e.by}); });
-  moves.sort((a,b)=> a.date<b.date?1:-1);
-  const tin = moves.filter(m=>m.in).reduce((a,m)=>a+m.amount,0);
-  const tout = moves.filter(m=>!m.in).reduce((a,m)=>a+m.amount,0);
-  const byMethod = {};
-  moves.filter(m=>m.in).forEach(m=>{ const meth=(m.label.match(/\[([^\]]+)\]/)||[])[1]||"Espèces"; byMethod[meth]=(byMethod[meth]||0)+m.amount; });
-  const periodActive = cf||ct;
-  return `
-  <h2>Caisse</h2>
-  <div class="cards">
-    <div class="card g"><div class="v">${fmt(tin)}</div><div class="l">Encaissé${periodActive?" (période)":""}</div></div>
-    <div class="card r"><div class="v">${fmt(tout)}</div><div class="l">Dépensé${periodActive?" (période)":""}</div></div>
-    <div class="card ${tin-tout<0?'r':''}"><div class="v">${fmt(tin-tout)}</div><div class="l">Solde${periodActive?" (période)":""}</div></div>
-    ${Object.entries(byMethod).map(([m,v])=>`<div class="card"><div class="v" style="font-size:16px">${fmt(v)}</div><div class="l">${esc(m)}</div></div>`).join("")}
-  </div>
-
-  ${can("orders_pay")?`<div class="panel" style="border-left:4px solid ${openSession?'var(--vert)':'var(--gris)'}">
-    <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:center">
-      <div>
-        <h3 style="margin:0 0 2px">Session de caisse</h3>
-        ${openSession
-          ? `<p class="muted" style="margin:0">Caisse <b style="color:var(--vert)">OUVERTE</b> depuis le ${frDateTime(openSession.openedAt)} par ${esc(openSession.openedBy||"—")} · Fonds initial : <b>${fmt(openSession.openingFloat||0)}</b></p>`
-          : `<p class="muted" style="margin:0">Caisse <b>FERMÉE</b>. Ouvrez une session pour suivre les encaissements et générer un arrêté de caisse.</p>`}
-      </div>
-      <div class="row">
-        ${openSession
-          ? `<button class="btn" style="background:var(--rouge)" id="cash-close">Fermer la caisse / Arrêté</button>`
-          : `<button class="btn b" id="cash-open">Ouvrir la caisse</button>`}
-        ${(S.cashSessions||[]).filter(s=>s.closedAt).length?`<button class="btn ghost" id="cash-history">Historique (${(S.cashSessions||[]).filter(s=>s.closedAt).length})</button>`:""}
-      </div>
-    </div>
-  </div>`:""}
-  ${can("orders_pay")?`<div class="panel"><h3>Encaisser un versement</h3>
-    ${notInvoiced>0?`<div class="infobox" style="margin-bottom:10px">${notInvoiced} commande(s) livrée(s) ne sont pas encore facturées. <b>Générez la facture</b> (onglet Commandes ou Factures) avant de pouvoir encaisser.</div>`:""}
-    ${payable.length?`<div class="grid2">
-      <div><label>Facture concernée</label><select id="v-order" onchange="(function(){var o=window.__payById&&window.__payById(this.value);})()">${payable.map(o=>`<option value="${o.id}" data-due="${orderDue(o)}">${esc(o.invoiceNum)} · ${esc(o.num)} — ${esc(clientName(o.clientId))} (reste ${fmt(orderDue(o))})</option>`).join("")}</select></div>
-      <div><label>Montant du versement (FCFA)</label><input id="v-amount" type="number" min="1" max="${orderDue(payable[0])}" value="${orderDue(payable[0])}"></div>
-      <div><label>Moyen de paiement</label><select id="v-method">${PAY_METHODS.map(m=>`<option>${m}</option>`).join("")}</select></div>
-      <div><label>Date</label><input id="v-date" type="date" value="${today()}"></div>
-    </div>
-    <div class="row" style="margin-top:10px"><button class="btn" id="v-add">Enregistrer le versement</button>
-    <span class="muted">Versement partiel accepté (acompte) — le reste dû se met à jour. Impossible d'encaisser plus que le reste dû.</span></div>`
-    :`<p class="empty">Aucune facture avec un reste à payer.</p>`}
-  </div>`:""}
-  ${can("cash_expense")?`<div class="panel"><h3>Enregistrer une dépense</h3>
-    <div class="grid2">
-      <div><label>Libellé</label><input id="e-label" placeholder="Ex. Loyer entrepôt juin"></div>
-      <div><label>Catégorie</label><select id="e-cat"><option>Loyer</option><option>Salaires</option><option>Transport / carburant</option><option>Achat marchandise</option><option>Douane / transit</option><option>Marketing</option><option>Administratif</option><option>Autre</option></select></div>
-      <div><label>Moyen de paiement</label><select id="e-method">${PAY_METHODS.map(m=>`<option>${m}</option>`).join("")}</select></div>
-      <div><label>Montant (FCFA)</label><input id="e-amount" type="number" min="0"></div>
-      <div><label>Date</label><input id="e-date" type="date" value="${today()}"></div>
-    </div>
-    <div class="row" style="margin-top:10px"><button class="btn" id="e-add">Enregistrer la dépense</button></div>
-  </div>`:""}
-  <div class="panel">
-    <div class="row" style="justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;align-items:flex-end">
-      <h3 style="margin:0">Brouillard de caisse ${periodActive?`<span class="muted" style="font-size:12px">— du ${cf||"…"} au ${ct||"…"} (${moves.length} mvt)</span>`:`<span class="muted" style="font-size:12px">(${moves.length} mvt)</span>`}</h3>
-      <div class="row" style="align-items:flex-end">
-        <div><label style="margin:0">Du</label><input type="date" id="cash-from" value="${cf}" style="width:140px"></div>
-        <div><label style="margin:0">Au</label><input type="date" id="cash-to" value="${ct}" style="width:140px"></div>
-        <button class="btn sm" id="cash-apply">Filtrer</button>
-        ${periodActive?`<button class="btn sm ghost" id="cash-clear">Tout</button>`:""}
-        <button class="btn sm b" id="exp-cash-xlsx">Excel</button><button class="btn sm ghost" id="exp-cash-csv">CSV</button><button class="btn sm ghost" id="exp-cash-pdf">PDF</button>
-      </div>
-    </div>
-  <div class="tablewrap"><table>
-    <tr><th>Date</th><th>Libellé</th><th>Par</th><th class="num">Montant</th><th></th></tr>
-    ${moves.length? moves.map(x=>`<tr><td>${x.date}</td><td>${esc(x.label)}</td><td class="muted">${esc(x.by||"—")}</td>
-      <td class="num" style="color:${x.in?'var(--vert)':'var(--rouge)'};font-weight:700">${x.in?"+":"−"} ${fmt(x.amount)}</td>
-      <td class="row">${x.in?`<button class="btn sm ghost" data-preceipt="${x.oid}|${x.pid}">Reçu</button>`:`<button class="btn sm ghost" data-ereceipt="${x.id}">Reçu</button>${isAdmin()?` <button class="del" data-dele="${x.id}">✕</button>`:""}`}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucun mouvement sur la période.</td></tr>`}
   </table></div></div>`;
 }
 
@@ -3968,78 +3956,543 @@ function pdfExpenseReceipt(e){
 function downloadExpensePDF(e){ const doc=pdfExpenseReceipt(e); doc.save("depense-"+(e.id||"")+".pdf"); toast("Reçu de dépense PDF téléchargé ✓"); }
 
 /* ============ SESSION DE CAISSE (ouverture / fermeture) ============ */
-// Calcule les mouvements (encaissements/dépenses) entre ouverture et clôture d'une session
-function sessionMovements(openedAt, closedAt){
-  const lo = openedAt, hi = closedAt || (now().replace(" ","T")+":59");
-  const within = ts => { if(!ts) return false; const t=String(ts).replace(" ","T"); return t>=String(lo).replace(" ","T") && t<=String(hi).replace(" ","T"); };
-  // Les versements/dépenses portent une date (jour). On approxime via la date + on inclut tout ce qui a été saisi pendant la session.
-  const ins=[], outs=[];
-  S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(within(p.ts)|| (!p.ts && withinDay(p.date,lo,hi))) ins.push({amount:p.amount, method:p.method||"Espèces", label:(o.invoiceNum||o.num)+" — "+clientName(o.clientId), by:p.by, date:p.date}); }));
-  S.expenses.forEach(e=>{ if(within(e.ts) || (!e.ts && withinDay(e.date,lo,hi))) outs.push({amount:e.amount, method:e.method||"Espèces", label:e.label+" ("+e.category+")", by:e.by, date:e.date}); });
-  return {ins, outs};
-}
 function withinDay(d, lo, hi){ if(!d) return false; const loD=String(lo).slice(0,10), hiD=String(hi).slice(0,10); return d>=loD && d<=hiD; }
-function openCashSession(){
+/* =====================================================================
+   CAISSE v2 — pensée pour l'activité DISTRIVIA (gros / demi-gros)
+   Gestes du quotidien, en 1 à 2 clics :
+     1. Vente comptoir : le client choisit, paie, repart (commande + livraison + facture + paiement en une fois)
+     2. Encaisser : factures avec reste dû (ou livrées à facturer), paiement partiel, rendu monnaie
+     3. Sortie : dépense payée depuis la caisse (carburant, manutention…)
+     4. Banque / apport : versement en banque ou apport d'espèces (ce ne sont PAS des dépenses)
+     5. Clôture : billetage, rapprochement Wave / Orange Money / Free Money, arrêté PDF
+   ===================================================================== */
+const CASH_DENOMS = [10000,5000,2000,1000,500,250,200,100,50,25,10,5];
+const CASH_OUT_CATS = ["Transport / carburant","Manutention","Achat marchandise","Salaires / avances","Loyer","Fournitures","Électricité / eau / tél.","Douane / transit","Marketing","Autre"];
+const MOBILE_METHODS = ["Wave","Orange Money","Free Money"];
+let cashScope = "session";        // journal : session | today | period
+let cashSearch = "";              // recherche « À encaisser »
+let posState = null;              // vente comptoir en cours
+
+function cashSession(){ return (S.cashSessions||[]).find(s=>!s.closedAt) || null; }
+function mIco(name){
+  const P={
+    cart:'<path d="M3 3h2l2.4 12.2a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.6L21 7H6"/><circle cx="10" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/>',
+    in:'<path d="M12 3v12M6 9l6 6 6-6"/><path d="M4 19h16"/>',
+    out:'<path d="M12 21V9M6 15l6-6 6 6"/><path d="M4 5h16"/>',
+    bank:'<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/>',
+    lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    unlock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
+    print:'<path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+    wa:'<path d="M20 12a8 8 0 0 1-11.8 7L4 20l1.1-4A8 8 0 1 1 20 12z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8a4 4 0 0 1-2-2l.8-1-1-2z"/>',
+    file:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+    search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+    check:'<path d="M5 12l5 5 9-10"/>'
+  };
+  return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]||""}</svg>`;
+}
+function cashMethodTag(m){
+  const c={ "Espèces":"#2E6B3E", "Wave":"#1DA1F2", "Orange Money":"#F28C28", "Free Money":"#C8102E", "Virement bancaire":"#0F2A4A", "Chèque":"#6B5B4B", "Crédit":"#A33B3B" }[m]||"#6B5B4B";
+  return `<span class="cm-tag" style="--c:${c}">${esc(m||"Espèces")}</span>`;
+}
+
+/* ---------- mouvements (une seule source pour l'écran, la clôture et les exports) ---------- */
+function cashMovesBetween(lo, hi){
+  const t = x => String(x||"").replace("T"," ");
+  const inTs = (ts, d) => { const v = ts ? t(ts) : (d ? d+" 12:00" : ""); return v && (!lo || v>=t(lo)) && (!hi || v<=t(hi)); };
+  const ins=[], outs=[];
+  S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(inTs(p.ts, p.date)) ins.push({ kind:"pay", ts:p.ts||p.date, date:p.date, amount:+p.amount||0, method:p.method||"Espèces", by:p.by,
+    label:(o.channel==="comptoir"?"Vente comptoir ":"Encaissement ")+(o.invoiceNum||o.num)+" — "+clientName(o.clientId), oid:o.id, pid:p.id }); }));
+  S.expenses.forEach(e=>{ if(inTs(e.ts, e.date)) outs.push({ kind:"expense", ts:e.ts||e.date, date:e.date, amount:+e.amount||0, method:e.method||"Espèces", by:e.by, label:e.label+" ("+e.category+")", id:e.id }); });
+  (S.cashMoves||[]).forEach(m=>{ if(!inTs(m.ts, m.date)) return;
+    const row={ kind:m.kind, ts:m.ts||m.date, date:m.date, amount:+m.amount||0, method:m.method||"Espèces", by:m.by, label:(m.kind==="deposit"?"Versement en banque":"Apport en caisse")+(m.label?" — "+m.label:""), mid:m.id };
+    (m.kind==="apport"?ins:outs).push(row); });
+  return { ins, outs };
+}
+function sessionMovements(openedAt, closedAt){ return cashMovesBetween(openedAt, closedAt || null); }
+function cashTotals(mv, openingFloat){
+  const sum=a=>a.reduce((s,m)=>s+m.amount,0);
+  const pays = mv.ins.filter(m=>m.kind==="pay");
+  const byMethod = {}; pays.forEach(m=>{ byMethod[m.method]=(byMethod[m.method]||0)+m.amount; });
+  const cashIn = sum(mv.ins.filter(m=>m.method==="Espèces"));
+  const cashOut = sum(mv.outs.filter(m=>m.method==="Espèces"));
+  return { encaisse:sum(pays), nbPays:pays.length, byMethod, sorties:sum(mv.outs.filter(m=>m.kind==="expense")), depots:sum(mv.outs.filter(m=>m.kind==="deposit")),
+    apports:sum(mv.ins.filter(m=>m.kind==="apport")), cashIn, cashOut, cashTheo:(openingFloat||0)+cashIn-cashOut };
+}
+
+/* ---------- écran principal ---------- */
+function vCash(){
+  if(!S.cashMoves) S.cashMoves=[];
+  const sess = cashSession();
+  const canPay = can("orders_pay"), canOut = can("cash_expense");
+  const mvS = sess ? sessionMovements(sess.openedAt, null) : cashMovesBetween(today()+" 00:00", today()+" 23:59");
+  const T = cashTotals(mvS, sess?sess.openingFloat:0);
+  // À encaisser : factures avec reste dû + livrées non facturées
+  const q = normName(cashSearch);
+  const todo = S.orders.filter(o=>o.status!=="cancelled" && orderDue(o)>0 && (o.invoiceNum || o.delivered))
+    .filter(o=>!q || normName(clientName(o.clientId)+" "+o.num+" "+(o.invoiceNum||"")).includes(q))
+    .sort((a,b)=>{ const oa=a.dueDate&&a.dueDate<today()?0:1, ob=b.dueDate&&b.dueDate<today()?0:1; return oa-ob || String(a.date).localeCompare(String(b.date)); });
+  const todoTotal = todo.reduce((s,o)=>s+orderDue(o),0);
+  // Journal
+  let jm;
+  if(cashScope==="session" && sess) jm = mvS;
+  else if(cashScope==="period") jm = cashMovesBetween(cashPeriod.from?cashPeriod.from+" 00:00":null, cashPeriod.to?cashPeriod.to+" 23:59":null);
+  else jm = cashMovesBetween(today()+" 00:00", today()+" 23:59");
+  const journal = jm.ins.map(m=>Object.assign({in:true},m)).concat(jm.outs.map(m=>Object.assign({in:false},m))).sort((a,b)=>String(b.ts).localeCompare(String(a.ts)));
+  const jIn = journal.filter(m=>m.in).reduce((s,m)=>s+m.amount,0), jOut = journal.filter(m=>!m.in).reduce((s,m)=>s+m.amount,0);
+  const otherMethods = Object.entries(T.byMethod).filter(([m])=>m!=="Espèces");
+
+  return `
+  <div class="cash2">
+  <div class="cash-head ${sess?"open":"closed"}">
+    <div class="ch-state">
+      <span class="ch-ico">${mIco(sess?"unlock":"lock")}</span>
+      <div>${sess
+        ? `<b>Caisse ouverte</b><div class="muted">depuis ${frDateTime(sess.openedAt)} · ${esc(sess.openedBy||"")} · fonds ${fmt(sess.openingFloat||0)}</div>`
+        : `<b>Caisse fermée</b><div class="muted">Ouvrez la caisse pour commencer la journée (fonds de caisse en espèces).</div>`}</div>
+    </div>
+    <div class="row" style="gap:8px">
+      ${canPay?(sess?`<button class="btn" style="background:var(--rouge)" id="c2-close">Clôturer la caisse</button>`:`<button class="btn b" id="c2-open">Ouvrir la caisse</button>`):""}
+      ${(S.cashSessions||[]).some(s=>s.closedAt)?`<button class="btn ghost" id="c2-history">Clôtures</button>`:""}
+    </div>
+  </div>
+
+  <div class="cash-actions">
+    ${canPay?`<button class="ca ca-main" id="c2-pos"><span>${mIco("cart")}</span><b>Vente comptoir</b><i>Le client paie et repart</i></button>
+    <button class="ca" id="c2-pay"><span>${mIco("in")}</span><b>Encaisser</b><i>${todo.length} facture(s) · ${fmt(todoTotal)}</i></button>`:""}
+    ${canOut?`<button class="ca" id="c2-out"><span>${mIco("out")}</span><b>Sortie de caisse</b><i>Carburant, manutention…</i></button>
+    <button class="ca" id="c2-bank"><span>${mIco("bank")}</span><b>Banque / apport</b><i>Versement ou apport d'espèces</i></button>`:""}
+  </div>
+
+  <div class="cash-kpis">
+    <div class="ck ck-main"><div class="l">${sess?"Encaissé depuis l'ouverture":"Encaissé aujourd'hui"}</div><div class="v">${fmt(T.encaisse)}</div><div class="s">${T.nbPays} opération(s)</div></div>
+    ${sess?`<div class="ck"><div class="l">Espèces en caisse</div><div class="v" style="color:var(--vert)">${fmt(T.cashTheo)}</div><div class="s">théorique (fonds inclus)</div></div>`
+         :`<div class="ck"><div class="l">Espèces encaissées</div><div class="v" style="color:var(--vert)">${fmt(T.cashIn-T.apports)}</div><div class="s">aujourd'hui</div></div>`}
+    ${MOBILE_METHODS.map(m=>`<div class="ck"><div class="l">${esc(m)}</div><div class="v">${fmt(T.byMethod[m]||0)}</div></div>`).join("")}
+    ${otherMethods.filter(([m])=>!MOBILE_METHODS.includes(m)).map(([m,v])=>`<div class="ck"><div class="l">${esc(m)}</div><div class="v">${fmt(v)}</div></div>`).join("")}
+    <div class="ck"><div class="l">Sorties</div><div class="v" style="color:var(--rouge)">${fmt(T.sorties)}</div>${T.depots?`<div class="s">+ ${fmt(T.depots)} versé en banque</div>`:""}</div>
+  </div>
+
+  ${canPay?`<div class="panel">
+    <div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+      <h3 style="margin:0">À encaisser <span class="muted" style="font-size:13px;font-weight:600">${todo.length} · ${fmt(todoTotal)}</span></h3>
+      <div class="c2-search">${mIco("search")}<input id="c2-q" placeholder="Client, n° de commande ou de facture" value="${esc(cashSearch)}"></div>
+    </div>
+    ${todo.length?`<div class="c2-list">${todo.slice(0,60).map(o=>{ const c=S.clients.find(x=>x.id===o.clientId)||{}; const late=o.dueDate&&o.dueDate<today();
+      return `<div class="c2-row">
+        <div class="c2-who"><b>${esc(c.name||"—")}</b><div class="muted">${esc(o.invoiceNum||"à facturer")} · ${esc(o.num)} · ${frDate(o.date)}${late?` <span class="badge alert">échue</span>`:""}</div></div>
+        <div class="c2-amt"><b>${fmt(orderDue(o))}</b>${orderPaid(o)>0?`<div class="muted">sur ${fmt(orderTotal(o))}</div>`:""}</div>
+        <button class="btn sm b" data-c2pay="${o.id}">${o.invoiceNum?"Encaisser":"Facturer & encaisser"}</button>
+      </div>`; }).join("")}</div>`:`<p class="empty">${q?"Aucun résultat.":"Rien à encaisser : toutes les factures sont réglées."}</p>`}
+  </div>`:""}
+
+  <div class="panel">
+    <div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+      <h3 style="margin:0">Journal de caisse</h3>
+      <div class="seg">
+        ${sess?`<button class="${cashScope==="session"?"on":""}" data-cscope="session">Session</button>`:""}
+        <button class="${(cashScope==="today"||(cashScope==="session"&&!sess))?"on":""}" data-cscope="today">Aujourd'hui</button>
+        <button class="${cashScope==="period"?"on":""}" data-cscope="period">Période</button>
+      </div>
+    </div>
+    ${cashScope==="period"?`<div class="row" style="align-items:flex-end;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <div><label style="margin:0">Du</label><input type="date" id="cash-from" value="${cashPeriod.from}" style="width:150px"></div>
+      <div><label style="margin:0">Au</label><input type="date" id="cash-to" value="${cashPeriod.to}" style="width:150px"></div>
+      <button class="btn sm" id="cash-apply">Afficher</button></div>`:""}
+    <div class="row" style="gap:16px;flex-wrap:wrap;margin-bottom:8px;font-size:13px">
+      <span>Entrées <b style="color:var(--vert)">${fmt(jIn)}</b></span><span>Sorties <b style="color:var(--rouge)">${fmt(jOut)}</b></span><span>Net <b>${fmt(jIn-jOut)}</b></span>
+      <span style="margin-left:auto" class="row"><button class="btn sm b" id="exp-cash-xlsx">Excel</button><button class="btn sm ghost" id="exp-cash-pdf">PDF</button></span>
+    </div>
+    ${journal.length?`<div class="c2-journal">${journal.map(m=>`<div class="c2-j ${m.in?"in":"out"}">
+      <div class="c2-jt">${String(m.ts||"").length>10?String(m.ts).slice(11,16):""}<div class="muted">${frDate(m.date)}</div></div>
+      <div class="c2-jl">${esc(m.label)}<div>${cashMethodTag(m.method)} <span class="muted">${esc(m.by||"")}</span></div></div>
+      <div class="c2-ja">${m.in?"+":"−"} ${fmt(m.amount)}</div>
+      <div class="c2-jx">${m.kind==="pay"?`<button class="btn sm ghost" data-preceipt="${m.oid}|${m.pid}" title="Reçu">${mIco("file")}</button>`:m.kind==="expense"?`<button class="btn sm ghost" data-ereceipt="${m.id}" title="Reçu">${mIco("file")}</button>${isAdmin()?` <button class="del" data-dele="${m.id}">✕</button>`:""}`:(isAdmin()?`<button class="del" data-delmove="${m.mid}">✕</button>`:"")}</div>
+    </div>`).join("")}</div>`:`<p class="empty">Aucun mouvement.</p>`}
+  </div>
+  </div>`;
+}
+
+/* ---------- ouverture : fonds de caisse (avec billetage facultatif) ---------- */
+function billetageHTML(prefix, init){
+  return `<div class="billet">${CASH_DENOMS.map(d=>`<label><span>${fmt(d).replace(" F","")}</span><input type="number" min="0" inputmode="numeric" data-${prefix}="${d}" value="${(init&&init[d])||""}" placeholder="0"></label>`).join("")}</div>`;
+}
+function readBillet(prefix){ const r={}; let tot=0; document.querySelectorAll(`[data-${prefix}]`).forEach(i=>{ const n=Math.max(0,Math.round(+i.value||0)); if(n){ r[i.dataset[prefix]]=n; tot+=n*(+i.dataset[prefix]); } }); return { detail:r, total:tot }; }
+function openCashSession(next){
   if(!can("orders_pay")) return toast("Droit insuffisant");
-  if((S.cashSessions||[]).some(s=>!s.closedAt)) return toast("Une session est déjà ouverte");
-  el("confirm").innerHTML = `<div class="modalbg" id="csbg" style="z-index:120"><div class="modal" style="max-width:400px">
-    <h3 style="color:var(--bleu);margin-bottom:8px">Ouvrir la caisse</h3>
-    <p class="muted" style="margin-bottom:10px">Indiquez le fonds de caisse initial (espèces présentes en début de journée).</p>
-    <label>Fonds de caisse initial (FCFA)</label><input id="cs-float" type="number" min="0" value="0">
-    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px">
-      <button class="btn ghost" id="cs-cancel">Annuler</button>
-      <button class="btn b" id="cs-ok">Ouvrir la caisse</button>
-    </div></div></div>`;
-  el("cs-cancel").onclick=()=>{ el("confirm").innerHTML=""; };
-  el("csbg").onclick=e=>{ if(e.target.id==="csbg") el("confirm").innerHTML=""; };
-  el("cs-ok").onclick=async ()=>{
-    const float=Math.max(0, Math.round(+el("cs-float").value||0));
-    S.cashSessions.push({ id:nid(), openedAt:now(), openedBy:me().name, openingFloat:float, closedAt:null });
-    log("Caisse ouverte — fonds initial "+fmt(float));
-    el("confirm").innerHTML=""; await save(); render(); toast("Caisse ouverte ✓");
+  if(cashSession()) { if(next) next(); return; }
+  const last=(S.cashSessions||[]).filter(s=>s.closedAt).sort((a,b)=>a.closedAt<b.closedAt?1:-1)[0];
+  openModal(`<div class="row" style="justify-content:space-between"><h3>Ouvrir la caisse</h3><button class="x" onclick="closeModal()">×</button></div>
+    <p class="muted" style="margin:4px 0 12px">Comptez les espèces présentes dans la caisse.${last?` Dernière clôture : ${fmt(last.countedAmount||0)} compté le ${frDateTime(last.closedAt)}.`:""}</p>
+    <label>Fonds de caisse (FCFA)</label><input id="co-float" type="number" min="0" inputmode="numeric" value="${last?(last.keepFloat!=null?last.keepFloat:(last.countedAmount||0)):0}" style="font-size:20px;font-weight:800">
+    <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">Compter billet par billet</summary>${billetageHTML("cob")}</details>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="co-ok">Ouvrir la caisse</button></div>`);
+  document.querySelectorAll("[data-cob]").forEach(i=> i.oninput=()=>{ const b=readBillet("cob"); el("co-float").value=b.total; });
+  el("co-ok").onclick=async ()=>{
+    if(cashSession()){ closeModal(); if(next) next(); return; }
+    const b=readBillet("cob"), float=Math.max(0,Math.round(+el("co-float").value||0));
+    S.cashSessions.push({ id:nid(), openedAt:now(), openedBy:me().name, openingFloat:float, openingBillet:b.total?b.detail:null, closedAt:null });
+    log("Caisse ouverte — fonds "+fmt(float));
+    closeModal(); await save(); render(); toast("Caisse ouverte ✓");
+    if(next) setTimeout(next, 50);
   };
 }
+function ensureCashSession(next){ if(cashSession()) return next(); openCashSession(next); }
+
+/* ---------- sélecteur de moyen de paiement + rendu monnaie ---------- */
+function payMethodsHTML(sel, withCredit){
+  return `<div class="pm-grid">${PAY_METHODS.concat(withCredit?["Crédit"]:[]).map(m=>`<button type="button" class="pm ${m===sel?"on":""}" data-pm="${esc(m)}">${esc(m==="Crédit"?"À crédit":m)}</button>`).join("")}</div>`;
+}
+function bindPayMethods(onPick){ document.querySelectorAll("[data-pm]").forEach(b=> b.onclick=()=>{ document.querySelectorAll("[data-pm]").forEach(x=>x.classList.remove("on")); b.classList.add("on"); onPick(b.dataset.pm); }); }
+function changeBlockHTML(){ return `<div id="chg-box" class="chg"><div><label>Montant remis par le client</label><input id="chg-recv" type="number" min="0" inputmode="numeric" placeholder="ex. 10 000"></div><div class="chg-out"><span>À rendre</span><b id="chg-val">—</b></div></div>`; }
+function bindChange(getDue){
+  const r=el("chg-recv"), v=el("chg-val"); if(!r) return;
+  const upd=()=>{ const recv=Math.round(+r.value||0), due=getDue(); if(!recv){ v.textContent="—"; v.style.color=""; return; }
+    const d=recv-due; v.textContent = d>=0 ? fmt(d) : "manque "+fmt(-d); v.style.color = d>=0?"var(--vert)":"var(--rouge)"; };
+  r.oninput=upd; upd();
+}
+function cashQuickAmounts(total){
+  const opts=[]; [1000,2000,5000,10000].forEach(step=>{ const v=Math.ceil(total/step)*step; if(v>total && !opts.includes(v)) opts.push(v); });
+  return opts.slice(0,3);
+}
+
+/* ---------- VENTE COMPTOIR ---------- */
+function walkinClient(){
+  let c=S.clients.find(c=>c.walkin);
+  if(!c){ c={ id:nid(), matricule:nextMatricule(), name:"Client comptoir", type:"Particulier", zone:"", dial:"+221", local:"", phone:"", email:"", points:0, tier:"detail", remise:0, customPrices:{}, created:today(), walkin:true }; S.clients.push(c); }
+  return c;
+}
+function openPOS(){
+  if(!can("orders_pay")) return toast("Droit insuffisant");
+  ensureCashSession(()=>{
+    posState = { clientId:null, lines:[], q:"", fam:"", method:"Espèces", paid:null, view:"products" };
+    openModal(`<div id="pos-root"></div>`);
+    const m=el("modal").querySelector(".modal"); if(m) m.classList.add("xl");
+    posRender();
+  });
+}
+function posClient(){ return posState.clientId ? S.clients.find(c=>c.id===posState.clientId) : null; }
+function posPrice(p){ const c=posClient(); return c ? clientPrice(p, c) : (+p.price||0); }
+function posTotal(){ return posState.lines.reduce((s,l)=>{ const p=S.products.find(x=>x.id===l.productId); return s+(p?posPrice(p)*l.qty:0); },0); }
+let _posRendering=false, _posAgain=false;
+function posRender(){
+  if(_posRendering){ _posAgain=true; return; }       // pas de rendu imbriqué (blur → change pendant un clic)
+  _posRendering=true;
+  try{ _posRenderNow(); } finally { _posRendering=false; }
+  if(_posAgain){ _posAgain=false; setTimeout(posRender,0); }
+}
+function _posRenderNow(){
+  const root=el("pos-root"); if(!root) return;
+  const c=posClient();
+  const fams=[...new Set(S.products.filter(p=>p.active!==false).map(p=>p.family||"Autres"))];
+  const q=normName(posState.q);
+  const prods=S.products.filter(p=>p.active!==false && (!posState.fam || (p.family||"Autres")===posState.fam) && (!q || normName(p.name+" "+(p.ref||"")).includes(q)));
+  const total=posTotal();
+  const paid = posState.method==="Crédit" ? 0 : (posState.paid==null ? total : Math.min(posState.paid,total));
+  const narrow = window.innerWidth<=820;
+  const nItems = posState.lines.reduce((a,l)=>a+l.qty,0);
+  root.innerHTML = `<div class="pos ${narrow?"pos-m pos-v-"+(posState.view||"products"):""}">
+    <div class="pos-l">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><h3 style="margin:0">Vente comptoir</h3><button class="x pos-x" onclick="closeModal()">×</button></div>
+      <div class="c2-search" style="width:100%">${mIco("search")}<input id="pos-q" placeholder="Rechercher un produit…" value="${esc(posState.q)}" autocomplete="off"></div>
+      <div class="pos-fams"><button class="${!posState.fam?"on":""}" data-pfam="">Tout</button>${fams.map(f=>`<button class="${posState.fam===f?"on":""}" data-pfam="${esc(f)}">${esc(f)}</button>`).join("")}</div>
+      <div class="pos-grid">${prods.map(p=>{ const inC=posState.lines.find(l=>l.productId===p.id); const out=(+p.stock||0)<=0;
+        return `<button class="pt ${inC?"in":""} ${out?"out":""}" data-padd="${p.id}" ${out?"disabled":""}>
+          <span class="pt-n">${esc(p.name)}</span><span class="pt-p">${fmt(posPrice(p))}</span><span class="pt-s">${out?"rupture":"stock "+(+p.stock||0)}</span>${inC?`<span class="pt-q">${inC.qty}</span>`:""}</button>`; }).join("") || `<p class="empty">Aucun produit.</p>`}</div>
+    </div>
+    ${narrow&&posState.view!=="cart"?`<button class="pos-bar" id="pos-tocart" ${nItems?"":"disabled"}><span>${nItems?nItems+" article(s)":"Panier vide"}</span><b>${fmt(total)}</b><span>Panier & paiement ›</span></button>`:""}
+    <div class="pos-r">
+      ${narrow?`<button class="btn ghost sm" id="pos-back" style="align-self:flex-start;margin-bottom:8px">‹ Ajouter des produits</button>`:""}
+      <label>Client</label>
+      <div class="row" style="gap:6px"><input id="pos-cli" list="pos-clis" placeholder="Client comptoir (non identifié)" value="${c?esc(c.name):""}" autocomplete="off" style="flex:1">${c?`<button class="btn sm ghost" id="pos-cli-x">×</button>`:""}</div>
+      <datalist id="pos-clis">${S.clients.filter(x=>!x.walkin).map(x=>`<option value="${esc(x.name)}">${esc(x.matricule||"")} ${esc(x.phone||"")}</option>`).join("")}</datalist>
+      ${c?`<div class="muted" style="font-size:12px;margin-top:4px">Tarif : <b>${esc(clientTariffLabel(c))}</b>${orderDueClient(c)>0?` · doit déjà <b style="color:var(--terra)">${fmt(orderDueClient(c))}</b>`:""}</div>`:""}
+      <div class="pos-cart">${posState.lines.length?posState.lines.map((l,i)=>{ const p=S.products.find(x=>x.id===l.productId)||{}; const over=l.qty>(+p.stock||0);
+        return `<div class="pc"><div class="pc-n">${esc(p.name||"?")}<div class="muted">${fmt(posPrice(p))}${over?` · <b style="color:var(--rouge)">stock ${+p.stock||0}</b>`:""}</div></div>
+          <div class="qty"><button data-pq="${i}|-1">−</button><input type="number" min="1" inputmode="numeric" value="${l.qty}" data-pqv="${i}"><button data-pq="${i}|1">+</button></div>
+          <div class="pc-t">${fmt(posPrice(p)*l.qty)}</div><button class="del" data-pdel="${i}">✕</button></div>`; }).join(""):`<p class="muted" style="text-align:center;padding:18px 0">Touchez un produit pour l'ajouter.</p>`}</div>
+      <div class="pos-tot"><span>Total</span><b>${fmt(total)}</b></div>
+      ${posState.lines.length?`
+      <label>Paiement</label>${payMethodsHTML(posState.method, !!c)}
+      ${posState.method!=="Crédit"?`<div class="grid2" style="margin-top:8px">
+        <div><label>Montant payé</label><input id="pos-paid" type="number" min="0" inputmode="numeric" value="${paid}" ${c?"":"readonly"}></div>
+        <div class="muted" style="font-size:12px;align-self:end;padding-bottom:10px">${c&&paid<total?`Reste <b style="color:var(--terra)">${fmt(total-paid)}</b> à crédit`:(c?"Paiement partiel possible":"Client non identifié : paiement complet")}</div></div>
+        ${posState.method==="Espèces"?changeBlockHTML()+`<div class="row" style="gap:6px;margin-top:6px">${cashQuickAmounts(paid).map(v=>`<button class="btn sm ghost" data-precv="${v}">${fmt(v)}</button>`).join("")}</div>`:""}`
+        :`<div class="infobox" style="margin-top:8px">Facture à crédit : ${fmt(total)} à encaisser plus tard (échéance 30 jours).</div>`}
+      <button class="btn full pos-go" id="pos-go">${mIco("check")} Valider la vente · ${fmt(posState.method==="Crédit"?total:paid)}</button>`:""}
+    </div></div>`;
+  // liaisons
+  const qi=el("pos-q"); qi.oninput=()=>{ posState.q=qi.value; const pos=qi.selectionStart; posRender(); const n=el("pos-q"); n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} };
+  root.querySelectorAll("[data-pfam]").forEach(b=> b.onclick=()=>{ posState.fam=b.dataset.pfam; posRender(); });
+  root.querySelectorAll("[data-padd]").forEach(b=> b.onclick=()=>{ const id=+b.dataset.padd; const ex=posState.lines.find(l=>l.productId===id); if(ex) ex.qty++; else posState.lines.push({productId:id, qty:1}); posState.paid=null; posRender(); });
+  root.querySelectorAll("[data-pq]").forEach(b=> b.onclick=()=>{ const [i,d]=b.dataset.pq.split("|").map(Number); posState.lines[i].qty=Math.max(1,posState.lines[i].qty+d); posState.paid=null; posRender(); });
+  root.querySelectorAll("[data-pqv]").forEach(inp=> inp.onchange=()=>{ posState.lines[+inp.dataset.pqv].qty=Math.max(1,Math.round(+inp.value||1)); posState.paid=null; posRender(); });
+  root.querySelectorAll("[data-pdel]").forEach(b=> b.onclick=()=>{ posState.lines.splice(+b.dataset.pdel,1); posState.paid=null; posRender(); });
+  const ci=el("pos-cli"); if(ci) ci.onchange=()=>{ const v=normName(ci.value);
+    const cur=posClient(); if((cur && v===normName(cur.name)) || (!cur && !v)) return;   /* inchangé : ne pas redessiner (le clic en cours reste valide) */
+    const f=v?S.clients.find(x=>!x.walkin && (normName(x.name)===v || normName(x.matricule||"")===v || (x.phone||"").replace(/\D/g,"").endsWith(v.replace(/\D/g,"")||"#"))):null;
+    if(v && !f){ toast("Client introuvable — vente au comptoir"); }
+    posState.clientId=f?f.id:null; if(!f && posState.method==="Crédit") posState.method="Espèces"; posState.paid=null; posRender(); };
+  const cx=el("pos-cli-x"); if(cx) cx.onclick=()=>{ posState.clientId=null; if(posState.method==="Crédit") posState.method="Espèces"; posState.paid=null; posRender(); };
+  bindPayMethods(m=>{ posState.method=m; posRender(); });
+  const pp=el("pos-paid"); if(pp) pp.onchange=()=>{ posState.paid=Math.max(0,Math.min(posTotal(),Math.round(+pp.value||0))); posRender(); };
+  bindChange(()=> posState.method==="Crédit"?0:(posState.paid==null?posTotal():Math.min(posState.paid,posTotal())));
+  root.querySelectorAll("[data-precv]").forEach(b=> b.onclick=()=>{ el("chg-recv").value=b.dataset.precv; el("chg-recv").oninput(); });
+  const go=el("pos-go"); if(go) go.onclick=posValidate;
+  const tc=el("pos-tocart"); if(tc) tc.onclick=()=>{ posState.view="cart"; posRender(); el("pos-root").scrollIntoView(); };
+  const bk=el("pos-back"); if(bk) bk.onclick=()=>{ posState.view="products"; posRender(); };
+}
+function orderDueClient(c){ return S.orders.filter(o=>o.clientId===c.id && o.status!=="cancelled").reduce((s,o)=>s+orderDue(o),0); }
+let _posBusy=false;
+async function posValidate(){
+  if(_posBusy || !posState || !posState.lines.length) return;
+  for(const l of posState.lines){ const p=S.products.find(x=>x.id===l.productId); if(!p) return toast("Produit introuvable");
+    if((+p.stock||0)<l.qty) return toast("Stock insuffisant : "+p.name+" ("+(+p.stock||0)+" disponibles)"); }
+  _posBusy=true;
+  try{
+    const c = posClient() || walkinClient();
+    const lines = posState.lines.map(l=>{ const p=S.products.find(x=>x.id===l.productId); return { productId:p.id, qty:l.qty, price:posPrice(p) }; });
+    const total = lines.reduce((s,l)=>s+l.qty*l.price,0);
+    const credit = posState.method==="Crédit";
+    const paid = credit ? 0 : (posState.paid==null ? total : Math.min(posState.paid,total));
+    if(!posClient() && paid<total){ _posBusy=false; return toast("Client non identifié : le paiement doit être complet"); }
+    const recv = el("chg-recv") ? Math.round(+el("chg-recv").value||0) : 0;
+    const num = "CMD-"+String(S.orderSeq++).padStart(4,"0");
+    const due = new Date(); due.setDate(due.getDate()+30);
+    const o = { id:nid(), num, date:today(), clientId:c.id, payMode:(paid<total?"credit":"comptant"), dueDate:(paid<total?due.toISOString().slice(0,10):null),
+      lines, status:"pending", delivered:true, deliveredDate:today(), deliveredBy:me().name, payments:[], createdBy:me().name, channel:"comptoir", deliveryMode:"pickup" };
+    lines.forEach(l=>{ const p=S.products.find(x=>x.id===l.productId); p.stock=Math.max(0,(+p.stock||0)-l.qty); });
+    assignInvoiceNum(o);
+    let pay=null;
+    if(paid>0){ pay={ id:nid(), date:today(), amount:paid, method:posState.method, by:me().name, ts:now() }; if(posState.method==="Espèces" && recv>=paid){ pay.received=recv; pay.change=recv-paid; } o.payments.push(pay); }
+    refreshStatus(o);
+    if(!c.walkin && S.settings && S.settings.loyaltyEnabled){ const per=S.settings.loyaltyPer||1000, rate=S.settings.loyaltyRate||1; const pts=Math.floor(total/per)*rate; if(pts>0){ c.points=(c.points||0)+pts; o.pointsAwarded=pts; } }
+    S.orders.push(o);
+    log("Vente comptoir "+num+" ("+o.invoiceNum+") — "+fmt(total)+(paid<total?" dont "+fmt(total-paid)+" à crédit":"")+" ["+(credit?"crédit":posState.method)+"]");
+    const ok = await save();
+    posState=null;
+    showSaleDone(o, pay, ok);
+  } finally { _posBusy=false; }
+}
+function showSaleDone(o, pay, ok){
+  const c=S.clients.find(x=>x.id===o.clientId)||{};
+  const wa = waReceiptURL(o, pay);
+  openModal(`<div style="text-align:center">
+    <div class="done-ico">${mIco("check")}</div>
+    <h3 style="color:var(--bleu);margin:6px 0 2px">${pay?(pay.amount>=orderTotal(o)?"Vente encaissée":"Vente enregistrée"):"Vente à crédit enregistrée"}</h3>
+    <div class="muted">${esc(o.invoiceNum)} · ${esc(o.num)} · ${esc(c.name||"")}</div>
+    <div style="font-size:30px;font-weight:900;color:var(--bleu);margin:12px 0 2px">${fmt(orderTotal(o))}</div>
+    ${pay&&pay.change?`<div class="chg-big">Rendre <b>${fmt(pay.change)}</b> au client</div>`:""}
+    ${orderDue(o)>0?`<div class="muted">Reste dû : <b style="color:var(--terra)">${fmt(orderDue(o))}</b></div>`:""}
+    ${ok===false?`<div class="infobox" style="margin-top:8px;text-align:left">Enregistrée sur cet appareil — envoi au serveur dès le retour du réseau.</div>`:""}
+    <div class="done-acts">
+      <button class="btn ghost" id="sd-print">${mIco("print")} Ticket</button>
+      <button class="btn ghost" id="sd-pdf">${mIco("file")} Facture PDF</button>
+      ${wa?`<a class="btn" style="background:#25D366" href="${wa}" target="_blank" rel="noopener">${mIco("wa")} WhatsApp</a>`:""}
+    </div>
+    <div class="row" style="gap:8px;margin-top:14px"><button class="btn ghost" style="flex:1" id="sd-close">Terminer</button><button class="btn b" style="flex:1" id="sd-new">${mIco("cart")} Nouvelle vente</button></div>
+  </div>`);
+  el("sd-print").onclick=()=>printTicket(o, pay);
+  el("sd-pdf").onclick=()=>downloadInvoicePDF(o);
+  el("sd-close").onclick=()=>{ closeModal(); render(); };
+  el("sd-new").onclick=()=>{ closeModal(); render(); openPOS(); };
+}
+function waReceiptURL(o, pay){
+  const c=S.clients.find(x=>x.id===o.clientId)||{};
+  const num=((c.dial||"+221")+(c.local||"")).replace(/[^\d]/g,"");
+  if(!c.local || num.length<9) return null;
+  const lines=o.lines.map(l=>"• "+l.qty+" × "+lineName(l)+" : "+fmt(l.qty*l.price)).join("\n");
+  const msg="Bonjour "+(c.name||"")+",\n\nMerci pour votre achat chez DISTRIVIA.\n\nFacture "+o.invoiceNum+" du "+frDate(o.date)+"\n"+lines+"\n\nTotal : "+fmt(orderTotal(o))
+    +(pay?"\nPayé ("+pay.method+") : "+fmt(pay.amount):"")+(orderDue(o)>0?"\nReste à payer : "+fmt(orderDue(o)):"\nFacture soldée ✓")+"\n\nDISTRIVIA Distribution Group — Dakar";
+  return "https://wa.me/"+num+"?text="+encodeURIComponent(msg);
+}
+/* Ticket de caisse 80 mm (imprimante thermique ou A4) */
+function printTicket(o, pay){
+  const c=S.clients.find(x=>x.id===o.clientId)||{}; const st=S.settings||{}; const co=st.company||{};
+  const tva=orderTVA(o);
+  printHTML(`<div style="width:72mm;margin:0 auto;font-family:Arial,sans-serif;font-size:11px;color:#000">
+    <div style="text-align:center;font-weight:900;font-size:16px;letter-spacing:2px">DISTRIVIA</div>
+    <div style="text-align:center;font-size:9px">DISTRIBUTION GROUP${co.phone1||co.phone?"<br>"+esc(co.phone1||co.phone):""}${st.ninea?"<br>NINEA "+esc(st.ninea):""}</div>
+    <div style="border-top:1px dashed #000;margin:6px 0"></div>
+    <div>Facture <b>${esc(o.invoiceNum)}</b><br>${frDateTime(pay&&pay.ts||now())} · ${esc(o.num)}<br>Client : ${esc(c.name||"")}</div>
+    <div style="border-top:1px dashed #000;margin:6px 0"></div>
+    ${o.lines.map(l=>`<div>${esc(lineName(l))}</div><div style="display:flex;justify-content:space-between"><span>${l.qty} × ${fmt(l.price)}</span><b>${fmt(l.qty*l.price)}</b></div>`).join("")}
+    <div style="border-top:1px dashed #000;margin:6px 0"></div>
+    <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:900"><span>TOTAL</span><span>${fmt(orderTotal(o))}</span></div>
+    ${tva>0?`<div style="display:flex;justify-content:space-between;font-size:9px"><span>dont TVA ${tvaRate()} %</span><span>${fmt(tva)}</span></div>`:""}
+    ${(o.payments||[]).map(p=>`<div style="display:flex;justify-content:space-between"><span>${esc(p.method||"Espèces")}</span><span>${fmt(p.amount)}</span></div>${p.received?`<div style="display:flex;justify-content:space-between"><span>Reçu</span><span>${fmt(p.received)}</span></div><div style="display:flex;justify-content:space-between"><b>Rendu</b><b>${fmt(p.change||0)}</b></div>`:""}`).join("")}
+    ${orderDue(o)>0?`<div style="display:flex;justify-content:space-between;font-weight:700"><span>Reste dû</span><span>${fmt(orderDue(o))}</span></div>`:""}
+    <div style="border-top:1px dashed #000;margin:6px 0"></div>
+    <div style="text-align:center;font-size:9px">Merci de votre confiance !<br>Servi par ${esc(me().name)}</div></div>`);
+}
+
+/* ---------- ENCAISSER une facture ---------- */
+function openPayment(oid){
+  if(!can("orders_pay")) return toast("Droit insuffisant");
+  const o0=S.orders.find(x=>x.id===oid);
+  if(!o0){
+    // pas de commande choisie : on ouvre la liste
+    cashSearch=""; render(); setTimeout(()=>{ const q=el("c2-q"); if(q){ q.focus(); q.scrollIntoView({block:"center"}); } }, 60); return;
+  }
+  ensureCashSession(()=>{
+    const o=S.orders.find(x=>x.id===oid); if(!o) return;
+    const c=S.clients.find(x=>x.id===o.clientId)||{};
+    const due=orderDue(o); let method="Espèces";
+    openModal(`<div class="row" style="justify-content:space-between"><h3>Encaisser</h3><button class="x" onclick="closeModal()">×</button></div>
+      <div class="pay-sum"><div><b>${esc(c.name||"")}</b><div class="muted">${esc(o.invoiceNum||"Facture générée à l'encaissement")} · ${esc(o.num)} · ${frDate(o.date)}</div></div>
+        <div style="text-align:right"><div class="muted">Reste dû</div><div style="font-size:22px;font-weight:900;color:var(--terra)">${fmt(due)}</div>${orderPaid(o)>0?`<div class="muted" style="font-size:12px">déjà payé ${fmt(orderPaid(o))} / ${fmt(orderTotal(o))}</div>`:""}</div></div>
+      <label>Moyen de paiement</label>${payMethodsHTML(method,false)}
+      <label style="margin-top:10px">Montant encaissé (FCFA)</label>
+      <input id="py-amt" type="number" min="1" max="${due}" inputmode="numeric" value="${due}" style="font-size:20px;font-weight:800">
+      <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm ghost" data-pyq="1">Tout (${fmt(due)})</button><button class="btn sm ghost" data-pyq="0.5">Moitié</button></div>
+      <div id="py-chg">${changeBlockHTML()}</div>
+      <div id="py-rest" class="muted" style="margin-top:6px"></div>
+      <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="py-ok">${mIco("check")} Encaisser</button></div>`);
+    const amt=el("py-amt");
+    const upd=()=>{ const a=Math.max(0,Math.min(due,Math.round(+amt.value||0))); el("py-rest").innerHTML = a>=due?'<span style="color:var(--vert)">La facture sera soldée.</span>':`Reste après encaissement : <b>${fmt(due-a)}</b>`; el("py-chg").style.display=method==="Espèces"?"":"none"; };
+    amt.oninput=()=>{ upd(); const r=el("chg-recv"); if(r&&r.oninput) r.oninput(); }; upd();
+    bindPayMethods(m=>{ method=m; upd(); });
+    bindChange(()=>Math.max(0,Math.min(due,Math.round(+amt.value||0))));
+    document.querySelectorAll("[data-pyq]").forEach(b=> b.onclick=()=>{ amt.value=Math.round(due*(+b.dataset.pyq)); amt.oninput(); });
+    let busy=false;
+    el("py-ok").onclick=async ()=>{
+      if(busy) return; const a=Math.round(+amt.value||0);
+      if(!(a>0)) return toast("Montant invalide");
+      if(a>orderDue(o)) return toast("Montant supérieur au reste dû ("+fmt(orderDue(o))+")");
+      busy=true;
+      if(!o.invoiceNum) assignInvoiceNum(o);
+      const recv=Math.round(+((el("chg-recv")||{}).value)||0);
+      const p={ id:nid(), date:today(), amount:a, method, by:me().name, ts:now() };
+      if(method==="Espèces" && recv>=a){ p.received=recv; p.change=recv-a; }
+      o.payments.push(p); refreshStatus(o);
+      log("Encaissement "+o.invoiceNum+" — "+fmt(a)+" ["+method+"]"+(orderDue(o)>0?" (reste "+fmt(orderDue(o))+")":" (soldée)"));
+      const ok=await save();
+      showPaymentDone(o, p, ok);
+    };
+  });
+}
+function showPaymentDone(o, p, ok){
+  const c=S.clients.find(x=>x.id===o.clientId)||{};
+  const wa=waReceiptURL(o, p);
+  openModal(`<div style="text-align:center">
+    <div class="done-ico">${mIco("check")}</div>
+    <h3 style="color:var(--bleu);margin:6px 0 2px">${fmt(p.amount)} encaissé</h3>
+    <div class="muted">${esc(c.name||"")} · ${esc(o.invoiceNum)} · ${esc(p.method)}</div>
+    ${p.change?`<div class="chg-big">Rendre <b>${fmt(p.change)}</b> au client</div>`:""}
+    <div style="margin-top:8px">${orderDue(o)>0?`Reste dû : <b style="color:var(--terra)">${fmt(orderDue(o))}</b>`:`<b style="color:var(--vert)">Facture soldée</b>`}</div>
+    ${ok===false?`<div class="infobox" style="margin-top:8px;text-align:left">Enregistré sur cet appareil — envoi au serveur dès le retour du réseau.</div>`:""}
+    <div class="done-acts">
+      <button class="btn ghost" id="pd-print">${mIco("print")} Ticket</button>
+      <button class="btn ghost" id="pd-pdf">${mIco("file")} Reçu PDF</button>
+      ${wa?`<a class="btn" style="background:#25D366" href="${wa}" target="_blank" rel="noopener">${mIco("wa")} WhatsApp</a>`:""}
+    </div>
+    <button class="btn b full" style="margin-top:14px" id="pd-close">Terminer</button></div>`);
+  el("pd-print").onclick=()=>printTicket(o, p);
+  el("pd-pdf").onclick=()=>downloadReceiptPDF(o, p);
+  el("pd-close").onclick=()=>{ closeModal(); render(); };
+}
+
+/* ---------- SORTIE DE CAISSE (dépense) ---------- */
+function openCashOut(){
+  if(!can("cash_expense")) return toast("Droit insuffisant");
+  ensureCashSession(()=>{
+    let cat=CASH_OUT_CATS[0], method="Espèces";
+    openModal(`<div class="row" style="justify-content:space-between"><h3>Sortie de caisse</h3><button class="x" onclick="closeModal()">×</button></div>
+      <label>Nature</label><div class="chips">${CASH_OUT_CATS.map(k=>`<button type="button" class="chip ${k===cat?"on":""}" data-ocat="${esc(k)}">${esc(k)}</button>`).join("")}</div>
+      <div class="grid2" style="margin-top:10px">
+        <div><label>Montant (FCFA)</label><input id="ox-amt" type="number" min="1" inputmode="numeric" style="font-size:20px;font-weight:800"></div>
+        <div><label>Bénéficiaire / détail</label><input id="ox-lbl" placeholder="Ex. Gasoil livraison Pikine"></div>
+      </div>
+      <label style="margin-top:8px">Payé par</label>${payMethodsHTML(method,false)}
+      <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn" style="background:var(--rouge)" id="ox-ok">Enregistrer la sortie</button></div>`);
+    document.querySelectorAll("[data-ocat]").forEach(b=> b.onclick=()=>{ document.querySelectorAll("[data-ocat]").forEach(x=>x.classList.remove("on")); b.classList.add("on"); cat=b.dataset.ocat; });
+    bindPayMethods(m=>{ method=m; });
+    setTimeout(()=>{ const a=el("ox-amt"); if(a) a.focus(); }, 50);
+    let busy=false;
+    el("ox-ok").onclick=async ()=>{
+      if(busy) return; const amount=Math.round(+el("ox-amt").value||0); const det=el("ox-lbl").value.trim();
+      if(!(amount>0)) return toast("Montant requis");
+      const sess=cashSession();
+      if(method==="Espèces" && sess){ const T=cashTotals(sessionMovements(sess.openedAt,null), sess.openingFloat); if(amount>T.cashTheo) return toast("Espèces insuffisantes en caisse ("+fmt(T.cashTheo)+")"); }
+      busy=true;
+      const e={ id:nid(), label:det||cat, category:cat, amount, method, date:today(), by:me().name, ts:now() };
+      S.expenses.push(e); log("Sortie de caisse : "+e.label+" — "+fmt(amount)+" ["+method+"]");
+      closeModal(); render(); toast("Sortie de "+fmt(amount)+" enregistrée ✓"); await save();
+    };
+  });
+}
+
+/* ---------- VERSEMENT EN BANQUE / APPORT ---------- */
+function openCashTransfer(){
+  if(!can("cash_expense")) return toast("Droit insuffisant");
+  ensureCashSession(()=>{
+    let kind="deposit";
+    const sess=cashSession(); const T=cashTotals(sessionMovements(sess.openedAt,null), sess.openingFloat);
+    openModal(`<div class="row" style="justify-content:space-between"><h3>Banque / apport</h3><button class="x" onclick="closeModal()">×</button></div>
+      <div class="seg" style="margin-bottom:10px"><button class="on" data-tk="deposit">Versement en banque</button><button data-tk="apport">Apport en caisse</button></div>
+      <p class="muted" id="tk-help">Espèces sorties de la caisse et déposées à la banque (ce n'est pas une dépense). Espèces disponibles : <b>${fmt(T.cashTheo)}</b>.</p>
+      <div class="grid2"><div><label>Montant (FCFA)</label><input id="tk-amt" type="number" min="1" inputmode="numeric" style="font-size:20px;font-weight:800"></div>
+      <div><label>Référence</label><input id="tk-lbl" placeholder="Ex. bordereau CBAO n°…"></div></div>
+      <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="tk-ok">Enregistrer</button></div>`);
+    document.querySelectorAll("[data-tk]").forEach(b=> b.onclick=()=>{ document.querySelectorAll("[data-tk]").forEach(x=>x.classList.remove("on")); b.classList.add("on"); kind=b.dataset.tk;
+      el("tk-help").innerHTML = kind==="deposit" ? `Espèces sorties de la caisse et déposées à la banque (ce n'est pas une dépense). Espèces disponibles : <b>${fmt(T.cashTheo)}</b>.` : "Espèces ajoutées dans la caisse (monnaie, apport d'un associé…). Ce n'est pas une vente."; });
+    let busy=false;
+    el("tk-ok").onclick=async ()=>{
+      if(busy) return; const amount=Math.round(+el("tk-amt").value||0); if(!(amount>0)) return toast("Montant requis");
+      if(kind==="deposit" && amount>T.cashTheo) return toast("Espèces insuffisantes en caisse ("+fmt(T.cashTheo)+")");
+      busy=true;
+      if(!S.cashMoves) S.cashMoves=[];
+      S.cashMoves.push({ id:nid(), kind, amount, method:"Espèces", label:el("tk-lbl").value.trim(), date:today(), ts:now(), by:me().name });
+      log((kind==="deposit"?"Versement en banque":"Apport en caisse")+" — "+fmt(amount));
+      closeModal(); render(); toast((kind==="deposit"?"Versement":"Apport")+" de "+fmt(amount)+" enregistré ✓"); await save();
+    };
+  });
+}
+
+/* ---------- CLÔTURE : billetage + rapprochement mobile money ---------- */
 function closeCashSession(){
   if(!can("orders_pay")) return toast("Droit insuffisant");
-  const s=(S.cashSessions||[]).find(x=>!x.closedAt); if(!s) return toast("Aucune session ouverte");
-  const mv=sessionMovements(s.openedAt, null);
-  const totalIn=mv.ins.reduce((a,m)=>a+m.amount,0), totalOut=mv.outs.reduce((a,m)=>a+m.amount,0);
-  const cashIn=mv.ins.filter(m=>m.method==="Espèces").reduce((a,m)=>a+m.amount,0);
-  const cashOut=mv.outs.filter(m=>m.method==="Espèces").reduce((a,m)=>a+m.amount,0);
-  const theoCash=(s.openingFloat||0)+cashIn-cashOut;
-  el("confirm").innerHTML = `<div class="modalbg" id="ccbg" style="z-index:120"><div class="modal" style="max-width:440px">
-    <h3 style="color:var(--rouge);margin-bottom:8px">Fermer la caisse — arrêté</h3>
-    <div style="background:var(--creme);border-radius:8px;padding:10px;font-size:13px;margin-bottom:10px">
-      <div class="row" style="justify-content:space-between"><span>Fonds initial</span><b>${fmt(s.openingFloat||0)}</b></div>
-      <div class="row" style="justify-content:space-between"><span>Encaissements espèces</span><b style="color:var(--vert)">+ ${fmt(cashIn)}</b></div>
-      <div class="row" style="justify-content:space-between"><span>Dépenses espèces</span><b style="color:var(--rouge)">− ${fmt(cashOut)}</b></div>
-      <div class="row" style="justify-content:space-between;border-top:1px solid #ddd;margin-top:4px;padding-top:4px"><span><b>Solde théorique espèces</b></span><b style="color:var(--bleu)">${fmt(theoCash)}</b></div>
-      <div class="row" style="justify-content:space-between;font-size:12px;color:#888;margin-top:4px"><span>Wave / OM / autres encaissements</span><span>${fmt(totalIn-cashIn)}</span></div>
+  const s=cashSession(); if(!s) return toast("Aucune caisse ouverte");
+  const mv=sessionMovements(s.openedAt, null); const T=cashTotals(mv, s.openingFloat);
+  const others=[...new Set(MOBILE_METHODS.concat(Object.keys(T.byMethod).filter(m=>m!=="Espèces")))];
+  openModal(`<div class="row" style="justify-content:space-between"><h3>Clôturer la caisse</h3><button class="x" onclick="closeModal()">×</button></div>
+    <div class="clo-sum">
+      <div><span>Fonds d'ouverture</span><b>${fmt(s.openingFloat||0)}</b></div>
+      <div><span>+ Encaissements espèces</span><b style="color:var(--vert)">${fmt(T.cashIn-T.apports)}</b></div>
+      ${T.apports?`<div><span>+ Apports</span><b style="color:var(--vert)">${fmt(T.apports)}</b></div>`:""}
+      <div><span>− Sorties espèces</span><b style="color:var(--rouge)">${fmt(T.cashOut-T.depots)}</b></div>
+      ${T.depots?`<div><span>− Versements en banque</span><b style="color:var(--rouge)">${fmt(T.depots)}</b></div>`:""}
+      <div class="tot"><span>Espèces attendues</span><b>${fmt(T.cashTheo)}</b></div>
     </div>
-    <label>Espèces réellement comptées en caisse (FCFA)</label><input id="cc-counted" type="number" min="0" value="${theoCash}">
-    <div id="cc-gap" class="muted" style="font-size:13px;margin-top:6px"></div>
-    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px">
-      <button class="btn ghost" id="cc-cancel">Retour</button>
-      <button class="btn" style="background:var(--rouge)" id="cc-ok">Clôturer & générer l'arrêté PDF</button>
-    </div></div></div>`;
+    <label>Espèces comptées</label>
+    ${billetageHTML("ccb")}
+    <div class="row" style="gap:8px;align-items:center;margin-top:8px"><input id="cc-counted" type="number" min="0" inputmode="numeric" value="${T.cashTheo}" style="font-size:20px;font-weight:800;flex:1"><div id="cc-gap" style="min-width:150px;text-align:right;font-weight:800"></div></div>
+    <label style="margin-top:12px">Mobile money & autres (contrôle avec vos relevés)</label>
+    <div class="mm-rec">${others.map(m=>`<div><span>${cashMethodTag(m)}</span><span class="muted">attendu ${fmt(T.byMethod[m]||0)}</span><input type="number" min="0" inputmode="numeric" data-mmrec="${esc(m)}" placeholder="relevé" value=""><b data-mmgap="${esc(m)}"></b></div>`).join("")}</div>
+    <label style="margin-top:10px">Garder en caisse pour demain (fonds)</label><input id="cc-keep" type="number" min="0" inputmode="numeric" placeholder="ex. 20 000 — le reste est à verser en banque">
+    <label style="margin-top:8px">Observations</label><input id="cc-note" placeholder="Écart expliqué, incident…">
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Retour</button><button class="btn" style="background:var(--rouge)" id="cc-ok">Clôturer & arrêté PDF</button></div>`);
   const counted=el("cc-counted"), gap=el("cc-gap");
-  const showGap=()=>{ const g=(Math.round(+counted.value||0))-theoCash; gap.innerHTML = g===0?'<span style="color:var(--vert)">✓ Caisse juste, aucun écart.</span>':(g>0?'<span style="color:var(--terra)">Excédent de '+fmt(g)+'</span>':'<span style="color:var(--rouge)">Manquant de '+fmt(-g)+'</span>'); };
+  const showGap=()=>{ const g=Math.round(+counted.value||0)-T.cashTheo; gap.innerHTML = g===0?'<span style="color:var(--vert)">Caisse juste</span>':(g>0?'<span style="color:var(--terra)">Excédent '+fmt(g)+'</span>':'<span style="color:var(--rouge)">Manquant '+fmt(-g)+'</span>'); };
   counted.oninput=showGap; showGap();
-  el("cc-cancel").onclick=()=>{ el("confirm").innerHTML=""; };
-  el("ccbg").onclick=e=>{ if(e.target.id==="ccbg") el("confirm").innerHTML=""; };
+  document.querySelectorAll("[data-ccb]").forEach(i=> i.oninput=()=>{ counted.value=readBillet("ccb").total; showGap(); });
+  document.querySelectorAll("[data-mmrec]").forEach(i=> i.oninput=()=>{ const m=i.dataset.mmrec; const g=Math.round(+i.value||0)-(T.byMethod[m]||0); const b=document.querySelector(`[data-mmgap="${CSS.escape(m)}"]`);
+    if(b) b.innerHTML = i.value===""?"":(g===0?'<span style="color:var(--vert)">OK</span>':`<span style="color:var(--rouge)">${g>0?"+":""}${fmt(g)}</span>`); });
+  let busy=false;
   el("cc-ok").onclick=async ()=>{
-    const countedAmount=Math.max(0,Math.round(+counted.value||0));
-    s.closedAt=now(); s.closedBy=me().name; s.openingFloatSnap=s.openingFloat||0;
-    s.totalIn=totalIn; s.totalOut=totalOut; s.cashIn=cashIn; s.cashOut=cashOut;
-    s.expectedCash=theoCash; s.countedAmount=countedAmount; s.gap=countedAmount-theoCash;
-    s.byMethodIn={}; mv.ins.forEach(m=>{ s.byMethodIn[m.method]=(s.byMethodIn[m.method]||0)+m.amount; });
-    log("Caisse fermée — compté "+fmt(countedAmount)+" / théorique "+fmt(theoCash)+" (écart "+fmt(s.gap)+")");
-    el("confirm").innerHTML=""; await save(); render();
-    downloadCashClosingPDF(s);
-    toast("Caisse clôturée ✓ — arrêté PDF généré");
+    if(busy) return; busy=true;
+    const c=Math.max(0,Math.round(+counted.value||0)); const bil=readBillet("ccb");
+    const rec={}; document.querySelectorAll("[data-mmrec]").forEach(i=>{ if(i.value!=="") rec[i.dataset.mmrec]=Math.round(+i.value||0); });
+    const keep=el("cc-keep").value===""?null:Math.max(0,Math.round(+el("cc-keep").value||0));
+    Object.assign(s, { closedAt:now(), closedBy:me().name, openingFloatSnap:s.openingFloat||0, totalIn:T.encaisse, totalOut:T.sorties+T.depots,
+      cashIn:T.cashIn, cashOut:T.cashOut, expectedCash:T.cashTheo, countedAmount:c, gap:c-T.cashTheo, byMethodIn:T.byMethod,
+      billet:bil.total?bil.detail:null, mobileRec:rec, keepFloat:keep, depots:T.depots, apports:T.apports, sorties:T.sorties, note:el("cc-note").value.trim(),
+      nbSales:mv.ins.filter(m=>m.kind==="pay").length });
+    log("Caisse clôturée — compté "+fmt(c)+" / attendu "+fmt(T.cashTheo)+" (écart "+fmt(c-T.cashTheo)+")");
+    closeModal(); render(); downloadCashClosingPDF(s); toast("Caisse clôturée ✓ — arrêté PDF généré"); await save();
   };
 }
-window.openCashSession=openCashSession; window.closeCashSession=closeCashSession;
+
+window.openCashSession=openCashSession; window.closeCashSession=closeCashSession; window.openPOS=openPOS; window.openPayment=openPayment;
 // ARRÊTÉ DE CAISSE en PDF
 function pdfCashClosing(s){
   const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:"mm",format:"a4"});
@@ -4057,8 +4510,10 @@ function pdfCashClosing(s){
   doc.setFillColor(15,42,74); doc.rect(14,y-5,W-28,8,"F"); doc.setTextColor(255,255,255); doc.setFont("helvetica","bold"); doc.setFontSize(9.5);
   doc.text("MOUVEMENTS EN ESPÈCES", 16, y); y+=9; doc.setFontSize(10);
   line("Fonds de caisse initial", s.openingFloatSnap||0);
-  line("(+) Encaissements espèces", s.cashIn||0, [46,107,62]);
-  line("(−) Dépenses espèces", -(s.cashOut||0), [163,59,59]);
+  line("(+) Encaissements espèces", (s.cashIn||0)-(s.apports||0), [46,107,62]);
+  if(s.apports) line("(+) Apports en caisse", s.apports, [46,107,62]);
+  line("(−) Sorties espèces", -((s.cashOut||0)-(s.depots||0)), [163,59,59]);
+  if(s.depots) line("(−) Versements en banque", -s.depots, [163,59,59]);
   doc.setDrawColor(200,200,200); doc.line(14,y-2,W-14,y-2);
   line("= Solde théorique en caisse", s.expectedCash||0, [15,42,74], true);
   line("Espèces comptées", s.countedAmount||0, [15,42,74], true);
@@ -4074,9 +4529,17 @@ function pdfCashClosing(s){
   if(others.length){
     doc.setFillColor(15,42,74); doc.rect(14,y-5,W-28,8,"F"); doc.setTextColor(255,255,255); doc.setFont("helvetica","bold"); doc.setFontSize(9.5);
     doc.text("AUTRES ENCAISSEMENTS (hors caisse espèces)", 16, y); y+=9; doc.setFontSize(10);
-    others.forEach(([m,v])=> line(m, v, [60,60,60]));
+    others.forEach(([m,v])=>{ const r=(s.mobileRec||{})[m]; line(m+(r!=null?"  (relevé "+pdfMoney(r)+(r-v?", écart "+pdfMoney(r-v):", OK")+")":""), v, r!=null&&r!==v?[163,59,59]:[60,60,60]); });
     doc.setFont("helvetica","bold"); doc.setTextColor(15,42,74); line("Total encaissé toutes méthodes", s.totalIn||0, [15,42,74], true);
   }
+  if(s.billet && Object.keys(s.billet).length){
+    y+=2; doc.setFont("helvetica","bold"); doc.setFontSize(9.5); doc.setTextColor(15,42,74); doc.text("BILLETAGE", 16, y); y+=6;
+    doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(60,60,60);
+    const ent=Object.entries(s.billet).sort((a,b)=>+b[0]-+a[0]); let col=0;
+    ent.forEach(([d,n])=>{ doc.text(n+" × "+pdfMoney(+d)+" = "+pdfMoney(n*+d), 16+col*62, y); col++; if(col===3){ col=0; y+=5.5; } }); if(col) y+=5.5;
+  }
+  if(s.keepFloat!=null){ y+=2; line("Fonds conservé pour la prochaine ouverture", s.keepFloat, [60,60,60]); if((s.countedAmount||0)-s.keepFloat>0) line("À verser en banque", (s.countedAmount||0)-s.keepFloat, [200,94,45], true); }
+  if(s.note){ doc.setFont("helvetica","italic"); doc.setFontSize(9); doc.setTextColor(90,90,90); doc.text("Observations : "+String(s.note).slice(0,110), 16, y); y+=7; }
   y+=6;
   // signatures
   doc.setDrawColor(170,170,170);
@@ -4357,12 +4820,12 @@ function exportData(kind, format, from, to){
     S.employees.forEach(e=> rows.push([e.name,e.role,e.dept,e.contract,(e.local?e.dial+" "+e.local:""),e.salary||0,e.leave||0,e.hire||"",e.active!==false?"Actif":"Inactif"]));
     name="distrivia-rh-"+today();
   } else { // cash
-    rows = [["Date","Type","Libellé","Moyen","Par","Entrée","Sortie"]];
-    const moves=[];
-    S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(inRange(p.date)) moves.push({date:p.date,label:"Versement "+o.num+" — "+clientName(o.clientId),method:p.method||"",by:p.by,in:p.amount,out:0}); }));
-    S.expenses.forEach(e=>{ if(inRange(e.date)) moves.push({date:e.date,label:e.label+" ("+e.category+")",method:e.method||"",by:e.by,in:0,out:e.amount}); });
-    moves.sort((a,b)=> a.date<b.date?-1:1);
-    moves.forEach(m=>rows.push([m.date, m.in?"Encaissement":"Dépense", m.label, m.method, m.by||"", m.in||"", m.out||""]));
+    rows = [["Date","Heure","Type","Libellé","Moyen","Par","Entrée","Sortie"]];
+    const mv = cashMovesBetween(from?from+" 00:00":null, to?to+" 23:59":null);
+    const lab = {pay:"Encaissement", apport:"Apport", expense:"Sortie", deposit:"Versement banque"};
+    mv.ins.map(m=>Object.assign({inA:m.amount,outA:0},m)).concat(mv.outs.map(m=>Object.assign({inA:0,outA:m.amount},m)))
+      .sort((x,y)=>String(x.ts).localeCompare(String(y.ts)))
+      .forEach(m=>rows.push([m.date, String(m.ts||"").length>10?String(m.ts).slice(11,16):"", lab[m.kind]||m.kind, m.label, m.method, m.by||"", m.inA||"", m.outA||""]));
     name="distrivia-caisse-"+today();
   }
   const titles = {orders:"Export des commandes",clients:"Base clientèle",suppliers:"Fournisseurs & achats",accounting:"Comptabilité SYSCOHADA",marketing:"Campagnes marketing",hr:"Ressources humaines",cash:"Brouillard de caisse"};
@@ -6149,9 +6612,16 @@ function bindApp(){
     el("rc-pdf").onclick = ()=> downloadExpensePDF(e);
   });
   // Session de caisse : ouverture / fermeture / historique
-  const cashOpen=el("cash-open"); if(cashOpen) cashOpen.onclick=openCashSession;
-  const cashClose=el("cash-close"); if(cashClose) cashClose.onclick=closeCashSession;
-  const cashHist=el("cash-history"); if(cashHist) cashHist.onclick=showCashHistory;
+  // ===== Caisse v2
+  const c2=(id,fn)=>{ const b=el(id); if(b) b.onclick=fn; };
+  c2("c2-open", ()=>openCashSession()); c2("c2-close", closeCashSession); c2("c2-history", showCashHistory);
+  c2("c2-pos", openPOS); c2("c2-pay", ()=>openPayment(null)); c2("c2-out", openCashOut); c2("c2-bank", openCashTransfer);
+  const c2q=el("c2-q"); if(c2q) c2q.oninput=()=>{ cashSearch=c2q.value; const pos=c2q.selectionStart; render(); const n=el("c2-q"); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } };
+  document.querySelectorAll("[data-c2pay]").forEach(b=> b.onclick=()=>openPayment(+b.dataset.c2pay));
+  document.querySelectorAll("[data-cscope]").forEach(b=> b.onclick=()=>{ cashScope=b.dataset.cscope; render(); });
+  document.querySelectorAll("[data-delmove]").forEach(b=> b.onclick=()=>{
+    confirmAction({title:"Supprimer ce mouvement", message:"Supprimer ce versement / apport du journal de caisse ?", okLabel:"Supprimer", danger:true}, async ()=>{
+      S.cashMoves=(S.cashMoves||[]).filter(m=>m.id!==+b.dataset.delmove); log("Mouvement de caisse supprimé"); await save(); render(); }); });
   // Filtre période caisse (affichage)
   const cashApply = el("cash-apply");
   if(cashApply) cashApply.onclick = ()=>{ cashPeriod={from:el("cash-from").value, to:el("cash-to").value}; render(); };
