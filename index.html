@@ -1579,12 +1579,16 @@ async function loadAll(){
     if(pend && pend.snap){
       try{
         const cache = await readLocalJSON(KEY_CACHE);
-        const pbase = (cache && cache.blob && (+cache.rev||0)===(+pend.baseRev||0)) ? cache.blob : null;
+        // version de référence des saisies : gardée avec elles (sinon : copie locale, si elle a la même révision)
+        const pbase = pend.base || ((cache && cache.blob && (+cache.rev||0)===(+pend.baseRev||0)) ? cache.blob : null);
         if(pbase && _base.blob){
           { const mr0 = DistriviaMerge.mergeStates(JSON.parse(pbase), JSON.parse(pend.snap), S); S = mr0.state; migrate(); notifyRejectedPayments(mr0.rejectedPayments); }
           setTimeout(()=>{ save().then(()=>toast("Modifications faites hors connexion synchronisées ✓")); }, 300);
         } else if(!_base.blob){
           S = JSON.parse(pend.snap); migrate();   // toujours hors ligne : on reprend la saisie locale
+        } else {
+          console.warn("pending: version de référence introuvable — saisies conservées, non fusionnées");
+          toast("Des saisies hors connexion n'ont pas pu être fusionnées automatiquement : elles restent sur cet appareil (Sauvegarde → exporter).");
         }
       }catch(e){ console.warn("pending:", e); }
     }
@@ -1677,7 +1681,7 @@ function setNetState(st, detail){
   if(!b){ b=document.createElement("div"); b.id="netbanner"; document.body.appendChild(b); }
   const msg = {
     offline: "Hors connexion — vos modifications sont gardées sur cet appareil et seront envoyées automatiquement au retour du réseau.",
-    denied:  "Enregistrement refusé par Firebase (règles de sécurité). Vos modifications sont gardées sur cet appareil — connectez-le en administrateur (Paramètres).",
+    denied:  "Enregistrement refusé : votre session n'est plus valide. Vos saisies sont gardées sur cet appareil — reconnectez-vous, elles seront envoyées automatiquement.",
     full:    "Base pleine : impossible d'enregistrer. Archivez d'anciennes commandes (onglet Sauvegarde). Vos modifications sont gardées sur cet appareil.",
     nobase:  "Données du serveur pas encore chargées — enregistrement en attente du réseau pour ne rien écraser."
   }[st] || ("Synchronisation impossible"+(detail?" ("+detail+")":"")+" — nouvelle tentative automatique.");
@@ -1705,7 +1709,9 @@ async function _doSave(opts){
     try{ await localStore.set(KEY, snap); _lastSaveOk = true; }catch(e){ toast("Échec de la sauvegarde — exportez vos données"); }
     updateDbBanner(); return _lastSaveOk;
   }
-  const keepPending = async ()=>{ try{ await localStore.set(KEY_PENDING, JSON.stringify({ snap, baseRev:_base.rev, at:Date.now() })); }catch(e){} };
+  const keepPending = async ()=>{ try{ await localStore.set(KEY_PENDING, JSON.stringify({ snap, baseRev:_base.rev, base:_base.blob, at:Date.now() })); }catch(e){} };
+  // le compte Firebase doit être celui de la session (sinon : refus garanti) → on garde et on demande la reconnexion
+  if(staffAuth && staffAuth.user){ const cu=firebase.auth().currentUser; if(!cu || cu.uid!==staffAuth.user.uid){ await keepPending(); setNetState("denied"); return false; } }
   let bytes = snap.length; try{ bytes = new Blob([snap]).size; }catch(e){}
   if (!(FB.ok && StoreV2.isActive()) && bytes > BLOB_LIMIT - 2048){ await keepPending(); setNetState("full"); updateDbBanner(); return false; }
   try{
@@ -8686,6 +8692,7 @@ async function enterAsStaff(u){
   if(doc && doc.active===false){ try{ await firebase.auth().signOut(); }catch(e){} return showStaffLogin("Accès désactivé — voir l'administrateur."); }
   if(!doc && !owner){ try{ await firebase.auth().signOut(); }catch(e){} return showStaffLogin("Ce compte n'a pas accès à Gestion."); }
   staffAuth = { user:u, doc };
+  watchStaffAuth();
   window.__staffSession = (doc && doc.userId!=null) ? { userId:doc.userId } : null;
   await loadAll();
   if(!S.users.length){ render(); return; }                     // première utilisation (propriétaire)
@@ -8702,6 +8709,26 @@ async function enterAsStaff(u){
   // Phase 3 : reprise du stock existant en soldes d'ouverture (une seule fois, par un administrateur)
   try{ if(!(S.settings && S.settings.stockMovesInit) && isAdmin()){ ensureStockMoves(); log("Mouvements de stock : reprise des soldes d'ouverture"); await save(); } }catch(e){ console.warn("stockMoves:", e); }
   log("Connexion"); render();
+  watchStaffAuth();
+}
+/* Si le compte Firebase change ou se ferme pendant l'utilisation (déconnexion dans un autre onglet,
+   session expirée, autre compte ouvert sur la même adresse), on verrouille AVANT tout enregistrement :
+   les saisies non envoyées sont gardées sur l'appareil et repartent après reconnexion. */
+async function keepPendingNow(){
+  try{ const snap=JSON.stringify(S); if(_base && snap!==_base.blob) await localStore.set(KEY_PENDING, JSON.stringify({ snap, baseRev:_base.rev, base:_base.blob, at:Date.now() })); }catch(e){}
+}
+let _authWatch = null;
+function watchStaffAuth(){
+  if(_authWatch) return;
+  _authWatch = firebase.auth().onAuthStateChanged(async u=>{
+    const cur = staffAuth && staffAuth.user;
+    if(!cur) return;
+    if(u && u.uid===cur.uid) return;
+    await keepPendingNow();
+    staffAuth = { user:null, doc:null }; window.__staffSession=null; session=null;
+    try{ closeModal(); }catch(e){}
+    showStaffLogin("Votre session a été fermée ou remplacée (autre onglet ou autre compte). Reconnectez-vous : vos saisies non envoyées sont conservées sur cet appareil.");
+  });
 }
 async function bootStaff(){
   if(!FB.ok) return loadAll();                                  // mode local (sans Firebase)

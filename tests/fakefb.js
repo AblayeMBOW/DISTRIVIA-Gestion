@@ -81,6 +81,8 @@
         async reauthenticateWithCredential(c){ if(accts()[email].pass!==c.pass) throw {code:"auth/wrong-password"}; } }; return u; };
     if(persist){ try{ const cur=localStorage.getItem(CK); if(cur) user= cur.startsWith("anon:") ? {uid:cur.slice(5), isAnonymous:true} : mk(cur); }catch(e){} }
     const setUser=u=>{ user=u; if(persist){ if(u) localStorage.setItem(CK, u.isAnonymous?("anon:"+u.uid):u.email); else localStorage.removeItem(CK); } cbs.forEach(c=>c(user)); };
+    // comme Firebase : la session d'une même application est partagée entre les onglets de la même adresse
+    if(persist) window.addEventListener("storage", e=>{ if(e.key!==CK) return; const v=e.newValue; user = !v ? null : (v.startsWith("anon:") ? {uid:v.slice(5), isAnonymous:true} : mk(v)); cbs.forEach(c=>c(user)); });
     return {
       get currentUser(){ return user; },
       onAuthStateChanged(cb){ cbs.add(cb); setTimeout(()=>cb(user),0); return ()=>cbs.delete(cb); },
@@ -97,6 +99,6 @@
   authFn.EmailAuthProvider={ credential:(email,pass)=>({email,pass}) };
   const fsFn=()=>fs; fsFn.FieldValue={ serverTimestamp:()=>({ __ts:Date.now() }) };
   window.firebase={
-    initializeApp(cfg, name){ if(!name) return apps["[DEFAULT]"]; const a={ name, options:cfg, _auth:makeAuth(name,false), auth(){ return a._auth; }, firestore:fsFn, async delete(){ delete apps[name]; } }; apps[name]=a; return a; },
+    initializeApp(cfg, name){ if(!name) return apps["[DEFAULT]"]; const a={ name, options:cfg, _auth:makeAuth(name, !String(name).startsWith("prov-")), auth(){ return a._auth; }, firestore:fsFn, async delete(){ delete apps[name]; } }; apps[name]=a; return a; },
     app(){ return apps["[DEFAULT]"]; }, auth:authFn, firestore:fsFn };
 })();

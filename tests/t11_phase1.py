@@ -66,7 +66,9 @@ async def main():
         chk("Workspace : connexion par identifiant", ok_ws, "" if ok_ws else (await w.evaluate("()=>document.body.innerText.slice(0,300)")) + str(log.items[-3:]))
         await w.evaluate("()=>logout()"); await w.wait_for_timeout(300)
         # désactivation par l'admin
-        await g.click("#logout"); await g.wait_for_timeout(600)
+        # la déconnexion du Workspace (même navigateur) verrouille aussi la Gestion : on se reconnecte
+        if not await g.evaluate("()=>!!document.getElementById('sl-id')"):
+            await g.click("#logout"); await g.wait_for_timeout(600)
         await g.fill("#sl-id",OWNER); await g.fill("#sl-pass","proprio123"); await g.click("#sl-go"); await g.wait_for_timeout(2000)
         await g.evaluate("()=>{ tab='users'; render(); }"); await g.wait_for_timeout(300)
         mid = await g.evaluate("()=>S.users.find(u=>u.login==='moussa').id")
@@ -87,7 +89,7 @@ async def main():
         await p.evaluate("()=>loadMyPricing()"); await p.wait_for_timeout(400)
         chk("Portail : e-mail non confirmé → aucun accès au dossier du client", await p.evaluate("()=>myPricing")is None)
         chk("Portail : e-mail de confirmation envoyé", await p.evaluate("()=>(window.__verifyMails||[]).includes('teranga@test.sn')"))
-        acc = await p.evaluate("async()=>{ const s=await fdb.collection('portal_clients').doc(firebase.auth().currentUser.uid).get(); return s.data(); }")
+        acc = await p.evaluate("async()=>{ const s=await fdb.collection('portal_clients').doc(fbApp.auth().currentUser.uid).get(); return s.data(); }")
         chk("Portail : compte stocké sans mot de passe ni empreinte", acc and "hash" not in acc and "password" not in json.dumps(acc))
         await p.evaluate("()=>{ cart=[{name:'Gobelet carton 8oz',family:'Restauration & take-away',qty:2}]; setTab('new'); }"); await p.wait_for_timeout(400)
         await p.evaluate("()=>submitOrder()"); await p.wait_for_timeout(500)
@@ -98,7 +100,7 @@ async def main():
         await p.evaluate("async()=>{ await _doSubmitOrder(); }"); await p.wait_for_timeout(800)
         fs2 = json.loads(await p.evaluate("()=>localStorage.getItem('__fakefs__')"))
         wo = list(fs2.get("portal_orders",{}).values())
-        uidc = await p.evaluate("()=>firebase.auth().currentUser.uid")
+        uidc = await p.evaluate("()=>fbApp.auth().currentUser.uid")
         chk("Portail : commande rattachée au compte Firebase (client_id = uid)", wo and wo[0]["client_id"]==uidc)
         cd = [v for v in fs2.get("portal_clientdata",{}).values() if (v.get("client") or {}).get("name")=="Restaurant Teranga"]
         chk("Gestion : dossier client publié avec ownerEmail", cd and cd[0].get("ownerEmail")=="teranga@test.sn")
@@ -107,9 +109,9 @@ async def main():
         chk("Portail : réinitialisation par lien e-mail (plus par téléphone)", await p.evaluate("()=>window.__resetMails.includes('teranga@test.sn')") and await p.locator("#a-phone").count()==0)
         await p.evaluate("()=>{ go('client-auth'); switchAuth('login'); }"); await p.wait_for_timeout(200)
         await p.fill("#a-email","teranga@test.sn"); await p.fill("#a-pass","pirate123"); await p.evaluate("()=>doLogin('client')"); await p.wait_for_timeout(1200)
-        chk("Portail : reconnexion", await p.evaluate("()=>!!session && session.id===firebase.auth().currentUser.uid"))
+        chk("Portail : reconnexion", await p.evaluate("()=>!!session && session.id===fbApp.auth().currentUser.uid"))
         await p.evaluate("()=>{ localStorage.setItem('distrivia-portail-session', JSON.stringify({kind:'client',id:'autre-uid',name:'X',email:'x@x.sn'})); }"); await p.reload(); await p.wait_for_timeout(1800)
-        chk("Portail : session forgée ignorée", await p.evaluate("()=>!session || session.id===firebase.auth().currentUser.uid"))
+        chk("Portail : session forgée ignorée", await p.evaluate("()=>!session || session.id===fbApp.auth().currentUser.uid"))
         await b2.close(); await b.close()
     print("\n--- erreurs ---")
     for x in log.items:
