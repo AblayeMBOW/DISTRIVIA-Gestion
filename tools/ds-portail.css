@@ -129,3 +129,5 @@ table tbody tr:hover, table tr:hover td{background:var(--ds-sunken);}
 .tier-chip{background:var(--ds-surface-2); border:1px solid var(--ds-border); border-radius:var(--ds-r-md);}
 .tier-chip .tn{color:var(--ds-text-2);}
 @media(max-width:760px){ input,select{min-height:44px; font-size:16px;} .btn,.btn.sm,.prod-add{min-height:44px;} .mp-back,.mp-theme{min-width:44px; min-height:44px;} .cat-chip{min-height:40px;} }
+/* Barre signature terracotta sous l'en-tête (charte) */
+header{border-bottom:3px solid var(--ds-accent);}

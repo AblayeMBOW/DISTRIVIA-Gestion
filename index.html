@@ -981,6 +981,46 @@ html[data-theme="dark"] td a:hover{color:#9DBBE0!important;}
   .seg button{min-height:40px;}
 }
 
+/* ---------- Barre de filtres et résumé de liste ---------- */
+.ds-filters{display:flex; flex-wrap:wrap; gap:var(--ds-3); align-items:flex-end; margin-bottom:var(--ds-3);}
+.ds-filters > div{min-width:150px;}
+.ds-filters > .ds-grow{flex:1 1 260px;}
+.ds-filters label{margin-top:0;}
+.ds-filters .ds-filter-reset{min-width:0;}
+.ds-summary{display:flex; flex-wrap:wrap; gap:6px var(--ds-5); font-size:var(--ds-fs-sm); color:var(--ds-text-2); margin:0 0 var(--ds-3); padding:10px 14px; background:var(--ds-surface-2); border:1px solid var(--ds-border); border-radius:var(--ds-r-md);}
+.ds-summary b{color:var(--ds-text); font-variant-numeric:tabular-nums;}
+@media(max-width:760px){ .ds-filters > div{flex:1 1 140px;} }
+
+/* ---------- Barre du haut : bleu nuit + barre signature terracotta (charte) ---------- */
+.gmain .topbar{position:sticky; top:0; z-index:60;}
+.gmain header{background:#0F2A4A; backdrop-filter:none; -webkit-backdrop-filter:none; border-bottom:3px solid var(--ds-accent); min-height:67px; box-sizing:border-box; padding:0 var(--ds-8); color:#fff;}
+html[data-theme="dark"] .gmain header{background:#0B1522;}
+.gmain .ds-crumbs small{color:#9FB3CC;}
+.gmain .ds-crumbs b{color:#fff;}
+.gmain .hsearch input{background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); color:#fff;}
+.gmain .hsearch input::placeholder{color:#B5C3D4; opacity:1;}
+.gmain .hsearch input:focus{background:#fff; color:var(--ds-text); border-color:#fff!important;}
+html[data-theme="dark"] .gmain .hsearch input:focus{background:var(--ds-surface); color:var(--ds-text);}
+.gmain .hsearch input:focus::placeholder{color:var(--ds-text-3);}
+.gmain .hsearch::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23C9D4E2' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E"); opacity:.9;}
+.gmain .ds-ibtn{color:#C9D4E2;}
+.gmain .ds-ibtn:hover{background:rgba(255,255,255,.10); color:#fff;}
+.gmain .ds-ibtn .navbadge{border-color:#0F2A4A;}
+html[data-theme="dark"] .gmain .ds-ibtn .navbadge{border-color:#0B1522;}
+.gmain .ds-sep{background:rgba(255,255,255,.16);}
+.gmain .ds-user{background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.16); color:#fff;}
+.gmain .ds-user:hover{background:rgba(255,255,255,.12);}
+.gmain .ds-user span b{color:#fff;} .gmain .ds-user span small{color:#B5C3D4;}
+
+/* ---------- Logo fixe : toujours visible en haut du menu, aligné sur la barre ---------- */
+.gside .brand{position:sticky; top:0; z-index:3; background:#0F2A4A; height:67px; box-sizing:border-box; padding:0 20px; display:flex; flex-direction:column; justify-content:center; border-bottom:3px solid var(--ds-accent);}
+html[data-theme="dark"] .gside .brand{background:#0B1522;}
+.gside .brand .bar{margin:4px 0;}
+@media(min-width:1181px){ body.gside-mini .gside .brand{padding:0; align-items:center;} }
+@media(max-width:1180px){ .gside .brand{padding:0; align-items:center;} }
+.mg-top{border-bottom:3px solid var(--ds-accent);}
+@media(max-width:760px){ .cards{grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--ds-2);} .card{padding:12px;} .card .l{font-size:11.5px;} }
+
 /*DS-END*/</style>
 <style id="ds-dark">/*DARK-START*/
 @media screen{html[data-theme="dark"]{color-scheme:dark;--creme:#12161C;--anthra:#E7E3DA;--gris:#A3A39C;--blanc:#1B2129}html[data-theme="dark"] ::placeholder{color:#8A8F96}html[data-theme="dark"]{--al-crit:#F0A0A0;--al-crit-bg:#3A2226;--al-warn:#E8C278;--al-warn-bg:#3A3020;--al-info:#A9C4E6;--al-info-bg:#1F2E42;--al-on:#12161C;--jaune-txt:#8C6A1E}html[data-theme="dark"] .opill{color:color-mix(in srgb,var(--c) 45%,#fff);background:color-mix(in srgb,var(--c) 30%,#1B2129)}html[data-theme="dark"] .pipe .pn{color:color-mix(in srgb,var(--c) 45%,#fff)}html[data-theme="dark"] table tbody tr:hover,html[data-theme="dark"] table tr:hover td{background:rgba(255,255,255,.06)}html[data-theme="dark"] .prod-fav{background:rgba(27,33,41,.88);color:#D9D4CA}html[data-theme="dark"] img:not([src$=".svg"]){filter:brightness(.92)}
@@ -6853,16 +6893,69 @@ function vSuppliers(){
 }
 
 /* ================== LOGISTIQUE ================== */
+/* Historique détaillé des livraisons effectuées (filtres période / zone / recherche, export CSV) */
+let logiHist = { from:"", to:"", zone:"", q:"" };
+function deliveryZone(o){ const c=S.clients.find(c=>c.id===o.clientId); return o.deliveryMode==="pickup" ? "Retrait entrepôt" : (o.deliveryAddr||(c&&c.zone)||"Non précisé"); }
+function deliveredList(){
+  const f=logiHist, q=(f.q||"").trim().toLowerCase();
+  return S.orders.filter(o=>o.status!=="cancelled" && o.delivered).filter(o=>{
+    const d=o.deliveredDate||o.date||"";
+    if(f.from && d<f.from) return false; if(f.to && d>f.to) return false;
+    if(f.zone && deliveryZone(o)!==f.zone) return false;
+    if(q){ const c=S.clients.find(c=>c.id===o.clientId)||{}; const hay=[o.num,o.blNum,o.webRef,clientName(o.clientId),c.phone,o.deliveryPhone,deliveryZone(o),o.deliveredBy].join(" ").toLowerCase(); if(!hay.includes(q)) return false; }
+    return true; }).sort((a,b)=>String(b.deliveredDate||b.date).localeCompare(String(a.deliveredDate||a.date)) || b.id-a.id);
+}
+function daysBetween(a,b){ if(!a||!b) return null; const d=(new Date(b)-new Date(a))/864e5; return isFinite(d)?Math.max(0,Math.round(d)):null; }
+function setLogiHist(k,v){ logiHist[k]=v; render(); if(k==="q") setTimeout(()=>{ const i=el("lh-q"); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } },0); }
+let _lhT=null; function logiHistSearch(v){ clearTimeout(_lhT); _lhT=setTimeout(()=>setLogiHist("q",v),280); }
+function exportDeliveries(){
+  const rows=[["Livrée le","Commande","Bon de livraison","Client","Téléphone","Adresse / zone","Livreur","Mode","Montant (F CFA)","Reste à encaisser (F CFA)","Délai (jours)"]];
+  deliveredList().forEach(o=>{ const c=S.clients.find(c=>c.id===o.clientId)||{}; rows.push([o.deliveredDate||o.date,o.num,o.blNum||"",clientName(o.clientId),o.deliveryPhone||c.phone||"",deliveryZone(o),o.deliveredBy||"",o.deliveryMode==="pickup"?"Retrait":"Livraison",orderTotal(o),orderDue(o),daysBetween(o.date,o.deliveredDate)??""]); });
+  csvDownload("historique-livraisons-"+today()+".csv", rows);
+}
+function resetLogiHist(){ logiHist={from:"",to:"",zone:"",q:""}; render(); }
+window.resetLogiHist=resetLogiHist; window.setLogiHist=setLogiHist; window.logiHistSearch=logiHistSearch; window.exportDeliveries=exportDeliveries;
+function deliveryHistoryPanel(){
+  const all=S.orders.filter(o=>o.status!=="cancelled" && o.delivered);
+  const zones=[...new Set(all.map(deliveryZone))].sort((a,b)=>a.localeCompare(b,"fr"));
+  const list=deliveredList(); const f=logiHist;
+  const tot=list.reduce((a,o)=>a+orderTotal(o),0), due=list.reduce((a,o)=>a+orderDue(o),0);
+  const dl=list.map(o=>daysBetween(o.date,o.deliveredDate)).filter(x=>x!==null); const avg=dl.length?(dl.reduce((a,b)=>a+b,0)/dl.length):null;
+  const filtered = f.from||f.to||f.zone||f.q;
+  return `<div class="panel" id="deliv-history"><div class="ds-section-head"><h3>Historique des livraisons effectuées (${list.length}${filtered?" sur "+all.length:""})</h3>
+      <div class="row"><button class="btn sm ghost" onclick="exportDeliveries()" ${list.length?"":"disabled"}>Exporter (CSV)</button></div></div>
+    <div class="ds-filters">
+      <div><label for="lh-from">Du</label><input id="lh-from" type="date" value="${esc(f.from)}" onchange="setLogiHist('from',this.value)"></div>
+      <div><label for="lh-to">Au</label><input id="lh-to" type="date" value="${esc(f.to)}" onchange="setLogiHist('to',this.value)"></div>
+      <div><label for="lh-zone">Zone</label><select id="lh-zone" onchange="setLogiHist('zone',this.value)"><option value="">Toutes les zones</option>${zones.map(z=>`<option ${f.zone===z?"selected":""}>${esc(z)}</option>`).join("")}</select></div>
+      <div class="ds-grow"><label for="lh-q">Rechercher</label><input id="lh-q" value="${esc(f.q)}" placeholder="N° de commande, BL, client, téléphone, livreur…" oninput="logiHistSearch(this.value)"></div>
+      ${filtered?`<div class="ds-filter-reset"><button class="btn sm ghost" onclick="resetLogiHist()">Effacer les filtres</button></div>`:""}
+    </div>
+    ${list.length?`<div class="ds-summary"><span><b>${fmt(tot)}</b> livrés</span><span><b>${fmt(due)}</b> restant à encaisser</span>${avg!==null?`<span>Délai moyen <b>${avg.toFixed(1).replace(".",",")} j</b> entre commande et livraison</span>`:""}</div>`:""}
+    <div class="tablewrap"><table><tr><th>Livrée le</th><th>Commande</th><th>Client</th><th>Adresse / zone</th><th>Livreur</th><th class="num">Délai</th><th class="num">Montant</th><th>Paiement</th><th></th></tr>
+    ${list.length?list.map(o=>{ const c=S.clients.find(c=>c.id===o.clientId)||{}; const due=orderDue(o); const dd=daysBetween(o.date,o.deliveredDate);
+      return `<tr><td>${esc(o.deliveredDate||o.date)}</td>
+        <td><a href="#" data-odetail="${o.id}">${esc(o.num)}</a>${o.blNum?`<div class="muted" style="font-size:11px">${esc(o.blNum)}</div>`:""}</td>
+        <td>${esc(clientName(o.clientId))}<div class="muted" style="font-size:11px">${esc(o.deliveryPhone||c.phone||"")}</div></td>
+        <td class="muted">${esc(deliveryZone(o))}</td><td>${esc(o.deliveredBy||"—")}</td>
+        <td class="num">${dd===null?"—":dd+" j"}</td><td class="num">${fmt(orderTotal(o))}</td>
+        <td>${due>0?`<span class="badge credit">Reste ${fmt(due)}</span>`:`<span class="badge paid">Soldée</span>`}</td>
+        <td><button class="btn sm ghost" data-obl="${o.id}" title="Télécharger le bon de livraison">BL${o.blNum?"":" ↓"}</button></td></tr>`; }).join("")
+      :`<tr><td colspan="9" class="empty">${all.length?"Aucune livraison ne correspond à ces filtres.":"Aucune livraison effectuée pour l'instant. Les commandes marquées « livrées » apparaîtront ici."}</td></tr>`}
+    </table></div></div>`;
+}
 function vLogistics(){
   const toDeliver = S.orders.filter(o=>o.status!=="cancelled" && !o.delivered);
   const byZone = {};
   toDeliver.forEach(o=>{ const c=S.clients.find(c=>c.id===o.clientId); const z=o.deliveryAddr||(c&&c.zone)||"Non précisé"; (byZone[z]=byZone[z]||[]).push(o); });
   const stockAlerts = S.products.filter(p=>(+p.stock||0)<=(+(p.alert??p.min)||0));
   const inTransit = S.purchases.filter(p=>p.status==="En transit"||p.status==="Commandé"||p.status==="Payé acompte");
+  const mk=today().slice(0,7); const doneMonth=S.orders.filter(o=>o.status!=="cancelled"&&o.delivered&&String(o.deliveredDate||o.date).slice(0,7)===mk);
   return `
-  <h2>Logistique</h2>
+  <div class="ord-head"><div><h2 style="margin:0">Logistique</h2><div class="muted">Tournées à effectuer, historique des livraisons, stock et approvisionnements</div></div></div>
   <div class="cards">
     <div class="card t"><div class="v">${toDeliver.length}</div><div class="l">Commandes à livrer</div></div>
+    <div class="card"><div class="v">${doneMonth.length}</div><div class="l">Livrées ce mois</div></div>
     <div class="card"><div class="v">${Object.keys(byZone).length}</div><div class="l">Zones à desservir</div></div>
     <div class="card ${stockAlerts.length?'r':'g'}"><div class="v">${stockAlerts.length}</div><div class="l">Références en stock bas</div></div>
     <div class="card"><div class="v">${inTransit.length}</div><div class="l">Approvisionnements en cours</div></div>
@@ -6880,13 +6973,23 @@ function vLogistics(){
       </table></div></div>`).join("")
     :`<p class="empty">Aucune commande en attente de livraison.</p>`}
   </div>
+  ${deliveryHistoryPanel()}
   <div class="panel"><h3>État du stock</h3><div class="tablewrap"><table><tr><th>Produit</th><th>Famille</th><th class="num">Stock</th><th class="num">Seuil</th><th>État</th></tr>
     ${S.products.length?S.products.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td class="muted">${esc(p.family)}</td><td class="num">${p.stock}</td><td class="num">${p.alert}</td>
       <td>${(+p.stock||0)<=(+(p.alert??p.min)||0)?'<span class="badge alert">RÉASSORT</span>':'<span class="badge ok">OK</span>'}</td></tr>`).join(""):`<tr><td colspan="5" class="empty">Aucun produit.</td></tr>`}
     </table></div></div>
   <div class="panel"><h3>Approvisionnements en cours</h3><div class="tablewrap"><table><tr><th>N°</th><th>Fournisseur</th><th>Référence</th><th>Statut</th><th class="num">Montant</th></tr>
     ${inTransit.length?inTransit.map(p=>{const s=S.suppliers.find(x=>x.id===p.supplierId);return `<tr><td><b>${esc(p.num)}</b></td><td>${esc(s?s.name:"—")}</td><td class="muted">${esc(p.ref)}</td><td><span class="badge delivered">${esc(p.status)}</span></td><td class="num">${fmt(p.amount)}</td></tr>`;}).join(""):`<tr><td colspan="5" class="empty">Aucun approvisionnement en cours.</td></tr>`}
-    </table></div></div>`;
+    </table></div></div>
+  ${(()=>{ const rec=S.purchases.filter(p=>p.status==="Reçu").sort((a,b)=>String(b.receivedAt||b.date).localeCompare(String(a.receivedAt||a.date))||b.id-a.id);
+    return `<div class="panel"><div class="ds-section-head"><h3>Réceptions effectuées (${rec.length})</h3>${can("suppliers")?`<button class="btn sm ghost" data-gotab="suppliers">Historique complet des achats</button>`:""}</div>
+    <div class="tablewrap"><table><tr><th>Date</th><th>N°</th><th>Fournisseur</th><th>Référence</th><th>Produits reçus</th><th>Stock</th><th class="num">Montant</th></tr>
+    ${rec.length?rec.map(p=>{const s=S.suppliers.find(x=>x.id===p.supplierId); const L=Array.isArray(p.lines)?p.lines:[];
+      return `<tr><td>${esc(String(p.receivedAt||p.date||"").slice(0,10))}</td><td><b>${esc(p.num)}</b></td><td>${esc(s?s.name:"—")}</td><td class="muted">${esc(p.ref||"")}</td>
+      <td class="muted">${L.length?L.map(l=>(+l.qty||0)+"× "+esc((S.products.find(x=>x.id==l.productId)||{}).name||"?")).join(", "):"—"}</td>
+      <td>${L.length?(p.stockApplied?'<span class="badge ok">Entré en stock</span>':'<span class="badge credit">À réceptionner</span>'):'<span class="badge pending">Sans lignes</span>'}</td>
+      <td class="num">${fmt(p.amount)}</td></tr>`;}).join(""):`<tr><td colspan="7" class="empty">Aucune réception enregistrée. Passez un achat au statut « Reçu » dans Fournisseurs.</td></tr>`}
+    </table></div></div>`; })()}`;
 }
 
 /* ================== COMPTABILITÉ SYSCOHADA ================== */
