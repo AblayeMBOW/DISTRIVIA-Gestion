@@ -2,6 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
+<script>/* thème appliqué avant l'affichage (pas de flash) */(function(){try{var m=localStorage.getItem("distrivia-theme")||"auto";var d=m==="dark"||(m==="auto"&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");}catch(e){document.documentElement.setAttribute("data-theme","light");}})();</script>
+
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>DISTRIVIA Gestion</title>
 <meta name="theme-color" content="#0F2A4A">
@@ -13,8 +15,9 @@
 <link rel="apple-touch-icon" href="icon-gestion-192.png">
 <style>
   :root{ --jaune:#C9962B;
-    --bleu:#0F2A4A; --bleu2:#1B3D63; --terra:#C85E2D; --creme:#F5F1E8;
-    --anthra:#1A1A1A; --gris:#888880; --blanc:#FFFFFF; --vert:#2E6B3E; --rouge:#A33B3B;
+    --bleu:#0F2A4A; --bleu2:#1B3D63; --terra:#AD4F1D; --creme:#F5F1E8;
+    --anthra:#1A1A1A; --gris:#6B6B64; --blanc:#FFFFFF; --vert:#2E6B3E; --rouge:#A33B3B;
+    --jaune-txt:#8C6A1E; --al-crit:#A33B3B; --al-crit-bg:#FBEBEB; --al-warn:#8C6A1E; --al-warn-bg:#FFF6E5; --al-info:#0F2A4A; --al-info-bg:#E7F1FB; --al-on:#fff;
   }
   *{box-sizing:border-box; margin:0; padding:0;}
   body{font-family:'Segoe UI', system-ui, -apple-system, sans-serif; background:var(--creme); color:var(--anthra); font-size:15px;}
@@ -63,7 +66,7 @@
   .card .delta.flat{color:var(--gris); background:rgba(0,0,0,.05);}
   .segchip{display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:800; padding:2px 9px; border-radius:99px; color:#fff;}
   .segchip.vip{background:var(--terra);} .segchip.fidele{background:var(--vert);}
-  .segchip.relancer{background:var(--jaune);} .segchip.inactif{background:var(--gris,#888880);} .segchip.nouveau{background:var(--bleu);}
+  .segchip.relancer{background:var(--jaune-txt);} .segchip.inactif{background:var(--gris);} .segchip.nouveau{background:var(--bleu);}
   .card.t .v{color:var(--terra);} .card.g .v{color:var(--vert);} .card.r .v{color:var(--rouge);}
   .panel{background:#fff; border-radius:10px; padding:14px; box-shadow:0 1px 4px rgba(15,42,74,.10); margin-bottom:14px;}
   table{width:100%; border-collapse:collapse; font-size:13.5px;}
@@ -187,7 +190,7 @@
   body.rp-on main{max-width:none;padding:18px 28px 80px;}
   .rp-present .rp-kv{font-size:clamp(20px,2vw,28px);} .rp-present .rp-ins li{font-size:15px;} .rp-present .rp-ct{font-size:16px;}
   .rp-slide{width:1080px;padding:18px 20px;page-break-after:always;break-after:page;background:#fff;}
-  .rp-slide-h{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #C85E2D;padding-bottom:6px;margin-bottom:12px;font-size:12px;color:#666;} .rp-slide-h b{font-size:18px;color:#0F2A4A;}
+  .rp-slide-h{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #AD4F1D;padding-bottom:6px;margin-bottom:12px;font-size:12px;color:#666;} .rp-slide-h b{font-size:18px;color:#0F2A4A;}
   .rp-cover{background:linear-gradient(135deg,#0F2A4A,#1B3D63);color:#fff;height:640px;display:flex;flex-direction:column;justify-content:center;padding:60px;}
   .rp-printed .rp-tw{max-height:none;overflow:visible;} .rp-printed .rp-card,.rp-printed .rp-kpi,.rp-printed .rp-ins{break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   .rp-printed .rp-ins,.rp-printed .rp-cover{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
@@ -201,7 +204,7 @@
   .pipe{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:1px;background:#fff;border:1px solid #E6E0D2;border-radius:12px;padding:11px 13px 10px;cursor:pointer;font:inherit;text-align:left;overflow:hidden;transition:box-shadow .15s,border-color .15s;}
   .pipe:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c);}
   .pipe:hover{box-shadow:0 6px 16px rgba(15,42,74,.08);} .pipe.on{border-color:var(--c);box-shadow:0 0 0 2px var(--c) inset;}
-  .pipe .pn{font-size:24px;font-weight:900;color:var(--c);line-height:1.1;} .pipe .pl{font-weight:700;color:var(--bleu);font-size:13px;} .pipe .ps{font-size:11.5px;color:var(--gris);}
+  .pipe .pn{font-size:24px;font-weight:900;color:color-mix(in srgb,var(--c) 72%,#000);line-height:1.1;} .pipe .pl{font-weight:700;color:var(--bleu);font-size:13px;} .pipe .ps{font-size:11.5px;color:var(--gris);}
   .ord-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;}
   .olist{display:grid;gap:6px;}
   .orow{position:relative;display:grid;grid-template-columns:150px 1.1fr 1.6fr 120px 130px auto;gap:12px;align-items:center;background:#fff;border:1px solid #ECE6DA;border-radius:12px;padding:11px 12px 11px 16px;cursor:pointer;transition:box-shadow .15s,transform .05s;}
@@ -212,7 +215,7 @@
   .o-note{margin-top:3px;font-size:11.5px;color:#7a3d12;font-weight:600;}
   .o-amt{text-align:right;} .o-amt b{font-size:14.5px;color:var(--bleu);} .o-amt .muted{font-size:11.5px;}
   .o-st{display:flex;flex-direction:column;align-items:flex-start;gap:3px;}
-  .opill{display:inline-block;font-size:11.5px;font-weight:800;color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff);border-radius:20px;padding:3px 10px;white-space:nowrap;}
+  .opill{display:inline-block;font-size:11.5px;font-weight:800;color:color-mix(in srgb,var(--c) 72%,#000);background:color-mix(in srgb,var(--c) 12%,#fff);border-radius:20px;padding:3px 10px;white-space:nowrap;}
   .o-act{display:flex;gap:6px;align-items:center;justify-content:flex-end;}
   .och{display:inline-block;font-size:10.5px;font-weight:800;border-radius:6px;padding:1px 7px;vertical-align:1px;margin-right:4px;}
   .och-web{background:#FFF0E8;color:var(--terra);} .och-staff{background:#EAF0F7;color:var(--bleu);} .och-comptoir{background:#E7F1EA;color:var(--vert);}
@@ -245,7 +248,7 @@
   .ca:hover{box-shadow:0 6px 16px rgba(15,42,74,.1);} .ca:active{transform:scale(.98);}
   .ca span{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:var(--creme);margin-bottom:4px;}
   .ca b{font-size:15px;} .ca i{font-style:normal;font-size:12px;color:var(--gris);}
-  .ca-main{background:var(--terra);border-color:var(--terra);color:#fff;} .ca-main span{background:rgba(255,255,255,.18);} .ca-main i{color:rgba(255,255,255,.85);} .ca-main b{font-size:18px;}
+  .ca-main{background:var(--terra);border-color:var(--terra);color:#fff;} .ca-main span{background:rgba(255,255,255,.18);} .ca-main i{color:#fff;} .ca-main b{font-size:18px;}
   .cash-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px;}
   .ck{background:#fff;border-radius:12px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,0,0,.05);} .ck .l{font-size:11.5px;color:var(--gris);font-weight:600;text-transform:uppercase;letter-spacing:.3px;}
   .ck .v{font-size:19px;font-weight:900;color:var(--bleu);margin-top:3px;} .ck .s{font-size:11.5px;color:var(--gris);} .ck-main{background:var(--bleu);} .ck-main .l,.ck-main .s{color:rgba(255,255,255,.75);} .ck-main .v{color:#fff;font-size:22px;}
@@ -411,6 +414,201 @@ table tbody tr:hover, table tr:hover td { background: rgba(245,241,232,.55); }
 /* Sélection de texte à la marque */
 ::selection { background: rgba(200,94,45,.25); }
 
+
+/*DARK-START*/
+@media screen{html[data-theme="dark"]{color-scheme:dark;--creme:#12161C;--anthra:#E7E3DA;--gris:#A3A39C;--blanc:#1B2129}html[data-theme="dark"] body{background:#12161C;color:#E7E3DA}html[data-theme="dark"] h2{color:#A9C4E6}html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{color:#E7E3DA;border-color:#3A4350}html[data-theme="dark"] ::placeholder{color:#8A8F96}html[data-theme="dark"]{--al-crit:#F0A0A0;--al-crit-bg:#3A2226;--al-warn:#E8C278;--al-warn-bg:#3A3020;--al-info:#A9C4E6;--al-info-bg:#1F2E42;--al-on:#12161C;--jaune-txt:#8C6A1E}html[data-theme="dark"] .opill{color:color-mix(in srgb,var(--c) 45%,#fff);background:color-mix(in srgb,var(--c) 30%,#1B2129)}html[data-theme="dark"] .pipe .pn{color:color-mix(in srgb,var(--c) 45%,#fff)}html[data-theme="dark"] table tbody tr:hover,html[data-theme="dark"] table tr:hover td{background:rgba(255,255,255,.06)}html[data-theme="dark"] .prod-fav{background:rgba(27,33,41,.88);color:#D9D4CA}html[data-theme="dark"] img:not([src$=".svg"]){filter:brightness(.92)}
+html[data-theme="dark"] body{background:#373D45;color:#F1F1F1}
+html[data-theme="dark"] .hsearch input{background:#1B2129;color:#F1F1F1}
+html[data-theme="dark"] .hsearch-results{background:#1B2129}
+html[data-theme="dark"] .hsr-cat{color:#E2AB8D}
+html[data-theme="dark"] .hsr-item{border-bottom:1px solid #333B47;color:#F1F1F1}
+html[data-theme="dark"] .hsr-item:hover{background:#373D45}
+html[data-theme="dark"] .hsr-item b{color:#8DB4E2}
+html[data-theme="dark"] .hsr-empty{color:#C8C8C4}
+html[data-theme="dark"] h2{color:#8DB4E2}
+html[data-theme="dark"] h3{color:#E2AB8D}
+html[data-theme="dark"] .card{background:#1B2129}
+html[data-theme="dark"] .nav-card .l{color:#E2AB8D}
+html[data-theme="dark"] .chat-layout{border:1px solid #333B47;background:#1B2129}
+html[data-theme="dark"] .chat-list{border-right:1px solid #333B47;background:#383E47}
+html[data-theme="dark"] .thread-item{border-bottom:1px solid #333B47}
+html[data-theme="dark"] .thread-item:hover{background:#38321F}
+html[data-theme="dark"] .thread-item.active{background:#363D46}
+html[data-theme="dark"] .card .v{color:#8DB4E2}
+html[data-theme="dark"] .card .l{color:#C8C8C4}
+html[data-theme="dark"] .card .delta.up{color:#9BD4AA}
+html[data-theme="dark"] .card .delta.down{color:#D99696}
+html[data-theme="dark"] .card .delta.flat{color:#C8C8C4}
+html[data-theme="dark"] .segchip.inactif{background:#5C6168}
+html[data-theme="dark"] .card.t .v{color:#E2AB8D}
+html[data-theme="dark"] .card.g .v{color:#9BD4AA}
+html[data-theme="dark"] .card.r .v{color:#D99696}
+html[data-theme="dark"] .panel{background:#1B2129}
+html[data-theme="dark"] td{border-bottom:1px solid #333B47}
+html[data-theme="dark"] tr:nth-child(even) td{background:#383E46}
+html[data-theme="dark"] .btn.ghost{background:#3A311C;color:#8DB4E2}
+html[data-theme="dark"] label{color:#8DB4E2}
+html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{border:1.5px solid #333B47;background:#1B2129}
+html[data-theme="dark"] .badge.pending{background:#5C6168}
+html[data-theme="dark"] .badge.emp{background:#5C6168}
+html[data-theme="dark"] .alertbox{background:#3B281C}
+html[data-theme="dark"] .infobox{background:#363D47}
+html[data-theme="dark"] .empty{color:#C8C8C4}
+html[data-theme="dark"] .del{color:#D99696}
+html[data-theme="dark"] .total{color:#8DB4E2}
+html[data-theme="dark"] .muted{color:#C8C8C4}
+html[data-theme="dark"] .rectoolbar{background:#1B2129;border:1px solid #333B47}
+html[data-theme="dark"] .recback{background:#3A311C;color:#8DB4E2}
+html[data-theme="dark"] .recback:hover{background:#39311E}
+html[data-theme="dark"] .rectitle-main{color:#8DB4E2}
+html[data-theme="dark"] .rectitle-sub{color:#C8C8C4}
+html[data-theme="dark"] .recstatus{background:#5C6168}
+html[data-theme="dark"] .reclink{color:#8DB4E2;border:1px solid #333B47}
+html[data-theme="dark"] .reclink:hover{background:#373D45}
+html[data-theme="dark"] .reccard{background:#1B2129;border:1px solid #333B47}
+html[data-theme="dark"] .reccard-h{background:#3B321C;color:#8DB4E2}
+html[data-theme="dark"] .reccard-h .chev{color:#E2AB8D}
+html[data-theme="dark"] .reclbl{color:#C8C8C4}
+html[data-theme="dark"] .recval{color:#F1F1F1}
+html[data-theme="dark"] .recsum{background:#1B2129;border:1px solid #333B47}
+html[data-theme="dark"] .recsum-row{border-bottom:1px solid #333B47}
+html[data-theme="dark"] .recsum-row .k{color:#C8C8C4}
+html[data-theme="dark"] .recsum-row .val{color:#F1F1F1}
+html[data-theme="dark"] .recsum-row.total .val{color:#8DB4E2}
+html[data-theme="dark"] .recsum-row.due .val{color:#E2AB8D}
+html[data-theme="dark"] .recsum-row.paid .val{color:#9BD4AA}
+html[data-theme="dark"] .searchwrap input{border:2px solid #333B47}
+html[data-theme="dark"] .perms label{color:#F1F1F1}
+html[data-theme="dark"] .login{background:#1B2129}
+html[data-theme="dark"] .login .wordmark{color:#8DB4E2}
+html[data-theme="dark"] .login .sub{color:#C8C8C4}
+html[data-theme="dark"] .modal{background:#1B2129}
+html[data-theme="dark"] .rp-brand{color:#E2AB8D}
+html[data-theme="dark"] .rp-brand span{color:#C8C8C4}
+html[data-theme="dark"] .rp-pages{border-bottom:2px solid #333B47}
+html[data-theme="dark"] .rp-pages button{color:#C8C8C4}
+html[data-theme="dark"] .rp-pages button.on{color:#8DB4E2}
+html[data-theme="dark"] .rp-kpi{background:#1B2129;border:1px solid #333B47}
+html[data-theme="dark"] .rp-kl{color:#C8C8C4}
+html[data-theme="dark"] .rp-kv{color:#8DB4E2}
+html[data-theme="dark"] .rp-ks{color:#C8C8C4}
+html[data-theme="dark"] .rp-d.up{color:#90DFAC;background:#1D3A25}
+html[data-theme="dark"] .rp-d.down{color:#D99696;background:#3B1C1C}
+html[data-theme="dark"] .rp-d.neu{color:#C7C7C7;background:#372F20}
+html[data-theme="dark"] .rp-card{background:#1B2129;border:1px solid #333B47}
+html[data-theme="dark"] .rp-ct{color:#8DB4E2}
+html[data-theme="dark"] .rp-cs{color:#C8C8C4}
+html[data-theme="dark"] .rp-bar i{background:#1C2A3B}
+html[data-theme="dark"] .rp-nav{background:#1B2129;color:#8DB4E2}
+html[data-theme="dark"] .rp-slide{background:#1B2129}
+html[data-theme="dark"] .rp-slide-h{color:#C7C7C7}
+html[data-theme="dark"] .rp-slide-h b{color:#8DB4E2}
+html[data-theme="dark"] .pipe{background:#1B2129;border:1px solid #333B47}
+html[data-theme="dark"] .pipe .pl{color:#8DB4E2}
+html[data-theme="dark"] .pipe .ps{color:#C8C8C4}
+html[data-theme="dark"] .orow{background:#1B2129;border:1px solid #333B47}
+html[data-theme="dark"] .orow.hl{background:#3B311C}
+html[data-theme="dark"] .o-id b{color:#8DB4E2}
+html[data-theme="dark"] .o-cli b{color:#ECECEC}
+html[data-theme="dark"] .o-items{color:#D0D0D0}
+html[data-theme="dark"] .o-note{color:#E2B08D}
+html[data-theme="dark"] .o-amt b{color:#8DB4E2}
+html[data-theme="dark"] .och-web{background:#3B271C;color:#E2AB8D}
+html[data-theme="dark"] .och-staff{background:#363D47;color:#8DB4E2}
+html[data-theme="dark"] .och-comptoir{background:#203727;color:#9BD4AA}
+html[data-theme="dark"] .omenu>div{background:#1B2129;border:1px solid #333B47}
+html[data-theme="dark"] .omenu>div button,html[data-theme="dark"] .omenu>div a{color:#8DB4E2}
+html[data-theme="dark"] .omenu>div button:hover,html[data-theme="dark"] .omenu>div a:hover{background:#373D45}
+html[data-theme="dark"] .ln-h{color:#C8C8C4}
+html[data-theme="dark"] .oempty{background:#1B2129;border:1px dashed #333B47;color:#C8C8C4}
+html[data-theme="dark"] .cash2 .cash-head{background:#1B2129}
+html[data-theme="dark"] .cash2 .ch-state b{color:#8DB4E2}
+html[data-theme="dark"] .cash2 .ch-ico{background:#373D45;color:#8DB4E2}
+html[data-theme="dark"] .cash2 .open .ch-ico{background:#203727;color:#9BD4AA}
+html[data-theme="dark"] .ca{background:#1B2129;border:1px solid #333B47;color:#8DB4E2}
+html[data-theme="dark"] .ca span{background:#373D45}
+html[data-theme="dark"] .ca i{color:#C8C8C4}
+html[data-theme="dark"] .ck{background:#1B2129}
+html[data-theme="dark"] .ck .l{color:#C8C8C4}
+html[data-theme="dark"] .ck .v{color:#8DB4E2}
+html[data-theme="dark"] .ck .s{color:#C8C8C4}
+html[data-theme="dark"] .c2-find{background:#1B2129;color:#8DB4E2}
+html[data-theme="dark"] .c2-search{background:#1B2129;border:1px solid #333B47;color:#C8C8C4}
+html[data-theme="dark"] .c2-row{border:1px solid #333B47}
+html[data-theme="dark"] .c2-row:hover{background:#383E46}
+html[data-theme="dark"] .c2-amt b{color:#E2AB8D}
+html[data-theme="dark"] .seg{background:#373D45}
+html[data-theme="dark"] .seg button{color:#C8C8C4}
+html[data-theme="dark"] .seg button.on{background:#1B2129;color:#8DB4E2}
+html[data-theme="dark"] .c2-j{border-bottom:1px solid #333B47}
+html[data-theme="dark"] .c2-jt{color:#8DB4E2}
+html[data-theme="dark"] .c2-j.in .c2-ja{color:#9BD4AA}
+html[data-theme="dark"] .c2-j.out .c2-ja{color:#D99696}
+html[data-theme="dark"] .pos-fams button{border:1px solid #333B47;background:#1B2129;color:#8DB4E2}
+html[data-theme="dark"] .pt{background:#1B2129;border:1px solid #333B47}
+html[data-theme="dark"] .pt.in{background:#3B281C}
+html[data-theme="dark"] .pt-n{color:#8DB4E2}
+html[data-theme="dark"] .pt-p{color:#E2AB8D}
+html[data-theme="dark"] .pt-s{color:#C8C8C4}
+html[data-theme="dark"] .pos-r{background:#373D45}
+html[data-theme="dark"] .pos-cart{background:#1B2129}
+html[data-theme="dark"] .pc{border-bottom:1px solid #333B47}
+html[data-theme="dark"] .pc-n{color:#8DB4E2}
+html[data-theme="dark"] .pc .qty button{border:1px solid #333B47;background:#1B2129}
+html[data-theme="dark"] .pos-tot span{color:#8DB4E2}
+html[data-theme="dark"] .pos-tot b{color:#8DB4E2}
+html[data-theme="dark"] .pm{border:1px solid #333B47;background:#1B2129;color:#8DB4E2}
+html[data-theme="dark"] .chg-out span{color:#C8C8C4}
+html[data-theme="dark"] .pay-sum{background:#373D45}
+html[data-theme="dark"] .chip{border:1px solid #333B47;background:#1B2129;color:#8DB4E2}
+html[data-theme="dark"] .billet label{color:#C8C8C4}
+html[data-theme="dark"] .clo-sum{background:#373D45}
+html[data-theme="dark"] .clo-sum .tot{border-top:1px solid #333B47}
+html[data-theme="dark"] .clo-sum .tot b{color:#8DB4E2}
+html[data-theme="dark"] .chg-big{background:#3B2F1C;color:#E2B08D}
+@media (max-width:820px){html[data-theme="dark"] .pos-bar:disabled{background:#5C6168}}
+html[data-theme="dark"] .x{color:#C8C8C4}
+html[data-theme="dark"] .mg-app{background:#373D45}
+html[data-theme="dark"] .mg-tile{background:#1B2129}
+html[data-theme="dark"] .mg-tile .mg-tile-ic{background:#373D45;color:#E2AB8D}
+html[data-theme="dark"] .mg-tile .mg-tile-lab{color:#8DB4E2}
+html[data-theme="dark"] .mg-tabs{background:#1B2129;border-top:1px solid #333B47}
+html[data-theme="dark"] .mg-tabs button{color:#C8C8C4}
+html[data-theme="dark"] .mg-tabs button.active{color:#E2AB8D}
+html[data-theme="dark"] .mg-sheet{background:#373D45}
+html[data-theme="dark"] .mg-x{color:#C8C8C4}
+html[data-theme="dark"] .mg-sheet-sec{color:#C8C8C4}
+html[data-theme="dark"] .mg-sheet-item{background:#1B2129;color:#8DB4E2}
+html[data-theme="dark"] .mg-sheet-item .mgsi-ic{color:#E2AB8D}
+html[data-theme="dark"] .mg-sheet-item:active{background:#3A311C}
+html[data-theme="dark"] [style*="background:#EFEAdd"]{background:#3B321C!important}
+html[data-theme="dark"] [style*="background:#F5F1E8"]{background:#373D45!important}
+html[data-theme="dark"] [style*="background:#FBE9E9"]{background:#3B1C1C!important}
+html[data-theme="dark"] [style*="background:#FFF3E0"]{background:#3B2F1C!important}
+html[data-theme="dark"] [style*="background:#FFF7E6"]{background:#3B311C!important}
+html[data-theme="dark"] [style*="background:#ddd"]{background:#2B2B2B!important}
+html[data-theme="dark"] [style*="background:#eef2f7"]{background:#363D47!important}
+html[data-theme="dark"] [style*="background:#f0d9d9"]{background:#3B1C1C!important}
+html[data-theme="dark"] [style*="background:#fce8e8"]{background:#3B1C1C!important}
+html[data-theme="dark"] [style*="background:#fff"]{background:#1B2129!important}
+html[data-theme="dark"] [style*="background:var(--creme)"]{background:#373D45!important}
+html[data-theme="dark"] [style*="color:#000"]{color:#FFFFFF!important}
+html[data-theme="dark"] [style*="color:#0F2A4A"]{color:#8DB4E2!important}
+html[data-theme="dark"] [style*="color:#1A1A1A"]{color:#F1F1F1!important}
+html[data-theme="dark"] [style*="color:#2E6B3E"]{color:#9BD4AA!important}
+html[data-theme="dark"] [style*="color:#444"]{color:#DADADA!important}
+html[data-theme="dark"] [style*="color:#555"]{color:#D0D0D0!important}
+html[data-theme="dark"] [style*="color:#666"]{color:#C7C7C7!important}
+html[data-theme="dark"] [style*="color:#6B6B64"]{color:#C8C8C4!important}
+html[data-theme="dark"] [style*="color:#A33B3B"]{color:#D99696!important}
+html[data-theme="dark"] [style*="color:#AD4F1D"]{color:#E2AB8D!important}
+html[data-theme="dark"] [style*="color:var(--anthra)"]{color:#F1F1F1!important}
+html[data-theme="dark"] [style*="color:var(--bleu)"]{color:#8DB4E2!important}
+html[data-theme="dark"] [style*="color:var(--rouge)"]{color:#D99696!important}
+html[data-theme="dark"] [style*="color:var(--terra)"]{color:#E2AB8D!important}
+html[data-theme="dark"] [style*="color:var(--vert)"]{color:#9BD4AA!important}
+}
+/*DARK-END*/
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
@@ -424,9 +622,34 @@ table tbody tr:hover, table tr:hover td { background: rgba(245,241,232,.55); }
      -> Vos applications -> Configuration du SDK -> "Configuration").
      Tant que les cles ne sont pas remplies, l'application fonctionne
      en local sur cet appareil uniquement. -->
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* Pré-production (A-15) : ?env=preprod → même application, mais base et comptes SIMULÉS dans ce navigateur.
+   Aucune lecture ni écriture sur la base réelle. Sortie : ?env=prod ou bouton du bandeau. */
+(function(){
+  var q = location.search;
+  try{ if(/[?&]env=preprod\b/.test(q)) sessionStorage.setItem("distrivia-env","preprod");
+       if(/[?&]env=prod\b/.test(q)) sessionStorage.removeItem("distrivia-env"); }catch(e){}
+  var pre = false; try{ pre = sessionStorage.getItem("distrivia-env")==="preprod"; }catch(e){}
+  window.DISTRIVIA_PREPROD = pre;
+  if(pre){ document.write('<script src="tests/fakefb.js"><\/script>'); }
+  else { ["app","auth","firestore"].forEach(function(m){ document.write('<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-'+m+'-compat.js"><\/script>'); }); }
+})();
+</script>
+<script>
+if(window.DISTRIVIA_PREPROD && window.firebase){
+  /* comptes de test : le premier essai de connexion crée le compte simulé */
+  (function(){ var A = firebase.auth(); var si = A.signInWithEmailAndPassword.bind(A);
+    A.signInWithEmailAndPassword = async function(e,p){ try{ return await si(e,p); }catch(x){ if(x && /user-not-found|invalid-credential/.test(x.code||"")){ try{ await A.createUserWithEmailAndPassword(e,p); }catch(y){ throw x; } return si(e,p); } throw x; } };
+  })();
+  document.addEventListener("DOMContentLoaded", function(){
+    var b = document.createElement("div"); b.id = "preprod-banner"; b.setAttribute("role","status");
+    b.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#8C6A1E;color:#fff;font:700 12.5px/1.3 system-ui,sans-serif;padding:7px 12px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap";
+    b.innerHTML = 'PRÉ-PRODUCTION — base de test sur cet appareil, rien n\'est envoyé à la base réelle. <a href="?env=prod" style="color:#fff;text-decoration:underline">Quitter</a> <a href="#" id="preprod-reset" style="color:#fff;text-decoration:underline">Vider la base de test</a>';
+    document.body.appendChild(b);
+    document.getElementById("preprod-reset").onclick = function(ev){ ev.preventDefault(); try{ localStorage.removeItem("__fakefs__"); localStorage.removeItem("__fakeauth__"); indexedDB.deleteDatabase("distrivia-gestion-preprod"); Object.keys(localStorage).filter(function(k){return k.indexOf("distrivia-erp-preprod")===0;}).forEach(function(k){localStorage.removeItem(k);}); }catch(e){} location.reload(); };
+  });
+}
+</script>
 <script>
 /* >>> 1. COLLEZ VOTRE firebaseConfig ENTRE LES ACCOLADES <<< */
 const firebaseConfig = {
@@ -712,7 +935,7 @@ const COA = [
   ["445","TVA déductible","actif"],
 ];
 const JOURNALS = { VE:"Ventes", AC:"Achats", BQ:"Banque", CA:"Caisse", OD:"Opérations diverses" };
-const KEY = "distrivia-erp-v1";
+const KEY = window.DISTRIVIA_PREPROD ? "distrivia-erp-preprod" : "distrivia-erp-v1";
 const KEY_SESSION = "distrivia-session";
 
 /* ================== STOCKAGE ADAPTATIF ==================
@@ -756,7 +979,7 @@ const localStore = (() => {
   const BIG = new Set([KEY+"-cache", KEY+"-pending"]);
   let dbp = null;
   const open = ()=> dbp || (dbp = new Promise((res, rej)=>{
-    try{ const r = indexedDB.open("distrivia-gestion", 1);
+    try{ const r = indexedDB.open(window.DISTRIVIA_PREPROD ? "distrivia-gestion-preprod" : "distrivia-gestion", 1);
       r.onupgradeneeded = ()=>{ r.result.createObjectStore("kv"); };
       r.onsuccess = ()=>res(r.result); r.onerror = ()=>rej(r.error); }catch(e){ rej(e); } }));
   const tx = (mode, fn)=> open().then(db=>new Promise((res, rej)=>{ const t=db.transaction("kv", mode); const st=t.objectStore("kv"); const q=fn(st); t.oncomplete=()=>res(q&&q.result); t.onerror=()=>rej(t.error); }));
@@ -1040,20 +1263,20 @@ function distriviaAlerts(st, todayStr){
   return out.sort((a,b)=>rank[a.lvl]-rank[b.lvl]);
 }
 
-const ALVL = { crit:{l:"Critique", c:"var(--rouge)", bg:"#FBEBEB"}, warn:{l:"À surveiller", c:"#B7791F", bg:"#FFF6E5"}, info:{l:"Information", c:"var(--bleu)", bg:"#E7F1FB"} };
+const ALVL = { crit:{l:"Critique", c:"var(--al-crit)", bg:"var(--al-crit-bg)"}, warn:{l:"À surveiller", c:"var(--al-warn)", bg:"var(--al-warn-bg)"}, info:{l:"Information", c:"var(--al-info)", bg:"var(--al-info-bg)"} };
 let _alertsCache = { at:0, list:[] };
 function currentAlerts(){ if(Date.now()-_alertsCache.at > 300){ _alertsCache = { at:Date.now(), list:distriviaAlerts(S, today()) }; } return _alertsCache.list; }
 function alertItemHTML(a, i){
   const L=ALVL[a.lvl];
   return `<div class="al-item" data-alert="${i}" tabindex="0" role="button" style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:${L.bg};margin-bottom:8px;cursor:pointer">
-    <span style="flex:0 0 auto;font-size:10.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#fff;background:${L.c};border-radius:6px;padding:3px 7px;margin-top:1px">${esc(a.cat)}</span>
+    <span style="flex:0 0 auto;font-size:10.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--al-on);background:${L.c};border-radius:6px;padding:3px 7px;margin-top:1px">${esc(a.cat)}</span>
     <div><div style="font-weight:700;color:var(--bleu)">${esc(a.title)}</div><div class="muted" style="font-size:12.5px;margin-top:2px">${esc(a.detail||"")}</div></div></div>`;
 }
 function alertsPanelHTML(max){
   const list=currentAlerts(); const n={crit:0,warn:0,info:0}; list.forEach(a=>n[a.lvl]++);
   if(!list.length) return `<div class="panel"><h3>Alertes intelligentes</h3><p class="muted">Aucune alerte : stock, livraisons, encaissements, prix et caisse sont dans les normes.</p></div>`;
   return `<div class="panel"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Alertes intelligentes</h3>
-    <div class="row" style="gap:6px">${n.crit?`<span class="badge" style="background:var(--rouge);color:#fff">${n.crit} critique(s)</span>`:""}${n.warn?`<span class="badge" style="background:#B7791F;color:#fff">${n.warn} à surveiller</span>`:""}${n.info?`<span class="badge" style="background:var(--bleu);color:#fff">${n.info} info</span>`:""}</div></div>
+    <div class="row" style="gap:6px">${n.crit?`<span class="badge" style="background:var(--rouge);color:#fff">${n.crit} critique(s)</span>`:""}${n.warn?`<span class="badge" style="background:#96621A;color:#fff">${n.warn} à surveiller</span>`:""}${n.info?`<span class="badge" style="background:var(--bleu);color:#fff">${n.info} info</span>`:""}</div></div>
     <div style="margin-top:10px">${list.slice(0,max||6).map(alertItemHTML).join("")}</div>
     ${list.length>(max||6)?`<button class="btn sm ghost" id="al-all">Voir les ${list.length} alertes</button>`:""}</div>`;
 }
@@ -2061,7 +2284,7 @@ async function openArchives(){
   if(FB.getArchive){ const raw=await FB.getArchive(); if(raw){ try{ arch=JSON.parse(raw);}catch(e){} } }
   arch.sort((a,b)=>(b.date||"")<(a.date||"")?-1:1);
   const rows = arch.length ? arch.map(o=>`<tr><td>${o.invoiceNum||o.num||o.id}</td><td>${o.date?frDate(o.date):""}</td><td>${esc(o.clientName||clientName(o.clientId)||"")}</td><td class="num">${fmt(orderTotal(o))}</td></tr>`).join("")
-    : `<tr><td colspan="4" style="text-align:center;color:#888;padding:16px">Aucune commande archivée.</td></tr>`;
+    : `<tr><td colspan="4" style="text-align:center;color:#6B6B64;padding:16px">Aucune commande archivée.</td></tr>`;
   openModal(`<h3>Commandes archivées</h3>
     <p class="muted" style="font-size:13px;margin-top:0">${arch.length} commande(s) archivée(s) (lecture seule). Elles n'apparaissent plus dans les listes ni le tableau de bord, mais restent conservées en sécurité.</p>
     <div class="tablewrap" style="max-height:50vh;overflow:auto"><table><tr><th>N°</th><th>Date</th><th>Client</th><th class="num">Total</th></tr>${rows}</table></div>
@@ -2426,6 +2649,7 @@ function chrome(content){
     </div>
     <div class="uzone"><span><b>${esc(u.name)}</b> ${u.role==="admin"?'<span class="badge admin">Admin</span>':'<span class="badge emp">Employé</span>'}</span>
     ${(()=>{ const n=currentAlerts().filter(a=>a.lvl!=="info").length; return `<button class="btn sm ghost" onclick="openAlerts()" aria-label="Alertes (${n})" title="Alertes intelligentes" style="position:relative">${mgIco("bell")}${n?`<span class="navbadge" style="position:absolute;top:-6px;right:-8px;margin:0">${n}</span>`:""}</button>`; })()}
+    ${themeBtn("btn sm ghost")}
     <button class="btn sm ghost" id="myprofile">Mon profil</button>
     <button class="btn sm ghost" id="logout">Déconnexion</button></div>
   </header>
@@ -2626,7 +2850,7 @@ function vMessages(){
 
   let chatHTML;
   if(!active){
-    chatHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#888">Sélectionnez une conversation</div>`;
+    chatHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#6B6B64">Sélectionnez une conversation</div>`;
   } else {
     const msgs = active.messages||[];
     const bubbles = msgs.length? msgs.map(m=>{
@@ -2635,7 +2859,7 @@ function vMessages(){
         <div style="max-width:72%;background:${mine?"var(--bleu)":"#fff"};color:${mine?"#fff":"#1A1A1A"};padding:9px 13px;border-radius:14px;${mine?"border-bottom-right-radius:4px":"border-bottom-left-radius:4px"};box-shadow:0 1px 3px rgba(15,42,74,.1)">
           <div style="font-size:14px;line-height:1.45;white-space:pre-wrap">${esc(m.text)}</div>
           <div style="font-size:10px;opacity:.6;text-align:right;margin-top:3px">${chatTime(m.date)}</div></div></div>`;
-    }).join("") : `<div style="text-align:center;color:#888;padding:30px">Pas encore de message.</div>`;
+    }).join("") : `<div style="text-align:center;color:#6B6B64;padding:30px">Pas encore de message.</div>`;
     chatHTML = `
       <div style="background:var(--bleu);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px;border-radius:8px 8px 0 0">
         <div style="width:36px;height:36px;border-radius:50%;background:var(--terra);display:flex;align-items:center;justify-content:center;font-weight:800">${esc((active.party_name||"?").charAt(0).toUpperCase())}</div>
@@ -2881,11 +3105,11 @@ function drawCharts(){
   const ctx1=el("ch-ca"); if(ctx1) new Chart(ctx1,{type:"bar",data:{labels:lbl,datasets:[{label:"CA",data:caM,backgroundColor:"#0F2A4A"}]},options:chartOpts()});
   // CA par famille
   const fam={}; live.filter(o=>o.delivered).forEach(o=>o.lines.forEach(l=>{const p=S.products.find(p=>p.id===l.productId); const f=p?p.family:"Autre"; fam[f]=(fam[f]||0)+l.qty*l.price;}));
-  const ctx2=el("ch-fam"); if(ctx2) new Chart(ctx2,{type:"doughnut",data:{labels:Object.keys(fam),datasets:[{data:Object.values(fam),backgroundColor:["#0F2A4A","#C85E2D","#2E6B3E","#888880","#1B3D63","#D89B6C","#5A8C6A","#A33B3B"]}]},options:{plugins:{legend:{position:"right",labels:{font:{size:10}}}}}});
+  const ctx2=el("ch-fam"); if(ctx2) new Chart(ctx2,{type:"doughnut",data:{labels:Object.keys(fam),datasets:[{data:Object.values(fam),backgroundColor:["#0F2A4A","#AD4F1D","#2E6B3E","#888880","#1B3D63","#D89B6C","#5A8C6A","#A33B3B"]}]},options:{plugins:{legend:{position:"right",labels:{font:{size:10}}}}}});
   // Top clients
   const cli={}; live.filter(o=>o.delivered).forEach(o=>{cli[o.clientId]=(cli[o.clientId]||0)+orderTotal(o);});
   const top=Object.entries(cli).sort((a,b)=>b[1]-a[1]).slice(0,5);
-  const ctx3=el("ch-cli"); if(ctx3) new Chart(ctx3,{type:"bar",data:{labels:top.map(t=>clientName(+t[0])),datasets:[{label:"CA",data:top.map(t=>t[1]),backgroundColor:"#C85E2D"}]},options:{indexAxis:"y",...chartOpts()}});
+  const ctx3=el("ch-cli"); if(ctx3) new Chart(ctx3,{type:"bar",data:{labels:top.map(t=>clientName(+t[0])),datasets:[{label:"CA",data:top.map(t=>t[1]),backgroundColor:"#AD4F1D"}]},options:{indexAxis:"y",...chartOpts()}});
   // Encaissé vs dépensé
   const enc=months.map(m=>{let s=0; live.forEach(o=>(o.payments||[]).forEach(p=>{if(monthKey(p.date)===m)s+=p.amount;})); return s;});
   const dep=months.map(m=>S.expenses.filter(e=>monthKey(e.date)===m).reduce((a,e)=>a+e.amount,0));
@@ -2925,7 +3149,7 @@ function vProducts(){
     <tr><th>Photo</th><th>Produit</th><th>Famille</th><th class="num">Coût</th><th class="num">Prix</th><th class="num">Marge</th><th class="num">Stock</th><th>État</th>${sr?"<th>Réception</th>":""}${pm?"<th></th>":""}</tr>
     ${S.products.length? S.products.map(p=>{
       const mg = p.price? Math.round((p.price-p.cost)/p.price*100):0;
-      return `<tr><td>${p.img?`<img src="${p.img}" style="width:42px;height:42px;object-fit:cover;border-radius:8px;cursor:pointer" data-pdetail="${p.id}">`:`<div style="width:42px;height:42px;border-radius:8px;background:var(--creme);display:flex;align-items:center;justify-content:center;color:#bbb;font-size:18px"></div>`}</td>
+      return `<tr><td>${p.img?`<img src="${p.img}" style="width:42px;height:42px;object-fit:cover;border-radius:8px;cursor:pointer" data-pdetail="${p.id}">`:`<div style="width:42px;height:42px;border-radius:8px;background:var(--creme);display:flex;align-items:center;justify-content:center;color:#6B6B64;font-size:18px"></div>`}</td>
       <td><b><a href="#" data-pdetail="${p.id}" style="color:var(--bleu);cursor:pointer">${esc(p.name)}</a></b></td><td class="muted">${esc(p.family)}</td>
       <td class="num">${fmt(p.cost)}</td><td class="num">${fmt(p.price)}</td><td class="num">${mg} %</td>
       <td class="num"><b>${p.stock}</b></td>
@@ -3308,7 +3532,7 @@ let ordQ = "";
 let ordLimit = 60;
 let orderFormOpen = false;
 const ORD_STAGES = {
-  validate:{ label:"À valider", color:"#C85E2D" },
+  validate:{ label:"À valider", color:"#AD4F1D" },
   deliver: { label:"À livrer",  color:"#C9962B" },
   collect: { label:"À encaisser",color:"#A33B3B" },
   done:    { label:"Terminée",  color:"#2E6B3E" },
@@ -3777,7 +4001,7 @@ function rpPage(k, X, pfx){
       ${rpChart(id("fam"), "Chiffre d'affaires par famille", "", cfgHBar(fams.map(f=>f[0]), fams.map(f=>Math.round(f[1])), RPAL[1]), Math.max(240, fams.length*30+40))}
     </div>
     <div class="rp-grid">${rpTable("Produits", "Analyse produits (classement ABC)", ["Produit","Famille","Qté","Chiffre d'affaires","Marge","Marge %","Cumul CA","Classe"],
-      pareto.map(p=>[esc(p.name), esc(p.fam), p.qty, {v:Math.round(p.ca), t:fmt(p.ca), bar:rpShare(p.ca,prods[0]?prods[0].ca:1)}, {v:Math.round(p.margin), t:fmt(p.margin)}, {v:p.ca?Math.round(p.margin/p.ca*100):0, t:(p.ca?Math.round(p.margin/p.ca*100):0)+" %"}, {v:p.cum, t:String(p.cum).replace(".",",")+" %"}, p.cum<=80?"<b style='color:var(--vert)'>A</b>":p.cum<=95?"<b style='color:#B57F00'>B</b>":"<b style='color:#888'>C</b>"]),
+      pareto.map(p=>[esc(p.name), esc(p.fam), p.qty, {v:Math.round(p.ca), t:fmt(p.ca), bar:rpShare(p.ca,prods[0]?prods[0].ca:1)}, {v:Math.round(p.margin), t:fmt(p.margin)}, {v:p.ca?Math.round(p.margin/p.ca*100):0, t:(p.ca?Math.round(p.margin/p.ca*100):0)+" %"}, {v:p.cum, t:String(p.cum).replace(".",",")+" %"}, p.cum<=80?"<b style='color:var(--vert)'>A</b>":p.cum<=95?"<b style='color:#B57F00'>B</b>":"<b style='color:#6B6B64'>C</b>"]),
       { num:[2,3,4,5,6], wide:true, max:40, sub:"A = 80 % du CA · B = 15 % suivants · C = le reste" })}</div>`;
   }
   if(k==="clients"){
@@ -3932,10 +4156,27 @@ function vReports(){
     ${repPresent?`<div class="rp-nav"><button class="btn ghost" id="rp-prev" ${idx<=0?"disabled":""}>‹ ${idx>0?RP_PAGES[idx-1][1]:""}</button><span>${idx+1} / ${RP_PAGES.length}</span><button class="btn b" id="rp-next" ${idx>=RP_PAGES.length-1?"disabled":""}>${idx<RP_PAGES.length-1?RP_PAGES[idx+1][1]:""} ›</button></div>`:""}
   </div>`;
 }
+
+/* ===== Thème clair / sombre (A-16) ===== */
+const THEME_LABELS = { auto:"Thème : automatique", dark:"Thème : sombre", light:"Thème : clair" };
+function themeMode(){ try{ return localStorage.getItem("distrivia-theme")||"auto"; }catch(e){ return "auto"; } }
+function themeIsDark(){ const m=themeMode(); return m==="dark" || (m==="auto" && !!(window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches)); }
+function applyTheme(){
+  const dark = themeIsDark();
+  document.documentElement.setAttribute("data-theme", dark?"dark":"light");
+  try{ if(window.Chart && Chart.defaults){ Chart.defaults.color = dark?"#C9CDD3":"#666"; Chart.defaults.borderColor = dark?"rgba(255,255,255,.12)":"rgba(0,0,0,.1)"; } }catch(e){}
+  document.querySelectorAll("[data-themebtn]").forEach(b=>{ b.title=THEME_LABELS[themeMode()]; b.setAttribute("aria-label", THEME_LABELS[themeMode()]); b.innerHTML=themeIco(); });
+}
+function themeIco(){ const m=themeMode(); const p = m==="dark" ? '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>' : m==="light" ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>' : '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>';
+  return `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`; }
+function themeBtn(cls){ return `<button class="${cls}" data-themebtn onclick="cycleTheme()" title="${THEME_LABELS[themeMode()]}" aria-label="${THEME_LABELS[themeMode()]}">${themeIco()}</button>`; }
+function cycleTheme(){ const order=["auto","dark","light"]; const n=order[(order.indexOf(themeMode())+1)%3]; try{ localStorage.setItem("distrivia-theme", n); }catch(e){} applyTheme(); if(typeof toast==="function") toast(THEME_LABELS[n]); if(typeof render==="function") try{ render(); }catch(e){} }
+try{ applyTheme(); }catch(e){}
+try{ if(window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", ()=>{ if(themeMode()==="auto"){ applyTheme(); try{ render(); }catch(e){} } }); }catch(e){}
 function drawRepCharts(scope){
   if(typeof Chart==="undefined") return;
   repCharts.forEach(c=>{ try{ c.destroy(); }catch(e){} }); repCharts=[];
-  Chart.defaults.font.family = "Inter, 'Segoe UI', Arial, sans-serif";
+  Chart.defaults.font.family = "Inter, 'Segoe UI', Arial, sans-serif"; applyTheme();
   repSpecs.forEach(s=>{ const cv=(scope||document).querySelector("#"+CSS.escape(s.id)); if(cv){ try{ repCharts.push(new Chart(cv, s.cfg)); }catch(e){ console.warn("chart", s.id, e); } } });
 }
 function bindReports(){
@@ -3960,7 +4201,7 @@ function repExportPDF(){
   document.body.appendChild(holder);
   repAnim=false; repSpecs=[]; repTables=[];
   const co=(S.settings&&S.settings.company)||{};
-  holder.innerHTML = `<section class="rp-slide rp-cover"><div class="rp-brand" style="font-size:34px;color:#fff">DISTRIVIA</div><div style="height:4px;width:90px;background:#C85E2D;margin:10px 0 18px"></div>
+  holder.innerHTML = `<section class="rp-slide rp-cover"><div class="rp-brand" style="font-size:34px;color:#fff">DISTRIVIA</div><div style="height:4px;width:90px;background:#AD4F1D;margin:10px 0 18px"></div>
       <div style="font-size:26px;font-weight:800">Rapport d'activité</div><div style="font-size:16px;margin-top:8px;opacity:.85">${frDate(repFrom)} → ${frDate(repTo)}</div>
       <div style="font-size:12px;margin-top:40px;opacity:.7">Comparé à la période du ${frDate(X.P.from)} au ${frDate(X.P.to)} · édité le ${frDate(today())} par ${esc(me().name)}${co.name?" · "+esc(co.name):""}</div></section>`
     + RP_PAGES.map(([k,l],i)=>`<section class="rp-slide"><div class="rp-slide-h"><span class="rp-brand">DISTRIVIA</span><b>${l}</b><span>${frDate(repFrom)} → ${frDate(repTo)} · ${i+2}/${RP_PAGES.length+1}</span></div>${rpPage(k, X, "pdf")}</section>`).join("");
@@ -4184,7 +4425,7 @@ function bindReportsOld(){
     const area=el("rep-area"); if(!area) return;
     let pa=document.getElementById("printarea"); const hadContent=pa?pa.innerHTML:null;
     if(!pa){ pa=document.createElement("div"); pa.id="printarea"; document.body.appendChild(pa); }
-    pa.innerHTML=`<div style="font-family:Montserrat,sans-serif;font-weight:700;letter-spacing:.2em;font-size:18px;color:#0F2A4A">DISTRIVIA</div><div style="height:3px;width:56px;background:#C85E2D;margin:4px 0 12px"></div>`+area.innerHTML;
+    pa.innerHTML=`<div style="font-family:Montserrat,sans-serif;font-weight:700;letter-spacing:.2em;font-size:18px;color:#0F2A4A">DISTRIVIA</div><div style="height:3px;width:56px;background:#AD4F1D;margin:4px 0 12px"></div>`+area.innerHTML;
     window.print();
     setTimeout(()=>{ if(hadContent!==null) pa.innerHTML=hadContent; else pa.remove(); }, 400);
   };
@@ -4216,7 +4457,7 @@ function vSettings(){
     <div style="margin-top:8px"><label>Slogan / description (portail, pied de page)</label><input id="co-slogan" value="${esc(co.slogan||"")}" placeholder="Le premier réseau de distribution…"></div>
     <div style="margin-top:10px"><label>Logo (optionnel)</label>
       <div class="row" style="align-items:center;gap:12px">
-        <div id="co-logo-preview" style="width:64px;height:64px;border-radius:10px;border:1px solid #eee;background:var(--creme);display:flex;align-items:center;justify-content:center;overflow:hidden">${co.logo?`<img src="${co.logo}" style="width:100%;height:100%;object-fit:contain">`:'<span style="color:#bbb;font-size:22px">D</span>'}</div>
+        <div id="co-logo-preview" style="width:64px;height:64px;border-radius:10px;border:1px solid #eee;background:var(--creme);display:flex;align-items:center;justify-content:center;overflow:hidden">${co.logo?`<img src="${co.logo}" style="width:100%;height:100%;object-fit:contain">`:'<span style="color:#6B6B64;font-size:22px">D</span>'}</div>
         <input type="file" id="co-logo" accept="image/*" style="font-size:13px">
         ${co.logo?`<button class="btn sm ghost" id="co-logo-remove">Retirer</button>`:""}
       </div>
@@ -5090,7 +5331,7 @@ function openClaimThread(id){
   const replies = c.replies||[];
   const thread = `
     <div style="background:#F5F1E8;border-radius:8px;padding:10px;margin:4px 0">
-      <div style="font-size:11px;color:#888">${esc(c.author_name||"Client")} · ${(c.created||"").slice(0,16).replace("T"," ")}</div>
+      <div style="font-size:11px;color:#6B6B64">${esc(c.author_name||"Client")} · ${(c.created||"").slice(0,16).replace("T"," ")}</div>
       <div style="margin-top:3px">${esc(c.message||"")}</div>
     </div>
     ${replies.map(r=>`<div style="background:${r.from==="DISTRIVIA"?"#0F2A4A":"#F5F1E8"};color:${r.from==="DISTRIVIA"?"#fff":"#1A1A1A"};border-radius:8px;padding:10px;margin:4px 0;${r.from==="DISTRIVIA"?"margin-left:30px":"margin-right:30px"}">
@@ -5156,9 +5397,9 @@ function openProfile(){
 
 /* ================== REÇUS ================== */
 function receiptHeader(){
-  return `<div style="text-align:center;border-bottom:2px solid #C85E2D;padding-bottom:8px;margin-bottom:10px">
+  return `<div style="text-align:center;border-bottom:2px solid #AD4F1D;padding-bottom:8px;margin-bottom:10px">
     <div style="font-weight:800;letter-spacing:4px;font-size:20px;color:#0F2A4A">DISTRIVIA</div>
-    <div style="font-size:9px;letter-spacing:3px;color:#888">DISTRIBUTION GROUP</div>
+    <div style="font-size:9px;letter-spacing:3px;color:#6B6B64">DISTRIBUTION GROUP</div>
     <div style="font-size:11px;color:#555;margin-top:4px">Dakar · Sénégal · contact@distrivia.sn · +221 77 527 82 24</div></div>`;
 }
 function printHTML(inner){
@@ -5977,7 +6218,7 @@ function orderReceiptHTML(o){
     <div style="display:flex;justify-content:space-between"><b>Bon de commande</b><b style="color:#0F2A4A">${esc(o.num)}</b></div>
     <div style="font-size:12px;color:#555;margin:6px 0">Date : ${o.date} · Paiement : ${o.payMode==="credit"?"Crédit":"Comptant"} · Statut : ${o.status==="cancelled"?"ANNULÉE":o.status}</div>
     <div style="font-size:12px;margin-bottom:8px"><b>Client :</b> ${esc(c.name||"")}${c.matricule?" ("+esc(c.matricule)+")":""}${c.phone?" · "+esc(c.phone):""}${c.zone?" · "+esc(c.zone):""}</div>
-    ${qrDataURL(orderTrackURL(o))?`<div style="text-align:center;margin:6px 0"><img src="${qrDataURL(orderTrackURL(o),3)}" width="78" height="78" alt="QR"><div style="font-size:9px;color:#888">Scan agent : ouvrir la commande</div></div>`:""}
+    ${qrDataURL(orderTrackURL(o))?`<div style="text-align:center;margin:6px 0"><img src="${qrDataURL(orderTrackURL(o),3)}" width="78" height="78" alt="QR"><div style="font-size:9px;color:#6B6B64">Scan agent : ouvrir la commande</div></div>`:""}
     <table style="width:100%;border-collapse:collapse;font-size:12px"><tr style="background:#0F2A4A;color:#fff">
       <th style="padding:5px 6px;text-align:left">Produit</th><th style="padding:5px 6px;text-align:right">Qté</th><th style="padding:5px 6px;text-align:right">P.U.</th><th style="padding:5px 6px;text-align:right">Total</th></tr>
       ${rows}</table>
@@ -5987,7 +6228,7 @@ function orderReceiptHTML(o){
     <div style="text-align:right;margin-top:8px;font-size:15px;font-weight:800;color:#0F2A4A">TOTAL ${orderTVA(o)>0?"TTC":""} : ${fmt(orderTotal(o))}</div>
     <div style="text-align:right;font-size:12px;color:#555">Payé : ${fmt(orderPaid(o))} · Reste dû : ${fmt(orderDue(o))}</div>
     <div style="margin-top:6px">${pays}</div>
-    <div style="margin-top:16px;text-align:center;font-size:11px;color:#888;border-top:1px solid #eee;padding-top:8px">Merci de votre confiance — DISTRIVIA · Livraison 48 h sur Dakar</div>
+    <div style="margin-top:16px;text-align:center;font-size:11px;color:#6B6B64;border-top:1px solid #eee;padding-top:8px">Merci de votre confiance — DISTRIVIA · Livraison 48 h sur Dakar</div>
   </div>`;
 }
 function assignInvoiceNum(o){
@@ -6010,24 +6251,24 @@ function invoiceHTML(o){
       <td style="padding:8px 10px;border-bottom:1px solid #eee;text-align:right">${fmt(lineHT)}</td></tr>`;
   }).join("");
   return `<div style="max-width:720px;margin:0 auto;font-family:Arial,Helvetica,sans-serif;color:#1A1A1A;font-size:13px;padding:10px">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #C85E2D;padding-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #AD4F1D;padding-bottom:14px">
       <div>
         <div style="font-weight:800;letter-spacing:5px;font-size:26px;color:#0F2A4A">DISTRIVIA</div>
-        <div style="width:60px;height:3px;background:#C85E2D;margin:3px 0"></div>
-        <div style="font-size:9px;letter-spacing:3px;color:#888">DISTRIBUTION GROUP</div>
+        <div style="width:60px;height:3px;background:#AD4F1D;margin:3px 0"></div>
+        <div style="font-size:9px;letter-spacing:3px;color:#6B6B64">DISTRIBUTION GROUP</div>
         <div style="font-size:11px;color:#555;margin-top:8px;line-height:1.5">Dakar · Sénégal<br>contact@distrivia.sn · +221 77 527 82 24${st.ninea?`<br>NINEA : ${esc(st.ninea)}`:""}${st.rccm?` · RCCM : ${esc(st.rccm)}`:""}</div>
       </div>
       <div style="text-align:right">
         <div style="background:#0F2A4A;color:#fff;padding:10px 18px;border-radius:8px"><div style="font-size:11px;letter-spacing:2px;opacity:.8">BON DE COMMANDE</div><div style="font-size:18px;font-weight:800">${esc(num)}</div></div>
         <div style="font-size:12px;color:#555;margin-top:8px">Date : ${frDate(o.date)}</div>
-        <div style="font-size:11px;color:#888">Réf. commande : ${esc(o.num)}</div>
-        ${qrDataURL(orderTrackURL(o))?`<div style="margin-top:8px;text-align:right"><img src="${qrDataURL(orderTrackURL(o))}" width="92" height="92" alt="QR commande" style="border:1px solid #eee;border-radius:6px"><div style="font-size:9px;color:#888;margin-top:2px">Scan agent : ouvrir la commande</div></div>`:""}
+        <div style="font-size:11px;color:#6B6B64">Réf. commande : ${esc(o.num)}</div>
+        ${qrDataURL(orderTrackURL(o))?`<div style="margin-top:8px;text-align:right"><img src="${qrDataURL(orderTrackURL(o))}" width="92" height="92" alt="QR commande" style="border:1px solid #eee;border-radius:6px"><div style="font-size:9px;color:#6B6B64;margin-top:2px">Scan agent : ouvrir la commande</div></div>`:""}
       </div>
     </div>
     <div style="display:flex;justify-content:space-between;margin:16px 0">
-      <div style="font-size:12px"><div style="font-size:10px;color:#888;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">Client</div>
+      <div style="font-size:12px"><div style="font-size:10px;color:#6B6B64;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">Client</div>
         <b style="font-size:14px">${esc(c.name||"Client")}</b>${c.matricule?` <span style="color:#0F2A4A;font-weight:700">(${esc(c.matricule)})</span>`:""}${c.type?`<br>${esc(c.type)}`:""}${fullPhone(c)?`<br>${esc(fullPhone(c))}`:""}${c.zone?`<br>${esc(c.zone)}, Dakar`:""}</div>
-      <div style="font-size:12px;text-align:right"><div style="font-size:10px;color:#888;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">Conditions</div>
+      <div style="font-size:12px;text-align:right"><div style="font-size:10px;color:#6B6B64;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">Conditions</div>
         ${o.payMode==="credit"?`Crédit${o.dueDate?` — échéance ${frDate(o.dueDate)}`:""}`:"Comptant"}<br>Livraison : ${o.delivered?"effectuée":"à venir"}</div>
     </div>
     <table style="width:100%;border-collapse:collapse;font-size:12.5px">
@@ -6037,17 +6278,17 @@ function invoiceHTML(o){
     <div style="display:flex;justify-content:flex-end;margin-top:12px">
       <table style="font-size:13px;min-width:260px">
         <tr><td style="padding:4px 10px;color:#555">Total HT</td><td style="padding:4px 10px;text-align:right">${fmt(ht)}</td></tr>
-        ${tva>0?`<tr><td style="padding:4px 10px;color:#555">TVA ${tvaRate()} %</td><td style="padding:4px 10px;text-align:right">${fmt(tva)}</td></tr>`:`<tr><td style="padding:4px 10px;color:#888" colspan="2">Non assujetti à la TVA</td></tr>`}
+        ${tva>0?`<tr><td style="padding:4px 10px;color:#555">TVA ${tvaRate()} %</td><td style="padding:4px 10px;text-align:right">${fmt(tva)}</td></tr>`:`<tr><td style="padding:4px 10px;color:#6B6B64" colspan="2">Non assujetti à la TVA</td></tr>`}
         <tr style="background:#F5F1E8;font-weight:800;font-size:15px"><td style="padding:8px 10px;color:#0F2A4A">TOTAL ${tva>0?"TTC":""}</td><td style="padding:8px 10px;text-align:right;color:#0F2A4A">${fmt(ttc)}</td></tr>
         ${paid>0?`<tr><td style="padding:4px 10px;color:#2E6B3E">Déjà payé</td><td style="padding:4px 10px;text-align:right;color:#2E6B3E">${fmt(paid)}</td></tr>`:""}
-        ${due>0?`<tr><td style="padding:4px 10px;color:#C85E2D;font-weight:700">Reste à payer</td><td style="padding:4px 10px;text-align:right;color:#C85E2D;font-weight:700">${fmt(due)}</td></tr>`:`<tr><td style="padding:4px 10px;color:#2E6B3E;font-weight:700" colspan="2">✓ Facture acquittée</td></tr>`}
+        ${due>0?`<tr><td style="padding:4px 10px;color:#AD4F1D;font-weight:700">Reste à payer</td><td style="padding:4px 10px;text-align:right;color:#AD4F1D;font-weight:700">${fmt(due)}</td></tr>`:`<tr><td style="padding:4px 10px;color:#2E6B3E;font-weight:700" colspan="2">✓ Facture acquittée</td></tr>`}
       </table>
     </div>
     <div style="margin-top:20px;font-size:11px;color:#666;border-top:1px solid #eee;padding-top:10px;line-height:1.6">
       Arrêté le présent bon de commande à la somme de <b>${fmt(ttc)}</b>.<br>
       Règlement par espèces, Wave, Orange Money, virement ou chèque à l'ordre de DISTRIVIA. Merci de votre confiance.
     </div>
-    <div style="margin-top:24px;display:flex;justify-content:space-between;font-size:11px;color:#888">
+    <div style="margin-top:24px;display:flex;justify-content:space-between;font-size:11px;color:#6B6B64">
       <div style="border-top:1px solid #ccc;padding-top:6px;width:45%;text-align:center">Signature client</div>
       <div style="border-top:1px solid #ccc;padding-top:6px;width:45%;text-align:center">Cachet & signature DISTRIVIA</div>
     </div>
@@ -6062,12 +6303,12 @@ function paymentReceiptHTML(o, p){
     <div style="font-size:12px;color:#555">Reçu n° ${esc(o.num)}-P${p.id} · Date : ${p.date}</div>
     <div style="font-size:13px;margin:10px 0"><b>Reçu de :</b> ${esc(c.name||"")}${c.phone?" · "+esc(c.phone):""}</div>
     <div style="background:#F5F1E8;border-radius:8px;padding:12px;text-align:center;margin:10px 0">
-      <div style="font-size:11px;color:#888">MONTANT REÇU</div>
+      <div style="font-size:11px;color:#6B6B64">MONTANT REÇU</div>
       <div style="font-size:24px;font-weight:800;color:#0F2A4A">${fmt(p.amount)}</div></div>
     <div style="font-size:12px">Au titre de la commande <b>${esc(o.num)}</b> (total ${fmt(orderTotal(o))})</div>
     <div style="font-size:12px;color:#555">Reste dû après ce versement : <b>${fmt(orderDue(o))}</b></div>
     <div style="font-size:12px;color:#555;margin-top:4px">Encaissé par : ${esc(p.by||"")}</div>
-    <div style="margin-top:24px;display:flex;justify-content:space-between;font-size:11px;color:#888">
+    <div style="margin-top:24px;display:flex;justify-content:space-between;font-size:11px;color:#6B6B64">
       <div>Signature client</div><div>Cachet DISTRIVIA</div></div>
   </div>`;
 }
@@ -6078,10 +6319,10 @@ function expenseReceiptHTML(e){
     <div style="font-size:12px;color:#555">Date : ${e.date} · Catégorie : ${esc(e.category)}</div>
     <div style="font-size:13px;margin:10px 0"><b>Objet :</b> ${esc(e.label)}</div>
     <div style="background:#F5F1E8;border-radius:8px;padding:12px;text-align:center;margin:10px 0">
-      <div style="font-size:11px;color:#888">MONTANT</div>
+      <div style="font-size:11px;color:#6B6B64">MONTANT</div>
       <div style="font-size:24px;font-weight:800;color:#A33B3B">${fmt(e.amount)}</div></div>
     <div style="font-size:12px;color:#555">Enregistré par : ${esc(e.by||"")}</div>
-    <div style="margin-top:24px;font-size:11px;color:#888;text-align:center;border-top:1px solid #eee;padding-top:8px">DISTRIVIA · Document interne de caisse</div>
+    <div style="margin-top:24px;font-size:11px;color:#6B6B64;text-align:center;border-top:1px solid #eee;padding-top:8px">DISTRIVIA · Document interne de caisse</div>
   </div>`;
 }
 
@@ -6098,11 +6339,11 @@ function tvaDeclarationHTML(from, to){
     <td style="padding:8px 10px;border-bottom:1px solid #eee;text-align:right">${tva!==null?fmt(tva):""}</td></tr>`;
   return `<div style="max-width:680px;margin:0 auto;font-family:Arial,Helvetica,sans-serif;color:#1A1A1A;font-size:13px;padding:10px">
     <!-- En-tête -->
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #C85E2D;padding-bottom:14px;margin-bottom:6px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #AD4F1D;padding-bottom:14px;margin-bottom:6px">
       <div>
         <div style="font-weight:800;letter-spacing:5px;font-size:26px;color:#0F2A4A">DISTRIVIA</div>
-        <div style="width:60px;height:3px;background:#C85E2D;margin:3px 0"></div>
-        <div style="font-size:9px;letter-spacing:3px;color:#888">DISTRIBUTION GROUP</div>
+        <div style="width:60px;height:3px;background:#AD4F1D;margin:3px 0"></div>
+        <div style="font-size:9px;letter-spacing:3px;color:#6B6B64">DISTRIBUTION GROUP</div>
         <div style="font-size:11px;color:#555;margin-top:8px;line-height:1.5">
           Dakar · Sénégal<br>contact@distrivia.sn · +221 77 527 82 24
           ${st.ninea?`<br>NINEA : ${esc(st.ninea)}`:""}${st.rccm?` · RCCM : ${esc(st.rccm)}`:""}
@@ -6114,25 +6355,25 @@ function tvaDeclarationHTML(from, to){
           <div style="font-size:20px;font-weight:800;letter-spacing:1px">TVA</div>
         </div>
         <div style="font-size:12px;color:#555;margin-top:8px">Période : <b>${moisRef}</b></div>
-        <div style="font-size:11px;color:#888">${periodLabel}</div>
-        <div style="font-size:11px;color:#888">Taux : ${rate} %</div>
+        <div style="font-size:11px;color:#6B6B64">${periodLabel}</div>
+        <div style="font-size:11px;color:#6B6B64">Taux : ${rate} %</div>
       </div>
     </div>
 
     <!-- Bloc synthèse -->
     <div style="display:flex;gap:10px;margin:18px 0">
       <div style="flex:1;background:#F5F1E8;border-radius:10px;padding:14px;text-align:center">
-        <div style="font-size:10px;color:#888;letter-spacing:1px">TVA COLLECTÉE</div>
+        <div style="font-size:10px;color:#6B6B64;letter-spacing:1px">TVA COLLECTÉE</div>
         <div style="font-size:20px;font-weight:800;color:#2E6B3E">${fmt(d.collectee)}</div>
-        <div style="font-size:10px;color:#888">sur ventes</div>
+        <div style="font-size:10px;color:#6B6B64">sur ventes</div>
       </div>
-      <div style="flex:0 0 30px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#888">−</div>
+      <div style="flex:0 0 30px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#6B6B64">−</div>
       <div style="flex:1;background:#F5F1E8;border-radius:10px;padding:14px;text-align:center">
-        <div style="font-size:10px;color:#888;letter-spacing:1px">TVA DÉDUCTIBLE</div>
-        <div style="font-size:20px;font-weight:800;color:#C85E2D">${fmt(d.deductible)}</div>
-        <div style="font-size:10px;color:#888">sur achats</div>
+        <div style="font-size:10px;color:#6B6B64;letter-spacing:1px">TVA DÉDUCTIBLE</div>
+        <div style="font-size:20px;font-weight:800;color:#AD4F1D">${fmt(d.deductible)}</div>
+        <div style="font-size:10px;color:#6B6B64">sur achats</div>
       </div>
-      <div style="flex:0 0 30px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#888">=</div>
+      <div style="flex:0 0 30px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#6B6B64">=</div>
       <div style="flex:1;background:${d.aPayer>=0?'#0F2A4A':'#2E6B3E'};color:#fff;border-radius:10px;padding:14px;text-align:center">
         <div style="font-size:10px;opacity:.8;letter-spacing:1px">${d.aPayer>=0?"TVA À PAYER":"CRÉDIT TVA"}</div>
         <div style="font-size:20px;font-weight:800">${fmt(Math.abs(d.aPayer))}</div>
@@ -6157,7 +6398,7 @@ function tvaDeclarationHTML(from, to){
     <div style="margin-top:14px;font-size:11px;color:#666;line-height:1.6"><b>Calcul :</b> TVA à payer = TVA collectée (${fmt(d.collectee)}) − TVA déductible (${fmt(d.deductible)}) = <b>${fmt(d.aPayer)}</b>.<br>
       Document généré automatiquement par DISTRIVIA Gestion le ${frDate(today())}. À rapprocher de votre déclaration officielle (régime du réel, dépôt mensuel avant le 15 du mois suivant).
     </div>
-    <div style="margin-top:26px;display:flex;justify-content:space-between;font-size:11px;color:#888">
+    <div style="margin-top:26px;display:flex;justify-content:space-between;font-size:11px;color:#6B6B64">
       <div style="border-top:1px solid #ccc;padding-top:6px;width:45%;text-align:center">Visa du responsable</div>
       <div style="border-top:1px solid #ccc;padding-top:6px;width:45%;text-align:center">Cachet DISTRIVIA</div>
     </div>
@@ -7015,7 +7256,7 @@ function drawControlCharts(){
   const goal = months.map(mk=>+(obj[mk]||{}).ca||0);
   const ctx2=el("ct-trend"); if(ctx2) new Chart(ctx2,{type:"line",data:{labels:months,datasets:[
     {label:"CA réalisé",data:real,borderColor:"#0F2A4A",backgroundColor:"rgba(15,42,74,.1)",fill:true,tension:.3},
-    {label:"Objectif",data:goal,borderColor:"#C85E2D",borderDash:[6,4],fill:false,tension:.3}
+    {label:"Objectif",data:goal,borderColor:"#AD4F1D",borderDash:[6,4],fill:false,tension:.3}
   ]},options:chartOpts(true)});
 }
 
@@ -7094,7 +7335,7 @@ function drawMonitoringCharts(){
   const stats = monitorStats(monitorPeriod.from, monitorPeriod.to);
   const names = Object.keys(stats).sort((a,b)=>stats[b].collected-stats[a].collected);
   if(!names.length) return;
-  const ctx=el("mo-collect"); if(ctx) new Chart(ctx,{type:"bar",data:{labels:names,datasets:[{label:"Encaissé",data:names.map(n=>stats[n].collected),backgroundColor:"#C85E2D"}]},options:{indexAxis:"y",...chartOpts()}});
+  const ctx=el("mo-collect"); if(ctx) new Chart(ctx,{type:"bar",data:{labels:names,datasets:[{label:"Encaissé",data:names.map(n=>stats[n].collected),backgroundColor:"#AD4F1D"}]},options:{indexAxis:"y",...chartOpts()}});
   const ctx2=el("mo-orders"); if(ctx2) new Chart(ctx2,{type:"bar",data:{labels:names,datasets:[
     {label:"Créées",data:names.map(n=>stats[n].created),backgroundColor:"#0F2A4A"},
     {label:"Livrées",data:names.map(n=>stats[n].delivered),backgroundColor:"#2E6B3E"}
@@ -7237,8 +7478,8 @@ function vMarketing(){
 function annTypeIcon(t){ return {promo:"",info:"",alert:"",event:""}[t]||""; }
 function annTypeLabel(t){ return {promo:"Promotion",info:"Information",alert:"Alerte",event:"Événement"}[t]||"Annonce"; }
 function annPreviewHTML(a){
-  const colors={terra:"#C85E2D",bleu:"#0F2A4A",vert:"#2E6B3E",rouge:"#A33B3B"};
-  const col=colors[a.color]||"#C85E2D";
+  const colors={terra:"#AD4F1D",bleu:"#0F2A4A",vert:"#2E6B3E",rouge:"#A33B3B"};
+  const col=colors[a.color]||"#AD4F1D";
   return `<div style="border-radius:12px;overflow:hidden;box-shadow:0 2px 12px rgba(15,42,74,.12);max-width:420px">
     <div style="background:${col};color:#fff;padding:14px 16px">
       <div style="font-size:11px;letter-spacing:1px;opacity:.85;text-transform:uppercase">${annTypeIcon(a.type)} ${annTypeLabel(a.type)}</div>
@@ -7247,14 +7488,14 @@ function annPreviewHTML(a){
     <div style="background:#fff;padding:14px 16px">
       <div style="color:#444;font-size:14px;line-height:1.5">${esc(a.body||"Le message de votre annonce apparaîtra ici.").replace(/\n/g,"<br>")}</div>
       ${a.cta?`<div style="margin-top:12px"><span style="background:${col};color:#fff;padding:8px 16px;border-radius:8px;font-weight:700;font-size:13px;display:inline-block">${esc(a.cta)}</span></div>`:""}
-      ${a.expire?`<div style="margin-top:8px;font-size:11px;color:#888">Valable jusqu'au ${a.expire}</div>`:""}
+      ${a.expire?`<div style="margin-top:8px;font-size:11px;color:#6B6B64">Valable jusqu'au ${a.expire}</div>`:""}
     </div>
   </div>`;
 }
 function drawMarketingCharts(){
   if(typeof Chart==="undefined") return;
   const byZone={}; S.clients.forEach(c=>{ const z=c.zone||"Non précisé"; byZone[z]=(byZone[z]||0)+1; });
-  const ctx=el("mk-zone"); if(ctx&&Object.keys(byZone).length) new Chart(ctx,{type:"doughnut",data:{labels:Object.keys(byZone),datasets:[{data:Object.values(byZone),backgroundColor:["#0F2A4A","#C85E2D","#2E6B3E","#888880","#1B3D63","#D89B6C","#5A8C6A","#A33B3B"]}]},options:{plugins:{legend:{position:"right",labels:{font:{size:10}}}}}});
+  const ctx=el("mk-zone"); if(ctx&&Object.keys(byZone).length) new Chart(ctx,{type:"doughnut",data:{labels:Object.keys(byZone),datasets:[{data:Object.values(byZone),backgroundColor:["#0F2A4A","#AD4F1D","#2E6B3E","#888880","#1B3D63","#D89B6C","#5A8C6A","#A33B3B"]}]},options:{plugins:{legend:{position:"right",labels:{font:{size:10}}}}}});
 }
 
 /* ================== RESSOURCES HUMAINES ================== */
@@ -7527,7 +7768,7 @@ function renderMobileG(){
       ${onHome
         ? `<span class="mg-logo">${mgLogoSvg()}</span><div class="mg-ttl"><b>DISTRIVIA</b><i>Gestion</i></div>`
         : `<button class="mg-back" id="mg-back">${mgIco('back')}</button><div class="mg-ttl"><b>${esc(MG_LABELS[tab]||"")}</b></div>`}
-      <div class="mg-actions"><button class="mg-ico" id="mg-search">${mgIco('clients')}</button></div>
+      <div class="mg-actions">${themeBtn("mg-ico")}<button class="mg-ico" id="mg-search">${mgIco('clients')}</button></div>
     </header>
     <div class="mg-content" id="content"></div>
     <nav class="mg-tabs">
@@ -7552,7 +7793,7 @@ function renderMobileG(){
   setTimeout(refreshWebBadge, 20);
   updateDbBanner();
 }
-function mgLogoSvg(){ return `<svg width="30" height="30" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#C85E2D"/><text x="32" y="44" font-family="Arial" font-size="34" font-weight="bold" fill="#F5F1E8" text-anchor="middle">D</text><rect x="20" y="49" width="24" height="4" rx="2" fill="#0F2A4A"/></svg>`; }
+function mgLogoSvg(){ return `<svg width="30" height="30" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#AD4F1D"/><text x="32" y="44" font-family="Arial" font-size="34" font-weight="bold" fill="#F5F1E8" text-anchor="middle">D</text><rect x="20" y="49" width="24" height="4" rx="2" fill="#0F2A4A"/></svg>`; }
 function vMobileHomeG(){
   const u=me();
   const hour=new Date().getHours();
@@ -7589,7 +7830,7 @@ function openMobileMenuG(){
   const host=el("modal")||document.body;
   const wrap=document.createElement("div");
   wrap.innerHTML=`<div class="mg-sheet-bg" id="mg-sheet-bg"><div class="mg-sheet">
-    <div class="mg-sheet-head"><div class="mg-ava">${(u.name||"?").trim().slice(0,1).toUpperCase()}</div><div style="flex:1"><div style="font-weight:800">${esc(u.name)}</div><div style="color:#888;font-size:12px">${u.role==="admin"?"Administrateur":"Employé"}</div></div><button class="mg-x" id="mg-sheet-x">×</button></div>
+    <div class="mg-sheet-head"><div class="mg-ava">${(u.name||"?").trim().slice(0,1).toUpperCase()}</div><div style="flex:1"><div style="font-weight:800">${esc(u.name)}</div><div style="color:#6B6B64;font-size:12px">${u.role==="admin"?"Administrateur":"Employé"}</div></div><button class="mg-x" id="mg-sheet-x">×</button></div>
     <div class="mg-sheet-sec">Toutes les sections</div>
     <div class="mg-sheet-list">
       ${items.map(k=>`<button class="mg-sheet-item" data-mggo2="${k}"><span class="mgsi-ic">${mgIco(k)}</span><span style="flex:1">${MG_LABELS[k]}</span></button>`).join("")}
@@ -8457,7 +8698,7 @@ function bindApp(){
     }catch(err){ toast("Image invalide"); }
   };
   const coLogoRm = el("co-logo-remove");
-  if(coLogoRm) coLogoRm.onclick = ()=>{ pendingLogo=""; const prev=el("co-logo-preview"); if(prev) prev.innerHTML='<span style="color:#bbb;font-size:22px">D</span>'; toast("Logo retiré — cliquez sur Enregistrer"); };
+  if(coLogoRm) coLogoRm.onclick = ()=>{ pendingLogo=""; const prev=el("co-logo-preview"); if(prev) prev.innerHTML='<span style="color:#6B6B64;font-size:22px">D</span>'; toast("Logo retiré — cliquez sur Enregistrer"); };
   const coSave = el("co-save");
   const pubCat = el("pub-catalog");
   if(pubCat) pubCat.onclick = async ()=>{ await publishPublicCatalog(true); _invPubMap = {}; publishPortalInvoices(); toast("Catalogue public publié ✓ — le portail n'expose plus le blob complet"); };

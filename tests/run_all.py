@@ -22,6 +22,8 @@ SUITE = [
     ("t16_phase3", "Phase 3 : stock, entrepôts, hors ligne, adresses, décisions"),
     ("t17_alerts", "Phase 4 : alertes intelligentes"),
     ("t18_sessions", "Sessions séparées entre applications, reprise des saisies"),
+    ("t19_theme",  "Thème sombre et contraste WCAG AA (Gestion, Portail)"),
+    ("t20_preprod", "Pré-production : base de test isolée"),
 ]
 
 def run(name):
