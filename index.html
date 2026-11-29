@@ -159,6 +159,42 @@
   .modal{background:#fff; border-radius:12px; padding:20px; width:100%; max-width:480px; max-height:92vh; overflow:auto; box-shadow:0 10px 40px rgba(0,0,0,.3);}
 
 
+
+  /* cellules d'actions : rester dans le tableau (une cellule flex sort de la grille du tableau) */
+  table td.row{display:table-cell;white-space:nowrap;} table td.row>*{display:inline-flex;vertical-align:middle;margin:2px 6px 2px 0;}
+  /* ===== Rapports v2 ===== */
+  .rp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:12px;}
+  .rp-brand{font-family:Montserrat,sans-serif;font-weight:800;letter-spacing:.22em;font-size:12px;color:var(--terra);} .rp-brand span{letter-spacing:.04em;color:var(--gris);font-weight:600;}
+  .rp-tools{display:flex;flex-direction:column;align-items:flex-end;gap:8px;} .rp-tools input[type=date]{padding:6px 8px!important;margin:0!important;width:150px;}
+  .rp-pages{display:flex;gap:4px;border-bottom:2px solid #E4DECF;margin-bottom:14px;overflow-x:auto;scrollbar-width:none;}
+  .rp-pages button{flex:0 0 auto;border:none;background:none;padding:10px 14px;font:inherit;font-weight:700;font-size:13.5px;color:var(--gris);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;}
+  .rp-pages button.on{color:var(--bleu);border-bottom-color:var(--terra);}
+  .rp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px;}
+  .rp-kpi{background:#fff;border-radius:12px;padding:13px 15px;box-shadow:0 1px 3px rgba(15,42,74,.06);border:1px solid #EEE8DC;}
+  .rp-kl{font-size:11.5px;font-weight:700;color:var(--gris);text-transform:uppercase;letter-spacing:.35px;} .rp-kv{font-size:clamp(18px,1.75vw,24px);font-weight:900;color:var(--bleu);margin:4px 0 3px;line-height:1.1;white-space:nowrap;}
+  .rp-ks{font-size:12px;color:var(--gris);} .rp-ks span{font-size:11px;}
+  .rp-d{font-weight:800;font-size:12px;border-radius:6px;padding:1px 6px;} .rp-d.up{color:#1F6B3A;background:#E3F1E7;} .rp-d.down{color:#A33B3B;background:#FBE9E9;} .rp-d.neu{color:#666;background:#EFEBE3;}
+  .rp-ins{background:linear-gradient(135deg,#0F2A4A,#1B3D63);color:#fff;border-radius:12px;padding:14px 18px;margin-bottom:12px;}
+  .rp-ins-t{font-size:11.5px;font-weight:800;letter-spacing:.3em;text-transform:uppercase;color:#F2B48F;margin-bottom:6px;}
+  .rp-ins ul{margin:0;padding-left:18px;} .rp-ins li{margin:4px 0;font-size:13.5px;line-height:1.45;} .rp-ins b{color:#fff;} .rp-ins b[style]{filter:brightness(1.6);}
+  .rp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px;}
+  .rp-card{background:#fff;border-radius:12px;padding:14px 16px;box-shadow:0 1px 3px rgba(15,42,74,.06);border:1px solid #EEE8DC;min-width:0;} .rp-card.wide{grid-column:1/-1;}
+  .rp-ct{font-weight:800;color:var(--bleu);font-size:14.5px;} .rp-cs{font-size:12px;color:var(--gris);margin-top:2px;} .rp-cv{position:relative;margin-top:10px;}
+  .rp-tw{margin-top:8px;max-height:460px;overflow:auto;} .rp-tw table{font-size:12.5px;} .rp-tw th{position:sticky;top:0;z-index:1;}
+  .rp-bar{position:relative;display:flex;align-items:center;justify-content:flex-end;min-width:110px;} .rp-bar i{position:absolute;left:0;top:50%;height:8px;transform:translateY(-50%);background:#D6E2F1;border-radius:4px;} .rp-bar span{position:relative;font-weight:700;}
+  .rp-nav{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:80;display:flex;gap:12px;align-items:center;background:#fff;border-radius:14px;padding:8px 10px;box-shadow:0 10px 30px rgba(0,0,0,.2);font-weight:700;color:var(--bleu);}
+  body.rp-on .topbar, body.rp-on nav.tabs, body.rp-on .mg-tabs, body.rp-on .mg-head{display:none!important;}
+  body.rp-on main{max-width:none;padding:18px 28px 80px;}
+  .rp-present .rp-kv{font-size:clamp(20px,2vw,28px);} .rp-present .rp-ins li{font-size:15px;} .rp-present .rp-ct{font-size:16px;}
+  .rp-slide{width:1080px;padding:18px 20px;page-break-after:always;break-after:page;background:#fff;}
+  .rp-slide-h{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #C85E2D;padding-bottom:6px;margin-bottom:12px;font-size:12px;color:#666;} .rp-slide-h b{font-size:18px;color:#0F2A4A;}
+  .rp-cover{background:linear-gradient(135deg,#0F2A4A,#1B3D63);color:#fff;height:640px;display:flex;flex-direction:column;justify-content:center;padding:60px;}
+  .rp-printed .rp-tw{max-height:none;overflow:visible;} .rp-printed .rp-card,.rp-printed .rp-kpi,.rp-printed .rp-ins{break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  .rp-printed .rp-ins,.rp-printed .rp-cover{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  @media (max-width:820px){
+    .rp-grid{grid-template-columns:1fr;} .rp-tools{align-items:stretch;width:100%;} .rp-tools .seg{overflow-x:auto;max-width:100%;}
+    .rp-kpis{grid-template-columns:repeat(2,1fr);} .rp-kv{font-size:19px;}
+  }
   /* ===== Commandes v2 ===== */
   .ord-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
   .pipes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px;}
@@ -672,6 +708,15 @@ let modalContent = null;  // contenu de la modale active
 let searchQ = "";
 // Périodes (filtres) — par défaut depuis le début de l'année
 let acctPeriod = { from:"", to:"" };
+let addOpen = { clients:false, products:false };
+let acctJournalAll = false;
+const tblFilterState = {};
+function tblFilterHTML(tid, ph){ return `<div class="c2-search" style="flex:1;max-width:520px">${mIco("search")}<input data-tblfilter="${tid}" placeholder="${ph}" value="${esc(tblFilterState[tid]||"")}" autocomplete="off"></div><span class="muted" data-tblcount="${tid}" style="font-size:12px;margin-left:8px"></span>`; }
+function applyTblFilter(tid){
+  const t=document.getElementById(tid); if(!t) return; const q=normName(tblFilterState[tid]||""); let n=0, tot=0;
+  [...t.rows].slice(1).forEach(r=>{ if(r.querySelector("th")) return; tot++; const ok=!q || normName(r.innerText).includes(q); r.style.display=ok?"":"none"; if(ok) n++; });
+  const c=document.querySelector(`[data-tblcount="${tid}"]`); if(c) c.textContent = q ? n+" / "+tot : "";
+}
 let acctAccount = ""; // filtre grand-livre par compte
 let closingMonth = ""; // mois sélectionné pour le closing
 let ctrlPeriod = { from:"", to:"" };
@@ -1627,7 +1672,7 @@ function kpis(){
   live.forEach(o=>(o.payments||[]).forEach(p=>{ cashIn+=p.amount; if(monthKey(p.date)===m) encMonth+=p.amount; }));
   const credit = delivered.reduce((a,o)=>a+orderDue(o),0);
   const activeClients = new Set(live.filter(o=>monthKey(o.date)===m).map(o=>o.clientId)).size;
-  const alerts = S.products.filter(p=>p.stock<=p.alert);
+  const alerts = S.products.filter(p=>(+p.stock||0)<=(+(p.alert??p.min)||0));
   const stockValue = S.products.reduce((a,p)=>a+p.stock*p.cost,0);
   const cashOut = S.expenses.reduce((a,e)=>a+e.amount,0);
   return {caMonth, margeMonth, encMonth, credit, activeClients, alerts, stockValue, solde:cashIn-cashOut};
@@ -2159,8 +2204,9 @@ function chartOpts(legend){ return {responsive:true,maintainAspectRatio:true,plu
 function vProducts(){
   const pm = can("products_manage"), sr = can("stock_receive");
   return `
-  <h2>Produits & Stock</h2>
-  ${pm?`<div class="panel"><h3>Ajouter un produit</h3>
+  <div class="ord-head"><div><h2 style="margin:0">Produits & Stock</h2><div class="muted">${S.products.length} référence(s) · valeur du stock ${fmt(S.products.reduce((a,p)=>a+Math.max(0,+p.stock||0)*(+p.cost||0),0))} au coût</div></div>
+    <div class="row" style="gap:8px">${pm?`<button class="btn ghost" id="p-import">Importer une liste</button><button class="btn ghost" id="p-tariff-grid">Grille tarifaire</button><button class="btn" data-addtoggle="products">${addOpen.products?"Fermer":"+ Nouveau produit"}</button>`:""}</div></div>
+  ${pm&&addOpen.products?`<div class="panel oform"><h3>Ajouter un produit</h3>
     <div class="grid2">
       <div><label>Nom du produit</label><input id="p-name" placeholder="Ex. Boîte kraft 1000 ml (carton de 300)"></div>
       <div><label>Famille</label><select id="p-fam">${FAMILIES.map(f=>`<option>${f}</option>`).join("")}</select></div>
@@ -2179,11 +2225,11 @@ function vProducts(){
       </div>
     </div>
     <div class="row" style="margin-top:10px"><button class="btn" id="p-add">Ajouter le produit</button>
-    <button class="btn ghost" id="p-import">Importer une liste</button>
-    <button class="btn ghost" id="p-tariff-grid">Grille tarifaire</button>
+    
+    
     <span class="muted">Coût de revient = rendu entrepôt Dakar (achat + fret + douane).</span></div>
   </div>`:""}
-  <div class="panel"><div class="tablewrap"><table>
+  <div class="panel"><div class="row" style="margin-bottom:10px">${tblFilterHTML("tbl-products","Rechercher un produit, une famille…")}</div><div class="tablewrap"><table id="tbl-products">
     <tr><th>Photo</th><th>Produit</th><th>Famille</th><th class="num">Coût</th><th class="num">Prix</th><th class="num">Marge</th><th class="num">Stock</th><th>État</th>${sr?"<th>Réception</th>":""}${pm?"<th></th>":""}</tr>
     ${S.products.length? S.products.map(p=>{
       const mg = p.price? Math.round((p.price-p.cost)/p.price*100):0;
@@ -2191,9 +2237,9 @@ function vProducts(){
       <td><b><a href="#" data-pdetail="${p.id}" style="color:var(--bleu);cursor:pointer">${esc(p.name)}</a></b></td><td class="muted">${esc(p.family)}</td>
       <td class="num">${fmt(p.cost)}</td><td class="num">${fmt(p.price)}</td><td class="num">${mg} %</td>
       <td class="num"><b>${p.stock}</b></td>
-      <td>${p.stock<=p.alert?'<span class="badge alert">BAS</span>':'<span class="badge ok">OK</span>'}</td>
+      <td>${(+p.stock||0)<=0?'<span class="badge alert">RUPTURE</span>':(+p.stock||0)<=(+(p.alert??p.min)||0)?'<span class="badge pending">BAS</span>':'<span class="badge ok">OK</span>'}</td>
       ${sr?`<td><div class="row"><input type="number" min="1" style="width:64px" id="rcv-${p.id}" placeholder="qté"><button class="btn sm b" data-rcv="${p.id}">+ Stock</button></div></td>`:""}
-      ${pm?`<td class="row"><button class="btn sm ghost" data-pimg="${p.id}" title="Photo (fichier)">Photo</button><button class="btn sm ghost" data-pimgurl="${p.id}" title="Lien image (URL)">Lien</button><button class="del" data-delp="${p.id}" title="Supprimer">✕</button></td>`:""}</tr>`;
+      ${pm?`<td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm ghost" data-pimg="${p.id}" title="Photo (fichier)">Photo</button><button class="btn sm ghost" data-pimgurl="${p.id}" title="Lien image (URL)">Lien</button><button class="del" data-delp="${p.id}" title="Supprimer">✕</button></div></td>`:""}</tr>`;
     }).join("") : `<tr><td colspan="10" class="empty">Aucun produit.</td></tr>`}
   </table></div></div>`;
 }
@@ -2203,8 +2249,9 @@ function vClients(){
   const ce = can("clients_edit") || cm;
   const ec = editClientId ? S.clients.find(c=>c.id===editClientId) : null;
   return `
-  <h2>Clients</h2>
-  ${(cm||ec)?`<div class="panel"><h3>${ec?"Modifier le client : "+esc(ec.name):"Nouveau client"}</h3>
+  <div class="ord-head"><div><h2 style="margin:0">Clients</h2><div class="muted">${S.clients.filter(c=>!c.walkin).length} client(s) · encours ${fmt(S.orders.filter(o=>o.status!=="cancelled"&&o.delivered).reduce((a,o)=>a+orderDue(o),0))}</div></div>
+    ${cm&&!ec?`<button class="btn" data-addtoggle="clients">${addOpen.clients?"Fermer":"+ Nouveau client"}</button>`:""}</div>
+  ${(ec||(cm&&addOpen.clients))?`<div class="panel oform"><h3>${ec?"Modifier le client : "+esc(ec.name):"Nouveau client"}</h3>
     <div class="grid2">
       <div><label>Nom / établissement</label><input id="c-name" value="${ec?esc(ec.name):""}" placeholder="Ex. Dibiterie Chez Modou"></div>
       <div><label>Type</label><select id="c-type">${CLIENT_TYPES.map(t=>`<option ${ec&&ec.type===t?"selected":""}>${t}</option>`).join("")}</select></div>
@@ -2222,7 +2269,8 @@ function vClients(){
   <div class="panel">
     <div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Base clientèle (${S.clients.length})</h3>
       <div class="row"><button class="btn sm b" id="exp-clients-xlsx">Excel</button><button class="btn sm ghost" id="exp-clients-csv">CSV</button><button class="btn sm ghost" id="exp-clients-pdf">PDF</button></div></div>
-    <div class="tablewrap"><table>
+    <div class="row" style="margin-bottom:10px">${tblFilterHTML("tbl-clients","Rechercher : nom, matricule, téléphone, zone…")}</div>
+    <div class="tablewrap"><table id="tbl-clients">
     <tr><th>Matricule</th><th>Client</th><th>Type</th><th>Zone</th><th>Téléphone</th><th class="num">CA total</th><th class="num">Crédit en cours</th>${ce?"<th></th>":""}</tr>
     ${S.clients.length? S.clients.map(c=>{
       const co = S.orders.filter(o=>o.clientId===c.id && o.status!=="cancelled");
@@ -2779,7 +2827,471 @@ function repShortcut(key){
   if(key==="quarter"){ const q=Math.floor(d.getMonth()/3)*3; repFrom=iso(new Date(d.getFullYear(),q,1)); repTo=today(); }
   if(key==="year"){ repFrom=d.getFullYear()+"-01-01"; repTo=today(); }
 }
+/* =====================================================================
+   RAPPORTS v2 — tableau de bord analytique (esprit Power BI / présentation)
+   Pages : Synthèse · Ventes · Produits · Clients · Encaissements & créances · Stock · Canaux & portail
+   Chaque page : indicateurs clés avec évolution vs période précédente, graphiques, tableaux,
+   et « Ce qu'il faut retenir » (analyses rédigées automatiquement à partir des chiffres).
+   Exports : présentation plein écran, PDF (une page par diapositive), Excel (un onglet par tableau).
+   Palette catégorielle validée (contraste ≥ 3:1, séparation daltonisme ΔE ≥ 10).
+   ===================================================================== */
+const RPAL = ["#24558F","#D0612A","#00A383","#B57F00","#6A4CE2","#D9608F"];
+const RP_PREV = "#A9A49A";
+const RP_PAGES = [["synth","Synthèse"],["sales","Ventes"],["products","Produits"],["clients","Clients"],["money","Encaissements & créances"],["stock","Stock"],["channels","Canaux & portail"]];
+const RP_CH_COLOR = { staff:RPAL[0], web:RPAL[1], comptoir:RPAL[2] };
+let repPage = "synth";
+let repPresent = false;
+let repSpecs = [];
+let repCharts = [];
+let repTables = [];
+let repPreset = "month";
+
+/* ---------- périodes ---------- */
+const isoD = d => d.toISOString().slice(0,10);
+function rpPrevRange(from, to){
+  const f=new Date(from), t=new Date(to); const days=Math.round((t-f)/864e5)+1;
+  const pt=new Date(f.getTime()-864e5), pf=new Date(pt.getTime()-(days-1)*864e5);
+  return { from:isoD(pf), to:isoD(pt), days };
+}
+function rpSetPreset(k){
+  repPreset=k; const d=new Date();
+  if(k==="7d"){ repFrom=isoD(new Date(Date.now()-6*864e5)); repTo=today(); }
+  if(k==="month"){ repFrom=today().slice(0,8)+"01"; repTo=today(); }
+  if(k==="lastmonth"){ repFrom=isoD(new Date(Date.UTC(d.getFullYear(),d.getMonth()-1,1))); repTo=isoD(new Date(Date.UTC(d.getFullYear(),d.getMonth(),0))); }
+  if(k==="90d"){ repFrom=isoD(new Date(Date.now()-89*864e5)); repTo=today(); }
+  if(k==="year"){ repFrom=d.getFullYear()+"-01-01"; repTo=today(); }
+  if(k==="12m"){ repFrom=isoD(new Date(Date.UTC(d.getFullYear()-1,d.getMonth()+1,1))); repTo=today(); }
+}
+function rpBuckets(from, to){
+  const days=Math.round((new Date(to)-new Date(from))/864e5)+1;
+  const gran = days<=45 ? "day" : days<=200 ? "week" : "month";
+  const keys=[], labels=[];
+  const key = ds => {
+    if(gran==="day") return ds;
+    if(gran==="month") return ds.slice(0,7);
+    const dt=new Date(ds); const off=(dt.getUTCDay()+6)%7; return isoD(new Date(dt.getTime()-off*864e5));
+  };
+  const seen=new Set();
+  for(let t=new Date(from).getTime(); t<=new Date(to).getTime(); t+=864e5){ const k=key(isoD(new Date(t))); if(!seen.has(k)){ seen.add(k); keys.push(k); } }
+  const mois=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
+  keys.forEach(k=> labels.push(gran==="month" ? mois[+k.slice(5,7)-1]+" "+k.slice(2,4) : (gran==="week"?"sem. ":"")+k.slice(8,10)+"/"+k.slice(5,7)));
+  return { gran, keys, labels, key, days };
+}
+
+/* ---------- calculs ---------- */
+function rpData(from, to){
+  const inR = d => d && d>=from && d<=to;
+  const orders = S.orders.filter(o=>o.status!=="cancelled" && inR(o.date));
+  const cancelled = S.orders.filter(o=>o.status==="cancelled" && inR(o.date));
+  const ca = orders.reduce((a,o)=>a+orderTotal(o),0), cost = orders.reduce((a,o)=>a+orderCost(o),0);
+  const pays=[]; S.orders.forEach(o=>{ if(o.status==="cancelled") return; (o.payments||[]).forEach(p=>{ if(inR(p.date)) pays.push({ o, p }); }); });
+  const enc = pays.reduce((a,x)=>a+(+x.p.amount||0),0);
+  const encByMethod={}; pays.forEach(x=>{ const m=x.p.method||"Espèces"; encByMethod[m]=(encByMethod[m]||0)+(+x.p.amount||0); });
+  const exps = (S.expenses||[]).filter(e=>inR(e.date));
+  const dep = exps.reduce((a,e)=>a+(+e.amount||0),0);
+  const depByCat={}; exps.forEach(e=>{ depByCat[e.category||"Autre"]=(depByCat[e.category||"Autre"]||0)+(+e.amount||0); });
+  const byProd={}, byFam={}, byCli={}, byType={}, byZone={}, byCh={ staff:{ca:0,n:0}, web:{ca:0,n:0}, comptoir:{ca:0,n:0} };
+  orders.forEach(o=>{
+    const ch=orderChannel(o); byCh[ch].ca+=orderTotal(o); byCh[ch].n++;
+    const c=S.clients.find(x=>x.id===o.clientId)||{};
+    const bc=byCli[o.clientId]=byCli[o.clientId]||{ id:o.clientId, name:c.name||"—", ca:0, n:0, margin:0, last:"" };
+    bc.ca+=orderTotal(o); bc.n++; bc.margin+=orderTotal(o)-orderCost(o); if(o.date>bc.last) bc.last=o.date;
+    const t=c.walkin?"Comptoir (non identifié)":(c.type||"Non renseigné"); byType[t]=(byType[t]||0)+orderTotal(o);
+    const z=c.walkin?"Comptoir":(c.zone||"Non renseignée"); byZone[z]=(byZone[z]||0)+orderTotal(o);
+    o.lines.forEach(l=>{
+      const p=S.products.find(x=>x.id===l.productId); const k=p?p.id:"x:"+(l.name||"?");
+      const bp=byProd[k]=byProd[k]||{ id:p?p.id:null, name:p?p.name:(l.name||"Article"), fam:p?(p.family||"Autres"):"Autres", qty:0, ca:0, margin:0 };
+      const lv=l.qty*l.price; bp.qty+=l.qty; bp.ca+=lv; bp.margin+=lv-(p?(+p.cost||0)*l.qty:0);
+      byFam[bp.fam]=(byFam[bp.fam]||0)+lv;
+    });
+  });
+  const firstOrder={}; S.orders.forEach(o=>{ if(o.status==="cancelled") return; if(!firstOrder[o.clientId]||o.date<firstOrder[o.clientId]) firstOrder[o.clientId]=o.date; });
+  const clientsActive=Object.keys(byCli).length;
+  const newClients=Object.keys(byCli).filter(id=>firstOrder[id] && inR(firstOrder[id])).length;
+  return { from, to, orders, cancelled, ca, cost, margin:ca-cost, n:orders.length, avg:orders.length?ca/orders.length:0,
+    enc, encByMethod, pays, dep, depByCat, exps, byProd, byFam, byCli, byType, byZone, byCh, clientsActive, newClients };
+}
+function rpSeries(D, B, f){ // f(o)->valeur, agrégée par tranche
+  const m={}; D.orders.forEach(o=>{ const k=B.key(o.date); m[k]=(m[k]||0)+f(o); }); return B.keys.map(k=>Math.round(m[k]||0));
+}
+function rpShift(D, Dp, B, Bp, f){ // série de la période précédente alignée sur l'axe courant
+  const m={}; Dp.orders.forEach(o=>{ const k=Bp.key(o.date); m[k]=(m[k]||0)+f(o); }); return Bp.keys.map(k=>Math.round(m[k]||0)).slice(0,B.keys.length);
+}
+function rpCredit(){ // créances au jour : commandes livrées avec reste dû, ancienneté depuis la livraison
+  const rows=S.orders.filter(o=>o.status!=="cancelled" && o.delivered && orderDue(o)>0).map(o=>{
+    const ref=o.deliveredDate||o.date; const age=Math.max(0,Math.round((new Date(today())-new Date(ref))/864e5));
+    return { o, due:orderDue(o), age, late: o.dueDate ? o.dueDate<today() : age>30 }; });
+  const buckets=[["0–30 j",0,30],["31–60 j",31,60],["61–90 j",61,90],["+ de 90 j",91,1e9]].map(([l,a,b])=>({ l, v:rows.filter(r=>r.age>=a&&r.age<=b).reduce((s,r)=>s+r.due,0), n:rows.filter(r=>r.age>=a&&r.age<=b).length }));
+  const byCli={}; rows.forEach(r=>{ const k=r.o.clientId; byCli[k]=byCli[k]||{ name:clientName(k), due:0, n:0, oldest:0, phone:(S.clients.find(c=>c.id===k)||{}).phone||"" }; byCli[k].due+=r.due; byCli[k].n++; byCli[k].oldest=Math.max(byCli[k].oldest,r.age); });
+  return { rows, total:rows.reduce((s,r)=>s+r.due,0), late:rows.filter(r=>r.late).reduce((s,r)=>s+r.due,0), buckets, byCli:Object.values(byCli).sort((a,b)=>b.due-a.due) };
+}
+
+/* ---------- briques visuelles ---------- */
+const rpPct = (a,b) => (b ? Math.round((a-b)/Math.abs(b)*1000)/10 : (a? null : 0));
+const rpShare = (a,b) => b ? Math.round(a/b*1000)/10 : 0;
+function fmtK(v){ const a=Math.abs(v); return a>=1e9?(Math.round(v/1e8)/10)+" Md":a>=1e6?(Math.round(v/1e5)/10)+" M":a>=1e4?Math.round(v/1e3)+" k":Math.round(v).toLocaleString("fr-FR"); }
+function rpDelta(cur, prev, invert){
+  const d=rpPct(cur,prev); if(d===null) return `<span class="rp-d neu">nouveau</span>`;
+  if(d===0) return `<span class="rp-d neu">= stable</span>`;
+  const good = invert ? d<0 : d>0;
+  return `<span class="rp-d ${good?"up":"down"}">${d>0?"▲ +":"▼ "}${String(d).replace(".",",")} %</span>`;
+}
+function rpKpi(label, value, cur, prev, sub, invert){
+  return `<div class="rp-kpi"><div class="rp-kl">${label}</div><div class="rp-kv">${value}</div><div class="rp-ks">${prev!==undefined&&prev!==null?rpDelta(cur,prev,invert)+" <span>vs période préc.</span>":""}${sub?`<div>${sub}</div>`:""}</div></div>`;
+}
+function rpChart(id, title, sub, cfg, h, wide){
+  repSpecs.push({ id, cfg });
+  return `<div class="rp-card ${wide?"wide":""}"><div class="rp-ct">${title}</div>${sub?`<div class="rp-cs">${sub}</div>`:""}<div class="rp-cv" style="height:${h||260}px"><canvas id="${id}"></canvas></div></div>`;
+}
+function rpTable(name, title, headers, rows, opts){
+  opts=opts||{}; repTables.push({ name, headers, rows:rows.map(r=>r.map(c=>(c&&typeof c==="object"&&"v" in c)?c.v:c)) });
+  const cell=(c,i)=>{ const isObj=c&&typeof c==="object"&&"v" in c; const v=isObj?(c.t!=null?c.t:c.v):c; const num=(opts.num||[]).includes(i);
+    return `<td class="${num?"num":""}">${isObj&&c.bar!=null?`<div class="rp-bar"><i style="width:${Math.max(2,Math.min(100,c.bar))}%"></i><span>${v}</span></div>`:v}</td>`; };
+  return `<div class="rp-card ${opts.wide?"wide":""}"><div class="rp-ct">${title}</div>${opts.sub?`<div class="rp-cs">${opts.sub}</div>`:""}
+    <div class="tablewrap rp-tw"><table><tr>${headers.map((h,i)=>`<th class="${(opts.num||[]).includes(i)?"num":""}">${h}</th>`).join("")}</tr>
+    ${rows.length?rows.slice(0,opts.max||15).map(r=>`<tr>${r.map(cell).join("")}</tr>`).join(""):`<tr><td colspan="${headers.length}" class="empty">Aucune donnée sur la période.</td></tr>`}</table></div></div>`;
+}
+function rpInsights(list){
+  const L=list.filter(Boolean).map(x=>x.replace(/(\d)\.(\d)(?=\s?%|\s?pt)/g,"$1,$2")); if(!L.length) return "";
+  return `<div class="rp-ins"><div class="rp-ins-t">Ce qu'il faut retenir</div><ul>${L.map(x=>`<li>${x}</li>`).join("")}</ul></div>`;
+}
+/* configurations Chart.js (marques fines, coins arrondis, grille discrète, info-bulles en F CFA) */
+function rpBase(opts){
+  return Object.assign({ responsive:true, maintainAspectRatio:false, animation:repAnim?{duration:450}:false,
+    interaction:{ mode:"index", intersect:false },
+    plugins:{ legend:{ display:false, position:"bottom", labels:{ boxWidth:10, boxHeight:10, usePointStyle:true, font:{size:11}, color:"#444" } },
+      tooltip:{ backgroundColor:"#0F2A4A", padding:10, titleFont:{size:12,weight:"700"}, bodyFont:{size:12}, callbacks:{ label:(c)=>" "+(c.dataset.label?c.dataset.label+" : ":"")+(opts&&opts.unit==="n"?c.parsed[opts.h?"x":"y"]:opts&&opts.unit==="%"?c.parsed[opts.h?"x":"y"]+" %":fmt(c.parsed[opts&&opts.h?"x":"y"])) } } },
+    scales:{ x:{ grid:{ display:!!(opts&&opts.h), color:"#EFEBE3" }, border:{display:false}, ticks:Object.assign({ color:"#666", font:{size:10.5}, maxRotation:0, autoSkip:true, autoSkipPadding:10 }, (opts&&opts.h)?{ callback:(v=>opts.unit==="n"?v:fmtK(v)) }:{}) },
+      y:{ grid:{ display:!(opts&&opts.h), color:"#EFEBE3" }, border:{display:false}, beginAtZero:true, ticks:Object.assign({ color:"#666", font:{size:10.5} }, (opts&&opts.h)?{}:{ callback:(v=>opts&&opts.unit==="n"?v:fmtK(v)) }) } } });
+}
+let repAnim = true;
+function cfgTrend(labels, cur, prev, label){
+  const ds=[{ label, data:cur, borderColor:RPAL[0], backgroundColor:"rgba(36,85,143,.08)", fill:true, borderWidth:2, pointRadius:labels.length>20?0:3, pointHoverRadius:5, tension:.25 }];
+  if(prev) ds.push({ label:"Période précédente", data:prev, borderColor:RP_PREV, borderDash:[5,4], borderWidth:2, pointRadius:0, fill:false, tension:.25 });
+  const o=rpBase(); o.plugins.legend.display=!!prev; return { type:"line", data:{ labels, datasets:ds }, options:o };
+}
+function cfgHBar(labels, data, color, unit){
+  const o=rpBase({ h:true, unit }); o.indexAxis="y"; o.interaction={ mode:"nearest", intersect:true };
+  o.scales.y.ticks.callback=function(v){ const l=this.getLabelForValue(v); return l.length>26?l.slice(0,25)+"…":l; };
+  return { type:"bar", data:{ labels, datasets:[{ data, backgroundColor:color||RPAL[0], borderRadius:4, borderSkipped:false, barThickness:labels.length>8?12:16, maxBarThickness:18 }] }, options:o };
+}
+function cfgVBar(labels, datasets, stacked, unit){
+  const o=rpBase({ unit }); if(stacked){ o.scales.x.stacked=true; o.scales.y.stacked=true; }
+  o.plugins.legend.display=datasets.length>1;
+  return { type:"bar", data:{ labels, datasets:datasets.map((d,i)=>Object.assign({ borderRadius:stacked?2:4, borderSkipped:false, maxBarThickness:28, borderColor:"#fff", borderWidth:stacked?{top:2}:0, backgroundColor:RPAL[i] }, d)) }, options:o };
+}
+function cfgDonut(labels, data, colors){
+  const o=rpBase(); delete o.scales; o.cutout="64%"; o.plugins.legend.display=true; o.plugins.legend.position="right";
+  o.interaction={ mode:"nearest", intersect:true };
+  o.plugins.tooltip.callbacks.label=(c)=>{ const t=c.dataset.data.reduce((a,b)=>a+b,0); return " "+c.label+" : "+fmt(c.parsed)+" ("+rpShare(c.parsed,t)+" %)"; };
+  return { type:"doughnut", data:{ labels, datasets:[{ data, backgroundColor:colors||RPAL, borderColor:"#fff", borderWidth:2 }] }, options:o };
+}
+
+/* ---------- pages ---------- */
+function rpCtx(){
+  const P=rpPrevRange(repFrom, repTo);
+  const D=rpData(repFrom, repTo), Dp=rpData(P.from, P.to);
+  const B=rpBuckets(repFrom, repTo), Bp=rpBuckets(P.from, P.to);
+  return { D, Dp, B, Bp, P };
+}
+function rpPage(k, X, pfx){
+  const { D, Dp, B, Bp } = X; const id=s=>pfx+"-"+k+"-"+s;
+  const topN=(obj,n)=>Object.entries(obj).sort((a,b)=>b[1]-a[1]).slice(0,n);
+  const marginPct = D.ca? Math.round(D.margin/D.ca*100):0, marginPctP = Dp.ca? Math.round(Dp.margin/Dp.ca*100):0;
+  if(k==="synth"){
+    const C=rpCredit(); const fams=topN(D.byFam,6); const cliTop=Object.values(D.byCli).sort((a,b)=>b.ca-a.ca);
+    const top1=cliTop[0]; const famTop=fams[0];
+    const ins=[
+      D.ca ? `Chiffre d'affaires de <b>${fmt(D.ca)}</b> sur ${D.n} commande(s)${Dp.ca?`, soit <b>${rpPct(D.ca,Dp.ca)>0?"+":""}${String(rpPct(D.ca,Dp.ca)).replace(".",",")} %</b> par rapport à la période précédente (${fmt(Dp.ca)})`:""}.` : `Aucune vente sur la période.`,
+      D.ca ? `Marge brute de <b>${marginPct} %</b>${Dp.ca?(marginPct===marginPctP?" (stable)":` (${marginPct>marginPctP?"en hausse":"en baisse"} de ${Math.abs(marginPct-marginPctP)} pt)`):""} — ${fmt(D.margin)} dégagés après coût des marchandises.` : "",
+      famTop ? `La famille <b>${esc(famTop[0])}</b> pèse <b>${rpShare(famTop[1],D.ca)} %</b> des ventes.` : "",
+      top1 && D.ca ? `Premier client : <b>${esc(top1.name)}</b> avec ${rpShare(top1.ca,D.ca)} % du CA${rpShare(top1.ca,D.ca)>30?" — <b>forte dépendance</b> à surveiller":""}.` : "",
+      D.enc ? `<b>${fmt(D.enc)}</b> encaissés sur la période (${rpShare(D.enc,D.ca||D.enc)} % du CA facturé de la période).` : "",
+      C.total ? `Créances en cours : <b>${fmt(C.total)}</b>${C.late?`, dont <b style="color:var(--rouge)">${fmt(C.late)} en retard</b> (échéance dépassée ou impayées depuis plus de 30 jours)`:""}.` : `Aucune créance en attente.`
+    ];
+    return `<div class="rp-kpis">
+      ${rpKpi("Chiffre d'affaires", fmt(D.ca), D.ca, Dp.ca)}
+      ${rpKpi("Marge brute", fmt(D.margin), D.margin, Dp.margin, marginPct+" % du CA")}
+      ${rpKpi("Commandes", D.n, D.n, Dp.n, "panier moyen "+fmt(D.avg))}
+      ${rpKpi("Encaissé", fmt(D.enc), D.enc, Dp.enc)}
+      ${rpKpi("Clients actifs", D.clientsActive, D.clientsActive, Dp.clientsActive, D.newClients+" nouveau(x)")}
+      ${rpKpi("Créances", fmt(C.total), C.total, null, C.late?`<b style="color:var(--rouge)">${fmt(C.late)} en retard</b>`:"aucune en retard", true)}
+    </div>
+    ${rpInsights(ins)}
+    <div class="rp-grid">
+      ${rpChart(id("trend"), "Évolution du chiffre d'affaires", "par "+({day:"jour",week:"semaine",month:"mois"})[B.gran]+", comparé à la période précédente", cfgTrend(B.labels, rpSeries(D,B,o=>orderTotal(o)), rpShift(D,Dp,B,Bp,o=>orderTotal(o)), "Chiffre d'affaires"), 270, true)}
+      ${rpChart(id("fam"), "Ventes par famille", "part du chiffre d'affaires", cfgHBar(fams.map(f=>f[0]), fams.map(f=>Math.round(f[1])), RPAL[0]), 240)}
+      ${rpChart(id("ch"), "Répartition par canal", "équipe, portail, comptoir", cfgDonut(["Équipe","Portail","Comptoir"], [D.byCh.staff.ca, D.byCh.web.ca, D.byCh.comptoir.ca].map(Math.round), [RP_CH_COLOR.staff, RP_CH_COLOR.web, RP_CH_COLOR.comptoir]), 240)}
+    </div>`;
+  }
+  if(k==="sales"){
+    const days=Math.max(1,B.days); const perDay=D.ca/days;
+    const best=B.keys.map((kk,i)=>({ l:B.labels[i], v:rpSeries(D,B,o=>orderTotal(o))[i] })).sort((a,b)=>b.v-a.v)[0];
+    const wd=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"], byWd=[0,0,0,0,0,0,0]; D.orders.forEach(o=>{ byWd[(new Date(o.date).getUTCDay()+6)%7]+=orderTotal(o); });
+    const bestWd=byWd.indexOf(Math.max(...byWd));
+    const nbS=rpSeries(D,B,()=>1);
+    const ins=[
+      D.n ? `Rythme moyen : <b>${fmt(perDay)}</b> de ventes par jour, <b>${(D.n/days).toFixed(1).replace(".",",")}</b> commande(s) par jour.` : "",
+      best && best.v ? `Meilleure ${({day:"journée",week:"semaine",month:"mois"})[B.gran]} : <b>${best.l}</b> avec ${fmt(best.v)}.` : "",
+      D.n ? `<b>${wd[bestWd]}</b> est le jour le plus fort de la semaine (${rpShare(byWd[bestWd],D.ca)} % des ventes).` : "",
+      D.n && Dp.n ? `Panier moyen de <b>${fmt(D.avg)}</b> contre ${fmt(Dp.avg)} sur la période précédente.` : "",
+      D.cancelled.length ? `${D.cancelled.length} commande(s) annulée(s) sur la période (${fmt(D.cancelled.reduce((a,o)=>a+orderTotal(o),0))}).` : ""
+    ];
+    return `<div class="rp-kpis">
+      ${rpKpi("Chiffre d'affaires", fmt(D.ca), D.ca, Dp.ca)}
+      ${rpKpi("Commandes", D.n, D.n, Dp.n)}
+      ${rpKpi("Panier moyen", fmt(D.avg), D.avg, Dp.avg)}
+      ${rpKpi("Marge brute", marginPct+" %", marginPct, marginPctP, fmt(D.margin))}
+      ${rpKpi("Ventes / jour", fmt(perDay), perDay, Dp.ca/Math.max(1,X.P.days))}
+    </div>
+    ${rpInsights(ins)}
+    <div class="rp-grid">
+      ${rpChart(id("ca"), "Chiffre d'affaires", "par "+({day:"jour",week:"semaine",month:"mois"})[B.gran], cfgVBar(B.labels, [{ label:"Chiffre d'affaires", data:rpSeries(D,B,o=>orderTotal(o)), backgroundColor:RPAL[0] }]), 260, true)}
+      ${rpChart(id("n"), "Nombre de commandes", "", cfgTrend(B.labels, nbS, rpShift(D,Dp,B,Bp,()=>1), "Commandes"), 230)}
+      ${rpChart(id("wd"), "Ventes par jour de la semaine", "cumul de la période", cfgVBar(wd, [{ label:"Chiffre d'affaires", data:byWd.map(Math.round), backgroundColor:RPAL[0] }]), 230)}
+    </div>
+    <div class="rp-grid">${rpTable("Ventes par période", "Détail par "+({day:"jour",week:"semaine",month:"mois"})[B.gran], ["Période","Commandes","Chiffre d'affaires","Marge"],
+      B.keys.map((kk,i)=>{ const os=D.orders.filter(o=>B.key(o.date)===kk); const c=os.reduce((a,o)=>a+orderTotal(o),0); return [B.labels[i], os.length, {v:Math.round(c), t:fmt(c)}, {v:Math.round(c-os.reduce((a,o)=>a+orderCost(o),0)), t:fmt(c-os.reduce((a,o)=>a+orderCost(o),0))}]; }).filter(r=>r[1]>0).reverse(),
+      { num:[1,2,3], wide:true, max:40 })}</div>`;
+  }
+  if(k==="products"){
+    const prods=Object.values(D.byProd).sort((a,b)=>b.ca-a.ca);
+    let cum=0; const pareto=prods.map(p=>{ cum+=p.ca; return Object.assign({ cum:rpShare(cum,D.ca) }, p); });
+    const n80=pareto.findIndex(p=>p.cum>=80)+1;
+    const byMargin=[...prods].filter(p=>p.ca>0).sort((a,b)=>b.margin/b.ca-a.margin/a.ca);
+    const lowM=byMargin.filter(p=>p.ca>0 && p.margin/p.ca<0.1);
+    const sold=new Set(prods.map(p=>p.id)); const dormant=S.products.filter(p=>p.active!==false && (+p.stock||0)>0 && !sold.has(p.id));
+    const fams=Object.entries(D.byFam).sort((a,b)=>b[1]-a[1]);
+    const ins=[
+      prods.length ? `<b>${n80||prods.length} produit(s)</b> sur ${prods.length} vendus font 80 % du chiffre d'affaires — concentrez les achats et le stock sur eux.` : "Aucun produit vendu sur la période.",
+      prods[0] ? `Produit n°1 : <b>${esc(prods[0].name)}</b> (${fmt(prods[0].ca)}, ${prods[0].qty} unités, ${rpShare(prods[0].ca,D.ca)} % du CA).` : "",
+      byMargin[0] ? `Meilleure marge : <b>${esc(byMargin[0].name)}</b> (${Math.round(byMargin[0].margin/byMargin[0].ca*100)} %).` : "",
+      lowM.length ? `<b style="color:var(--rouge)">${lowM.length} produit(s) vendus avec moins de 10 % de marge</b> : ${lowM.slice(0,3).map(p=>esc(p.name)).join(", ")}${lowM.length>3?"…":""} — revoir prix ou fournisseur.` : "",
+      dormant.length ? `${dormant.length} produit(s) en stock ne se sont pas vendus sur la période (${fmt(dormant.reduce((a,p)=>a+(+p.stock||0)*(+p.cost||0),0))} immobilisés au coût).` : ""
+    ];
+    return `<div class="rp-kpis">
+      ${rpKpi("Références vendues", prods.length, prods.length, Object.keys(Dp.byProd).length)}
+      ${rpKpi("Unités vendues", prods.reduce((a,p)=>a+p.qty,0).toLocaleString("fr-FR"), prods.reduce((a,p)=>a+p.qty,0), Object.values(Dp.byProd).reduce((a,p)=>a+p.qty,0))}
+      ${rpKpi("Marge brute", marginPct+" %", marginPct, marginPctP)}
+      ${rpKpi("Produits dormants", dormant.length, dormant.length, null, "en stock, non vendus", true)}
+    </div>
+    ${rpInsights(ins)}
+    <div class="rp-grid">
+      ${rpChart(id("top"), "Top 12 produits", "chiffre d'affaires de la période", cfgHBar(prods.slice(0,12).map(p=>p.name), prods.slice(0,12).map(p=>Math.round(p.ca)), RPAL[0]), Math.max(240, Math.min(12,prods.length)*26+40))}
+      ${rpChart(id("fam"), "Chiffre d'affaires par famille", "", cfgHBar(fams.map(f=>f[0]), fams.map(f=>Math.round(f[1])), RPAL[1]), Math.max(240, fams.length*30+40))}
+    </div>
+    <div class="rp-grid">${rpTable("Produits", "Analyse produits (classement ABC)", ["Produit","Famille","Qté","Chiffre d'affaires","Marge","Marge %","Cumul CA","Classe"],
+      pareto.map(p=>[esc(p.name), esc(p.fam), p.qty, {v:Math.round(p.ca), t:fmt(p.ca), bar:rpShare(p.ca,prods[0]?prods[0].ca:1)}, {v:Math.round(p.margin), t:fmt(p.margin)}, {v:p.ca?Math.round(p.margin/p.ca*100):0, t:(p.ca?Math.round(p.margin/p.ca*100):0)+" %"}, {v:p.cum, t:String(p.cum).replace(".",",")+" %"}, p.cum<=80?"<b style='color:var(--vert)'>A</b>":p.cum<=95?"<b style='color:#B57F00'>B</b>":"<b style='color:#888'>C</b>"]),
+      { num:[2,3,4,5,6], wide:true, max:40, sub:"A = 80 % du CA · B = 15 % suivants · C = le reste" })}</div>`;
+  }
+  if(k==="clients"){
+    const cl=Object.values(D.byCli).sort((a,b)=>b.ca-a.ca);
+    const top5=cl.slice(0,5).reduce((a,c)=>a+c.ca,0);
+    const prevIds=new Set(Object.keys(Dp.byCli)); const curIds=new Set(Object.keys(D.byCli));
+    const lost=[...prevIds].filter(i=>!curIds.has(i)).map(i=>Dp.byCli[i]).sort((a,b)=>b.ca-a.ca);
+    const types=Object.entries(D.byType).sort((a,b)=>b[1]-a[1]).slice(0,6), zones=Object.entries(D.byZone).sort((a,b)=>b[1]-a[1]).slice(0,8);
+    const ins=[
+      cl.length ? `<b>${cl.length}</b> client(s) ont commandé, dont <b>${D.newClients}</b> nouveau(x).` : "Aucun client actif sur la période.",
+      cl.length>=5 ? `Les 5 premiers clients réalisent <b>${rpShare(top5,D.ca)} %</b> du chiffre d'affaires${rpShare(top5,D.ca)>60?" — portefeuille concentré, élargir la base":""}.` : "",
+      types[0] ? `Segment le plus porteur : <b>${esc(types[0][0])}</b> (${rpShare(types[0][1],D.ca)} %).` : "",
+      zones[0] ? `Zone la plus active : <b>${esc(zones[0][0])}</b> (${rpShare(zones[0][1],D.ca)} %).` : "",
+      lost.length ? `<b style="color:var(--terra)">${lost.length} client(s) actifs la période précédente n'ont pas recommandé</b> : ${lost.slice(0,3).map(c=>esc(c.name)).join(", ")}${lost.length>3?"…":""} — à relancer.` : ""
+    ];
+    return `<div class="rp-kpis">
+      ${rpKpi("Clients actifs", cl.length, cl.length, Object.keys(Dp.byCli).length)}
+      ${rpKpi("Nouveaux clients", D.newClients, D.newClients, Dp.newClients)}
+      ${rpKpi("CA moyen / client", fmt(cl.length?D.ca/cl.length:0), cl.length?D.ca/cl.length:0, Object.keys(Dp.byCli).length?Dp.ca/Object.keys(Dp.byCli).length:0)}
+      ${rpKpi("Poids du top 5", rpShare(top5,D.ca)+" %", null, null, fmt(top5))}
+      ${rpKpi("Clients à relancer", lost.length, null, null, "actifs avant, absents ensuite")}
+    </div>
+    ${rpInsights(ins)}
+    <div class="rp-grid">
+      ${rpChart(id("top"), "Top 10 clients", "chiffre d'affaires de la période", cfgHBar(cl.slice(0,10).map(c=>c.name), cl.slice(0,10).map(c=>Math.round(c.ca)), RPAL[0]), Math.max(240, Math.min(10,cl.length)*28+40))}
+      ${rpChart(id("type"), "Par type de client", "", cfgDonut(types.map(t=>t[0]), types.map(t=>Math.round(t[1]))), 260)}
+      ${rpChart(id("zone"), "Par zone", "", cfgHBar(zones.map(z=>z[0]), zones.map(z=>Math.round(z[1])), RPAL[2]), Math.max(220, zones.length*28+40), true)}
+    </div>
+    <div class="rp-grid">
+      ${rpTable("Clients", "Classement clients", ["Client","Commandes","Chiffre d'affaires","Part","Marge","Dernière commande"],
+        cl.map(c=>[esc(c.name), c.n, {v:Math.round(c.ca), t:fmt(c.ca), bar:rpShare(c.ca,cl[0].ca)}, {v:rpShare(c.ca,D.ca), t:String(rpShare(c.ca,D.ca)).replace(".",",")+" %"}, {v:Math.round(c.margin), t:fmt(c.margin)}, frDate(c.last)]), { num:[1,2,3,4], max:25 })}
+      ${rpTable("Clients à relancer", "Clients à relancer", ["Client","CA période préc.","Dernière commande"], lost.map(c=>[esc(c.name), {v:Math.round(c.ca), t:fmt(c.ca)}, frDate(c.last)]), { num:[1], max:15, sub:"actifs la période précédente, aucune commande sur celle-ci" })}
+    </div>`;
+  }
+  if(k==="money"){
+    const C=rpCredit();
+    const meth=Object.entries(D.encByMethod).sort((a,b)=>b[1]-a[1]);
+    const encS=B.keys.map(kk=>Math.round(D.pays.filter(x=>B.key(x.p.date)===kk).reduce((a,x)=>a+(+x.p.amount||0),0)));
+    const depS=B.keys.map(kk=>Math.round(D.exps.filter(e=>B.key(e.date)===kk).reduce((a,e)=>a+(+e.amount||0),0)));
+    const cats=Object.entries(D.depByCat).sort((a,b)=>b[1]-a[1]);
+    const mobile=["Wave","Orange Money","Free Money"].reduce((a,m)=>a+(D.encByMethod[m]||0),0);
+    const dso = D.ca ? Math.round(C.total/(D.ca/Math.max(1,B.days))) : 0;
+    const ins=[
+      D.enc ? `<b>${fmt(D.enc)}</b> encaissés, <b>${fmt(D.dep)}</b> de sorties : solde net de <b style="color:${D.enc-D.dep>=0?"var(--vert)":"var(--rouge)"}">${fmt(D.enc-D.dep)}</b>.` : "Aucun encaissement sur la période.",
+      D.enc ? `Le mobile money (Wave, Orange Money, Free Money) représente <b>${rpShare(mobile,D.enc)} %</b> des encaissements${meth[0]?` ; moyen n°1 : <b>${esc(meth[0][0])}</b>`:""}.` : "",
+      C.total ? `Créances : <b>${fmt(C.total)}</b> sur ${C.rows.length} commande(s) livrée(s)${C.buckets[3].v?`, dont <b style="color:var(--rouge)">${fmt(C.buckets[3].v)} de plus de 90 jours</b>`:""}.` : "Aucune créance : toutes les commandes livrées sont réglées.",
+      C.byCli[0] ? `Plus gros encours : <b>${esc(C.byCli[0].name)}</b> (${fmt(C.byCli[0].due)}, ${rpShare(C.byCli[0].due,C.total)} % des créances).` : "",
+      dso ? `Délai moyen de recouvrement estimé : <b>${dso} jour(s)</b> de ventes en attente de paiement.` : "",
+      cats[0] ? `Premier poste de dépenses : <b>${esc(cats[0][0])}</b> (${fmt(cats[0][1])}).` : ""
+    ];
+    return `<div class="rp-kpis">
+      ${rpKpi("Encaissé", fmt(D.enc), D.enc, Dp.enc)}
+      ${rpKpi("Sorties", fmt(D.dep), D.dep, Dp.dep, "", true)}
+      ${rpKpi("Solde net", fmt(D.enc-D.dep), D.enc-D.dep, Dp.enc-Dp.dep)}
+      ${rpKpi("Créances", fmt(C.total), null, null, C.rows.length+" commande(s)")}
+      ${rpKpi("Dont en retard", fmt(C.late), null, null, "échéance dépassée ou + de 30 j")}
+    </div>
+    ${rpInsights(ins)}
+    <div class="rp-grid">
+      ${rpChart(id("flow"), "Encaissements et sorties", "par "+({day:"jour",week:"semaine",month:"mois"})[B.gran], cfgVBar(B.labels, [{ label:"Encaissé", data:encS, backgroundColor:RPAL[0] }, { label:"Sorties", data:depS, backgroundColor:RPAL[1] }]), 260, true)}
+      ${rpChart(id("meth"), "Encaissements par moyen de paiement", "", cfgDonut(meth.map(m=>m[0]), meth.map(m=>Math.round(m[1]))), 250)}
+      ${rpChart(id("age"), "Ancienneté des créances", "depuis la livraison", cfgVBar(C.buckets.map(b=>b.l), [{ label:"Créances", data:C.buckets.map(b=>Math.round(b.v)), backgroundColor:["#F2C9B3","#E39A73","#D0612A","#8E3A12"] }]), 250)}
+    </div>
+    <div class="rp-grid">
+      ${rpTable("Créances par client", "Créances par client", ["Client","Commandes","Montant dû","Plus ancienne"], C.byCli.map(c=>[esc(c.name), c.n, {v:Math.round(c.due), t:fmt(c.due), bar:rpShare(c.due,C.byCli[0].due)}, {v:c.oldest, t:c.oldest+" j"}]), { num:[1,2,3], max:20 })}
+      ${rpTable("Dépenses par nature", "Dépenses par nature", ["Nature","Montant","Part"], cats.map(c=>[esc(c[0]), {v:Math.round(c[1]), t:fmt(c[1]), bar:rpShare(c[1],cats[0][1])}, String(rpShare(c[1],D.dep)).replace(".",",")+" %"]), { num:[1,2], max:15 })}
+    </div>`;
+  }
+  if(k==="stock"){
+    const prods=S.products.filter(p=>p.active!==false);
+    const value=prods.reduce((a,p)=>a+Math.max(0,+p.stock||0)*(+p.cost||0),0), valueSale=prods.reduce((a,p)=>a+Math.max(0,+p.stock||0)*(+p.price||0),0);
+    const out=prods.filter(p=>(+p.stock||0)<=0), low=prods.filter(p=>(+p.stock||0)>0 && (+p.stock||0)<=(+(p.alert??p.min)||0));
+    const days=Math.max(1,B.days);
+    const cov=prods.map(p=>{ const sold=(D.byProd[p.id]||{qty:0}).qty; const perDay=sold/days; return { p, sold, perDay, cover: perDay>0 ? Math.round((+p.stock||0)/perDay) : null, val:Math.max(0,+p.stock||0)*(+p.cost||0) }; });
+    const soon=cov.filter(c=>c.cover!==null && c.cover<=14 && (+c.p.stock||0)>0).sort((a,b)=>a.cover-b.cover);
+    const topVal=[...cov].sort((a,b)=>b.val-a.val).slice(0,10);
+    const sleep=cov.filter(c=>c.sold===0 && (+c.p.stock||0)>0).sort((a,b)=>b.val-a.val);
+    const ins=[
+      `Valeur du stock : <b>${fmt(value)}</b> au coût d'achat, <b>${fmt(valueSale)}</b> au prix de vente (marge potentielle ${fmt(valueSale-value)}).`,
+      out.length ? `<b style="color:var(--rouge)">${out.length} produit(s) en rupture</b> : ${out.slice(0,4).map(p=>esc(p.name)).join(", ")}${out.length>4?"…":""}.` : "Aucune rupture de stock.",
+      soon.length ? `<b>${soon.length} produit(s) seront épuisés sous 14 jours</b> au rythme actuel : ${soon.slice(0,3).map(c=>esc(c.p.name)+" ("+c.cover+" j)").join(", ")}.` : "",
+      low.length ? `${low.length} produit(s) sous le seuil d'alerte.` : "",
+      sleep.length ? `${sleep.length} produit(s) sans vente sur la période immobilisent <b>${fmt(sleep.reduce((a,c)=>a+c.val,0))}</b>.` : ""
+    ];
+    return `<div class="rp-kpis">
+      ${rpKpi("Valeur du stock", fmt(value), null, null, "au coût d'achat")}
+      ${rpKpi("Valeur de vente", fmt(valueSale), null, null, "si tout est vendu")}
+      ${rpKpi("Références", prods.length, null, null, (prods.length-out.length)+" disponibles")}
+      ${rpKpi("Ruptures", out.length, null, null, low.length+" sous le seuil")}
+      ${rpKpi("Épuisés sous 14 j", soon.length, null, null, "au rythme des ventes")}
+    </div>
+    ${rpInsights(ins)}
+    <div class="rp-grid">
+      ${rpChart(id("val"), "Où est immobilisé le stock", "top 10 en valeur (coût)", cfgHBar(topVal.map(c=>c.p.name), topVal.map(c=>Math.round(c.val)), RPAL[0]), Math.max(240, topVal.length*28+40))}
+      ${rpTable("À réapprovisionner", "À réapprovisionner en priorité", ["Produit","Stock","Vendu / jour","Couverture"], cov.filter(c=>(+c.p.stock||0)<=0 || (c.cover!==null && c.cover<=21) || (+c.p.stock||0)<=(+(c.p.alert??c.p.min)||0)).sort((a,b)=>(a.cover??-1)-(b.cover??-1)).map(c=>[esc(c.p.name), +c.p.stock||0, {v:Math.round(c.perDay*10)/10, t:String(Math.round(c.perDay*10)/10).replace(".",",")}, (+c.p.stock||0)<=0?"<b style='color:var(--rouge)'>rupture</b>":c.cover===null?"—":(c.cover<=7?`<b style='color:var(--rouge)'>${c.cover} j</b>`:c.cover+" j")]), { num:[1,2], max:20 })}
+    </div>
+    <div class="rp-grid">${rpTable("Stock dormant", "Stock dormant (aucune vente sur la période)", ["Produit","Stock","Valeur au coût"], sleep.map(c=>[esc(c.p.name), +c.p.stock||0, {v:Math.round(c.val), t:fmt(c.val)}]), { num:[1,2], max:20, wide:true })}</div>`;
+  }
+  if(k==="channels"){
+    const chS=["staff","web","comptoir"].map((c,i)=>({ label:({staff:"Équipe",web:"Portail",comptoir:"Comptoir"})[c], data:rpSeries(D,B,o=>orderChannel(o)===c?orderTotal(o):0), backgroundColor:RP_CH_COLOR[c] }));
+    const inR=d=>d&&d.slice(0,10)>=repFrom&&d.slice(0,10)<=repTo;
+    const wos=(typeof webOrders!=="undefined"?webOrders:[]).filter(w=>inR(w.created));
+    const accepted=wos.filter(w=>S.orders.some(o=>o.webRef===w.ref)), refused=wos.filter(w=>w.status==="cancelled"&&!S.orders.some(o=>o.webRef===w.ref)), waiting=wos.filter(w=>w.status==="new"&&!S.orders.some(o=>o.webRef===w.ref));
+    const webO=S.orders.filter(o=>o.webRef && wos.some(w=>w.ref===o.webRef));
+    const delivered=webO.filter(o=>o.delivered), paid=webO.filter(o=>o.delivered&&orderDue(o)<=0);
+    const portalClients=new Set(webO.map(o=>o.clientId)).size;
+    const ins=[
+      D.ca ? `Le portail représente <b>${rpShare(D.byCh.web.ca,D.ca)} %</b> du chiffre d'affaires (${fmt(D.byCh.web.ca)})${Dp.byCh.web.ca?`, contre ${rpShare(Dp.byCh.web.ca,Dp.ca)} % la période précédente`:""}.` : "",
+      D.byCh.comptoir.n ? `Le comptoir a réalisé <b>${D.byCh.comptoir.n}</b> vente(s) pour ${fmt(D.byCh.comptoir.ca)}.` : "",
+      wos.length ? `<b>${wos.length}</b> commande(s) reçue(s) sur le portail : ${accepted.length} acceptée(s) (${rpShare(accepted.length,wos.length)} %), ${refused.length} refusée(s)${waiting.length?`, <b style="color:var(--terra)">${waiting.length} encore à valider</b>`:""}.` : "Aucune commande reçue du portail sur la période.",
+      portalClients ? `${portalClients} client(s) ont commandé en ligne.` : ""
+    ];
+    return `<div class="rp-kpis">
+      ${rpKpi("Équipe", fmt(D.byCh.staff.ca), D.byCh.staff.ca, Dp.byCh.staff.ca, D.byCh.staff.n+" commande(s)")}
+      ${rpKpi("Portail", fmt(D.byCh.web.ca), D.byCh.web.ca, Dp.byCh.web.ca, D.byCh.web.n+" commande(s)")}
+      ${rpKpi("Comptoir", fmt(D.byCh.comptoir.ca), D.byCh.comptoir.ca, Dp.byCh.comptoir.ca, D.byCh.comptoir.n+" vente(s)")}
+      ${rpKpi("Taux d'acceptation portail", wos.length?rpShare(accepted.length,wos.length)+" %":"—", null, null, wos.length+" reçue(s)")}
+    </div>
+    ${rpInsights(ins)}
+    <div class="rp-grid">
+      ${rpChart(id("mix"), "Chiffre d'affaires par canal", "par "+({day:"jour",week:"semaine",month:"mois"})[B.gran], cfgVBar(B.labels, chS, true), 270, true)}
+      ${rpChart(id("funnel"), "Parcours des commandes du portail", "de la réception au paiement", cfgVBar(["Reçues","Acceptées","Livrées","Payées"], [{ label:"Commandes", data:[wos.length, accepted.length, delivered.length, paid.length], backgroundColor:[RPAL[0],RPAL[0],RPAL[0],RPAL[0]] }], false, "n"), 250)}
+      ${rpTable("Canaux", "Synthèse par canal", ["Canal","Commandes","Chiffre d'affaires","Part","Panier moyen"], ["staff","web","comptoir"].map(c=>[({staff:"Équipe",web:"Portail",comptoir:"Comptoir"})[c], D.byCh[c].n, {v:Math.round(D.byCh[c].ca), t:fmt(D.byCh[c].ca)}, String(rpShare(D.byCh[c].ca,D.ca)).replace(".",",")+" %", fmt(D.byCh[c].n?D.byCh[c].ca/D.byCh[c].n:0)]), { num:[1,2,3,4] })}
+    </div>`;
+  }
+  return "";
+}
+
+/* ---------- écran ---------- */
 function vReports(){
+  repSpecs=[]; repTables=[];
+  const X=rpCtx();
+  const presets=[["7d","7 jours"],["month","Ce mois"],["lastmonth","Mois dernier"],["90d","90 jours"],["year","Cette année"],["12m","12 mois"]];
+  const idx=RP_PAGES.findIndex(p=>p[0]===repPage);
+  return `<div class="rp ${repPresent?"rp-present":""}">
+    <div class="rp-head">
+      <div><div class="rp-brand">DISTRIVIA <span>· Rapports</span></div>
+        <h2 style="margin:2px 0 0">${RP_PAGES[idx][1]}</h2>
+        <div class="muted">${frDate(repFrom)} → ${frDate(repTo)} · comparé au ${frDate(X.P.from)} → ${frDate(X.P.to)}</div></div>
+      <div class="rp-tools">
+        <div class="seg">${presets.map(([k,l])=>`<button class="${repPreset===k?"on":""}" data-rppre="${k}">${l}</button>`).join("")}</div>
+        <div class="row" style="gap:6px;align-items:center"><input type="date" id="rp-from" value="${repFrom}"><span class="muted">→</span><input type="date" id="rp-to" value="${repTo}"></div>
+        <div class="row" style="gap:6px">
+          <button class="btn sm b" id="rp-present">${repPresent?"Quitter la présentation":"Présenter"}</button>
+          <button class="btn sm ghost" id="rp-pdf">PDF</button>
+          <button class="btn sm ghost" id="rp-xlsx">Excel</button>
+        </div>
+      </div>
+    </div>
+    <div class="rp-pages">${RP_PAGES.map(([k,l])=>`<button class="${repPage===k?"on":""}" data-rppage="${k}">${l}</button>`).join("")}</div>
+    <div class="rp-body" id="rp-body">${rpPage(repPage, X, "rp")}</div>
+    ${repPresent?`<div class="rp-nav"><button class="btn ghost" id="rp-prev" ${idx<=0?"disabled":""}>‹ ${idx>0?RP_PAGES[idx-1][1]:""}</button><span>${idx+1} / ${RP_PAGES.length}</span><button class="btn b" id="rp-next" ${idx>=RP_PAGES.length-1?"disabled":""}>${idx<RP_PAGES.length-1?RP_PAGES[idx+1][1]:""} ›</button></div>`:""}
+  </div>`;
+}
+function drawRepCharts(scope){
+  if(typeof Chart==="undefined") return;
+  repCharts.forEach(c=>{ try{ c.destroy(); }catch(e){} }); repCharts=[];
+  Chart.defaults.font.family = "Inter, 'Segoe UI', Arial, sans-serif";
+  repSpecs.forEach(s=>{ const cv=(scope||document).querySelector("#"+CSS.escape(s.id)); if(cv){ try{ repCharts.push(new Chart(cv, s.cfg)); }catch(e){ console.warn("chart", s.id, e); } } });
+}
+function bindReports(){
+  drawRepCharts();
+  document.querySelectorAll("[data-rppage]").forEach(b=> b.onclick=()=>{ repPage=b.dataset.rppage; render(); });
+  document.querySelectorAll("[data-rppre]").forEach(b=> b.onclick=()=>{ rpSetPreset(b.dataset.rppre); render(); });
+  const f=el("rp-from"), t=el("rp-to");
+  if(f) f.onchange=()=>{ if(f.value){ repFrom=f.value; if(repFrom>repTo) repTo=repFrom; repPreset=""; render(); } };
+  if(t) t.onchange=()=>{ if(t.value){ repTo=t.value; if(repTo<repFrom) repFrom=repTo; repPreset=""; render(); } };
+  const go=d=>{ const i=RP_PAGES.findIndex(p=>p[0]===repPage)+d; if(i>=0&&i<RP_PAGES.length){ repPage=RP_PAGES[i][0]; render(); } };
+  const pr=el("rp-prev"), nx=el("rp-next"); if(pr) pr.onclick=()=>go(-1); if(nx) nx.onclick=()=>go(1);
+  const ps=el("rp-present"); if(ps) ps.onclick=()=>{ repPresent=!repPresent; document.body.classList.toggle("rp-on", repPresent); render(); if(repPresent){ try{ document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{}); }catch(e){} } else { try{ document.fullscreenElement&&document.exitFullscreen(); }catch(e){} } };
+  window.__rpKeys = window.__rpKeys || (document.addEventListener("keydown", e=>{ if(tab!=="reports"||!repPresent) return; if(e.key==="ArrowRight"){ e.preventDefault(); go(1); } if(e.key==="ArrowLeft"){ e.preventDefault(); go(-1); } if(e.key==="Escape"){ repPresent=false; document.body.classList.remove("rp-on"); try{ document.fullscreenElement&&document.exitFullscreen(); }catch(_){ } render(); } }), true);
+  window.__rpFs = window.__rpFs || (document.addEventListener("fullscreenchange", ()=>{ if(!document.fullscreenElement && repPresent){ repPresent=false; document.body.classList.remove("rp-on"); if(tab==="reports") render(); } }), true);
+  const pdf=el("rp-pdf"); if(pdf) pdf.onclick=repExportPDF;
+  const xl=el("rp-xlsx"); if(xl) xl.onclick=repExportXLSX;
+}
+/* PDF : une diapositive par page (graphiques convertis en images), format paysage */
+function repExportPDF(){
+  const X=rpCtx(); const holder=document.createElement("div");
+  holder.className="rp rp-printsrc"; holder.style.cssText="position:fixed;left:-12000px;top:0;width:1120px;background:#fff";
+  document.body.appendChild(holder);
+  repAnim=false; repSpecs=[]; repTables=[];
+  const co=(S.settings&&S.settings.company)||{};
+  holder.innerHTML = `<section class="rp-slide rp-cover"><div class="rp-brand" style="font-size:34px;color:#fff">DISTRIVIA</div><div style="height:4px;width:90px;background:#C85E2D;margin:10px 0 18px"></div>
+      <div style="font-size:26px;font-weight:800">Rapport d'activité</div><div style="font-size:16px;margin-top:8px;opacity:.85">${frDate(repFrom)} → ${frDate(repTo)}</div>
+      <div style="font-size:12px;margin-top:40px;opacity:.7">Comparé à la période du ${frDate(X.P.from)} au ${frDate(X.P.to)} · édité le ${frDate(today())} par ${esc(me().name)}${co.name?" · "+esc(co.name):""}</div></section>`
+    + RP_PAGES.map(([k,l],i)=>`<section class="rp-slide"><div class="rp-slide-h"><span class="rp-brand">DISTRIVIA</span><b>${l}</b><span>${frDate(repFrom)} → ${frDate(repTo)} · ${i+2}/${RP_PAGES.length+1}</span></div>${rpPage(k, X, "pdf")}</section>`).join("");
+  drawRepCharts(holder);
+  setTimeout(()=>{
+    holder.querySelectorAll("canvas").forEach(cv=>{ try{ const img=new Image(); img.src=cv.toDataURL("image/png"); img.style.width="100%"; img.style.height=cv.parentNode.style.height; img.style.objectFit="contain"; cv.replaceWith(img); }catch(e){} });
+    const html=holder.innerHTML; repCharts.forEach(c=>{ try{ c.destroy(); }catch(e){} }); repCharts=[]; holder.remove(); repAnim=true;
+    printHTML(`<style>@page{size:A4 landscape;margin:8mm}</style><div class="rp rp-printed">${html}</div>`);
+    render();
+  }, 120);
+}
+/* Excel : un onglet par tableau, toutes pages confondues */
+function repExportXLSX(){
+  if(typeof XLSX==="undefined") return toast("Export Excel indisponible (bibliothèque non chargée)");
+  const X=rpCtx(); repTables=[]; repSpecs=[];
+  RP_PAGES.forEach(([k])=> rpPage(k, X, "xl"));
+  const wb=XLSX.utils.book_new(); const used=new Set();
+  const D=X.D; const synth=[["DISTRIVIA — Rapport d'activité"],["Période", repFrom+" → "+repTo],["Chiffre d'affaires", Math.round(D.ca)],["Marge brute", Math.round(D.margin)],["Commandes", D.n],["Panier moyen", Math.round(D.avg)],["Encaissé", Math.round(D.enc)],["Sorties", Math.round(D.dep)],["Clients actifs", D.clientsActive],["Nouveaux clients", D.newClients]];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(synth), "Synthèse");
+  repTables.forEach(tb=>{ let n=tb.name.replace(/[\\\/\?\*\[\]:]/g,"").slice(0,31); let k=n, i=2; while(used.has(k)) k=n.slice(0,28)+" "+(i++); used.add(k);
+    const strip=v=>typeof v==="string"?v.replace(/<[^>]+>/g,"").replace(/&amp;/g,"&").replace(/&#39;/g,"'").replace(/&quot;/g,'"'):v;
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([tb.headers].concat(tb.rows.map(r=>r.map(strip)))), k); });
+  XLSX.writeFile(wb, "DISTRIVIA-rapport-"+repFrom+"_"+repTo+".xlsx");
+  repSpecs=[]; render(); toast("Rapport Excel téléchargé ✓");
+}
+
+function vReportsOld(){
   return `<h2>Rapports d'activité</h2>
   <div class="panel">
     <div class="row" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
@@ -2904,7 +3416,7 @@ function repStock(){
   return `<div class="cards">
     <div class="card"><div class="v">${fmt(totVal)}</div><div class="l">Valeur du stock (coût)</div></div>
     <div class="card ${ruptures.length?"r":"g"}"><div class="v">${ruptures.length}</div><div class="l">Produits en rupture</div></div>
-    <div class="card t"><div class="v">${S.products.filter(p=>p.stock<=p.alert).length}</div><div class="l">Sous le seuil d'alerte</div></div>
+    <div class="card t"><div class="v">${S.products.filter(p=>(+p.stock||0)<=(+(p.alert??p.min)||0)).length}</div><div class="l">Sous le seuil d'alerte</div></div>
   </div>
   <div class="panel"><h3>État du stock (par valeur)</h3><div class="tablewrap"><table>
     <tr><th>Produit</th><th class="num">Stock</th><th class="num">Valeur</th><th class="num">Ventes / j (30 j)</th><th class="num">Couverture</th></tr>
@@ -2966,7 +3478,7 @@ function repWeb(){
     ${[...wo].sort((a,b)=>(a.created<b.created?1:-1)).slice(0,15).map(o=>`<tr><td><b>${esc(o.ref||"")}</b></td><td>${esc(o.client_name||"")}</td><td>${(o.created||"").slice(0,10)}</td><td>${esc(o.status||"")}</td></tr>`).join("")||"<tr><td colspan=4 class='muted'>Aucune commande web sur la période.</td></tr>"}
   </table></div></div>`;
 }
-function bindReports(){
+function bindReportsOld(){
   const f=el("rep-from"), t=el("rep-to");
   if(f) f.onchange=()=>{ repFrom=f.value; el("rep-area").innerHTML=repBody(); };
   if(t) t.onchange=()=>{ repTo=t.value; el("rep-area").innerHTML=repBody(); };
@@ -5069,7 +5581,7 @@ function vLogistics(){
   const toDeliver = S.orders.filter(o=>o.status!=="cancelled" && !o.delivered);
   const byZone = {};
   toDeliver.forEach(o=>{ const c=S.clients.find(c=>c.id===o.clientId); const z=o.deliveryAddr||(c&&c.zone)||"Non précisé"; (byZone[z]=byZone[z]||[]).push(o); });
-  const stockAlerts = S.products.filter(p=>p.stock<=p.alert);
+  const stockAlerts = S.products.filter(p=>(+p.stock||0)<=(+(p.alert??p.min)||0));
   const inTransit = S.purchases.filter(p=>p.status==="En transit"||p.status==="Commandé"||p.status==="Payé acompte");
   return `
   <h2>Logistique</h2>
@@ -5094,7 +5606,7 @@ function vLogistics(){
   </div>
   <div class="panel"><h3>État du stock</h3><div class="tablewrap"><table><tr><th>Produit</th><th>Famille</th><th class="num">Stock</th><th class="num">Seuil</th><th>État</th></tr>
     ${S.products.length?S.products.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td class="muted">${esc(p.family)}</td><td class="num">${p.stock}</td><td class="num">${p.alert}</td>
-      <td>${p.stock<=p.alert?'<span class="badge alert">RÉASSORT</span>':'<span class="badge ok">OK</span>'}</td></tr>`).join(""):`<tr><td colspan="5" class="empty">Aucun produit.</td></tr>`}
+      <td>${(+p.stock||0)<=(+(p.alert??p.min)||0)?'<span class="badge alert">RÉASSORT</span>':'<span class="badge ok">OK</span>'}</td></tr>`).join(""):`<tr><td colspan="5" class="empty">Aucun produit.</td></tr>`}
     </table></div></div>
   <div class="panel"><h3>Approvisionnements en cours</h3><div class="tablewrap"><table><tr><th>N°</th><th>Fournisseur</th><th>Référence</th><th>Statut</th><th class="num">Montant</th></tr>
     ${inTransit.length?inTransit.map(p=>{const s=S.suppliers.find(x=>x.id===p.supplierId);return `<tr><td><b>${esc(p.num)}</b></td><td>${esc(s?s.name:"—")}</td><td class="muted">${esc(p.ref)}</td><td><span class="badge delivered">${esc(p.status)}</span></td><td class="num">${fmt(p.amount)}</td></tr>`;}).join(""):`<tr><td colspan="5" class="empty">Aucun approvisionnement en cours.</td></tr>`}
@@ -5225,11 +5737,12 @@ function vAccounting(){
     <div class="row"><button class="btn sm ghost" id="exp-journal-csv">CSV</button><button class="btn sm b" id="exp-journal-pdf">PDF</button></div>
   </div><div class="tablewrap"><table>
     <tr><th>Date</th><th>Jrnl</th><th>Pièce</th><th>Compte</th><th>Libellé</th><th class="num">Débit</th><th class="num">Crédit</th></tr>
-    ${E.length?E.map(e=>e.lines.map((l,i)=>`<tr><td>${i===0?frDate(e.date):""}</td><td>${i===0?'<span class="badge role" style="background:var(--bleu2)">'+e.journal+'</span>':""}</td><td>${i===0?esc(e.num):""}</td>
+    ${E.length?(acctJournalAll?E:E.slice(-80)).map(e=>e.lines.map((l,i)=>`<tr><td>${i===0?frDate(e.date):""}</td><td>${i===0?'<span class="badge role" style="background:var(--bleu2)">'+e.journal+'</span>':""}</td><td>${i===0?esc(e.num):""}</td>
       <td><b>${l.account}</b> ${esc(accName(l.account))}</td><td class="muted">${esc(l.label)}</td>
       <td class="num">${l.debit?fmt(l.debit):""}</td><td class="num">${l.credit?fmt(l.credit):""}</td></tr>`).join("")).join("")
       :`<tr><td colspan="7" class="empty">Aucune écriture sur la période.</td></tr>`}
-  </table></div></div>
+  </table></div>
+  ${E.length>80?`<div style="text-align:center;margin-top:10px"><button class="btn ghost" id="acct-jall">${acctJournalAll?"Afficher seulement les 80 dernières écritures":"Afficher les "+E.length+" écritures"}</button> <span class="muted" style="font-size:12px">— l'export CSV / PDF contient toujours tout le journal</span></div>`:""}</div>
 
   <div class="panel"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
     <h3 style="margin:0">Balance générale</h3>
@@ -5250,7 +5763,9 @@ function vAccounting(){
       <button class="btn sm ghost" id="exp-gl-csv">CSV</button><button class="btn sm b" id="exp-gl-pdf">PDF</button>
     </div>
   </div>
-    ${glAccounts.map(code=>{const lignes=[]; E.forEach(e=>e.lines.forEach(l=>{if(l.account===code)lignes.push({date:e.date,num:e.num,label:l.label,d:l.debit,c:l.credit});}));
+    ${!acctAccount ? `<p class="muted" style="margin:10px 0 8px">Choisissez un compte pour afficher son détail (ou cliquez sur une ligne).</p><div class="tablewrap"><table><tr><th>Compte</th><th>Intitulé</th><th class="num">Mouvements</th><th class="num">Débit</th><th class="num">Crédit</th><th class="num">Solde</th></tr>
+      ${glAccounts.map(code=>{ let d=0,c=0,n=0; E.forEach(e=>e.lines.forEach(l=>{ if(l.account===code){ d+=l.debit||0; c+=l.credit||0; n++; } })); return `<tr data-glpick="${code}" style="cursor:pointer"><td><b>${code}</b></td><td>${esc(accName(code))}</td><td class="num">${n}</td><td class="num">${fmt(d)}</td><td class="num">${fmt(c)}</td><td class="num"><b>${fmt(Math.abs(d-c))}</b> ${d-c>=0?"D":"C"}</td></tr>`; }).join("")}</table></div>` :
+    glAccounts.map(code=>{const lignes=[]; E.forEach(e=>e.lines.forEach(l=>{if(l.account===code)lignes.push({date:e.date,num:e.num,label:l.label,d:l.debit,c:l.credit});}));
       let solde=0;
       return `<div style="margin-bottom:10px"><div style="font-weight:700;color:var(--bleu)">${code} — ${esc(accName(code))}</div>
       <div class="tablewrap"><table><tr><th>Date</th><th>Pièce</th><th>Libellé</th><th class="num">Débit</th><th class="num">Crédit</th><th class="num">Solde</th></tr>
@@ -6635,6 +7150,11 @@ function bindApp(){
     };
   }
   const oCancelEdit = el("o-canceledit"); if(oCancelEdit) oCancelEdit.onclick = ()=>{ editOrder=null; draft=null; orderFormOpen=false; render(); };
+  // ===== Formulaires à la demande + recherche instantanée dans les listes
+  document.querySelectorAll("[data-addtoggle]").forEach(b=> b.onclick=()=>{ const k=b.dataset.addtoggle; addOpen[k]=!addOpen[k]; render(); if(addOpen[k]) setTimeout(()=>{ const f=document.querySelector(".oform input"); if(f) f.focus(); },30); });
+  document.querySelectorAll("[data-tblfilter]").forEach(inp=>{ const tid=inp.dataset.tblfilter; inp.oninput=()=>{ tblFilterState[tid]=inp.value; applyTblFilter(tid); }; applyTblFilter(tid); });
+  document.querySelectorAll("[data-glpick]").forEach(r=> r.onclick=()=>{ acctAccount=r.dataset.glpick; render(); setTimeout(()=>{ const g=el("gl-account"); if(g) g.scrollIntoView({block:"center"}); },40); });
+  const ajAll=el("acct-jall"); if(ajAll) ajAll.onclick=()=>{ acctJournalAll=!acctJournalAll; render(); };
   // ===== Commandes v2
   document.querySelectorAll("[data-gopay]").forEach(b=> b.onclick=()=>goPayAtCash(+b.dataset.gopay));
   const ob=(id,fn)=>{ const b=el(id); if(b) b.onclick=fn; };
