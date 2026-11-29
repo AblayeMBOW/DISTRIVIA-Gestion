@@ -158,6 +158,46 @@
   .modalbg{position:fixed; inset:0; background:rgba(15,42,74,.55); display:flex; align-items:center; justify-content:center; padding:14px; z-index:100;}
   .modal{background:#fff; border-radius:12px; padding:20px; width:100%; max-width:480px; max-height:92vh; overflow:auto; box-shadow:0 10px 40px rgba(0,0,0,.3);}
 
+
+  /* ===== Commandes v2 ===== */
+  .ord-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
+  .pipes{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:12px;}
+  .pipe{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:1px;background:#fff;border:1px solid #E6E0D2;border-radius:12px;padding:11px 13px 10px;cursor:pointer;font:inherit;text-align:left;overflow:hidden;transition:box-shadow .15s,border-color .15s;}
+  .pipe:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c);}
+  .pipe:hover{box-shadow:0 6px 16px rgba(15,42,74,.08);} .pipe.on{border-color:var(--c);box-shadow:0 0 0 2px var(--c) inset;}
+  .pipe .pn{font-size:24px;font-weight:900;color:var(--c);line-height:1.1;} .pipe .pl{font-weight:700;color:var(--bleu);font-size:13px;} .pipe .ps{font-size:11.5px;color:var(--gris);}
+  .ord-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;}
+  .olist{display:grid;gap:6px;}
+  .orow{position:relative;display:grid;grid-template-columns:150px 1.1fr 1.6fr 120px 130px auto;gap:12px;align-items:center;background:#fff;border:1px solid #ECE6DA;border-radius:12px;padding:11px 12px 11px 16px;cursor:pointer;transition:box-shadow .15s,transform .05s;}
+  .orow:before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:var(--c);}
+  .orow:hover{box-shadow:0 6px 18px rgba(15,42,74,.08);} .orow.hl{background:#FFF7E6;}
+  .o-id b{color:var(--bleu);font-size:14px;margin-right:6px;} .o-id .muted,.o-cli .muted{font-size:12px;margin-top:2px;}
+  .o-cli b{color:#222;font-size:13.5px;} .o-items{font-size:12.5px;color:#555;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  .o-note{margin-top:3px;font-size:11.5px;color:#7a3d12;font-weight:600;}
+  .o-amt{text-align:right;} .o-amt b{font-size:14.5px;color:var(--bleu);} .o-amt .muted{font-size:11.5px;}
+  .o-st{display:flex;flex-direction:column;align-items:flex-start;gap:3px;}
+  .opill{display:inline-block;font-size:11.5px;font-weight:800;color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff);border-radius:20px;padding:3px 10px;white-space:nowrap;}
+  .o-act{display:flex;gap:6px;align-items:center;justify-content:flex-end;}
+  .och{display:inline-block;font-size:10.5px;font-weight:800;border-radius:6px;padding:1px 7px;vertical-align:1px;margin-right:4px;}
+  .och-web{background:#FFF0E8;color:var(--terra);} .och-staff{background:#EAF0F7;color:var(--bleu);} .och-comptoir{background:#E7F1EA;color:var(--vert);}
+  .omenu{position:relative;} .omenu summary{list-style:none;cursor:pointer;} .omenu summary::-webkit-details-marker{display:none;}
+  .omenu>div{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:210px;background:#fff;border:1px solid #E6E0D2;border-radius:12px;box-shadow:0 12px 30px rgba(15,42,74,.18);padding:6px;display:flex;flex-direction:column;}
+  .omenu>div button,.omenu>div a{display:block;text-align:left;background:none;border:none;padding:9px 10px;border-radius:8px;font:inherit;font-size:13px;font-weight:600;color:var(--bleu);cursor:pointer;text-decoration:none;}
+  .omenu>div button:hover,.omenu>div a:hover{background:var(--creme);}
+  .ln-h{display:grid;grid-template-columns:1fr 84px 110px 34px;gap:6px;font-size:11px;font-weight:700;color:var(--gris);text-transform:uppercase;letter-spacing:.3px;margin-bottom:4px;}
+  .oempty{background:#fff;border:1px dashed #D8D0BE;border-radius:12px;padding:28px;text-align:center;color:var(--gris);}
+  .oform{border:2px solid var(--terra);} .oform-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+  @media (max-width:1100px){ .orow{grid-template-columns:140px 1fr 110px 120px auto;} .o-items{display:none;} }
+  @media (max-width:820px){
+    .pipes{grid-template-columns:repeat(3,1fr);} .pipe .ps{display:none;} .pipe .pn{font-size:20px;}
+    .orow{grid-template-columns:1fr auto;gap:6px 10px;padding:11px 12px 11px 14px;}
+    .o-id{grid-column:1;} .o-amt{grid-column:2;grid-row:1;} .o-cli{grid-column:1/-1;} .o-items{display:-webkit-box;grid-column:1/-1;}
+    .o-st{grid-column:1;flex-direction:row;flex-wrap:wrap;align-items:center;} .o-act{grid-column:2;}
+    .ord-tools .c2-search{flex:1 1 100%!important;}
+    .ord-tools .seg{overflow-x:auto;max-width:100%;}
+    .ln-h{grid-template-columns:1fr 64px 88px 30px;}
+    .ord-head .btn{flex:1;}
+  }
   /* ===== Caisse v2 ===== */
   .cash2 .cash-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:14px;border-left:5px solid var(--gris);box-shadow:0 1px 3px rgba(0,0,0,.05);}
   .cash2 .cash-head.open{border-left-color:var(--vert);} .cash2 .cash-head.closed{border-left-color:var(--rouge);}
@@ -501,6 +541,9 @@ document.addEventListener("click", function(e){
   setTimeout(function(){ b.__cooldown = false; }, 1200);
 }, true);
 
+document.addEventListener("click", function(e){
+  document.querySelectorAll("details.omenu[open]").forEach(function(d){ if(!d.contains(e.target)) d.removeAttribute("open"); });
+}, true);
 /* ================== CONSTANTES ================== */
 const FAMILIES = ["Restauration & take-away","Hygiène & entretien","Médical","Événementiel","Écologique","Consommables informatiques","Matériel de bureau","Mobilier de bureau"];
 const CLIENT_TYPES = ["Dibiterie / gargote","Restaurant / fast-food","Traiteur / événementiel","Boulangerie","Boutique revendeuse","Clinique / pharmacie","Hôtel","Entreprise / école","Autre"];
@@ -632,7 +675,8 @@ let ctrlPeriod = { from:"", to:"" };
 let cashPeriod = { from:"", to:"" };
 let monitorPeriod = { from:"", to:"" };
 // Données venant du PORTAIL clients/fournisseurs (Firestore temps réel)
-let webOrders = [];       // portal_orders
+let webOrders = [];
+let webOrdersSeen = false;       // portal_orders
 let webAppointments = []; // portal_appointments
 let webClaims = [];       // portal_claims (ancien)
 let webThreads = [];      // portal_threads (conversations WhatsApp)
@@ -933,7 +977,11 @@ async function loadAll(){
     });
     // Écoute des données du portail clients/fournisseurs
     if (FB.listenCollection){
-      FB.listenCollection("portal_orders", rows=>{ webOrders=rows; webLoaded=true; if(tab==="weborders"&&me()&&!modalContent) render(); refreshWebBadge(); syncWebOrderStatuses(); });
+      FB.listenCollection("portal_orders", rows=>{ const before=webOrders.filter(o=>o.status==="new").length; webOrders=rows; webLoaded=true;
+        const after=webOrders.filter(o=>o.status==="new" && !S.orders.some(x=>x.webRef===o.ref)).length;
+        if(webOrdersSeen && after>before){ toast("Nouvelle commande du portail — onglet Commandes « À valider »"); }
+        webOrdersSeen=true;
+        if((tab==="orders"||tab==="weborders")&&me()&&!modalContent&&!document.activeElement?.matches?.("input,select,textarea")) render(); refreshWebBadge(); syncWebOrderStatuses(); });
       FB.listenCollection("portal_clients", rows=>{ webSignups=rows; if((tab==="weborders"||tab==="clients")&&me()) render(); refreshWebBadge(); });
       FB.listenCollection("portal_appointments", rows=>{ webAppointments=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
       FB.listenCollection("portal_threads", rows=>{ webThreads=rows; if((tab==="weborders"||tab==="messages")&&me()) render(); refreshWebBadge(); });
@@ -944,16 +992,13 @@ async function loadAll(){
 }
 // Met à jour les pastilles des menus
 function refreshWebBadge(){
-  const n = webOrders.filter(o=>o.status==="new" && !S.orders.some(x=>x.webRef===o.ref)).length + orphanWebOrders().length
-          + webAppointments.filter(a=>a.status==="pending").length
-          + webQuotes.filter(q=>q.status==="pending").length
-          + webDevis.filter(d=>d.status==="new").length;
-  const btn = document.querySelector('[data-tab="weborders"]');
-  if(btn){
+  const setBadge=(tabKey, n)=>{ document.querySelectorAll('[data-tab="'+tabKey+'"],[data-mgtab="'+tabKey+'"]').forEach(btn=>{
     let b = btn.querySelector(".navbadge");
     if(n>0){ if(!b){ b=document.createElement("span"); b.className="navbadge"; btn.appendChild(b); } b.textContent=n; }
-    else if(b){ b.remove(); }
-  }
+    else if(b){ b.remove(); } }); };
+  setBadge("orders", webOrders.filter(o=>o.status==="new" && !S.orders.some(x=>x.webRef===o.ref)).length + orphanWebOrders().length);
+  setBadge("weborders", webAppointments.filter(a=>a.status==="pending").length + webQuotes.filter(q=>q.status==="pending").length);
+  setBadge("quotes", webDevis.filter(d=>d.status==="new").length);
   // pastille messagerie : conversations avec messages non lus côté admin
   const unread = webThreads.filter(t=>t.unreadForAdmin).length;
   const mbtn = document.querySelector('[data-tab="messages"]');
@@ -1614,10 +1659,10 @@ function chrome(content){
   const u = me();
   const tabs = [
     ["dash","Tableau de bord",true],
-    ["weborders","Commandes web",can("orders_create")],
-    ["messages","Messages",true],
-    ["quotes","Devis",can("orders_create")],
     ["orders","Commandes",true],
+    ["quotes","Devis",can("orders_create")],
+    ["messages","Messages",true],
+    ["weborders","Portail",can("orders_create")],
     ["invoices","Factures",true],
     ["clients","Clients",true],
     ["products","Produits & Stock",true],
@@ -1907,42 +1952,23 @@ function webBadge(s){ return {new:"pending",confirmed:"delivered",delivered:"pai
 function webStatusLabel(s){ return {new:"Nouvelle",confirmed:"Confirmée",delivered:"Livrée",cancelled:"Annulée",pending:"En attente",resolved:"Traitée"}[s]||s; }
 function vWebOrders(){
   if(!FB.ok){
-    return `<h2>Commandes web</h2><div class="infobox">Cette boîte de réception affiche les commandes, rendez-vous, réclamations et cotations envoyés depuis le <b>portail clients/fournisseurs</b>.<br><br>Firebase n'est pas configuré : la liaison avec le portail est inactive. Renseignez vos clés Firebase pour activer la réception en temps réel.</div>`;
+    return `<h2>Portail</h2><div class="infobox">Cette boîte de réception affiche les commandes, rendez-vous, réclamations et cotations envoyés depuis le <b>portail clients/fournisseurs</b>.<br><br>Firebase n'est pas configuré : la liaison avec le portail est inactive. Renseignez vos clés Firebase pour activer la réception en temps réel.</div>`;
   }
   const pendingOrders = webOrders.filter(o=>(o.status==="new" && !S.orders.some(x=>x.webRef===o.ref))).concat(orphanWebOrders());
   const pendingAppts = webAppointments.filter(a=>a.status==="pending");
   const pendingClaims = webClaims.filter(c=>c.status==="pending");
   const pendingQuotes = webQuotes.filter(q=>q.status==="pending");
   return `
-  <h2>Commandes web <span class="muted" style="font-size:14px">— reçues du portail en ligne</span></h2>
+  <h2>Portail <span class="muted" style="font-size:14px">— rendez-vous, cotations fournisseurs et activité du portail</span></h2>
   ${!webLoaded?`<div class="infobox">Chargement des données du portail…</div>`:""}
   <div class="cards">
-    <div class="card ${pendingOrders.length?'t':''}"><div class="v">${pendingOrders.length}</div><div class="l">Commandes à traiter</div></div>
+    <div class="card ${pendingOrders.length?'t':''}" data-goto-orders style="cursor:pointer"><div class="v">${pendingOrders.length}</div><div class="l">Commandes à valider →</div></div>
     <div class="card"><div class="v">${pendingAppts.length}</div><div class="l">Rendez-vous demandés</div></div>
     <div class="card"><div class="v">${webThreads.filter(t=>t.unreadForAdmin).length}</div><div class="l">Messages non lus</div></div>
     <div class="card"><div class="v">${pendingQuotes.length}</div><div class="l">Cotations fournisseurs</div></div>
   </div>
 
-  ${(()=>{ const orph=orphanWebOrders(); return orph.length?`<div class="infobox" style="border-left-color:var(--rouge);margin-bottom:14px"><b>${orph.length} commande(s) web acceptée(s) mais absente(s) de Gestion</b> (${orph.map(o=>esc(o.ref)).join(", ")}). Elles ont été perdues lors d'un enregistrement simultané avant la correction de synchronisation. Vérifiez-les puis cliquez sur « Rétablir dans Gestion » (bouton jaune) — ou refusez-les si c'étaient des essais.</div>`:""; })()}
-  <div class="panel"><h3>Commandes clients (${webOrders.length})</h3>
-  ${webOrders.length?`<div class="tablewrap"><table>
-    <tr><th>Réf</th><th>Date</th><th>Client</th><th>Contact</th><th>Articles</th><th>Livraison</th><th>Statut</th><th></th></tr>
-    ${[...webOrders].sort((a,b)=>(a.created<b.created?1:-1)).map(o=>`<tr>
-      <td><b>${esc(o.ref)}</b></td><td>${(o.created||"").slice(0,10)}</td>
-      <td>${esc(o.client_name||"")}<div class="muted">${esc(o.client_email||"")}</div></td>
-      <td class="muted">${o.client_phone?`${esc(o.client_phone)}`:'<span style="color:#bbb">—</span>'}</td>
-      <td class="muted">${(o.items||[]).map(i=>i.qty+"× "+esc(i.name)).join(", ")}${o.note?`<div style="margin-top:6px;background:#FFF3E0;border-left:3px solid var(--terra);padding:6px 9px;border-radius:4px;color:#7a3d12;font-weight:600">Note client : ${esc(o.note)}</div>`:""}</td>
-      <td class="muted">${o.delivery==="pickup"?"Retrait":"Livraison"}${o.zone?"<br>"+esc(o.zone):""}</td>
-      <td><span class="badge ${webBadge(o.status)}">${webStatusLabel(o.status)}</span></td>
-      <td class="row">${(()=>{ const g=S.orders.find(x=>x.webRef===o.ref);
-        if(g) return `<span class="muted">→ <b>${esc(g.num)}</b> · ${({confirmed:"acceptée",shipping:"en livraison",delivered:"livrée",paid:"payée",cancelled:"annulée"})[orderStage(g)]}</span>`;
-        if(o.status==="new") return `<button class="btn sm b" data-webaccept="${esc(o._id)}">Accepter</button><button class="btn sm" style="background:var(--rouge)" data-webreject="${esc(o._id)}">Refuser</button>`;
-        if(o.status==="confirmed"||o.status==="delivered") return `<button class="btn sm" style="background:#C9962B;color:#fff" data-webrestore="${esc(o._id)}">Rétablir dans Gestion</button><button class="btn sm" style="background:var(--rouge)" data-webreject="${esc(o._id)}">Annuler</button>`;
-        return `<span class="muted">traitée</span>`; })()}</td>
-    </tr>`).join("")}
-  </table></div>`:`<p class="empty">Aucune commande web pour l'instant. Elles apparaîtront ici dès qu'un client commande sur le portail.</p>`}
-  </div>
-
+  <div class="infobox" style="margin-bottom:14px">Les <b>commandes du portail</b> sont maintenant dans l'onglet <a href="#" data-goto-orders style="font-weight:700;color:var(--terra)">Commandes → À valider</a>${pendingOrders.length?` — <b>${pendingOrders.length} en attente</b>`:""}.</div>
   <div class="grid2">
     <div class="panel"><h3>Rendez-vous (${webAppointments.length})</h3>
     ${webAppointments.length?`<div class="tablewrap"><table><tr><th>Client</th><th>Objet</th><th>Quand</th><th>Statut</th><th></th></tr>
@@ -2527,20 +2553,146 @@ async function issueDeliveryNote(id){
   const doc=pdfDeliveryNote(o); doc.save((o.blNum||"bon-livraison")+".pdf"); toast("Bon de livraison "+o.blNum+" ✓");
 }
 
+/* =====================================================================
+   COMMANDES v2 — un seul écran pour TOUTES les commandes (portail, équipe, comptoir)
+   Organisé comme un pipeline : À valider → À livrer → À facturer → À encaisser → Terminées
+   Chaque ligne propose LA prochaine action ; le reste est dans le menu « ⋯ ».
+   ===================================================================== */
+let ordStage = "active";     // active | validate | deliver | invoice | collect | done | cancelled | all
+let ordChannel = "all";      // all | web | staff | comptoir
+let ordQ = "";
+let ordLimit = 60;
+let orderFormOpen = false;
+const ORD_STAGES = {
+  validate:{ label:"À valider", color:"#C85E2D" },
+  deliver: { label:"À livrer",  color:"#C9962B" },
+  invoice: { label:"À facturer",color:"#1B3D63" },
+  collect: { label:"À encaisser",color:"#A33B3B" },
+  done:    { label:"Terminée",  color:"#2E6B3E" },
+  cancelled:{label:"Annulée",   color:"#8A8A8A" }
+};
+function orderPipeStage(o){
+  if(o.status==="cancelled") return "cancelled";
+  if(!o.delivered) return "deliver";
+  if(orderDue(o)>0 && !o.invoiceNum) return "invoice";
+  if(orderDue(o)>0) return "collect";
+  return "done";
+}
+function orderChannel(o){ return o.webRef ? "web" : (o.channel==="comptoir" ? "comptoir" : "staff"); }
+const CH_LABEL = { web:"Portail", staff:"Équipe", comptoir:"Comptoir" };
+function relDays(d){
+  if(!d) return ""; const n=Math.round((new Date(today())-new Date(String(d).slice(0,10)))/864e5);
+  return n<=0?"aujourd'hui":n===1?"hier":n<30?"il y a "+n+" j":"";
+}
+/* Entrées du pipeline : commandes Gestion + commandes portail en attente de validation */
+function orderEntries(){
+  const out = S.orders.map(o=>({ kind:"order", o, stage:orderPipeStage(o), ch:orderChannel(o), date:o.date, id:o.id,
+    client:clientName(o.clientId), total:orderTotal(o), due:orderDue(o), ref:o.num }));
+  if(FB.ok){
+    webOrders.filter(w=>w.status==="new" && !S.orders.some(x=>x.webRef===w.ref)).forEach(w=>out.push({ kind:"web", w, stage:"validate", ch:"web",
+      date:String(w.created||"").slice(0,10), id:"w:"+w._id, client:w.client_name||"", total:w.estTotal||null, due:null, ref:w.ref }));
+    orphanWebOrders().forEach(w=>out.push({ kind:"orphan", w, stage:"validate", ch:"web", date:String(w.created||"").slice(0,10), id:"x:"+w._id,
+      client:w.client_name||"", total:w.estTotal||null, due:null, ref:w.ref }));
+  }
+  return out;
+}
 function vOrders(){
+  const all = orderEntries();
+  const inCh = e => ordChannel==="all" || e.ch===ordChannel;
+  const base = all.filter(inCh);
+  const cnt = k => base.filter(e=>e.stage===k).length;
+  const sum = (k,f) => base.filter(e=>e.stage===k).reduce((s,e)=>s+(+e[f]||0),0);
+  const activeN = base.filter(e=>["validate","deliver","invoice","collect"].includes(e.stage)).length;
+  const q = normName(ordQ);
+  let list = base.filter(e=> ordStage==="all" ? true : ordStage==="active" ? ["validate","deliver","invoice","collect"].includes(e.stage) : e.stage===ordStage);
+  if(q) list = list.filter(e=> normName(e.ref+" "+e.client+" "+(e.o?(e.o.invoiceNum||"")+" "+(e.o.webRef||"")+" "+(S.clients.find(c=>c.id===e.o.clientId)||{}).phone:"")).includes(q));
+  const order = {validate:0, deliver:1, invoice:2, collect:3, done:4, cancelled:5};
+  list.sort((a,b)=> (ordStage==="active" ? order[a.stage]-order[b.stage] : 0) || String(b.date).localeCompare(String(a.date)) || String(b.ref).localeCompare(String(a.ref)));
+  const shown = list.slice(0, ordLimit);
+  const tile = (k,l,n,sub,color) => `<button class="pipe ${ordStage===k?"on":""}" data-ostage="${k}" style="--c:${color}"><span class="pn">${n}</span><span class="pl">${l}</span>${sub?`<span class="ps">${sub}</span>`:""}</button>`;
+  return `
+  <div class="ord2">
+  <div class="ord-head">
+    <div><h2 style="margin:0">Commandes</h2><div class="muted">Portail, équipe et comptoir réunis — chaque commande affiche sa prochaine étape.</div></div>
+    <div class="row" style="gap:8px">
+      ${can("orders_create")?`<button class="btn" id="ord-new">+ Nouvelle commande</button>`:""}
+      <details class="omenu"><summary class="btn ghost">Exporter</summary><div><button id="exp-orders-xlsx">Excel</button><button id="exp-orders-csv">CSV</button><button id="exp-orders-pdf">PDF</button></div></details>
+    </div>
+  </div>
+  ${(orderFormOpen || editOrder) ? orderFormHTML() : ""}
+  <div class="pipes">
+    ${tile("active","En cours",activeN,"",  "#0F2A4A")}
+    ${tile("validate","À valider",cnt("validate"), cnt("validate")?"portail":"", ORD_STAGES.validate.color)}
+    ${tile("deliver","À livrer",cnt("deliver"), fmt(sum("deliver","total")), ORD_STAGES.deliver.color)}
+    ${tile("invoice","À facturer",cnt("invoice"), fmt(sum("invoice","due")), ORD_STAGES.invoice.color)}
+    ${tile("collect","À encaisser",cnt("collect"), fmt(sum("collect","due")), ORD_STAGES.collect.color)}
+    ${tile("done","Terminées",cnt("done"), "", ORD_STAGES.done.color)}
+  </div>
+  <div class="ord-tools">
+    <div class="c2-search" style="flex:1">${mIco("search")}<input id="ord-q" placeholder="Rechercher : client, téléphone, n° de commande, facture, réf. web…" value="${esc(ordQ)}" autocomplete="off"></div>
+    <div class="seg">${["all","web","staff","comptoir"].map(c=>`<button class="${ordChannel===c?"on":""}" data-och="${c}">${c==="all"?"Tous":CH_LABEL[c]}</button>`).join("")}</div>
+    <div class="seg"><button class="${ordStage==="cancelled"?"on":""}" data-ostage="cancelled">Annulées</button><button class="${ordStage==="all"?"on":""}" data-ostage="all">Toutes</button></div>
+  </div>
+  <div class="olist">
+    ${shown.length ? shown.map(orderEntryHTML).join("") : `<div class="oempty">${q?"Aucune commande ne correspond à « "+esc(ordQ)+" ».":ordStage==="validate"?"Aucune commande du portail en attente. ✓":"Rien ici pour le moment."}</div>`}
+  </div>
+  ${list.length>shown.length?`<div style="text-align:center;margin:14px 0"><button class="btn ghost" id="ord-more">Afficher plus (${list.length-shown.length})</button></div>`:""}
+  </div>`;
+}
+function orderEntryHTML(e){
+  const st = ORD_STAGES[e.stage]||ORD_STAGES.done;
+  const chTag = `<span class="och och-${e.ch}">${CH_LABEL[e.ch]}</span>`;
+  if(e.kind!=="order"){
+    const w=e.w; const orphan=e.kind==="orphan";
+    return `<div class="orow" style="--c:${orphan?"#A33B3B":st.color}" data-oweb="${esc(w._id)}">
+      <div class="o-id"><b>${esc(w.ref)}</b>${chTag}<div class="muted">${frDate(e.date)} · ${relDays(e.date)}</div></div>
+      <div class="o-cli"><b>${esc(w.client_name||"")}</b><div class="muted">${esc(w.client_phone||w.client_email||"")}${w.zone?" · "+esc(w.zone):""}</div></div>
+      <div class="o-items">${(w.items||[]).map(i=>(+i.qty||1)+"× "+esc(i.name||"")).join(", ")}${w.note?`<div class="o-note">Note : ${esc(w.note)}</div>`:""}</div>
+      <div class="o-amt">${e.total?`<b>${fmt(e.total)}</b><div class="muted">estimation</div>`:`<span class="muted">—</span>`}</div>
+      <div class="o-st"><span class="opill" style="--c:${orphan?"#A33B3B":st.color}">${orphan?"Perdue — à rétablir":"À valider"}</span></div>
+      <div class="o-act">${orphan
+        ? `<button class="btn sm" style="background:#C9962B;color:#fff" data-webrestore="${esc(w._id)}">Rétablir</button><button class="btn sm ghost" data-webreject="${esc(w._id)}">Annuler</button>`
+        : `<button class="btn sm b" data-webaccept="${esc(w._id)}">Accepter</button><button class="btn sm ghost" data-webreject="${esc(w._id)}">Refuser</button>`}</div>
+    </div>`;
+  }
+  const o=e.o; const c=S.clients.find(x=>x.id===o.clientId)||{};
+  const late = o.payMode==="credit" && o.dueDate && e.due>0 && o.dueDate<today();
+  let primary="";
+  if(e.stage==="deliver" && can("orders_deliver")) primary=`<button class="btn sm b" data-deliver="${o.id}">Livrer</button>`;
+  else if(e.stage==="invoice" && can("orders_pay")) primary=`<button class="btn sm b" data-makeinv-row="${o.id}">Facturer</button>`;
+  else if(e.stage==="collect" && can("orders_pay")) primary=`<button class="btn sm" style="background:var(--vert)" data-c2pay="${o.id}">Encaisser</button>`;
+  const items=(o.lines||[]).map(l=>l.qty+"× "+esc(lineName(l))).join(", ");
+  return `<div class="orow ${o.__hl?"hl":""}" style="--c:${st.color}" data-oopen="${o.id}">
+    <div class="o-id"><b>${esc(o.num)}</b>${chTag}${o.needsReview&&o.lines.some(l=>l.productId==null||!(l.price>0))?`<span class="och" style="background:#FBE9E9;color:var(--rouge)">À compléter</span>`:""}<div class="muted">${frDate(o.date)}${relDays(o.date)?" · "+relDays(o.date):""}</div></div>
+    <div class="o-cli"><b>${esc(c.name||"—")}</b><div class="muted">${esc(c.phone||"")}${c.zone?" · "+esc(c.zone):""}</div></div>
+    <div class="o-items">${items}</div>
+    <div class="o-amt"><b>${fmt(e.total)}</b>${e.due>0&&e.due<e.total?`<div class="muted">reste <b style="color:var(--terra)">${fmt(e.due)}</b></div>`:e.due>0&&o.delivered?`<div class="muted">non payée</div>`:""}</div>
+    <div class="o-st"><span class="opill" style="--c:${st.color}">${e.stage==="done"?(e.total>0?"Payée":"Terminée"):st.label}</span>${late?`<span class="opill" style="--c:#A33B3B">échue</span>`:""}${o.blNum&&!o.delivered?`<div class="muted" style="font-size:11px">BL ${esc(o.blNum)}</div>`:""}${o.invoiceNum?`<div class="muted" style="font-size:11px">${esc(o.invoiceNum)}</div>`:""}</div>
+    <div class="o-act">${primary}
+      <details class="omenu"><summary class="btn sm ghost" title="Plus d'actions">⋯</summary><div>
+        <button data-odetail="${o.id}">Ouvrir la fiche</button>
+        ${o.status!=="cancelled"&&can("orders_edit")?`<button data-oedit="${o.id}">Modifier</button>`:""}
+        ${o.status!=="cancelled"?`<button data-obl="${o.id}">Bon de livraison${o.blNum?" ("+esc(o.blNum)+")":""}</button>`:""}
+        ${o.invoiceNum?`<button data-oinvpdf="${o.id}">Facture PDF</button>`:""}
+        <button data-oreceipt="${o.id}">Imprimer le reçu</button>
+        ${c.local?`<a href="https://wa.me/${esc(((c.dial||"+221")+c.local).replace(/[^\d]/g,""))}" target="_blank" rel="noopener">WhatsApp client</a>`:""}
+        ${o.status!=="cancelled"&&can("orders_cancel")?`<button data-ocancel="${o.id}" style="color:var(--rouge)">Annuler la commande</button>`:""}
+      </div></details>
+    </div>
+  </div>`;
+}
+
+function orderFormHTML(){
   const oc = can("orders_create");
   const isEdit = !!editOrder;
   let form = "";
-  if (oc || isEdit) {
-    if(!S.products.length || !S.clients.length){
-      form = `<div class="panel"><p class="empty">Créez d'abord au moins un produit et un client.</p></div>`;
-    } else {
-      if(!draft) draft = { clientId:S.clients[0].id, date:today(), payMode:"comptant", dueDate:"", lines:[], tvaApplicable:true };
-      const total = draft.lines.reduce((a,l)=>a+l.qty*l.price,0);
-      const heading = isEdit ? "Modifier la commande "+esc(editOrder.num) : "Nouvelle commande — N° "+("CMD-"+String(S.orderSeq).padStart(4,"0"));
-      // échéance max = date + 3 mois
-      const maxDue = (()=>{const d=new Date(draft.date||today());d.setMonth(d.getMonth()+3);return d.toISOString().slice(0,10);})();
-      form = `<div class="panel"><h3>${heading}</h3>
+  if(!(oc || isEdit)) return "";
+  if(!S.products.length || !S.clients.length) return `<div class="panel"><p class="empty">Créez d'abord au moins un produit et un client.</p></div>`;
+  if(!draft) draft = { clientId:S.clients.filter(c=>!c.walkin)[0]?.id||S.clients[0].id, date:today(), payMode:"comptant", dueDate:"", lines:[], tvaApplicable:true };
+  const total = draft.lines.reduce((a,l)=>a+l.qty*l.price,0);
+  const heading = isEdit ? "Modifier la commande "+esc(editOrder.num) : "Nouvelle commande — N° "+("CMD-"+String(S.orderSeq).padStart(4,"0"));
+  const maxDue = (()=>{const d=new Date(draft.date||today());d.setMonth(d.getMonth()+3);return d.toISOString().slice(0,10);})();
+  form = `<div class="panel oform"><div class="oform-h"><h3 style="margin:0">${heading}</h3><button class="x" id="ord-formclose" title="Fermer">×</button></div>
       <div class="grid2">
         <div><label>Client</label><select id="o-client">${S.clients.map(c=>`<option value="${c.id}" ${c.id==draft.clientId?"selected":""}>${esc(c.name)}</option>`).join("")}</select>
           ${(()=>{ const cl=clientById(draft.clientId); if(!cl) return ""; const nbn=cl.customPrices?Object.keys(cl.customPrices).length:0; return `<div class="muted" style="margin-top:4px">Tarif : <b style="color:var(--terra)">${esc(clientTariffLabel(cl))}</b>${nbn?` · ${nbn} prix négocié(s)`:""}</div>`; })()}
@@ -2551,6 +2703,7 @@ function vOrders(){
         ${tvaRate()?`<div><label>TVA (${tvaRate()} %)</label><select id="o-tva"><option value="1" ${draft.tvaApplicable!==false?"selected":""}>Soumise à la TVA (prix TTC)</option><option value="0" ${draft.tvaApplicable===false?"selected":""}>Non soumise à la TVA</option></select></div>`:""}
       </div>
       <h3>Lignes</h3>
+      ${draft.lines.length?`<div class="ln ln-h"><span>Produit</span><span>Qté</span><span>Prix unitaire</span><span></span></div>`:`<p class="muted" style="margin:4px 0 8px">Ajoutez les produits avec la recherche ci-dessous.</p>`}
       <div class="lines">
         ${draft.lines.map((l,i)=>{
           const prod = S.products.find(p=>p.id==l.productId);
@@ -2564,21 +2717,12 @@ function vOrders(){
           ${(()=>{ const cl=clientById(draft.clientId); const cat=+(prod?prod.price:0)||0; const net=+l.price||0; if(prod&&cl&&net<cat){ const pct=cat?Math.round((cat-net)/cat*100):0; return `<div style="grid-column:1/-1;font-size:11.5px;color:var(--vert)">${isNegotiated(prod,cl)?"Prix négocié":"Catalogue "+fmt(cat)+" · −"+pct+" %"} → net <b>${fmt(net)}</b></div>`; } return ""; })()}
         </div>`;}).join("")}
       </div>
-      <div class="row"><button class="btn ghost" id="o-addline">+ Ajouter une ligne</button></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><div class="c2-search" style="flex:1;min-width:240px">${mIco("search")}<input id="o-addsearch" list="o-prodlist" placeholder="Ajouter un produit : tapez son nom…" autocomplete="off"></div><datalist id="o-prodlist">${S.products.filter(p=>p.active!==false).map(p=>`<option value="${esc(p.name)}">${fmt(clientPrice(p, clientById(draft.clientId)))} · stock ${p.stock}</option>`).join("")}</datalist><button class="btn ghost" id="o-addline">+ Ligne vide</button></div>
       <div class="total">Total : ${fmt(total)}</div>
       <div class="row" style="margin-top:8px"><button class="btn" id="o-save" ${draft.lines.length?"":"disabled"}>${isEdit?"Enregistrer les modifications":"Enregistrer la commande"}</button>
       ${isEdit?'<button class="btn ghost" id="o-canceledit">Annuler la modification</button>':'<span class="muted">Livraison et paiement sont indépendants : on peut livrer sans encaisser, et inversement.</span>'}</div>
       ${isEdit&&editOrder.delivered?'<div class="alertbox" style="margin-top:10px">Cette commande est déjà livrée. La modification ajuste le stock en conséquence.</div>':''}</div>`;
-    }
-  }
-  const live = [...S.orders].sort((a,b)=>b.id-a.id);
-  return `<h2>Commandes</h2>${form}
-  <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Historique (${S.orders.length})</h3>
-    <div class="row"><button class="btn sm b" id="exp-orders-xlsx">Excel</button><button class="btn sm ghost" id="exp-orders-csv">CSV</button><button class="btn sm ghost" id="exp-orders-pdf">PDF</button></div></div>
-  <div class="tablewrap"><table>
-    ${orderTableHead()}
-    ${live.length? live.map(o=>orderRow(o)).join("") : `<tr><td colspan="7" class="empty">Aucune commande.</td></tr>`}
-  </table></div></div>`;
+  return form;
 }
 
 function vUsers(){
@@ -3122,7 +3266,7 @@ async function quickPay(id){
 function startEditOrder(id){
   if(!can("orders_edit")) return toast("Droit insuffisant");
   const o=S.orders.find(o=>o.id===id); if(!o) return;
-  editOrder = o; draft = { clientId:o.clientId, date:o.date, payMode:o.payMode, dueDate:o.dueDate||"", lines:o.lines.map(l=>({...l})), tvaApplicable:o.tvaApplicable!==false };
+  orderFormOpen = true; editOrder = o; draft = { clientId:o.clientId, date:o.date, payMode:o.payMode, dueDate:o.dueDate||"", lines:o.lines.map(l=>({...l})), tvaApplicable:o.tvaApplicable!==false };
   tab="orders"; render(); window.scrollTo(0,0);
 }
 function startNewOrderFor(clientId){
@@ -3130,7 +3274,7 @@ function startNewOrderFor(clientId){
   if(!S.products.length) return toast("Créez d'abord au moins un produit");
   editOrder = null;
   draft = { clientId: clientId, date:today(), payMode:"comptant", dueDate:"", lines:[], tvaApplicable:true };
-  closeModal(); tab="orders"; render(); window.scrollTo(0,0);
+  closeModal(); orderFormOpen=true; tab="orders"; render(); window.scrollTo(0,0);
 }
 window.startNewOrderFor = startNewOrderFor;
 
@@ -6024,7 +6168,7 @@ function isMobileG(){
 let _lastMobileModeG = isMobileG();
 window.addEventListener("resize", ()=>{ clearTimeout(window.__mrszG); window.__mrszG=setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 250); });
 window.addEventListener("orientationchange", ()=>{ setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 350); });
-const MG_LABELS = {dash:"Tableau de bord",weborders:"Commandes web",messages:"Messages",quotes:"Devis",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",reports:"Rapports",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde"};
+const MG_LABELS = {dash:"Tableau de bord",weborders:"Portail",messages:"Messages",quotes:"Devis",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",reports:"Rapports",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde"};
 function mgIco(name){
   const P={dash:'<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>',
     orders:'<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/>',
@@ -6470,16 +6614,33 @@ function bindApp(){
         o.tvaApplicable = draft.tvaApplicable!==false;
         refreshStatus(o);
         log("Commande modifiée : "+o.num);
-        editOrder=null; draft=null; await save(); render(); toast("Commande "+o.num+" modifiée ✓");
+        editOrder=null; draft=null; orderFormOpen=false; await save(); render(); toast("Commande "+o.num+" modifiée ✓");
       } else {
         const num = "CMD-" + String(S.orderSeq++).padStart(4,"0");
         S.orders.push({ id:nid(), num, date:draft.date, clientId:draft.clientId, payMode:draft.payMode, dueDate, lines:draft.lines, status:"pending", delivered:false, payments:[], createdBy:me().name, tvaApplicable: draft.tvaApplicable!==false });
         log("Commande créée : "+num+" — "+clientName(draft.clientId)+" ("+fmt(draft.lines.reduce((a,l)=>a+l.qty*l.price,0))+")");
-        draft=null; await save(); render(); toast("Commande "+num+" enregistrée ✓");
+        draft=null; orderFormOpen=false; ordStage="deliver"; await save(); render(); toast("Commande "+num+" enregistrée ✓ — elle est dans « À livrer »");
       }
     };
   }
-  const oCancelEdit = el("o-canceledit"); if(oCancelEdit) oCancelEdit.onclick = ()=>{ editOrder=null; draft=null; render(); };
+  const oCancelEdit = el("o-canceledit"); if(oCancelEdit) oCancelEdit.onclick = ()=>{ editOrder=null; draft=null; orderFormOpen=false; render(); };
+  // ===== Commandes v2
+  const ob=(id,fn)=>{ const b=el(id); if(b) b.onclick=fn; };
+  document.querySelectorAll("[data-goto-orders]").forEach(x=> x.onclick=(e)=>{ e.preventDefault(); tab="orders"; ordStage="validate"; render(); });
+  ob("ord-new", ()=>{ editOrder=null; draft=null; orderFormOpen=true; render(); window.scrollTo({top:0,behavior:"smooth"}); });
+  ob("ord-formclose", ()=>{ editOrder=null; draft=null; orderFormOpen=false; render(); });
+  ob("ord-more", ()=>{ ordLimit+=60; render(); });
+  const oq=el("ord-q"); if(oq) oq.oninput=()=>{ ordQ=oq.value; ordLimit=60; const pos=oq.selectionStart; render(); const n=el("ord-q"); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } };
+  document.querySelectorAll("[data-ostage]").forEach(b=> b.onclick=()=>{ ordStage=b.dataset.ostage; ordLimit=60; render(); });
+  document.querySelectorAll("[data-och]").forEach(b=> b.onclick=()=>{ ordChannel=b.dataset.och; ordLimit=60; render(); });
+  document.querySelectorAll("[data-obl]").forEach(b=> b.onclick=async ()=>{ b.closest("details")?.removeAttribute("open"); await issueDeliveryNote(+b.dataset.obl); render(); });
+  document.querySelectorAll("[data-oinvpdf]").forEach(b=> b.onclick=()=>{ const o=S.orders.find(x=>x.id===+b.dataset.oinvpdf); if(o) downloadInvoicePDF(o); });
+  document.querySelectorAll("[data-oopen]").forEach(r=> r.onclick=(e)=>{ if(e.target.closest("button,a,details,summary,input")) return; openOrderDetail(+r.dataset.oopen); });
+  document.querySelectorAll("[data-oweb]").forEach(r=> r.onclick=(e)=>{ if(e.target.closest("button,a,details,summary,input")) return; const b=r.querySelector("[data-webaccept],[data-webrestore]"); if(b) b.click(); });
+  const oas=el("o-addsearch"); if(oas){ const add=()=>{ const v=normName(oas.value); if(!v) return; const p=S.products.find(p=>normName(p.name)===v); if(!p) return; oas.value="";
+      const ex=draft.lines.find(l=>l.productId===p.id); if(ex) ex.qty++; else draft.lines.push({productId:p.id, qty:1, price:clientPrice(p, clientById(draft.clientId))});
+      render(); setTimeout(()=>{ const n=el("o-addsearch"); if(n) n.focus(); }, 0); };
+    oas.onchange=add; oas.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); add(); } }; }
 
   /* ===== Devis ===== */
   if(el("q-save") || el("q-addline")){
