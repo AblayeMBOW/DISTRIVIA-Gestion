@@ -84,11 +84,11 @@ Boutons (principal, secondaire, accent, danger ; tailles S/M/L ; état chargemen
 | `dsNum(n)` | `71 400` | nombre seul quand l'unité est dans le libellé (« impayés (FCFA) ») |
 | `dsDate(d)` | `05/12/2026` | `AAAA-MM-JJ` lu tel quel (aucun décalage de fuseau) ; horodatage complet converti en heure de Dakar |
 | `dsDateTime(d)` | `05/12/2026 à 10:00` | idem |
-- Affichage uniquement : Firebase, sauvegardes et exports CSV/Excel gardent les valeurs techniques (nombres, `AAAA-MM-JJ`). Les PDF existants gardent leur format propre (police PDF sans espace insécable fine).
+- Affichage uniquement : Firebase, sauvegardes et exports CSV/Excel gardent les valeurs techniques (nombres, `AAAA-MM-JJ`). Les factures et devis PDF gardent leur format propre ; l'export PDF des listes n'utilise que des espaces simples (la police PDF ne connaît pas l'espace fine).
 - Montants dans les tableaux : cellules `td.num` alignées à droite, chiffres tabulaires, sans retour à la ligne.
 
 ### Carte d'indicateur (KPI) commune
-Balisage de référence `dsKpi({label, value, trend, dir, state, airy})` ; les balisages existants (`.cards>.card`, `.stat`, `.cs-kpi`, `.rp-kpi`) suivent la même règle CSS.
+Balisage de référence `dsKpi({label, value, trend, dir, state, airy})` ; les balisages existants (`.cards>.card`, `.stat`, `.cs-kpi`, `.rp-kpi`, caisse `.cash-kpis>.ck`) suivent la même règle CSS.
 | | Standard (Gestion, Workspace) | Aérée (Portail client) |
 |---|---|---|
 | Padding / hauteur min. | 16×18 px / 96 px | 20×24 px / 112 px |
