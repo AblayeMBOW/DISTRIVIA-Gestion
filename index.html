@@ -965,9 +965,9 @@ th.sortable.desc::after{opacity:1; background-image:url("data:image/svg+xml,%3Cs
 th.sortable.asc, th.sortable.desc{color:var(--ds-text);}
 
 /* ---------- Liens dans les tableaux : sobres, soulignés au survol ---------- */
-td a, td a[style]{color:var(--ds-text)!important; text-decoration:none!important; font-weight:600;}
-td a:hover{color:var(--ds-primary-hover)!important; text-decoration:underline!important; text-underline-offset:3px;}
-html[data-theme="dark"] td a:hover{color:#9DBBE0!important;}
+td a:not(.btn), td a[style]:not(.btn){color:var(--ds-text)!important; text-decoration:none!important; font-weight:600;}
+td a:not(.btn):hover{color:var(--ds-primary-hover)!important; text-decoration:underline!important; text-underline-offset:3px;}
+html[data-theme="dark"] td a:not(.btn):hover{color:#9DBBE0!important;}
 .chart-empty{color:var(--ds-text-3); font-size:var(--ds-fs-sm);}
 .chart-empty-msg{background:var(--ds-surface); border:1px solid var(--ds-border); color:var(--ds-text-2); padding:8px 14px; border-radius:var(--ds-r-md); box-shadow:var(--ds-sh-1); font-weight:500;}
 
@@ -1020,6 +1020,10 @@ html[data-theme="dark"] .gside .brand{background:#0B1522;}
 @media(max-width:1180px){ .gside .brand{padding:0; align-items:center;} }
 .mg-top{border-bottom:3px solid var(--ds-accent);}
 @media(max-width:760px){ .cards{grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--ds-2);} .card{padding:12px;} .card .l{font-size:11.5px;} }
+#toast.warn{background:#7F5F18; color:#fff;}
+
+a.btn{color:var(--ds-on-primary); text-decoration:none;} a.btn.ghost{color:var(--ds-text);}
+html[data-theme="dark"] a.btn{color:#fff;} html[data-theme="dark"] a.btn.ghost{color:var(--ds-text);}
 
 /*DS-END*/</style>
 <style id="ds-dark">/*DARK-START*/
@@ -1398,7 +1402,16 @@ const now = () => new Date().toISOString().slice(0,16).replace("T"," ");
 const monthKey = d => (d||today()).slice(0,7);
 const el = id => document.getElementById(id);
 const esc = s => String(s??"").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function toast(msg){ const t = el("toast"); t.textContent = msg; t.style.display = "block"; setTimeout(()=>t.style.display="none", 2400); }
+/* Une confirmation « ✓ » n'est affichée que si l'enregistrement a réellement abouti :
+   juste après un échec d'enregistrement, le message dit ce qui s'est vraiment passé. */
+function toast(msg){
+  const t = el("toast"); let warn=false;
+  const f = window.__saveFail;
+  if(f && /✓/.test(String(msg)) && Date.now()-f.at < 4000){
+    warn=true; msg = String(msg).replace(/\s*✓/g,"") + (f.st==="offline" ? " — gardé sur cet appareil, envoyé au serveur dès le retour du réseau" : " — NON enregistré sur le serveur (voir le bandeau rouge)");
+  }
+  t.textContent = msg; t.classList.toggle("warn", warn); t.style.display = "block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none", warn?6000:2400);
+}
 function nid(){ return S.seq++; }
 function nextMatricule(){ if(S.clientSeq===undefined) S.clientSeq=1; return "CLI-"+String(S.clientSeq++).padStart(4,"0"); }
 // Compresse/redimensionne une image en data-URL JPEG (pour le stockage léger)
@@ -1429,7 +1442,7 @@ function compressImage(file, maxSize, quality){
    signée, typée est ajoutée à S.stockMoves. Le stock par entrepôt = somme des mouvements de cet entrepôt.
    Le stock existant est repris en « solde d'ouverture » (aucune quantité modifiée). */
 const MOVE_TYPES = { ouverture:"Solde d'ouverture", achat:"Réception d'achat", reception:"Réception directe", vente:"Livraison client",
-  comptoir:"Vente comptoir", annulation:"Retour (commande annulée)", correction:"Correction de commande", creation:"Stock initial",
+  comptoir:"Vente comptoir", annulation:"Retour (commande annulée)", retour:"Retour client (avoir)", correction:"Correction de commande", creation:"Stock initial",
   import:"Import", inventaire:"Inventaire / ajustement", transfert:"Transfert" };
 function warehouses(){
   if(!S.settings) S.settings={};
@@ -1456,6 +1469,15 @@ function stockMove(p, qty, type, ref, note, wh){
   p.stock = after;
   if(applied!==0) S.stockMoves.push({ id:nid(), date:today(), ts:now(), productId:p.id, qty:applied, type, ref:ref||"", note:note||"", wh:wh||"principal", by:(me()&&me().name)||"" });
   return applied;
+}
+/* Sortie de stock répartie sur les entrepôts : d'abord l'entrepôt principal, puis les autres qui ont du stock
+   (le stock d'un entrepôt ne devient jamais négatif). */
+function stockOut(p, qty, type, ref, note){
+  if(!p) return 0; let left=Math.max(0,+qty||0), done=0;
+  const by=stockByWh(p); const order=warehouses().map(w=>w.id).sort((a,b)=>(a==="principal"?-1:b==="principal"?1:0));
+  for(const wh of order){ if(left<=0) break; const q=Math.min(left, Math.max(0, by[wh]||0)); if(q>0){ done += -stockMove(p, -q, type, ref, note, wh); left-=q; } }
+  if(left>0) done += -stockMove(p, -left, type, ref, note, "principal");   // stock par entrepôt incomplet : on prend sur le principal
+  return done;
 }
 function stockByWh(p){
   const out={}; warehouses().forEach(w=>out[w.id]=0);
@@ -1550,7 +1572,7 @@ function distriviaAlerts(st, todayStr){
   // --- Stock ---
   const sold30 = new Map(), reserved = new Map();
   orders.forEach(o=>{
-    (o.lines||[]).forEach(l=>{
+    netLines(o).forEach(l=>{
       if(!o.delivered) reserved.set(l.productId, (reserved.get(l.productId)||0)+(+l.qty||0));
       else if(o.date && day(o.date)<=30) sold30.set(l.productId, (sold30.get(l.productId)||0)+(+l.qty||0));
     });
@@ -1580,7 +1602,7 @@ function distriviaAlerts(st, todayStr){
   });
   // --- Prix : ventes à perte, remises inhabituelles (30 derniers jours) ---
   const loss=[], disc=[];
-  orders.forEach(o=>{ if(!o.date || day(o.date)>30) return; (o.lines||[]).forEach(l=>{ const p=P.get(l.productId); if(!p) return;
+  orders.forEach(o=>{ if(!o.date || day(o.date)>30) return; netLines(o).forEach(l=>{ const p=P.get(l.productId); if(!p) return;
     if(+p.cost>0 && +l.price>0 && +l.price < +p.cost) loss.push({o,p,l});
     else if(+p.price>0 && +l.price>0 && +l.price < 0.75*(+p.price)) disc.push({o,p,l}); }); });
   if(loss.length) add("warn","Prix", loss.length+" vente(s) sous le coût d'achat (30 j)", loss.slice(0,4).map(x=>x.o.num+" : "+x.p.name+" à "+fmtF(x.l.price)+" (coût "+fmtF(x.p.cost)+")").join(" · "), {type:"order", id:loss[0].o.id});
@@ -2245,6 +2267,7 @@ function mergeBlobs(baseBlob, localBlob, remoteBlob){
 }
 function setNetState(st, detail){
   _netState = st;
+  window.__saveFail = st==="ok" ? null : { st, at:Date.now() };
   let b = document.getElementById("netbanner");
   if(st==="ok"){ if(b) b.style.display="none"; return; }
   if(!b){ b=document.createElement("div"); b.id="netbanner"; document.body.appendChild(b); }
@@ -2778,7 +2801,9 @@ function migrate(){
 
 /* Téléphone : helpers */
 function normPhone(dial, local){ return (local||"").replace(/[^\d]/g,""); }
-function fullPhone(c){ return c.local ? (c.dial+" "+c.local) : ""; }
+function fullPhone(c){ return c.local ? ((c.dial||"")+" "+c.local).trim() : (c.phone||""); }
+/* numéro WhatsApp : chiffres uniquement, depuis indicatif + numéro, sinon depuis le téléphone saisi */
+function waDigits(c){ const raw = c.local ? String(c.dial||"")+String(c.local) : String(c.phone||""); return raw.replace(/[^\d]/g,""); }
 function phoneExists(dial, local, exceptId){
   const n = normPhone(dial, local);
   if(!n) return false;
@@ -2786,10 +2811,24 @@ function phoneExists(dial, local, exceptId){
 }
 
 /* ================== CALCULS ================== */
-const orderTotal = o => o.lines.reduce((a,l)=>a+l.qty*l.price,0);
-const orderPaid  = o => (o.payments||[]).reduce((a,p)=>a+p.amount,0);
-const orderDue   = o => Math.max(0, orderTotal(o) - orderPaid(o));
-const orderCost  = o => o.lines.reduce((a,l)=>{ const p=S.products.find(p=>p.id===l.productId); return a+l.qty*(p?p.cost:0); },0);
+/* ===== Calculs monétaires centralisés (FCFA : montants entiers, arrondis à la ligne) =====
+   Brut = lignes commandées · Net = brut − avoirs (retours) · Reste dû = net − (versé − remboursé) */
+const lineAmt       = l => Math.round((+l.qty||0)*(+l.price||0));
+const lineReturned  = (o,i) => (o.returns||[]).reduce((a,r)=>a+(r.lines||[]).filter(x=>x.i===i).reduce((s,x)=>s+(+x.qty||0),0),0);
+const netLines      = o => (o.lines||[]).map((l,i)=>Object.assign({},l,{ qty:Math.max(0,(+l.qty||0)-lineReturned(o,i)) }));
+const orderGross    = o => (o.lines||[]).reduce((a,l)=>a+lineAmt(l),0);
+const orderReturned = o => (o.returns||[]).reduce((a,r)=>a+(+r.amount||0),0);
+const orderRefunded = o => (o.returns||[]).reduce((a,r)=>a+(+r.refund||0),0);
+const orderTotal = o => orderGross(o) - orderReturned(o);
+const orderPaid  = o => (o.payments||[]).reduce((a,p)=>a+(+p.amount||0),0);
+const orderDue   = o => Math.max(0, orderTotal(o) - (orderPaid(o) - orderRefunded(o)));
+const orderCredit = o => Math.max(0, (orderPaid(o) - orderRefunded(o)) - orderTotal(o));   // avoir laissé au client
+const orderCost  = o => netLines(o).reduce((a,l)=>{ const p=S.products.find(p=>p.id===l.productId); return a+l.qty*(p?p.cost:0); },0);
+/* Avoir disponible d'un client = trop-perçus laissés en avoir − avoirs déjà utilisés en paiement */
+function clientCreditAvail(cid){
+  let c=0; (S.orders||[]).forEach(o=>{ if(o.clientId!==cid || o.status==="cancelled") return; c += orderCredit(o); (o.payments||[]).forEach(p=>{ if(p.method==="Avoir client") c -= (+p.amount||0); }); });
+  return Math.max(0, Math.round(c));
+}
 
 /* ===== TVA (Sénégal 18 % par défaut) — prix saisis = TTC ===== */
 function tvaRate(){ return (S.settings && S.settings.tvaEnabled) ? (S.settings.tvaRate||0) : 0; }
@@ -3315,7 +3354,7 @@ function salesVelocity30(productId){
   let units=0;
   S.orders.forEach(o=>{
     if(o.status==="cancelled" || !o.date || o.date<cutoff) return;
-    (o.lines||[]).forEach(l=>{ if(l.productId===productId) units+=(+l.qty||0); });
+    netLines(o).forEach(l=>{ if(l.productId===productId) units+=(+l.qty||0); });
   });
   return units/30; // unités par jour
 }
@@ -3455,7 +3494,7 @@ function drawCharts(){
   const caM=months.map(m=>live.filter(o=>o.delivered&&monthKey(o.date)===m).reduce((a,o)=>a+orderTotal(o),0));
   const ctx1=el("ch-ca"); if(ctx1) new Chart(ctx1,{type:"bar",data:{labels:lbl,datasets:[{label:"CA",data:caM,backgroundColor:dsC(1)}]},options:chartOpts()});
   // CA par famille
-  const fam={}; live.filter(o=>o.delivered).forEach(o=>o.lines.forEach(l=>{const p=S.products.find(p=>p.id===l.productId); const f=p?p.family:"Autre"; fam[f]=(fam[f]||0)+l.qty*l.price;}));
+  const fam={}; live.filter(o=>o.delivered).forEach(o=>netLines(o).forEach(l=>{const p=S.products.find(p=>p.id===l.productId); const f=p?p.family:"Autre"; fam[f]=(fam[f]||0)+l.qty*l.price;}));
   const ctx2=el("ch-fam"); if(ctx2) new Chart(ctx2,{type:"doughnut",data:{labels:Object.keys(fam),datasets:[{data:Object.values(fam),backgroundColor:[dsC(1),dsC(2),dsC(3),dsC(6),dsC(5),dsC(4),dsC(3),dsC(2)]}]},options:{plugins:{legend:{position:"right",labels:{font:{size:10}}}}}});
   // Top clients
   const cli={}; live.filter(o=>o.delivered).forEach(o=>{cli[o.clientId]=(cli[o.clientId]||0)+orderTotal(o);});
@@ -4646,7 +4685,7 @@ function repSales(){
 }
 function repProducts(){
   const agg={};
-  S.orders.filter(o=>o.status!=="cancelled" && inRep(o.date)).forEach(o=>(o.lines||[]).forEach(l=>{
+  S.orders.filter(o=>o.status!=="cancelled" && inRep(o.date)).forEach(o=>netLines(o).forEach(l=>{
     const a=(agg[l.productId]=agg[l.productId]||{qty:0,ca:0,cost:0});
     const p=S.products.find(x=>x.id===l.productId);
     a.qty+=l.qty; a.ca+=l.qty*l.price; a.cost+=l.qty*((p&&p.cost)||0);
@@ -5046,7 +5085,7 @@ async function deliverOrder(id){
   // Point 6 : on ne peut pas livrer plus que le stock disponible
   for(const l of o.lines){ const p=S.products.find(p=>p.id===l.productId);
     if(p && p.stock<l.qty){ return toast("Stock insuffisant : "+p.name+" ("+p.stock+" en stock, "+l.qty+" demandés). Réapprovisionnez d'abord."); } }
-  o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockMove(p, -l.qty, "vente", o.num); });
+  o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockOut(p, l.qty, "vente", o.num); });
   o.delivered=true; o.deliveredDate=today(); o.deliveredBy=me().name;
   refreshStatus(o);
   log("Commande livrée : "+o.num);
@@ -5081,6 +5120,7 @@ async function quickPayOld(id){
 function startEditOrder(id){
   if(!can("orders_edit")) return toast("Droit insuffisant");
   const o=S.orders.find(o=>o.id===id); if(!o) return;
+  if((o.returns||[]).length) return toast("Cette commande a un retour (avoir) : elle ne peut plus être modifiée. Faites un nouveau retour ou une nouvelle commande.");
   orderFormOpen = true; editOrder = o; draft = { clientId:o.clientId, date:o.date, payMode:o.payMode, dueDate:o.dueDate||"", lines:o.lines.map(l=>({...l})), tvaApplicable:o.tvaApplicable!==false };
   tab="orders"; render(); window.scrollTo(0,0);
 }
@@ -5140,7 +5180,7 @@ function cancelOrderWithReason(orderId){
   el("cobg").onclick=e=>{ if(e.target.id==="cobg") el("confirm").innerHTML=""; };
   el("co-ok").onclick=async ()=>{
     const reason = sel.value==="Autre" ? (other.value.trim()||"Autre") : sel.value;
-    if(o.delivered){ o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockMove(p, +l.qty, "annulation", o.num, reason); }); }
+    if(o.delivered){ netLines(o).forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockMove(p, +l.qty, "annulation", o.num, reason); }); }
     o.status="cancelled"; o.delivered=false; o.cancelReason=reason; o.cancelledBy=me().name; o.cancelledAt=now();
     log("Commande ANNULÉE : "+o.num+" — "+reason);
     el("confirm").innerHTML=""; await save(); render(); closeModal(); toast("Commande "+o.num+" annulée");
@@ -5270,19 +5310,24 @@ function recOrderPage(id){
   A.push(`<button class="btn ghost" data-md-receipt="${o.id}">Reçu</button>`);
   A.push(`<button class="btn" style="background:var(--vert)" data-md-bl="${o.id}">Bon de livraison${o.blNum?" ("+esc(o.blNum)+")":""}</button>`);
   if(o.status!=="cancelled"&&due>0&&can("orders_pay")) A.push(`<button class="btn" style="background:var(--vert)" data-md-gopay="${o.id}">Encaisser à la Caisse</button>`);
+  if(o.status!=="cancelled"&&o.delivered&&can("orders_edit")&&netLines(o).some(l=>l.qty>0)) A.push(`<button class="btn ghost" onclick="openReturn(${o.id})">Retour / avoir</button>`);
   A.push(`<button class="btn ghost" data-md-invpdf="${o.id}">Bon de commande PDF</button>`);
   if(o.status!=="cancelled"&&can("orders_cancel")) A.push(`<button class="btn" style="background:var(--rouge)" data-md-cancelorder="${o.id}">Annuler commande</button>`);
 
   const sum=[];
   if(orderTVA(o)>0){ sum.push({k:"Sous-total HT", v:fmt(orderHT(o))}); sum.push({k:"TVA ("+tvaRate()+" %)", v:fmt(orderTVA(o))}); }
+  if(orderReturned(o)>0){ sum.push({k:"Montant commandé", v:fmt(orderGross(o))}); sum.push({k:"Avoirs (retours)", v:"− "+fmt(orderReturned(o))}); }
   sum.push({k:"Total TTC", v:fmt(total), cls:"total"});
   sum.push({k:"Payé", v:fmt(paid), cls:"paid"});
+  if(orderRefunded(o)>0) sum.push({k:"Remboursé", v:"− "+fmt(orderRefunded(o))});
   sum.push({k:"Reste dû", v:fmt(due), cls:"due"});
+  if(orderCredit(o)>0) sum.push({k:"Avoir laissé au client", v:fmt(orderCredit(o))});
 
   const title = isInv ? ("Facture "+o.invoiceNum) : ("Commande "+o.num);
   const sub = isInv ? ("Commande "+esc(o.num)+" · "+esc(clientName(o.clientId))) : esc(clientName(o.clientId));
   return recShell({ type:"order", id:o.id, title, sub, status:st, actions:A, backTab:isInv?"invoices":"orders",
-    sections:[ {title:"Informations principales", html:infoSection}, {title:"Articles ("+o.lines.length+")", html:linesSection}, {title:"Versements ("+(o.payments||[]).length+")", html:paysSection} ],
+    sections:[ {title:"Informations principales", html:infoSection}, {title:"Articles ("+o.lines.length+")", html:linesSection}, {title:"Versements ("+(o.payments||[]).length+")", html:paysSection} ]
+      .concat((o.returns||[]).length?[{title:"Retours et avoirs ("+o.returns.length+")", html:returnsTableHTML(o)}]:[]),
     summary:sum, summaryTitle:"Synthèse" });
 }
 
@@ -5323,7 +5368,7 @@ function recClientPage(id){
 
   const A=[];
   if(can("orders_create")) A.push(`<button class="btn b" data-md-neworder="${c.id}">+ Nouvelle commande</button>`);
-  if(c.phone) A.push(`<a class="btn" style="background:#25D366" href="https://wa.me/${esc((c.dial+c.local).replace(/[^\d]/g,""))}" target="_blank" rel="noopener">WhatsApp</a>`);
+  if(c.phone) A.push(`<a class="btn" style="background:#25D366" href="https://wa.me/${esc(waDigits(c))}" target="_blank" rel="noopener">WhatsApp</a>`);
   if(canEditP) A.push(`<button class="btn ghost" data-md-cedit="${c.id}">Modifier la fiche</button>`);
 
   const sum=[
@@ -5599,7 +5644,7 @@ function openClientDetail(id){
     <div class="tablewrap"><table><tr><th>N°</th><th>Date</th><th class="num">Total</th><th class="num">Dû</th><th>Statut</th></tr>${rows}</table></div>
     <div class="row" style="margin-top:14px">
       ${can("orders_create")?`<button class="btn b" data-md-neworder="${c.id}">+ Nouvelle commande</button>`:""}
-      ${c.phone?`<a class="btn outline" href="https://wa.me/${esc((c.dial+c.local).replace(/[^\d]/g,""))}" target="_blank">WhatsApp</a>`:""}
+      ${c.phone?`<a class="btn outline" href="https://wa.me/${esc(waDigits(c))}" target="_blank">WhatsApp</a>`:""}
       ${can("clients_edit")||can("clients_manage")?`<button class="btn ghost" data-md-cedit="${c.id}">Modifier la fiche</button>`:""}
       <button class="btn ghost" onclick="closeModal()">Fermer</button>
     </div>`);
@@ -5977,7 +6022,8 @@ function cashMovesBetween(lo, hi){
   const t = x => String(x||"").replace("T"," ");
   const inTs = (ts, d) => { const v = ts ? t(ts) : (d ? d+" 12:00" : ""); return v && (!lo || v>=t(lo)) && (!hi || v<=t(hi)); };
   const ins=[], outs=[];
-  S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(inTs(p.ts, p.date)) ins.push({ kind:"pay", ts:p.ts||p.date, date:p.date, amount:+p.amount||0, method:p.method||"Espèces", by:p.by,
+  S.orders.forEach(o=>(o.returns||[]).forEach(r=>{ if(+r.refund>0 && inTs(r.ts, r.date)) outs.push({ kind:"refund", ts:r.ts||r.date, date:r.date, amount:+r.refund, method:r.refundMethod||"Espèces", by:r.by, label:"Remboursement "+r.num+" — "+o.num+" — "+clientName(o.clientId), oid:o.id }); }));
+  S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(p.method==="Avoir client") return; if(inTs(p.ts, p.date)) ins.push({ kind:"pay", ts:p.ts||p.date, date:p.date, amount:+p.amount||0, method:p.method||"Espèces", by:p.by,
     label:(o.channel==="comptoir"?"Vente comptoir ":"Encaissement ")+o.num+" — "+clientName(o.clientId), oid:o.id, pid:p.id }); }));
   S.expenses.forEach(e=>{ if(inTs(e.ts, e.date)) outs.push({ kind:"expense", ts:e.ts||e.date, date:e.date, amount:+e.amount||0, method:e.method||"Espèces", by:e.by, label:e.label+" ("+e.category+")", id:e.id }); });
   (S.cashMoves||[]).forEach(m=>{ if(!inTs(m.ts, m.date)) return;
@@ -6119,8 +6165,8 @@ function openCashSession(next){
 function ensureCashSession(next){ if(cashSession()) return next(); openCashSession(next); }
 
 /* ---------- sélecteur de moyen de paiement + rendu monnaie ---------- */
-function payMethodsHTML(sel, withCredit){
-  return `<div class="pm-grid">${PAY_METHODS.concat(withCredit?["Crédit"]:[]).map(m=>`<button type="button" class="pm ${m===sel?"on":""}" data-pm="${esc(m)}">${esc(m==="Crédit"?"À crédit":m)}</button>`).join("")}</div>`;
+function payMethodsHTML(sel, withCredit, avoir){
+  return `<div class="pm-grid">${PAY_METHODS.concat(avoir>0?["Avoir client"]:[]).concat(withCredit?["Crédit"]:[]).map(m=>`<button type="button" class="pm ${m===sel?"on":""}" data-pm="${esc(m)}">${esc(m==="Crédit"?"À crédit":m)}</button>`).join("")}</div>`;
 }
 function bindPayMethods(onPick){ document.querySelectorAll("[data-pm]").forEach(b=> b.onclick=()=>{ document.querySelectorAll("[data-pm]").forEach(x=>x.classList.remove("on")); b.classList.add("on"); onPick(b.dataset.pm); }); }
 function changeBlockHTML(){ return `<div id="chg-box" class="chg"><div><label>Montant remis par le client</label><input id="chg-recv" type="number" min="0" inputmode="numeric" placeholder="ex. 10 000"></div><div class="chg-out"><span>À rendre</span><b id="chg-val">—</b></div></div>`; }
@@ -6240,7 +6286,7 @@ async function posValidate(){
     const due = new Date(); due.setDate(due.getDate()+30);
     const o = { id:nid(), num, date:today(), clientId:c.id, payMode:(paid<total?"credit":"comptant"), dueDate:(paid<total?due.toISOString().slice(0,10):null),
       lines, status:"pending", delivered:true, deliveredDate:today(), deliveredBy:me().name, payments:[], createdBy:me().name, channel:"comptoir", deliveryMode:"pickup" };
-    lines.forEach(l=>{ const p=S.products.find(x=>x.id===l.productId); stockMove(p, -l.qty, "comptoir", num); });
+    lines.forEach(l=>{ const p=S.products.find(x=>x.id===l.productId); stockOut(p, l.qty, "comptoir", num); });
     let pay=null;
     if(paid>0){ pay={ id:nid(), date:today(), amount:paid, method:posState.method, by:me().name, ts:now() }; if(posState.method==="Espèces" && recv>=paid){ pay.received=recv; pay.change=recv-paid; } o.payments.push(pay); }
     refreshStatus(o);
@@ -6305,6 +6351,72 @@ function printTicket(o, pay){
 }
 
 /* ---------- ENCAISSER une commande (seul point de paiement) ---------- */
+/* ===== Retours clients et avoirs =====
+   Un retour porte sur une commande livrée : il réduit le montant net (avoir AV-…), remet en stock les articles
+   revendables, puis : diminue le reste dû ; l'excédent éventuel est remboursé (sortie de caisse) ou laissé en avoir. */
+function returnsTableHTML(o){
+  return `<div class="tablewrap"><table><tr><th>Avoir</th><th>Date</th><th>Articles</th><th>Stock</th><th class="num">Montant</th><th>Règlement</th><th>Motif</th><th>Par</th></tr>
+  ${(o.returns||[]).map(r=>`<tr><td><b>${esc(r.num)}</b></td><td>${esc(r.date)}</td><td>${(r.lines||[]).map(x=>x.qty+"× "+esc(prodName((o.lines[x.i]||{}).productId))).join(", ")}</td>
+    <td>${r.restock?'<span class="badge ok">Remis en stock</span>':'<span class="badge pending">Non revendable</span>'}</td><td class="num">${fmt(r.amount)}</td>
+    <td>${+r.refund>0?"Remboursé "+fmt(r.refund)+" ("+esc(r.refundMethod||"Espèces")+")":(+r.credit>0?"Avoir client "+fmt(r.credit):"Déduit du reste dû")}</td><td class="muted">${esc(r.reason||"")}</td><td class="muted">${esc(r.by||"")}</td></tr>`).join("")}
+  </table></div>`;
+}
+function openReturn(oid){
+  if(!can("orders_edit")) return toast("Droit insuffisant");
+  const o=S.orders.find(x=>x.id===oid); if(!o) return;
+  if(o.status==="cancelled") return toast("Commande annulée : aucun retour possible.");
+  if(!o.delivered) return toast("La commande n'est pas livrée : modifiez-la ou annulez-la plutôt.");
+  const NL=netLines(o);
+  if(!NL.some(l=>l.qty>0)) return toast("Tous les articles de cette commande ont déjà été retournés.");
+  openModal(`<div class="row" style="justify-content:space-between"><h3>Retour client — ${esc(o.num)}</h3><button class="x" onclick="closeModal()" aria-label="Fermer">×</button></div>
+    <p class="muted">Indiquez les quantités rapportées. Un avoir est créé ; le stock et le solde du client sont mis à jour.</p>
+    <div class="tablewrap"><table data-nosort><tr><th>Article</th><th class="num">Livré</th><th class="num">Déjà retourné</th><th class="num">P.U.</th><th class="num" style="width:110px">Quantité rapportée</th></tr>
+    ${o.lines.map((l,i)=>`<tr><td>${esc(prodName(l.productId))}</td><td class="num">${l.qty}</td><td class="num">${lineReturned(o,i)}</td><td class="num">${fmt(l.price)}</td>
+      <td class="num"><input type="number" min="0" max="${NL[i].qty}" step="1" value="0" data-rti="${i}" ${NL[i].qty>0?"":"disabled"} aria-label="Quantité rapportée — ${esc(prodName(l.productId))}" style="width:90px;text-align:right"></td></tr>`).join("")}
+    </table></div>
+    <div class="grid2" style="margin-top:6px">
+      <div><label for="rt-reason">Motif (obligatoire)</label><input id="rt-reason" placeholder="Ex. produit abîmé, erreur de commande…"></div>
+      <div><label for="rt-stock">Articles rapportés</label><select id="rt-stock"><option value="1">Revendables — remettre en stock</option><option value="0">Abîmés — ne pas remettre en stock</option></select></div>
+    </div>
+    <div id="rt-sum" class="ds-summary" style="margin-top:12px"></div>
+    <div id="rt-refund-box" style="display:none"><label>Excédent déjà payé par le client</label>
+      <select id="rt-refund"><option value="cash">Rembourser maintenant (sortie de caisse)</option><option value="credit">Laisser en avoir sur le compte client</option></select>
+      <div id="rt-pm" style="margin-top:8px">${payMethodsHTML("Espèces",false)}</div></div>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="rt-ok" disabled>Valider le retour</button></div>`);
+  let refundMethod="Espèces"; bindPayMethods(m=>{ refundMethod=m; });
+  const calc=()=>{ const L=[]; let amt=0, bad=false;
+    document.querySelectorAll("[data-rti]").forEach(inp=>{ const i=+inp.dataset.rti, max=NL[i].qty; let q=+inp.value; if(inp.value==="") q=0;
+      if(!Number.isInteger(q)||q<0||q>max){ bad=true; inp.setAttribute("aria-invalid","true"); } else { inp.removeAttribute("aria-invalid"); if(q>0){ L.push({i, qty:q}); amt+=Math.round(q*(+o.lines[i].price||0)); } } });
+    const due=orderDue(o), excess=Math.max(0, amt-due);
+    el("rt-sum").innerHTML = L.length&&!bad ? `<span>Avoir <b>${fmt(amt)}</b></span><span>Reste dû actuel <b>${fmt(due)}</b> → <b>${fmt(Math.max(0,due-amt))}</b></span>${excess?`<span>Excédent payé <b>${fmt(excess)}</b></span>`:""}` : (bad?`<span style="color:var(--ds-danger)">Quantité invalide (entier entre 0 et la quantité livrée non retournée).</span>`:`<span>Saisissez au moins une quantité.</span>`);
+    el("rt-refund-box").style.display = excess>0&&!bad ? "" : "none";
+    el("rt-pm").style.display = el("rt-refund").value==="cash" ? "" : "none";
+    el("rt-ok").disabled = bad || !L.length;
+    return { L, amt, excess, bad }; };
+  document.querySelectorAll("[data-rti]").forEach(i=>i.oninput=calc); el("rt-refund").onchange=calc; calc();
+  let busy=false;
+  el("rt-ok").onclick=()=>{
+    if(busy) return; const c=calc(); if(c.bad||!c.L.length) return;
+    const reason=el("rt-reason").value.trim(); if(!reason){ el("rt-reason").setAttribute("aria-invalid","true"); el("rt-reason").focus(); return toast("Indiquez le motif du retour"); }
+    const restock=el("rt-stock").value==="1", mode=c.excess>0?el("rt-refund").value:"none";
+    const go=async ()=>{
+      busy=true;
+      const o1=S.orders.find(x=>x.id===oid); const NL1=netLines(o1);
+      if(c.L.some(x=>x.qty>NL1[x.i].qty)){ busy=false; closeModal(); render(); return toast("La commande a changé entre-temps : recommencez le retour."); }
+      if(!S.avoirSeq) S.avoirSeq=1;
+      const r={ id:nid(), num:"AV-"+String(S.avoirSeq++).padStart(4,"0"), date:today(), ts:now(), by:me().name, reason, restock, lines:c.L, amount:c.amt,
+        refund: mode==="cash"?c.excess:0, refundMethod: mode==="cash"?refundMethod:"", credit: mode==="credit"?c.excess:0 };
+      o1.returns=(o1.returns||[]).concat([r]);
+      if(restock) c.L.forEach(x=>{ const p=S.products.find(p=>p.id===o1.lines[x.i].productId); if(p) stockMove(p, +x.qty, "retour", r.num, reason); });
+      refreshStatus(o1);
+      log("Retour "+r.num+" sur "+o1.num+" — "+fmt(r.amount)+(restock?" (remis en stock)":" (non revendable)")+(r.refund?" — remboursé "+fmt(r.refund):r.credit?" — avoir client "+fmt(r.credit):""));
+      const ok=await save(); closeModal(); render();
+      toast(ok===false?"Retour "+r.num+" enregistré sur cet appareil — envoi au serveur dès le retour du réseau":"Avoir "+r.num+" enregistré ✓");
+    };
+    if(mode==="cash") ensureCashSession(go); else go();
+  };
+}
+window.openReturn=openReturn;
 function openPayment(oid){
   if(!can("orders_pay")) return toast("Droit insuffisant");
   const o0=S.orders.find(x=>x.id===oid);
@@ -6320,7 +6432,8 @@ function openPayment(oid){
       <div class="pay-sum"><div><b>${esc(o.num)}</b> · ${esc(c.name||"")}<div class="muted">${frDate(o.date)} · ${o.delivered?"livrée":"non livrée — paiement d'acompte"}</div>
         <div class="muted" style="font-size:12px;margin-top:4px">${o.lines.map(l=>l.qty+"× "+esc(lineName(l))).join(", ")}</div></div>
         <div style="text-align:right"><div class="muted">Reste dû</div><div style="font-size:22px;font-weight:900;color:var(--terra)">${fmt(due)}</div>${orderPaid(o)>0?`<div class="muted" style="font-size:12px">déjà payé ${fmt(orderPaid(o))} / ${fmt(orderTotal(o))}</div>`:""}</div></div>
-      <label>Moyen de paiement</label>${payMethodsHTML(method,false)}
+      <label>Moyen de paiement</label>${payMethodsHTML(method,false,clientCreditAvail(o.clientId))}
+      ${clientCreditAvail(o.clientId)>0?`<p class="muted" style="margin:6px 0 0">Avoir disponible pour ce client : <b>${fmt(clientCreditAvail(o.clientId))}</b></p>`:""}
       <label style="margin-top:10px">Montant encaissé (FCFA)</label>
       <input id="py-amt" type="number" min="1" max="${due}" inputmode="numeric" value="${due}" style="font-size:20px;font-weight:800">
       <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm ghost" data-pyq="1">Tout (${fmt(due)})</button><button class="btn sm ghost" data-pyq="0.5">Moitié</button></div>
@@ -6338,6 +6451,7 @@ function openPayment(oid){
       if(busy) return; const a=Math.round(+amt.value||0);
       if(!(a>0)) return toast("Montant invalide");
       if(a>orderDue(o)) return toast("Montant supérieur au reste dû ("+fmt(orderDue(o))+")");
+      if(method==="Avoir client" && a>clientCreditAvail(o.clientId)) return toast("Avoir insuffisant (disponible : "+fmt(clientCreditAvail(o.clientId))+")");
       busy=true;
       const recv=Math.round(+((el("chg-recv")||{}).value)||0);
       const p={ id:nid(), date:today(), amount:a, method, by:me().name, ts:now() };
@@ -6789,6 +6903,11 @@ function exportData(kind, format, from, to){
     S.suppliers.forEach(s=>{ const pu=S.purchases.filter(p=>p.supplierId===s.id);
       rows.push([s.name,s.country||"",s.contact||"",s.phone||"",pu.reduce((a,p)=>a+p.amount,0),pu.length]); });
     name="distrivia-fournisseurs-"+today();
+  } else if(kind==="purchases"){
+    rows = [["N°","Date","Fournisseur","Référence","Statut","Produits","Montant (F CFA)","Réceptionné le","Entré en stock"]];
+    S.purchases.filter(p=>inRange(p.date)).sort((a,b)=>String(b.date).localeCompare(String(a.date))).forEach(p=>{ const sp=S.suppliers.find(x=>x.id===p.supplierId)||{};
+      rows.push([p.num,p.date,sp.name||"",p.ref||"",p.status||"",(p.lines||[]).map(l=>(+l.qty||0)+"× "+prodName(l.productId)).join(", "),+p.amount||0,p.receivedAt||"",p.stockApplied?"Oui":"Non"]); });
+    name="distrivia-achats-"+today();
   } else if(kind==="accounting"){
     const E = buildEntries(from,to);
     rows = [["Date","Journal","Pièce","Compte","Intitulé","Libellé","Débit","Crédit"]];
@@ -6811,7 +6930,7 @@ function exportData(kind, format, from, to){
       .forEach(m=>rows.push([m.date, String(m.ts||"").length>10?String(m.ts).slice(11,16):"", lab[m.kind]||m.kind, m.label, m.method, m.by||"", m.inA||"", m.outA||""]));
     name="distrivia-caisse-"+today();
   }
-  const titles = {orders:"Export des commandes",clients:"Base clientèle",suppliers:"Fournisseurs & achats",accounting:"Comptabilité SYSCOHADA",marketing:"Campagnes marketing",hr:"Ressources humaines",cash:"Brouillard de caisse"};
+  const titles = {orders:"Export des commandes",clients:"Base clientèle",suppliers:"Fournisseurs & achats",purchases:"Achats",accounting:"Comptabilité SYSCOHADA",marketing:"Campagnes marketing",hr:"Ressources humaines",cash:"Brouillard de caisse"};
   if(format==="csv"){ dl(name+".csv", new Blob([toCSV(rows)],{type:"text/csv"})); log("Export CSV : "+kind); }
   else if(format==="xlsx"){
     const ws = XLSX.utils.aoa_to_sheet(rows); const wb = XLSX.utils.book_new();
@@ -7000,14 +7119,23 @@ function buildEntries(from, to){
   // Ventes (à la livraison) : 411 Clients D (TTC) / 701 Ventes C (HT) / 443 TVA facturée C
   S.orders.filter(o=>o.status!=="cancelled" && o.delivered).forEach(o=>{
     if(inRange(o.date)){
-      const ttc=orderTotal(o); const tva=orderTVA(o); const ht=ttc-tva;
+      const ttc=orderGross(o); const tva=(o.tvaApplicable&&tvaRate())?Math.round(ttc-ttc/(1+tvaRate()/100)):0; const ht=ttc-tva;
       const lines=[{account:"411",label:"Client "+clientName(o.clientId),debit:ttc,credit:0},
                    {account:"701",label:"Ventes marchandises",debit:0,credit:ht}];
       if(tva>0) lines.push({account:"443",label:"TVA facturée",debit:0,credit:tva});
       E.push({date:o.date, journal:"VE", num:o.num, label:"Vente "+clientName(o.clientId), lines});
     }
-    // Encaissements : 521/571 D / 411 C
-    (o.payments||[]).forEach(p=>{ if(inRange(p.date)){
+    // Avoirs (retours) : 701 D (HT) / 443 D (TVA) / 411 C ; remboursements : 411 D / 571-521 C
+    (o.returns||[]).forEach(r=>{ if(!inRange(r.date)) return;
+      const ttc=+r.amount||0, tva=(o.tvaApplicable&&tvaRate())?Math.round(ttc-ttc/(1+tvaRate()/100)):0;
+      const L=[{account:"701",label:"Retour sur ventes",debit:ttc-tva,credit:0}]; if(tva>0) L.push({account:"443",label:"TVA sur avoir",debit:tva,credit:0});
+      L.push({account:"411",label:"Client "+clientName(o.clientId),debit:0,credit:ttc});
+      E.push({date:r.date, journal:"VE", num:r.num, label:"Avoir "+r.num+" sur "+o.num, lines:L});
+      if(+r.refund>0){ const acc=(r.refundMethod||"Espèces")==="Espèces"?"571":"521";
+        E.push({date:r.date, journal:acc==="571"?"CA":"BQ", num:r.num+"/R", label:"Remboursement "+clientName(o.clientId), lines:[{account:"411",label:"Client "+clientName(o.clientId),debit:+r.refund,credit:0},{account:acc,label:"Remboursement",debit:0,credit:+r.refund}]}); }
+    });
+    // Encaissements : 521/571 D / 411 C  (un avoir utilisé n'est pas un encaissement)
+    (o.payments||[]).forEach(p=>{ if(p.method==="Avoir client") return; if(inRange(p.date)){
       const acc = (p.method==="Espèces")?"571":"521";
       E.push({date:p.date, journal:acc==="571"?"CA":"BQ", num:o.num+"/P"+p.id, label:"Encaissement "+clientName(o.clientId)+" ("+(p.method||"")+")",
         lines:[{account:acc,label:p.method||"Règlement",debit:p.amount,credit:0},{account:"411",label:"Client "+clientName(o.clientId),debit:0,credit:p.amount}]});
@@ -7457,7 +7585,7 @@ function vControl(){
   const achats=S.purchases.filter(p=>inR(p.date)).reduce((a,p)=>a+p.amount,0);
   let encaisse=0; S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(inR(p.date)) encaisse+=p.amount; }));
   // marge par famille
-  const fam={}; live.forEach(o=>o.lines.forEach(l=>{const p=S.products.find(p=>p.id===l.productId);const f2=p?p.family:"Autre";const m=(fam[f2]=fam[f2]||{ca:0,marge:0});m.ca+=l.qty*l.price;m.marge+=l.qty*(l.price-(p?p.cost:0));}));
+  const fam={}; live.forEach(o=>netLines(o).forEach(l=>{const p=S.products.find(p=>p.id===l.productId);const f2=p?p.family:"Autre";const m=(fam[f2]=fam[f2]||{ca:0,marge:0});m.ca+=l.qty*l.price;m.marge+=l.qty*(l.price-(p?p.cost:0));}));
   // Objectifs : mois de la période + cumul
   const months = periodMonths(f,t);
   const obj = S.objectives||{};
@@ -7545,7 +7673,7 @@ function vControl(){
 /* ===== Analytique avancée — Top produits & produits dormants ===== */
 function topProductsPanel(live){
   const agg={};
-  live.forEach(o=>o.lines.forEach(l=>{
+  live.forEach(o=>netLines(o).forEach(l=>{
     const p=S.products.find(p=>p.id===l.productId); if(!p) return;
     const a=(agg[p.id]=agg[p.id]||{p, qty:0, ca:0, marge:0});
     a.qty+=l.qty; a.ca+=l.qty*l.price; a.marge+=l.qty*(l.price-p.cost);
@@ -7640,7 +7768,7 @@ function discountsPanel(live){
   const byClient={};
   let totalCat=0, totalNet=0;
   live.forEach(o=>{
-    o.lines.forEach(l=>{
+    netLines(o).forEach(l=>{
       const p=S.products.find(p=>p.id===l.productId); if(!p) return;
       const cat=(+p.price||0)*l.qty, net=(+l.price||0)*l.qty;
       totalCat+=cat; totalNet+=net;
@@ -7668,7 +7796,7 @@ function drawControlCharts(){
   if(typeof Chart==="undefined") return;
   const f=ctrlFrom(), t=ctrlTo(); const inR=d=>(!f||d>=f)&&(!t||d<=t);
   const live=S.orders.filter(o=>o.status!=="cancelled"&&o.delivered&&inR(o.date));
-  const fam={}; live.forEach(o=>o.lines.forEach(l=>{const p=S.products.find(p=>p.id===l.productId);const f2=p?p.family:"Autre";fam[f2]=(fam[f2]||0)+l.qty*(l.price-(p?p.cost:0));}));
+  const fam={}; live.forEach(o=>netLines(o).forEach(l=>{const p=S.products.find(p=>p.id===l.productId);const f2=p?p.family:"Autre";fam[f2]=(fam[f2]||0)+l.qty*(l.price-(p?p.cost:0));}));
   const ctx=el("ct-fam"); if(ctx&&Object.keys(fam).length) new Chart(ctx,{type:"bar",data:{labels:Object.keys(fam),datasets:[{label:"Marge",data:Object.values(fam),backgroundColor:dsC(3)}]},options:{indexAxis:"y",...chartOpts()}});
   // Tendance CA réalisé vs objectif
   const months = periodMonths(f,t); const obj=S.objectives||{};
@@ -8020,18 +8148,29 @@ Sac poubelle 100L (rouleau x10)	Hygiène	1800	2600	0	30"></textarea>
   let parsed=[];
   el("imp-preview").onclick=()=>{
     parsed=parseImport(el("imp-text").value);
+    /* contrôle ligne à ligne : doublons (base et liste) et valeurs invalides → ignorés et signalés */
+    const seenN=new Set(); parsed.forEach(p=>{ const k=normName(p.name);
+      if(!p.name) p._err="nom vide";
+      else if(S.products.some(x=>normName(x.name)===k)) p._err="existe déjà dans le catalogue";
+      else if(seenN.has(k)) p._err="en double dans la liste";
+      else if([p.cost,p.price,p.stock,p.alert].some(v=>v!=null && v!=="" && (!isFinite(+v) || +v<0))) p._err="nombre invalide ou négatif";
+      else if(p.stock && !Number.isInteger(+p.stock)) p._err="stock non entier";
+      seenN.add(k); });
     if(!parsed.length){ el("imp-result").innerHTML=`<p class="muted">Aucune ligne détectée. Vérifie le format.</p>`; el("imp-go").style.display="none"; return; }
     el("imp-result").innerHTML=`<div class="tablewrap" style="max-height:240px;overflow:auto"><table style="font-size:12.5px">
       <tr><th></th><th>Nom</th><th>Famille</th><th class="num">Coût</th><th class="num">Prix</th><th class="num">Stock</th><th class="num">Seuil</th></tr>
       ${parsed.map(p=>`<tr><td>${p.img?`<img src="${esc(p.img)}" style="width:28px;height:28px;object-fit:cover;border-radius:5px" onerror="this.style.display='none'">`:""}</td><td>${esc(p.name)}</td><td class="muted">${esc(p.family)}</td><td class="num">${fmt(p.cost)}</td><td class="num">${fmt(p.price)}</td><td class="num">${p.stock}</td><td class="num">${p.alert}</td></tr>`).join("")}
-    </table></div><p class="muted" style="font-size:12px">${parsed.length} produit(s) prêt(s) à importer. Les familles ont été reconnues automatiquement — vérifie qu'elles sont correctes.</p>`;
-    el("imp-go").style.display="";
+    </table></div>${(()=>{ const bad=parsed.filter(p=>p._err), ok=parsed.length-bad.length;
+      return `<p class="muted" style="font-size:12px"><b>${ok}</b> produit(s) prêt(s) à importer${bad.length?` · <b style="color:var(--ds-danger)">${bad.length} ligne(s) ignorée(s)</b>`:""}. Les familles ont été reconnues automatiquement — vérifie qu'elles sont correctes.</p>
+      ${bad.length?`<div class="alertbox" style="font-size:12.5px"><b>Lignes ignorées :</b><br>${bad.slice(0,30).map(p=>esc(p.name||"(sans nom)")+" — "+esc(p._err)).join("<br>")}${bad.length>30?"<br>…":""}</div>`:""}`; })()}`;
+    el("imp-go").style.display = parsed.some(p=>!p._err) ? "" : "none";
   };
   el("imp-go").onclick=async ()=>{
-    if(!parsed.length) return;
+    const bad=parsed.filter(p=>p._err).length; parsed=parsed.filter(p=>!p._err);
+    if(!parsed.length) return toast("Aucune ligne valide à importer");
     parsed.forEach(p=>{ const np={ id:nid(), name:p.name, family:p.family, cost:p.cost, price:p.price, stock:0, alert:p.alert, img:p.img||null }; S.products.push(np); if(+p.stock) stockMove(np, +p.stock, "import", "", "Import de fichier"); });
-    log("Import catalogue : "+parsed.length+" produits");
-    await save(); closeModal(); render(); toast(parsed.length+" produits importés ✓");
+    log("Import catalogue : "+parsed.length+" produits"+(bad?" ("+bad+" ligne(s) ignorée(s))":""));
+    await save(); closeModal(); render(); toast(parsed.length+" produit(s) importé(s) ✓"+(bad?" — "+bad+" ligne(s) ignorée(s)":""));
   };
 }
 
@@ -8453,6 +8592,10 @@ function bindApp(){
   const pAdd = el("p-add");
   if(pAdd) pAdd.onclick = async ()=>{
     const name = el("p-name").value.trim(); if(!name) return toast("Nom du produit requis");
+    if(S.products.some(x=>normName(x.name)===normName(name))) return toast("Un produit « "+name+" » existe déjà");
+    const cst=+el("p-cost").value||0, prc=+el("p-price").value||0, stk=+el("p-stock").value||0, alr=+el("p-alert").value||0;
+    if(cst<0||prc<0||alr<0||stk<0||!Number.isInteger(stk)) return toast("Valeurs invalides : prix, coût, seuil et stock doivent être positifs (stock entier)");
+    if(prc>0 && cst>prc && !confirm("Le prix de vente ("+fmt(prc)+") est inférieur au coût ("+fmt(cst)+"). Continuer ?")) return;
     const imgUrl = (el("p-imgurl")&&el("p-imgurl").value.trim())||"";
     S.products.push({ id:nid(), name, family:el("p-fam").value, cost:+el("p-cost").value||0, price:+el("p-price").value||0, stock:0, alert:+el("p-alert").value||0, img: pendingImg || imgUrl || null });
     { const np=S.products[S.products.length-1], q0=+el("p-stock").value||0; if(q0) stockMove(np, q0, "creation", "", "Stock initial à la création"); }
@@ -8564,8 +8707,12 @@ function bindApp(){
       // Point 6 : empêcher de commander plus que le stock (sauf édition d'une commande déjà livrée)
       const editingDelivered = editOrder && editOrder.delivered;
       if(!editingDelivered){
-        for(const l of draft.lines){ const p=S.products.find(p=>p.id===l.productId);
-          if(p && l.qty>p.stock){ return toast(""+p.name+" : seulement "+p.stock+" en stock. Réduisez la quantité ou réapprovisionnez."); } }
+        const need={}; draft.lines.forEach(l=>{ need[l.productId]=(need[l.productId]||0)+(+l.qty||0); });
+        for(const pid in need){ const p=S.products.find(p=>p.id===+pid); if(!p) continue;
+          const mine = editOrder ? (S.orders.find(o=>o.id===editOrder.id)||{lines:[]}).lines.filter(l=>l.productId===p.id).reduce((a,l)=>a+(+l.qty||0),0) : 0;
+          const avail = availableQty(p) + mine;
+          if(need[pid]>avail){ return toast(p.name+" : "+Math.max(0,avail)+" disponible(s) ("+p.stock+" en stock, "+(reservedQty(p)-mine)+" déjà réservé(s) par d'autres commandes à livrer). Réduisez la quantité ou réapprovisionnez."); } }
+        for(const l of draft.lines){ if(!(Number.isInteger(+l.qty) && +l.qty>0)) return toast("Quantité invalide : nombre entier positif attendu."); if(!(+l.price>=0)) return toast("Prix invalide."); }
       }
       // Validation échéance crédit (max 3 mois)
       let dueDate = null;
@@ -8580,7 +8727,7 @@ function bindApp(){
         // Si déjà livrée : réajuster le stock (remettre l'ancien, retirer le nouveau)
         if(o.delivered){
           o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockMove(p, +l.qty, "correction", o.num, "annulation des anciennes lignes"); });
-          draft.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockMove(p, -l.qty, "correction", o.num, "nouvelles lignes"); });
+          draft.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockOut(p, l.qty, "correction", o.num, "nouvelles lignes"); });
         }
         o.clientId=draft.clientId; o.date=draft.date; o.payMode=draft.payMode; o.lines=draft.lines; o.dueDate=dueDate;
         o.tvaApplicable = draft.tvaApplicable!==false;
@@ -8725,9 +8872,13 @@ function bindApp(){
     await save(); render(); toast("Dépense enregistrée ✓");
   };
   document.querySelectorAll("[data-dele]").forEach(b=> b.onclick = async ()=>{
-    if(!confirm("Supprimer cette dépense ?")) return;
-    S.expenses = S.expenses.filter(e=>e.id!==+b.dataset.dele);
-    log("Dépense supprimée");
+    const e=S.expenses.find(x=>x.id===+b.dataset.dele); if(!e) return;
+    const ets=String(e.ts||(e.date+" 12:00")).replace("T"," ");
+    if((S.cashSessions||[]).some(cs=>cs.closedAt && String(cs.openedAt).replace("T"," ")<=ets && ets<=String(cs.closedAt).replace("T"," ")))
+      return toast("Dépense comprise dans une caisse déjà clôturée : suppression impossible (la clôture deviendrait fausse). Enregistrez une correction.");
+    if(!confirm("Supprimer la dépense « "+e.label+" » de "+fmt(e.amount)+" ?")) return;
+    S.expenses = S.expenses.filter(x=>x.id!==e.id);
+    log("Dépense supprimée : "+e.label+" — "+fmt(e.amount)+" ("+e.date+")");
     await save(); render();
   });
   // Reçu de paiement
@@ -8843,6 +8994,7 @@ function bindApp(){
   const supSave = el("s-add");
   if(supSave) supSave.onclick = async ()=>{
     const name = el("s-name").value.trim(); if(!name) return toast("Nom du fournisseur requis");
+    if(S.suppliers.some(x=>x.id!==editSupplierId && normName(x.name)===normName(name))) return toast("Un fournisseur « "+name+" » existe déjà");
     if(editSupplierId){
       const s=S.suppliers.find(s=>s.id===editSupplierId);
       s.name=name; s.zone=el("s-zone").value; s.contact=el("s-contact").value.trim(); s.cat=el("s-cat").value.trim(); s.delay=+el("s-delay").value||0; s.terms=el("s-terms").value.trim();
@@ -8860,7 +9012,7 @@ function bindApp(){
     const id=+b.dataset.dels;
     if(S.purchases.some(p=>p.supplierId===id)) return toast("Fournisseur avec achats — suppression bloquée");
     if(!confirm("Supprimer ce fournisseur ?")) return;
-    S.suppliers=S.suppliers.filter(s=>s.id!==id); log("Fournisseur supprimé"); await save(); render();
+    const sp=S.suppliers.find(s=>s.id===id); S.suppliers=S.suppliers.filter(s=>s.id!==id); log("Fournisseur supprimé : "+(sp?sp.name:id)); await save(); render();
   });
   // ===== Vague 5 — saisie d'achat avec lignes produit & réception stock =====
   const PD = purchaseDraft || (purchaseDraft = freshPurchaseDraft());
@@ -8908,12 +9060,14 @@ function bindApp(){
     toast("Stock reçu : +"+added+" unité(s) ✓");
   });
   document.querySelectorAll("[data-delpu]").forEach(b=> b.onclick = async ()=>{
-    if(!confirm("Supprimer cet achat ?")) return;
-    S.purchases=S.purchases.filter(p=>p.id!==+b.dataset.delpu); log("Achat supprimé"); await save(); render();
+    const pu=S.purchases.find(p=>p.id===+b.dataset.delpu); if(!pu) return;
+    if(pu.stockApplied) return toast("Achat "+pu.num+" déjà réceptionné : suppression impossible (le stock a été mis à jour). Corrigez par un inventaire.");
+    if(!confirm("Supprimer l'achat "+pu.num+" ("+fmt(pu.amount)+") ?")) return;
+    S.purchases=S.purchases.filter(p=>p.id!==pu.id); log("Achat supprimé : "+pu.num+" — "+fmt(pu.amount)); await save(); render();
   });
   // exports fournisseurs/achats
   [["suppliers","xlsx"],["suppliers","csv"],["purchases","xlsx"],["purchases","csv"]].forEach(([k,f])=>{
-    const btn=el("exp-"+k+"-"+f); if(btn) btn.onclick=()=>exportData(k==="purchases"?"suppliers":k,f);
+    const btn=el("exp-"+k+"-"+f); if(btn) btn.onclick=()=>exportData(k,f);
   });
 
   // ===== Périodes Comptabilité / Contrôle =====
@@ -9064,8 +9218,9 @@ function bindApp(){
     log((e.active?"Réactivation":"Désactivation")+" employé : "+e.name); await save(); render();
   });
   document.querySelectorAll("[data-hrdel]").forEach(b=> b.onclick = async ()=>{
-    if(!confirm("Supprimer cet employé ?")) return;
-    S.employees=S.employees.filter(e=>e.id!==+b.dataset.hrdel); log("Employé supprimé"); await save(); render();
+    const em=S.employees.find(e=>e.id===+b.dataset.hrdel); if(!em) return;
+    if(!confirm("Supprimer l'employé "+em.name+" ? (Pour garder l'historique, préférez « Désactiver ».)")) return;
+    S.employees=S.employees.filter(e=>e.id!==em.id); log("Employé supprimé : "+em.name); await save(); render();
   });
   [["hr","xlsx"],["hr","csv"],["hr","pdf"]].forEach(([k,f])=>{ const b=el("exp-"+k+"-"+f); if(b) b.onclick=()=>exportData("hr",f); });
 

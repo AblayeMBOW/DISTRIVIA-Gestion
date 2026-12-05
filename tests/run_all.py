@@ -26,6 +26,8 @@ SUITE = [
     ("t20_preprod", "Pré-production : base de test isolée"),
     ("t21_design", "Design System : 3 applications, menu, en-tête, contraste Workspace"),
     ("t22_logistics", "Logistique : historique des livraisons, réceptions, barre du haut, logo fixe"),
+    ("t23_workflows", "Workflows inter-modules de bout en bout (vente, retour, avoir, stock, compta)"),
+    ("t24_exports_filters", "Exports réels, filtres, import contrôlé, suppressions protégées"),
 ]
 
 def run(name):
