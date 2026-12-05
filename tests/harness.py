@@ -4,7 +4,7 @@ from playwright.async_api import async_playwright
 import os, re as _re
 ROOT = os.environ.get("DISTRIVIA_ROOT", os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 AUD = pathlib.Path(os.path.dirname(os.path.abspath(__file__)))
-PORT = 8800
+PORT = int(os.environ.get("DISTRIVIA_TEST_PORT", "8800"))
 
 def serve():
     h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=ROOT)
