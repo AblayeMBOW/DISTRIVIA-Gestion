@@ -1,15 +1,15 @@
-# DISTRIVIA — Design System (v1, 29/11/2026)
+# DISTRIVIA — Design System (v2 « Corporate », 05/12/2026)
 
 Un seul jeu de jetons pour les trois applications (Gestion, Portail, Workspace), en thème clair et sombre.
-Source : `tools/ds-tokens.css`. Composants : `ds-gestion.css`, `ds-portail.css`, `ds-workspace.css`.
+Source : `tools/ds-tokens.css`. Composants : `ds-gestion.css`, `ds-portail.css`, `ds-workspace.css`, puis la **norme corporate commune** `ds-corporate.css` et ses ajustements par application (`ds-gestion-corp.css`, `ds-portail-corp.css`, `ds-workspace-corp.css`).
 
 ## Appliquer / régénérer
 
 ```
-python3 tools/apply_ds.py index.html tools/ds-tokens.css tools/ds-gestion.css   # Gestion
+python3 tools/apply_ds.py index.html tools/ds-tokens.css tools/ds-gestion.css tools/ds-corporate.css tools/ds-gestion-corp.css   # Gestion
 python3 tools/darkgen.py index.html                                           # thème sombre des styles hérités
 ```
-(Portail : `ds-portail.css` puis `darkgen.py` ; Workspace : `ds-workspace.css`, thème sombre propre `body.dark`.)
+(Portail : `ds-portail.css ds-corporate.css ds-portail-corp.css` puis `darkgen.py` ; Workspace : `ds-workspace.css ds-corporate.css ds-workspace-corp.css`, thème sombre propre `body.dark`.)
 Le Design System est injecté dans `<style id="ds">` (dernier bloc du `<head>`), le thème sombre généré dans `<style id="ds-dark">`.
 Règle : un sélecteur repris par le Design System doit y être entièrement thémé (fond, texte, bordure) — `darkgen` l'ignore ensuite.
 
@@ -29,17 +29,46 @@ Règle : un sélecteur repris par le Design System doit y être entièrement th�
 
 Tous les textes mesurés respectent le contraste WCAG AA (tests `t19_theme`, `t21_design`).
 
-## Typographie
-- **Montserrat** (charte) : titres, boutons, chiffres clés. 700 pour les titres, 600 pour les boutons.
-- **Inter** : texte, libellés, tableaux. Chiffres tabulaires (`tnum`) pour tous les montants.
-- Échelle : 11 · 12 · 13 · 14 (corps) · 16 · 20 · 24 (titre de page, chiffres KPI) · 28.
+## Typographie (norme corporate)
+- **Inter** pour toute l'interface (repli : Geist, Roboto). **Montserrat** est réservé au logotype DISTRIVIA.
+- Chiffres tabulaires (`tnum`) pour tous les montants.
 
-## Espacements, rayons, hauteurs
+| Élément | Taille | Graisse | Jeton |
+|---|---:|---|---|
+| Titre principal de page | 24 px | 650 | `--ds-fs-page` / `--ds-fw-page` |
+| Titre de section (panneau, modale) | 18 px | 600 | `--ds-fs-section` |
+| Sous-titre (titre de carte) | 15 px | 600 | `--ds-fs-subtitle` |
+| Texte courant | 14 px | 400 | `--ds-fs-body` |
+| Texte secondaire | 13 px | 400 | `--ds-fs-secondary` |
+| Libellés de formulaire | 13 px | 500 | `--ds-fs-label` |
+| Cellules de tableau | 13 px | 400 | `--ds-fs-cell` |
+| En-têtes de tableau | 12 px | 600 (sans majuscules) | `--ds-fs-th` |
+| Boutons | 13 px | 600 | `--ds-btn-fs-md` |
+| Badges et statuts | 11 px | 600 | `--ds-fs-badge` |
+| Métadonnées | 12 px | 400 | `--ds-fs-meta` |
+
+Exception documentée : le titre d'accueil du site public (Portail, bandeau) est à 36 px maximum. Sur mobile, titres de page 20 px et de section 16 px.
+
+## Dimensions des composants
+| Composant | Desktop | Mobile (≤ 760 px) |
+|---|---|---|
+| Bouton S / **M (standard)** / L | 32·12·12 px r6 / **38·16·13 px r7** / 44·20·14 px r8 (hauteur·padding·police, rayon) | 44 px minimum |
+| Champ (input, select, date, recherche) | 38 px, 13 px, rayon 6, padding 12 | 44 px, 16 px (pas de zoom iOS) |
+| Champ dans un tableau | 32 px | 44 px |
+| Zone de texte | 88 px minimum | idem |
+| Tableau | en-tête 40 px, lignes 44 px, padding 12, montants alignés à droite sur une ligne | lignes libres |
+| Cartes, panneaux, modales, menus | rayon 10 (menus 8), padding 20, ombre discrète | padding 16 |
+| Barre latérale | 248 px, éléments 40 px, 13 px, icônes 18 px | menu mobile dédié |
+| Barre supérieure | 60 px (logo aligné), barre signature terracotta 3 px | 56 px |
+
+## Espacements, rayons, ombres
 - Espacements base 4 : 4 · 8 · 12 · 16 · 20 · 24 · 32 · 40.
-- Rayons : 6 · 8 (contrôles) · 12 (cartes) · 16 (modales) · plein (pastilles).
-- Contrôles : 32 (petit) · 38 (standard) · 44 (grand, et minimum tactile sur mobile).
 - Ombres : 3 niveaux (`--ds-sh-1` cartes, `-2` survol, `-3` menus et modales).
 - Mouvement : 150 ms / 220 ms, courbe `cubic-bezier(.2,.8,.2,1)` ; désactivé si « réduire les animations ».
+- États : survol, focus visible (anneau `--ds-focus`), désactivé (opacité 48 %), chargement (`.is-loading` ou `aria-busy="true"` : spinner), erreur (`aria-invalid="true"` / `.is-invalid`, aide `.field-hint`, erreur `.field-error`).
+
+## Contrôle automatique
+`tests/dsaudit.py <desktop|tablet|mobile>` mesure les styles **calculés** de chaque bouton, champ, libellé, cellule, titre, badge et élément de menu sur toutes les vues des 3 applications ; `tests/dsscore.py` donne le taux de conformité. Le test `t27_corporate` exige ≥ 98 % et aucun débordement horizontal (05/12/2026 : 100 % ordinateur, 99 % tablette, 100 % mobile).
 
 ## Composants
-Boutons (principal, secondaire, accent, danger, petit), champs avec focus visible, tableaux (en-tête clair collant, tri discret, survol), pastilles d'état (point + texte), cartes indicateurs (libellé, valeur, évolution, période), liste d'alertes, onglets segmentés, modales animées, état vide avec icône, squelettes de chargement (`.ds-skel`), avatar, boutons icônes, fil d'Ariane, barre latérale réductible.
+Boutons (principal, secondaire, accent, danger ; tailles S/M/L ; état chargement), champs avec focus visible, tableaux (en-tête clair collant, tri discret, survol), pastilles d'état (point + texte), cartes indicateurs (libellé, valeur, évolution, période), liste d'alertes, onglets segmentés, modales animées, état vide avec icône, squelettes de chargement (`.ds-skel`), avatar, boutons icônes, fil d'Ariane, barre latérale réductible.

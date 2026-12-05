@@ -1,20 +1,40 @@
 /* ==========================================================================
    DISTRIVIA Design System — jetons (communs aux 3 applications)
    Charte : bleu nuit dominant, terracotta en accent (≤ 20 %), crème en fond.
-   Montserrat : titres, boutons, libellés · Inter : texte, tableaux, chiffres.
+   Inter : toute l'interface (titres, boutons, champs, tableaux) · Montserrat : logotype uniquement.
    ========================================================================== */
 :root{
-  /* Typographie */
-  --ds-font-display:"Montserrat","Segoe UI",system-ui,sans-serif;
-  --ds-font-ui:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;
-  --ds-fs-2xs:11px; --ds-fs-xs:12px; --ds-fs-sm:13px; --ds-fs-md:14px; --ds-fs-lg:16px;
-  --ds-fs-xl:20px; --ds-fs-2xl:24px; --ds-fs-3xl:28px;
+  /* Typographie — Inter partout ; Montserrat réservé au logotype (identité) */
+  --ds-font-ui:"Inter","Geist","Roboto","Segoe UI",system-ui,-apple-system,sans-serif;
+  --ds-font-display:var(--ds-font-ui);
+  --ds-font-brand:"Montserrat","Segoe UI",system-ui,sans-serif;
+  --ds-fs-2xs:11px; --ds-fs-xs:12px; --ds-fs-sm:13px; --ds-fs-md:14px; --ds-fs-lg:15px;
+  --ds-fs-xl:18px; --ds-fs-2xl:24px; --ds-fs-3xl:28px;
+  /* Hiérarchie (norme corporate) */
+  --ds-fs-page:24px;    --ds-fw-page:650;     /* titre principal de page */
+  --ds-fs-section:18px; --ds-fw-section:600;  /* titre de section */
+  --ds-fs-subtitle:15px;--ds-fw-subtitle:600; /* sous-titre */
+  --ds-fs-body:14px;    --ds-fs-secondary:13px; --ds-fs-meta:12px;
+  --ds-fs-label:13px;   --ds-fw-label:500;
+  --ds-fs-cell:13px;    --ds-fs-th:12px;      --ds-fw-th:600;
+  --ds-fs-badge:11px;   --ds-fw-badge:600;
+  --ds-lh-tight:1.25; --ds-lh-body:1.5;
   /* Espacements (base 4) */
   --ds-1:4px; --ds-2:8px; --ds-3:12px; --ds-4:16px; --ds-5:20px; --ds-6:24px; --ds-8:32px; --ds-10:40px;
   /* Rayons */
-  --ds-r-sm:6px; --ds-r-md:8px; --ds-r-lg:12px; --ds-r-xl:16px; --ds-r-full:999px;
-  /* Hauteurs de contrôles */
+  --ds-r-sm:6px; --ds-r-md:8px; --ds-r-lg:10px; --ds-r-xl:10px; --ds-r-full:999px;
+  /* Boutons : S 32 / M 38 (standard) / L 44 */
   --ds-h-sm:32px; --ds-h-md:38px; --ds-h-lg:44px;
+  --ds-btn-px-sm:12px; --ds-btn-px-md:16px; --ds-btn-px-lg:20px;
+  --ds-btn-fs-sm:12px; --ds-btn-fs-md:13px; --ds-btn-fs-lg:14px;
+  --ds-btn-r-sm:6px;   --ds-btn-r-md:7px;   --ds-btn-r-lg:8px;
+  /* Champs */
+  --ds-input-h:38px; --ds-input-fs:13px; --ds-input-r:6px; --ds-input-px:12px;
+  /* Tableaux */
+  --ds-th-h:40px; --ds-row-h:44px; --ds-cell-px:12px;
+  /* Cartes et navigation */
+  --ds-card-r:10px; --ds-card-p:20px;
+  --ds-sidebar-w:248px; --ds-topnav-h:60px; --ds-nav-item-h:40px; --ds-nav-fs:13px; --ds-icon:18px;
   /* Mouvement */
   --ds-ease:cubic-bezier(.2,.8,.2,1); --ds-dur:150ms; --ds-dur-lg:220ms;
 
