@@ -1,6 +1,6 @@
 rules_version = '2';
 // ================================================================
-// DISTRIVIA — Règles Firestore v2.1 (phase 1, 29/11/2026 : base découpée + journal d'audit)
+// DISTRIVIA — Règles Firestore v2.2 (05/12/2026 : + portal_payproofs, paiements déclarés par les clients)
 // Source de vérité versionnée : ce fichier (dépôt DISTRIVIA-Gestion).
 // Publication : console Firebase → Firestore → Règles → coller → Publier.
 //
@@ -110,6 +110,20 @@ service cloud.firestore {
     match /portal_threads/{tid} {
       allow read: if isStaff() || (signedIn() && (tid == 'c_' + request.auth.uid || tid == 's_' + request.auth.uid));
       allow create, update: if isStaff() || (isEmailUser() && (tid == 'c_' + request.auth.uid || tid == 's_' + request.auth.uid));
+      allow delete: if false;
+    }
+    // Lot Portail-1 (05/12/2026) : paiements DÉCLARÉS par le client (preuve). Jamais validés côté client :
+    // seul le personnel change le statut (encaissement réel fait dans Gestion → caisse).
+    match /portal_payproofs/{id} {
+      allow read: if isStaff() || mine('client_id');
+      allow create: if verified() && makesMine('client_id')
+        && request.resource.data.status == 'submitted'
+        && request.resource.data.client_email == myEmail()
+        && request.resource.data.amount is number && request.resource.data.amount > 0 && request.resource.data.amount < 1000000000
+        && request.resource.data.orderNum is string && request.resource.data.orderNum.size() < 40
+        && (!('image' in request.resource.data) || (request.resource.data.image is string && request.resource.data.image.size() < 700000))
+        && request.resource.data.keys().hasOnly(['id','client_id','client_email','client_name','orderNum','amount','method','reference','payDate','note','image','status','created']);
+      allow update: if isStaff();
       allow delete: if false;
     }
     match /portal_claims/{id} { allow read, update: if isStaff(); allow create: if isEmailUser(); allow delete: if false; }
