@@ -294,3 +294,38 @@ html[data-theme="dark"] .gside .brand{background:#0B1522;}
 
 a.btn{color:var(--ds-on-primary); text-decoration:none;} a.btn.ghost{color:var(--ds-text);}
 html[data-theme="dark"] a.btn{color:#fff;} html[data-theme="dark"] a.btn.ghost{color:var(--ds-text);}
+
+/* ---------- Fiches : onglets, notes, mini-graphique ---------- */
+.rectabs{display:flex; gap:2px; flex-wrap:wrap; border-bottom:1px solid var(--ds-border); margin:0 0 var(--ds-4);}
+.rectabs button{font-family:var(--ds-font-ui); font-size:var(--ds-fs-sm); font-weight:500; color:var(--ds-text-2); background:none; border:none; border-bottom:2px solid transparent; margin-bottom:-1px; padding:10px 14px; cursor:pointer; border-radius:var(--ds-r-md) var(--ds-r-md) 0 0; min-height:40px;}
+.rectabs button:hover{color:var(--ds-text); background:var(--ds-sunken);}
+.rectabs button.on{color:var(--ds-text); font-weight:600; border-bottom-color:var(--ds-accent);}
+.rectab-n{display:inline-block; min-width:18px; padding:0 6px; border-radius:var(--ds-r-full); background:var(--ds-sunken); color:var(--ds-text-2); font-size:var(--ds-fs-2xs); font-weight:600; line-height:18px; margin-left:4px;}
+.reccard{background:var(--ds-surface); border:1px solid var(--ds-border); border-radius:var(--ds-r-lg); box-shadow:var(--ds-sh-1); color:var(--ds-text);}
+.reccard[hidden]{display:none;}
+.recsum{background:var(--ds-surface); border:1px solid var(--ds-border); border-radius:var(--ds-r-lg); box-shadow:var(--ds-sh-1);}
+.ds-subh{font-family:var(--ds-font-display); font-size:var(--ds-fs-sm); font-weight:600; color:var(--ds-text-2); margin:var(--ds-4) 0 var(--ds-2);}
+.ds-subh:first-child{margin-top:0;}
+.ds-note-form textarea{width:100%;}
+.ds-notes{display:flex; flex-direction:column; gap:var(--ds-2); margin-top:var(--ds-4);}
+.ds-note{border:1px solid var(--ds-border); border-left:3px solid var(--ds-accent); border-radius:var(--ds-r-md); padding:10px 12px; background:var(--ds-surface-2);}
+.ds-note-h{display:flex; align-items:center; gap:6px; font-size:var(--ds-fs-xs); margin-bottom:4px;}
+.ds-note-h .del{margin-left:auto;}
+.ds-note-b{font-size:var(--ds-fs-sm); color:var(--ds-text); white-space:normal;}
+.ds-bars{display:grid; grid-template-columns:repeat(6,1fr); gap:var(--ds-3); align-items:end; height:180px; padding-top:8px;}
+.ds-bar{display:flex; flex-direction:column; align-items:center; height:100%; gap:4px;}
+.ds-bar-v{font-size:var(--ds-fs-xs); font-weight:600; color:var(--ds-text); font-variant-numeric:tabular-nums;}
+.ds-bar-c{flex:1; width:100%; max-width:56px; display:flex; align-items:flex-end; background:var(--ds-sunken); border-radius:var(--ds-r-sm);}
+.ds-bar-c span{display:block; width:100%; background:var(--ds-chart-1); border-radius:var(--ds-r-sm); min-height:2px; transition:height var(--ds-dur-lg) var(--ds-ease);}
+.ds-bar-l{font-size:var(--ds-fs-2xs); color:var(--ds-text-3); text-transform:capitalize;}
+.reccard-h{background:var(--ds-surface-2); color:var(--ds-text); border-bottom:1px solid var(--ds-border); font-family:var(--ds-font-display); font-weight:600; font-size:var(--ds-fs-sm); letter-spacing:0;}
+.reccard-h .chev{color:var(--ds-text-3);}
+.reccard.collapsed .reccard-h{border-bottom:none;}
+.recsum-h{background:var(--ds-surface-2); color:var(--ds-text-2); border-bottom:1px solid var(--ds-border); font-family:var(--ds-font-display); font-weight:600; font-size:var(--ds-fs-2xs); letter-spacing:.08em;}
+.reclbl{color:var(--ds-text-3);}
+.recval{color:var(--ds-text);}
+.recstatus{background:var(--ds-sunken); color:var(--ds-text-2); border:1px solid var(--ds-border); font-family:var(--ds-font-ui); font-weight:600; letter-spacing:.02em; padding:3px 10px; font-size:var(--ds-fs-2xs);}
+.recstatus.ok{background:var(--ds-success-soft); color:var(--ds-success); border-color:transparent;}
+.recstatus.warn{background:var(--ds-warning-soft); color:var(--ds-warning); border-color:transparent;}
+.recstatus.bad{background:var(--ds-danger-soft); color:var(--ds-danger); border-color:transparent;}
+.recstatus.info{background:var(--ds-info-soft); color:var(--ds-info); border-color:transparent;}
