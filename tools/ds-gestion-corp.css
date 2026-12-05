@@ -1,0 +1,46 @@
+/* ---------- Norme corporate — Back Office (Gestion) ---------- */
+main h2, h2{font-size:var(--ds-fs-page); font-weight:var(--ds-fw-page); letter-spacing:-.01em; color:var(--ds-text); margin:var(--ds-1) 0 var(--ds-5);}
+h3{font-family:var(--ds-font-ui); font-size:var(--ds-fs-section); font-weight:var(--ds-fw-section); letter-spacing:-.005em; text-transform:none; color:var(--ds-text); margin:0 0 var(--ds-4);}
+.modal h3{font-size:var(--ds-fs-section); font-weight:var(--ds-fw-section);}
+.ds-subh,.reccard-h,h4{font-size:var(--ds-fs-subtitle); font-weight:var(--ds-fw-subtitle); color:var(--ds-text); text-transform:none; letter-spacing:0;}
+.panel{padding:var(--ds-card-p);}
+.card .l{font-size:var(--ds-fs-meta); font-weight:500;}
+.card .v{font-family:var(--ds-font-ui); font-size:var(--ds-fs-2xl); font-weight:var(--ds-fw-page); letter-spacing:-.015em;}
+/* Navigation latérale : 248 px, éléments 40 px, 13 px, icônes 18 px */
+.gshell{grid-template-columns:var(--ds-sidebar-w) minmax(0,1fr);}
+.gside nav{gap:2px;}
+.gside nav button{min-height:var(--ds-nav-item-h); font-size:var(--ds-nav-fs); font-weight:500; padding:0 12px; gap:10px; display:flex; align-items:center; border-radius:var(--ds-btn-r-md);}
+.gside nav button.active{font-weight:600;}
+.gside nav button svg{width:var(--ds-icon); height:var(--ds-icon); flex:0 0 var(--ds-icon);}
+.gside nav button.active::before{top:10px; bottom:10px;}
+.gside .ngroup{font-family:var(--ds-font-ui); font-size:11px; letter-spacing:.08em;}
+.gside .brand .wordmark{font-size:18px;}
+/* Barre supérieure : 60 px (logo aligné) */
+.gmain header{min-height:var(--ds-topnav-h); height:var(--ds-topnav-h);}
+.gside .brand{height:var(--ds-topnav-h);}
+.gmain .ds-crumbs b{font-family:var(--ds-font-ui); font-size:var(--ds-fs-subtitle); font-weight:600;}
+.gmain .ds-crumbs small{font-size:var(--ds-fs-meta);}
+.gmain .hsearch input{min-height:var(--ds-input-h); font-size:var(--ds-input-fs); border-radius:var(--ds-input-r);}
+.ds-ibtn{width:38px; height:38px; border-radius:var(--ds-btn-r-md);}
+.ds-ibtn svg{width:var(--ds-icon); height:var(--ds-icon);}
+.ds-user{min-height:38px;}
+/* Onglets et segments */
+.seg button{font-size:var(--ds-fs-secondary); min-height:32px; padding:0 12px; border-radius:var(--ds-btn-r-sm);}
+.rectabs button{font-size:var(--ds-fs-secondary); min-height:40px;}
+/* Icônes de suppression : zone cliquable 32 px */
+button.del{min-width:32px; min-height:32px; display:inline-flex; align-items:center; justify-content:center; border-radius:var(--ds-btn-r-sm);}
+button.del:hover{background:var(--ds-danger-soft);}
+/* Résultats et récapitulatifs */
+.ds-summary{font-size:var(--ds-fs-secondary);}
+.alertbox{font-size:var(--ds-fs-secondary);}
+@media(max-width:760px){ main h2,h2{font-size:20px;} h3{font-size:16px;} .card .v{font-size:20px;} }
+button{font-family:inherit;}
+.ds-ibtn,.gside-collapse,.ds-user{font-size:var(--ds-fs-secondary);}
+.recback,.reclink{font-size:var(--ds-fs-secondary); font-weight:600; min-height:var(--ds-h-sm); padding:0 12px; border-radius:var(--ds-btn-r-sm);}
+.omenu>div{border-radius:var(--ds-r-md);}
+.omenu>div button,.omenu>div a{display:flex; align-items:center; min-height:36px; padding:0 12px; border-radius:var(--ds-btn-r-sm); font-size:var(--ds-fs-secondary); font-weight:500;}
+.rp-pages button{font-size:var(--ds-fs-secondary); font-weight:500; min-height:var(--ds-nav-item-h); padding:0 14px;}
+.rp-pages button.on{font-weight:600;}
+html input[type=date],html input[type=month],html input[type=time]{padding-left:var(--ds-input-px); padding-right:8px;}
+#c2-q{min-height:var(--ds-h-lg); font-size:var(--ds-fs-lg);}
+@media(max-width:760px){ .recback,.reclink{min-height:44px; padding:0 14px;} }

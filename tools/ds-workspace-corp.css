@@ -1,0 +1,25 @@
+/* ---------- Norme corporate — Workspace ---------- */
+.topbar h2{font-size:var(--ds-fs-page); font-weight:var(--ds-fw-page); letter-spacing:-.01em;}
+.section-title{font-size:var(--ds-fs-section); font-weight:var(--ds-fw-section);}
+.panel h3,.modal h3{font-size:var(--ds-fs-section); font-weight:var(--ds-fw-section);}
+.kcol h4{font-size:var(--ds-fs-meta); font-weight:600; letter-spacing:.06em;}
+.stat .v{font-family:var(--ds-font-ui); font-size:var(--ds-fs-2xl); font-weight:var(--ds-fw-page);}
+.stat .l{font-size:var(--ds-fs-meta);}
+/* Navigation latérale : 248 px, éléments 40 px, 13 px, icônes 18 px */
+@media(min-width:861px){ .sidebar{width:var(--ds-sidebar-w);} .main{margin-left:var(--ds-sidebar-w);} }
+.sb-nav button{font-family:var(--ds-font-ui); font-size:var(--ds-nav-fs); font-weight:500; min-height:var(--ds-nav-item-h); padding:0 12px; gap:10px; border-radius:var(--ds-btn-r-md);}
+.sb-nav button.active{font-weight:600;}
+.sb-nav .ico{width:var(--ds-icon); font-size:16px;}
+.sb-nav button svg{width:var(--ds-icon); height:var(--ds-icon);}
+/* Barre supérieure 60 px */
+.topbar{min-height:var(--ds-topnav-h); box-sizing:border-box; padding-top:0; padding-bottom:0;}
+.topbar .search-fake{min-height:var(--ds-input-h); font-size:var(--ds-input-fs); border-radius:var(--ds-input-r);}
+.status-btn,.sound-toggle,.theme-toggle,.icon-btn{min-height:var(--ds-h-sm); font-size:var(--ds-btn-fs-sm); font-family:var(--ds-font-ui); border-radius:var(--ds-btn-r-sm);}
+.theme-toggle,.icon-btn{min-width:var(--ds-h-sm);}
+@media(max-width:860px){ .topbar h2{font-size:18px;} }
+.sound-toggle,.status-btn{min-height:var(--ds-h-md); padding:0 12px; font-size:var(--ds-btn-fs-sm); border-radius:var(--ds-btn-r-md);}
+.chat-input .btn{min-height:var(--ds-h-md);}
+.chat-input textarea{min-height:var(--ds-h-md)!important; padding-top:8px!important; padding-bottom:8px!important;}
+#content h2,.main h2{font-size:var(--ds-fs-page); font-weight:var(--ds-fw-page);}
+.panel h3[style*="clamp"],#content h3{font-size:var(--ds-fs-section);}
+@media(max-width:860px){ #content h2{font-size:20px;} }

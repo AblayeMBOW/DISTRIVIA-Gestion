@@ -1,0 +1,39 @@
+/* ---------- Norme corporate — Portail client ---------- */
+h2.title{font-size:var(--ds-fs-page); font-weight:var(--ds-fw-page); line-height:var(--ds-lh-tight); letter-spacing:-.01em;}
+.hero h1{font-size:clamp(28px,3.2vw,36px); font-weight:700; line-height:1.15; letter-spacing:-.015em;}
+h3{font-size:var(--ds-fs-section); font-weight:var(--ds-fw-section);}
+.card h3,.cs-grid h3,.cs-h,.cat-group-head h3{font-size:var(--ds-fs-section); font-weight:var(--ds-fw-section);}
+h4{font-size:var(--ds-fs-meta); font-weight:600; letter-spacing:.08em;}
+.lead{font-size:var(--ds-fs-lg);}
+.eyebrow{font-size:var(--ds-fs-2xs); font-weight:600;}
+/* Navigation supérieure 60 px, liens 13 px */
+header .topbar{min-height:var(--ds-topnav-h);}
+@media(min-width:761px){
+  .navlinks button{font-size:var(--ds-nav-fs); font-weight:500; min-height:var(--ds-h-md); padding:0 12px; border-radius:var(--ds-btn-r-md);}
+  .navlinks button.active,.navlinks .cta{font-weight:600;}
+}
+.langsel,.themebtn{min-height:var(--ds-h-md); font-size:var(--ds-fs-secondary); border-radius:var(--ds-btn-r-md);}
+/* Onglets de l'espace client */
+.acctnav button{font-size:var(--ds-fs-secondary); font-weight:500; min-height:var(--ds-nav-item-h); padding:0 14px;}
+.acctnav button.active{font-weight:600;}
+.cs-subnav button{font-size:var(--ds-fs-secondary); min-height:var(--ds-h-sm); padding:0 14px;}
+.cs-bell{width:38px; height:38px;}
+.cs-kpi .v{font-family:var(--ds-font-ui); font-size:20px; font-weight:var(--ds-fw-page); letter-spacing:-.01em;}
+.cs-kpi .l{font-size:var(--ds-fs-meta);}
+/* Catalogue */
+.cat-search,.cat-sort{min-height:var(--ds-input-h); font-size:var(--ds-input-fs); border-radius:var(--ds-input-r);}
+.cat-chip{min-height:var(--ds-h-sm); font-size:var(--ds-fs-secondary); padding:0 14px;}
+.prod-nm{font-size:var(--ds-fs-body);}
+.prod-price{font-family:var(--ds-font-ui); font-weight:var(--ds-fw-page);}
+.prod-add{font-family:var(--ds-font-ui); font-size:var(--ds-btn-fs-md); min-height:var(--ds-h-md); border-radius:var(--ds-btn-r-md);}
+.pill{font-size:var(--ds-fs-secondary);}
+@media(max-width:760px){ .cat-search,.cat-sort{min-height:44px; font-size:16px;} .prod-add{min-height:44px;} h3,.card h3,.cs-grid h3{font-size:16px;} }
+header .topbar{padding-top:0; padding-bottom:0; height:var(--ds-topnav-h);}
+.langsel{font-weight:500; padding:0 10px;}
+#chat-input{font-size:var(--ds-input-fs);}
+.prod-fav{min-width:32px; min-height:32px;}
+@media(max-width:760px){ header .topbar{height:auto; min-height:56px;} }
+.fam h3,.svc-card h3,.prod-card h3{font-size:var(--ds-fs-subtitle); font-weight:var(--ds-fw-subtitle);}
+.mp-lang{font-size:16px;}
+#chat-send{align-self:flex-end; min-height:var(--ds-h-md);}
+.tiergros h3{font-size:var(--ds-fs-section); font-weight:var(--ds-fw-section);}
