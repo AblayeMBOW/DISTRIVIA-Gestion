@@ -50,6 +50,7 @@ async def main():
         chk("Création produit : stock initial tracé (« creation »)", r and r["stock"]==40 and r["mv"]==["creation:40"], json.dumps(r))
         # fiche produit
         await g.evaluate("()=>{ goRecord('product', 2); }"); await g.wait_for_timeout(600)
+        if await g.locator("[data-rectab='Stock']").count(): await g.click("[data-rectab='Stock']"); await g.wait_for_timeout(200)   # fiche en onglets
         txt = await g.evaluate("()=>document.querySelector('main').innerText")
         chk("Fiche produit : stock par entrepôt + journal des mouvements", "Dépôt Pikine" in txt and "Mouvements de stock" in txt and "Inventaire / ajustement" in txt)
         await g.screenshot(path=__import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)),"shots","gestion-fiche-produit.png"), full_page=True)
