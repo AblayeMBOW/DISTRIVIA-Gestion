@@ -1,4 +1,4 @@
-# DISTRIVIA — Design System (v2 « Corporate », 05/12/2026)
+# DISTRIVIA — Design System (v2.1 « Corporate », P1 harmonisation — 05/12/2026)
 
 Un seul jeu de jetons pour les trois applications (Gestion, Portail, Workspace), en thème clair et sombre.
 Source : `tools/ds-tokens.css`. Composants : `ds-gestion.css`, `ds-portail.css`, `ds-workspace.css`, puis la **norme corporate commune** `ds-corporate.css` et ses ajustements par application (`ds-gestion-corp.css`, `ds-portail-corp.css`, `ds-workspace-corp.css`).
@@ -8,6 +8,7 @@ Source : `tools/ds-tokens.css`. Composants : `ds-gestion.css`, `ds-portail.css`,
 ```
 python3 tools/apply_ds.py index.html tools/ds-tokens.css tools/ds-gestion.css tools/ds-corporate.css tools/ds-gestion-corp.css   # Gestion
 python3 tools/darkgen.py index.html                                           # thème sombre des styles hérités
+python3 tools/apply_common.py index.html tools/ds-common.js                     # code commun : formats, KPI, messages
 ```
 (Portail : `ds-portail.css ds-corporate.css ds-portail-corp.css` puis `darkgen.py` ; Workspace : `ds-workspace.css ds-corporate.css ds-workspace-corp.css`, thème sombre propre `body.dark`.)
 Le Design System est injecté dans `<style id="ds">` (dernier bloc du `<head>`), le thème sombre généré dans `<style id="ds-dark">`.
@@ -17,8 +18,8 @@ Règle : un sélecteur repris par le Design System doit y être entièrement th�
 
 | Rôle | Clair | Sombre | Usage |
 |---|---|---|---|
-| `--ds-primary` | #0F2A4A bleu nuit | #3E6FA6 | boutons principaux, sélection |
-| `--ds-accent` | #AD4F1D terracotta AA | #AD4F1D | barre signature, menu actif, achat (Portail) — ≤ 20 % |
+| `--ds-primary` | #0F2A4A bleu nuit | #3E6FA6 | **toutes les actions principales** (3 applications), sélection, barres supérieures (#0F2A4A / sombre #0B1522) |
+| `--ds-accent` | #AD4F1D terracotta AA | #AD4F1D | **signature de marque** (filet 3 px sous les barres, menu actif, logo) et **achat côté Portail** uniquement (`.btn.buy`, ajout au panier) |
 | `--ds-bg` | #F6F4EF crème adouci | #0E1217 | fond de page |
 | `--ds-surface` / `-2` | #FFFFFF / #FAF9F6 | #161B22 / #1B2129 | cartes, en-têtes de tableau |
 | `--ds-sunken` | #F1EEE7 | #202733 | survol, champs désactivés |
@@ -72,3 +73,36 @@ Exception documentée : le titre d'accueil du site public (Portail, bandeau) est
 
 ## Composants
 Boutons (principal, secondaire, accent, danger ; tailles S/M/L ; état chargement), champs avec focus visible, tableaux (en-tête clair collant, tri discret, survol), pastilles d'état (point + texte), cartes indicateurs (libellé, valeur, évolution, période), liste d'alertes, onglets segmentés, modales animées, état vide avec icône, squelettes de chargement (`.ds-skel`), avatar, boutons icônes, fil d'Ariane, barre latérale réductible.
+
+## P1 — Règles harmonisées (05/12/2026)
+
+### Formats d'affichage (code commun `tools/ds-common.js`, identique dans les 3 applications)
+| Fonction | Exemple | Règle |
+|---|---|---|
+| `dsMoney(n)` | `71 400 FCFA` | arrondi au franc, milliers et devise séparés par des espaces **insécables** (jamais coupé), signe `-` |
+| `dsMoneyHTML(n)` | `71 400` + `FCFA` réduit | cartes KPI uniquement |
+| `dsNum(n)` | `71 400` | nombre seul quand l'unité est dans le libellé (« impayés (FCFA) ») |
+| `dsDate(d)` | `05/12/2026` | `AAAA-MM-JJ` lu tel quel (aucun décalage de fuseau) ; horodatage complet converti en heure de Dakar |
+| `dsDateTime(d)` | `05/12/2026 à 10:00` | idem |
+- Affichage uniquement : Firebase, sauvegardes et exports CSV/Excel gardent les valeurs techniques (nombres, `AAAA-MM-JJ`). Les PDF existants gardent leur format propre (police PDF sans espace insécable fine).
+- Montants dans les tableaux : cellules `td.num` alignées à droite, chiffres tabulaires, sans retour à la ligne.
+
+### Carte d'indicateur (KPI) commune
+Balisage de référence `dsKpi({label, value, trend, dir, state, airy})` ; les balisages existants (`.cards>.card`, `.stat`, `.cs-kpi`, `.rp-kpi`) suivent la même règle CSS.
+| | Standard (Gestion, Workspace) | Aérée (Portail client) |
+|---|---|---|
+| Padding / hauteur min. | 16×18 px / 96 px | 20×24 px / 112 px |
+| Libellé | 13 px / 500, au-dessus | idem |
+| Valeur | 24 px / 650, tabulaire, une ligne (réduite ensemble dans la rangée si trop longue, ≥ 15 px) | 28 px |
+| Tendance | pastille 12 px : hausse vert, baisse rouge, stable gris (« ▲ +12 % », détail en info-bulle) | idem |
+| État | point coloré devant le libellé : ok vert, à surveiller ocre, critique rouge (valeur rouge) | idem |
+Libellés, valeurs et tendances sont alignés d'une carte à l'autre (sous-grille CSS).
+
+### Barres supérieures
+Gestion et Workspace : bleu nuit #0F2A4A (sombre #0B1522), 60 px, filet terracotta 3 px, logo du menu aligné ; textes et icônes clairs. Portail public : même barre, bouton d'accès aux espaces clair. Mobile : en-têtes bleu nuit avec le même filet ; accueil mobile Gestion en bleu nuit comme Workspace.
+
+### Messages de confirmation (toasts)
+Placés par `dsPlaceToast()` dans la première bande libre (bas au-dessus de la navigation mobile, puis haut sous l'en-tête, puis bandes intermédiaires) : jamais sur un bouton, un onglet, une action ni une barre de navigation ; ne captent aucun clic (`pointer-events:none`) ; replacés au défilement.
+
+### Contrôle automatique P1
+`tests/fmtaudit.py <desktop|tablet|mobile>` relève dans le texte réellement affiché : date technique visible, montant sans « FCFA », espace sécable, montant coupé, cellule montant non alignée ou non tabulaire, bouton plein terracotta hors achat. `tests/idaudit.py` mesure fonds, barres, boutons, polices et KPI en clair et sombre. `t28_p1` exige 0 écart sur 1440, 1024 et 390 px.

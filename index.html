@@ -3,6 +3,98 @@
 <head>
 <meta charset="UTF-8">
 <script>/* thème appliqué avant l'affichage (pas de flash) */(function(){try{var m=localStorage.getItem("distrivia-theme")||"auto";var d=m==="dark"||(m==="auto"&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");}catch(e){document.documentElement.setAttribute("data-theme","light");}})();</script>
+<script id="ds-common">
+/* DISTRIVIA — code commun aux 3 applications (P1) : formats d'affichage et placement des messages.
+   Source unique : distrivia-gestion/tools/ds-common.js — injecté par tools/apply_common.py dans chaque index.html.
+   Affichage uniquement : ces fonctions ne modifient jamais une valeur stockée (Firebase, sauvegardes, exports CSV).
+   Montants : arrondis au franc, milliers séparés par une espace insécable, devise « FCFA » attachée par une
+   espace insécable → le montant ne peut pas être coupé en fin de ligne. Le signe négatif est un tiret ASCII.
+   Dates : jj/mm/aaaa. Une date « AAAA-MM-JJ » est lue telle quelle (aucun objet Date, donc aucun décalage de fuseau).
+   Un horodatage complet (avec heure, Z ou décalage) est converti dans le fuseau de l'entreprise (Africa/Dakar, UTC+0). */
+var DS_NBSP = " ", DS_TZ = "Africa/Dakar";
+function dsNum(n){ var v = Math.round(+n || 0); if(!isFinite(v)) v = 0; return (v < 0 ? "-" : "") + String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, DS_NBSP); }
+function dsMoney(n){ return dsNum(n) + DS_NBSP + "FCFA"; }
+function dsParts(d){
+  if(d == null || d === "") return null;
+  if(d instanceof Date || typeof d === "number"){ var x = new Date(d); if(isNaN(x)) return null; return dsZoned(x); }
+  var s = String(d).trim(), m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/);
+  if(!m) return null;
+  if(m[6] && m[4] != null){ var z = new Date(s); return isNaN(z) ? null : dsZoned(z); }   // horodatage absolu → heure de Dakar
+  return { y:m[1], m:m[2], d:m[3], H:m[4] || null, M:m[5] || null };                      // date ou heure « murale » : lue telle quelle
+}
+function dsZoned(x){
+  try{ var o = {}; new Intl.DateTimeFormat("en-GB", {timeZone:DS_TZ, year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"}).formatToParts(x).forEach(function(p){ o[p.type] = p.value; });
+       return { y:o.year, m:o.month, d:o.day, H:o.hour, M:o.minute }; }
+  catch(e){ var i = x.toISOString(); return { y:i.slice(0,4), m:i.slice(5,7), d:i.slice(8,10), H:i.slice(11,13), M:i.slice(14,16) }; }
+}
+function dsDate(d){ var p = dsParts(d); return p ? p.d + "/" + p.m + "/" + p.y : (d == null ? "" : String(d)); }
+function dsDateTime(d){ var p = dsParts(d); if(!p) return d == null ? "" : String(d); return p.d + "/" + p.m + "/" + p.y + (p.H != null ? " à " + p.H + ":" + p.M : ""); }
+/* Montant pour carte d'indicateur : chiffres + devise en plus petit (HTML, à insérer tel quel). */
+function dsMoneyHTML(n){ return dsNum(n) + '<span class="ds-cur">' + DS_NBSP + 'FCFA</span>'; }
+/* Carte d'indicateur commune. o = {label, value (HTML déjà échappé), trend, dir:'up'|'down'|'flat', state:'ok'|'warn'|'bad', airy, go, attrs} */
+function dsKpi(o){
+  var c = "ds-kpi" + (o.airy ? " ds-kpi--airy" : "") + (o.state ? " is-" + o.state : "");
+  return '<div class="' + c + '"' + (o.go ? ' data-go="' + o.go + '" role="button" tabindex="0"' : "") + (o.attrs ? " " + o.attrs : "") + '>'
+    + '<div class="ds-kpi-l">' + o.label + '</div><div class="ds-kpi-v">' + o.value + '</div>'
+    + (o.trend ? '<div class="ds-kpi-t' + (o.dir ? " " + o.dir : "") + '">' + o.trend + '</div>' : "") + '</div>';
+}
+/* Ajustement des valeurs KPI : une valeur ne passe jamais à la ligne. Si elle ne tient pas dans sa carte, toutes les
+   valeurs de la même rangée sont réduites ensemble (même taille dans la rangée), sans descendre sous 15 px. */
+var DS_KPI_V = ".ds-kpi-v,.cards>.card>.v,.stat>.v,.cs-kpi>.v,.rp-kv,.cash-kpis>.ck>.v";
+function dsFitKpis(root){
+  var all = (root || document).querySelectorAll(DS_KPI_V), groups = new Map();
+  for(var i = 0; i < all.length; i++){ var v = all[i], row = v.parentElement && v.parentElement.parentElement; if(!row || !v.offsetParent) continue; if(!groups.has(row)) groups.set(row, []); groups.get(row).push(v); }
+  groups.forEach(function(vs){
+    vs.forEach(function(v){ v.style.fontSize = ""; });
+    var base = parseFloat(getComputedStyle(vs[0]).fontSize) || 24, size = base;
+    vs.forEach(function(v){ var box = v.parentElement, cs = getComputedStyle(box), avail = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); var need = v.scrollWidth; if(need > avail && avail > 0) size = Math.min(size, Math.max(15, Math.floor(base * avail / need * 10) / 10)); });
+    if(size < base) vs.forEach(function(v){ v.style.fontSize = size + "px"; });
+  });
+}
+var dsFitQueued = false;
+function dsFitSoon(){ if(dsFitQueued) return; dsFitQueued = true; requestAnimationFrame(function(){ dsFitQueued = false; try{ dsFitKpis(); }catch(e){} }); }
+/* Messages de confirmation (toasts) : jamais au-dessus d'un bouton, d'un onglet ou d'une action principale.
+   Le message est placé dans la première bande libre (bas de l'écran au-dessus des barres fixes, puis haut sous l'en-tête,
+   puis bandes intermédiaires) ; il ne capte aucun clic et se replace au défilement. */
+var DS_ACTIONS = 'button,a[href],[role=tab],[role=button],input:not([type=hidden]),select,textarea,.btn,[data-tab],[data-mggo],[onclick]';
+function dsRectsHit(r, list){ var n = 0; for(var i = 0; i < list.length; i++){ var b = list[i]; if(r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) n++; } return n; }
+function dsVisibleActions(t){
+  var out = [], els = document.querySelectorAll(DS_ACTIONS), H = innerHeight, W = innerWidth;
+  for(var i = 0; i < els.length; i++){ var e = els[i]; if(e === t || t.contains(e)) continue; var r = e.getBoundingClientRect(); if(r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) continue;
+    var x = Math.min(W - 1, Math.max(0, r.left + r.width / 2)), y = Math.min(H - 1, Math.max(0, r.top + r.height / 2)), top = document.elementFromPoint(x, y);
+    if(top && (top === e || e.contains(top) || top.contains(e))) out.push(r); }
+  return out;
+}
+var DS_CHROME = 'header,[role=banner],.topbar,.m-top,.mg-top,.mp-top,nav,[role=navigation],.bottom-nav,.bottomnav,.tabbar';
+function dsPlaceToast(t){
+  if(!t || t.style.display === "none") return;
+  var H = innerHeight, m = 12, safeB = 0, safeT = 0, chrome = [];
+  // barres d'en-tête et de navigation (fixes, collantes ou simplement en haut/bas de l'écran) : jamais recouvertes
+  var bars = new Set(document.querySelectorAll(DS_CHROME));
+  document.querySelectorAll("body *").forEach(function(e){ if(e === t || bars.has(e)) return; var p = getComputedStyle(e).position; if(p === "fixed" || p === "sticky") bars.add(e); });
+  bars.forEach(function(e){ if(e === t || t.contains(e)) return; var cs = getComputedStyle(e); if(cs.display === "none" || cs.visibility === "hidden") return;
+    var r = e.getBoundingClientRect(); if(r.height < 8 || r.width < 40 || r.bottom <= 0 || r.top >= H || r.height > H * .4) return;
+    chrome.push(r);
+    if(r.bottom >= H - 2) safeB = Math.max(safeB, H - r.top); else if(r.top <= 2) safeT = Math.max(safeT, r.bottom); });
+  t.style.top = "auto"; t.style.bottom = (safeB + m) + "px";
+  var h = t.offsetHeight, acts = dsVisibleActions(t).concat(chrome), r0 = t.getBoundingClientRect();
+  var cand = [H - safeB - m - h, safeT + m], step = Math.max(24, Math.round(h / 2));
+  for(var y = H - safeB - m - h - step; y > safeT + m; y -= step) cand.push(y);
+  var best = cand[0], bestHit = Infinity;
+  for(var i = 0; i < cand.length; i++){ var y0 = cand[i], r = {left:r0.left, right:r0.right, top:y0, bottom:y0 + h}; var hit = dsRectsHit(r, acts); if(hit < bestHit){ bestHit = hit; best = y0; } if(hit === 0) break; }
+  t.style.bottom = "auto"; t.style.top = Math.round(best) + "px"; t.dataset.dsHits = String(bestHit);
+}
+function dsToastShown(t){ try{ dsPlaceToast(t); }catch(e){} }
+(function(){
+  var start = function(){
+    try{ new MutationObserver(dsFitSoon).observe(document.body, {childList:true, subtree:true}); }catch(e){}
+    addEventListener("resize", dsFitSoon); dsFitSoon();
+    var q = false, re = function(){ var t = document.getElementById("toast"); if(q || !t || t.style.display === "none") return; q = true; requestAnimationFrame(function(){ q = false; dsToastShown(t); }); };
+    addEventListener("scroll", re, {passive:true, capture:true}); addEventListener("resize", re);
+  };
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();
+</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>DISTRIVIA Gestion</title>
@@ -682,6 +774,10 @@ window.DISTRIVIA_FB = {
   --ds-th-h:40px; --ds-row-h:44px; --ds-cell-px:12px;
   /* Cartes et navigation */
   --ds-card-r:10px; --ds-card-p:20px;
+  /* Carte d'indicateur (KPI) — densité standard (Gestion, Workspace) et aérée (Portail client) */
+  --ds-kpi-pad:16px 18px; --ds-kpi-gap:6px; --ds-kpi-minh:96px;
+  --ds-kpi-l-fs:13px; --ds-kpi-l-fw:500; --ds-kpi-v-fs:24px; --ds-kpi-v-fw:650; --ds-kpi-t-fs:12px; --ds-kpi-cur:.58em;
+  --ds-kpi-airy-pad:20px 24px; --ds-kpi-airy-gap:8px; --ds-kpi-airy-minh:112px; --ds-kpi-airy-v-fs:28px;
   --ds-sidebar-w:248px; --ds-topnav-h:60px; --ds-nav-item-h:40px; --ds-nav-fs:13px; --ds-icon:18px;
   /* Mouvement */
   --ds-ease:cubic-bezier(.2,.8,.2,1); --ds-dur:150ms; --ds-dur-lg:220ms;
@@ -1176,14 +1272,92 @@ td.num,th.num{white-space:nowrap;}
   td .row{flex-wrap:nowrap; align-items:center;}
 }
 
+/* ---------- Montants : chiffres tabulaires, jamais coupés ---------- */
+.num,.amt,.ds-amt{font-variant-numeric:tabular-nums; white-space:nowrap;}
+td.num,th.num,td.r,th.r{text-align:right;}
+
+/* ---------- Carte d'indicateur (KPI) commune aux 3 applications ----------
+   Balisage de référence (dsKpi() dans ds-common.js) :
+     <div class="ds-kpi [ds-kpi--airy] [is-ok|is-warn|is-bad]"><div class="ds-kpi-l">Libellé</div>
+       <div class="ds-kpi-v">71 400<span class="ds-cur"> FCFA</span></div><div class="ds-kpi-t up|down|flat">+12 % vs mois préc.</div></div>
+   Les balisages existants (Gestion .cards>.card, Workspace .stat, Portail .cs-kpi, Rapports .rp-kpi) suivent la même règle.
+   Libellé au-dessus, valeur en chiffres tabulaires sur une seule ligne (réduite automatiquement si la carte est étroite),
+   tendance en pastille. État : point coloré devant le libellé ; seule la valeur « critique » passe en rouge. */
+.ds-kpi,.cards>.card,.stat,.cs-kpi,.rp-kpi,.cash-kpis>.ck{
+  display:flex; flex-direction:column; justify-content:flex-start; gap:var(--ds-kpi-gap); min-width:0;
+  padding:var(--ds-kpi-pad); min-height:var(--ds-kpi-minh); box-sizing:border-box;
+  background:var(--ds-surface); border:1px solid var(--ds-border); border-radius:var(--ds-card-r); box-shadow:var(--ds-sh-1); color:var(--ds-text);
+}
+.ds-kpi-l,.cards>.card>.l,.stat>.l,.cs-kpi>.l,.rp-kl,.cash-kpis>.ck>.l{
+  order:-1; margin:0; font-family:var(--ds-font-ui); font-size:var(--ds-kpi-l-fs); font-weight:var(--ds-kpi-l-fw); line-height:1.35;
+  color:var(--ds-text-2); text-transform:none; letter-spacing:0;
+}
+.ds-kpi-v,.cards>.card>.v,.stat>.v,.cs-kpi>.v,.rp-kv,.cash-kpis>.ck>.v{
+  margin:0; font-family:var(--ds-font-ui); font-size:var(--ds-kpi-v-fs); font-weight:var(--ds-kpi-v-fw); line-height:1.2; letter-spacing:-.015em;
+  color:var(--ds-text); font-variant-numeric:tabular-nums; font-feature-settings:"tnum" 1;
+  white-space:nowrap; overflow:visible; text-overflow:clip; word-break:normal; overflow-wrap:normal;
+}
+.ds-cur{font-size:var(--ds-kpi-cur); font-weight:600; letter-spacing:0; color:inherit; opacity:.72; margin-left:.1em;}
+.ds-kpi-t,.cards>.card>.delta,.rp-ks,.cash-kpis>.ck>.s{font-size:var(--ds-kpi-t-fs); font-weight:500; color:var(--ds-text-2); line-height:1.4;}
+.ds-kpi-t.up,.ds-kpi-t.down,.ds-kpi-t.flat,.cards>.card>.delta{align-self:flex-start; font-weight:600; padding:2px 8px; border-radius:var(--ds-r-pill,999px); white-space:nowrap;}
+.ds-kpi-t.up,.cards>.card>.delta.up{color:var(--ds-success); background:var(--ds-success-soft);}
+.ds-kpi-t.down,.cards>.card>.delta.down{color:var(--ds-danger); background:var(--ds-danger-soft);}
+.ds-kpi-t.flat,.cards>.card>.delta.flat{color:var(--ds-text-2); background:var(--ds-sunken,var(--ds-surface-2));}
+/* États (couleurs sémantiques uniques) */
+.ds-kpi.is-ok>.ds-kpi-l::before,.cash-kpis>.ck.ok>.l::before,.cards>.card.g>.l::before,.stat.v>.l::before,.cs-kpi.ok>.l::before,
+.ds-kpi.is-warn>.ds-kpi-l::before,.cards>.card.t>.l::before,.stat.t>.l::before,.stat.y>.l::before,.cs-kpi.accent>.l::before,
+.ds-kpi.is-bad>.ds-kpi-l::before,.cash-kpis>.ck.bad>.l::before,.cards>.card.r>.l::before,.stat.r>.l::before,.cs-kpi.danger>.l::before{
+  content:""; display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:7px; vertical-align:1px; background:var(--ds-success);}
+.ds-kpi.is-warn>.ds-kpi-l::before,.cards>.card.t>.l::before,.stat.t>.l::before,.stat.y>.l::before,.cs-kpi.accent>.l::before{background:var(--ds-warning);}
+.ds-kpi.is-bad>.ds-kpi-l::before,.cash-kpis>.ck.bad>.l::before,.cards>.card.r>.l::before,.stat.r>.l::before,.cs-kpi.danger>.l::before{background:var(--ds-danger);}
+.ds-kpi.is-bad>.ds-kpi-v,.cash-kpis>.ck.bad>.v,.cards>.card.r>.v,.stat.r>.v,.cs-kpi.danger>.v{color:var(--ds-danger);}
+.cards>.card.g>.v,.cards>.card.t>.v,.stat.v>.v,.stat.t>.v,.stat.y>.v,.cs-kpi.ok>.v,.cs-kpi.accent>.v{color:var(--ds-text);}
+.stat,.stat.v,.stat.t,.stat.r,.stat.y{color:var(--ds-text);}
+.cs-kpi.accent,.cs-kpi.danger,.cs-kpi.ok{border-left:1px solid var(--ds-border);}
+/* Densité aérée : Portail client */
+.ds-kpi--airy,.cs-kpi{padding:var(--ds-kpi-airy-pad); gap:var(--ds-kpi-airy-gap); min-height:var(--ds-kpi-airy-minh);}
+.ds-kpi--airy>.ds-kpi-v,.cs-kpi>.v{font-size:var(--ds-kpi-airy-v-fs);}
+/* Cartes cliquables */
+.ds-kpi[data-go],.nav-card,button.cs-kpi:not(:disabled){cursor:pointer;}
+.ds-kpi[data-go]:hover,.nav-card:hover,button.cs-kpi:not(:disabled):hover{border-color:var(--ds-border-strong); box-shadow:var(--ds-sh-2);}
+@media(max-width:760px){
+  .ds-kpi,.cards>.card,.stat,.rp-kpi,.cash-kpis>.ck{min-height:84px; padding:14px;}
+  .ds-kpi-v,.cards>.card>.v,.stat>.v,.rp-kv,.cash-kpis>.ck>.v{font-size:20px;}
+  .ds-kpi--airy,.cs-kpi{padding:16px; min-height:96px;}
+  .ds-kpi--airy>.ds-kpi-v,.cs-kpi>.v{font-size:22px;}
+}
+
+/* ---------- Messages de confirmation (toasts) : placés par dsPlaceToast(), ne captent aucun clic ---------- */
+#toast{pointer-events:none; left:50%; transform:translateX(-50%); max-width:min(560px, calc(100vw - 32px)); width:max-content; text-align:center; line-height:1.4; z-index:1000;}
+@media(max-width:760px){ #toast{font-size:14px; padding:10px 16px;} }
+/* KPI : libellé, valeur et tendance alignés d'une carte à l'autre dans une même rangée (sous-grille),
+   même quand un libellé tient sur deux lignes ou qu'une carte n'a pas de tendance. */
+.ds-kpis,.cards,.cs-kpis,.rp-kpis,.cash-kpis{display:grid;}
+.ds-kpis>.ds-kpi,.cards>.card,.cs-kpis>.cs-kpi,.rp-kpis>.rp-kpi,.grid>.stat,.cash-kpis>.ck{display:grid; grid-template-rows:subgrid; grid-row:span 3; row-gap:var(--ds-kpi-gap); align-content:start;}
+.cs-kpis>.cs-kpi,.grid>.stat{grid-row:span 2;}   /* libellé + valeur */
+.ds-kpi-l,.cards>.card>.l,.stat>.l,.cs-kpi>.l,.rp-kl,.cash-kpis>.ck>.l{align-self:start;}
+.ds-kpi-v,.cards>.card>.v,.stat>.v,.cs-kpi>.v,.rp-kv,.cash-kpis>.ck>.v{align-self:end;}
+.ds-kpi-t,.cards>.card>.delta,.rp-ks,.cash-kpis>.ck>.s{align-self:start; justify-self:start;}
+/* Caisse : carte principale « Encaissé » en bleu nuit (mise en avant), textes clairs */
+.cash-kpis>.ck.ck-main{background:var(--ds-primary); border-color:var(--ds-primary); color:#fff;}
+html[data-theme="dark"] .cash-kpis>.ck.ck-main{background:#1B3D63; border-color:#1B3D63;}
+.cash-kpis>.ck.ck-main>.l,.cash-kpis>.ck.ck-main>.s{color:rgba(255,255,255,.78);}
+.cash-kpis>.ck.ck-main>.v{color:#fff;}
+/* sélecteurs hérités repris ici pour que le thème sombre généré ne les recolore pas */
+.ck .l{color:var(--ds-text-2);} .ck .v{color:var(--ds-text);} .ck .s{color:var(--ds-text-2);}
+.ck.bad .v{color:var(--ds-danger);}
+html[data-theme="dark"] .cash-kpis .ck .l,html[data-theme="dark"] .cash-kpis .ck .s{color:var(--ds-text-2);}
+html[data-theme="dark"] .cash-kpis .ck .v{color:var(--ds-text);}
+html[data-theme="dark"] .cash-kpis .ck.bad .v{color:var(--ds-danger);}
+html[data-theme="dark"] .cash-kpis .ck.ck-main .v{color:#fff;}
+html[data-theme="dark"] .cash-kpis .ck.ck-main .l,html[data-theme="dark"] .cash-kpis .ck.ck-main .s{color:rgba(255,255,255,.78);}
+
 /* ---------- Norme corporate — Back Office (Gestion) ---------- */
 main h2, h2{font-size:var(--ds-fs-page); font-weight:var(--ds-fw-page); letter-spacing:-.01em; color:var(--ds-text); margin:var(--ds-1) 0 var(--ds-5);}
 h3{font-family:var(--ds-font-ui); font-size:var(--ds-fs-section); font-weight:var(--ds-fw-section); letter-spacing:-.005em; text-transform:none; color:var(--ds-text); margin:0 0 var(--ds-4);}
 .modal h3{font-size:var(--ds-fs-section); font-weight:var(--ds-fw-section);}
 .ds-subh,.reccard-h,h4{font-size:var(--ds-fs-subtitle); font-weight:var(--ds-fw-subtitle); color:var(--ds-text); text-transform:none; letter-spacing:0;}
 .panel{padding:var(--ds-card-p);}
-.card .l{font-size:var(--ds-fs-meta); font-weight:500;}
-.card .v{font-family:var(--ds-font-ui); font-size:var(--ds-fs-2xl); font-weight:var(--ds-fw-page); letter-spacing:-.015em;}
 /* Navigation latérale : 248 px, éléments 40 px, 13 px, icônes 18 px */
 .gshell{grid-template-columns:var(--ds-sidebar-w) minmax(0,1fr);}
 .gside nav{gap:2px;}
@@ -1211,7 +1385,7 @@ button.del:hover{background:var(--ds-danger-soft);}
 /* Résultats et récapitulatifs */
 .ds-summary{font-size:var(--ds-fs-secondary);}
 .alertbox{font-size:var(--ds-fs-secondary);}
-@media(max-width:760px){ main h2,h2{font-size:20px;} h3{font-size:16px;} .card .v{font-size:20px;} }
+@media(max-width:760px){ main h2,h2{font-size:20px;} h3{font-size:16px;}  }
 button{font-family:inherit;}
 .ds-ibtn,.gside-collapse,.ds-user{font-size:var(--ds-fs-secondary);}
 .recback,.reclink{font-size:var(--ds-fs-secondary); font-weight:600; min-height:var(--ds-h-sm); padding:0 12px; border-radius:var(--ds-btn-r-sm);}
@@ -1222,6 +1396,15 @@ button{font-family:inherit;}
 html input[type=date],html input[type=month],html input[type=time]{padding-left:var(--ds-input-px); padding-right:8px;}
 #c2-q{min-height:var(--ds-h-lg); font-size:var(--ds-fs-lg);}
 @media(max-width:760px){ .recback,.reclink{min-height:44px; padding:0 14px;} }
+
+/* ---------- P1 — Accueil mobile : bandeau bleu nuit (comme Workspace) ; le terracotta reste réservé à la signature ---------- */
+.mg-hero{background:linear-gradient(135deg,#0F2A4A 0%,#26517F 100%); color:#fff;}
+html[data-theme="dark"] .mg-hero{background:linear-gradient(135deg,#0B1522 0%,#1B3D63 100%);}
+.mg-qchip{background:rgba(255,255,255,.10); border:1px solid rgba(255,255,255,.12);}
+.mg-qchip b{font-variant-numeric:tabular-nums; white-space:nowrap;}
+/* Caisse : la tuile principale « Vente comptoir » est une action principale → bleu nuit (charte P1) */
+.cash-actions .ca-main{background:var(--ds-primary); border-color:var(--ds-primary); color:#fff;}
+.cash-actions .ca-main:hover{background:var(--ds-primary-hover); border-color:var(--ds-primary-hover);}
 
 /*DS-END*/</style>
 <style id="ds-dark">/*DARK-START*/
@@ -1588,7 +1771,7 @@ let webLoaded = false;
 const acctFrom = () => acctPeriod.from; const acctTo = () => acctPeriod.to;
 const ctrlFrom = () => ctrlPeriod.from; const ctrlTo = () => ctrlPeriod.to;
 
-const fmt = n => (Math.round(n)||0).toLocaleString("fr-FR") + " F";
+const fmt = n => dsMoney(n);   // montant affiché : « 71 400 FCFA » (voir ds-format)
 const today = () => new Date().toISOString().slice(0,10);
 const now = () => new Date().toISOString().slice(0,16).replace("T"," ");
 const monthKey = d => (d||today()).slice(0,7);
@@ -1602,7 +1785,7 @@ function toast(msg){
   if(f && /✓/.test(String(msg)) && Date.now()-f.at < 4000){
     warn=true; msg = String(msg).replace(/\s*✓/g,"") + (f.st==="offline" ? " — gardé sur cet appareil, envoyé au serveur dès le retour du réseau" : " — NON enregistré sur le serveur (voir le bandeau rouge)");
   }
-  t.textContent = msg; t.classList.toggle("warn", warn); t.style.display = "block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none", warn?6000:2400);
+  t.textContent = msg; t.classList.toggle("warn", warn); t.style.display = "block"; dsToastShown(t); clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none", warn?6000:2400);
 }
 function nid(){ return S.seq++; }
 function nextMatricule(){ if(S.clientSeq===undefined) S.clientSeq=1; return "CLI-"+String(S.clientSeq++).padStart(4,"0"); }
@@ -1752,7 +1935,7 @@ function stockPanelHTML(){
 function distriviaAlerts(st, todayStr){
   const T = todayStr || new Date().toISOString().slice(0,10);
   const day = d => Math.floor((Date.parse(T) - Date.parse(String(d).slice(0,10)))/864e5);
-  const fmtF = n => (Math.round(n)||0).toLocaleString("fr-FR")+" F";
+  const fmtF = n => dsMoney(n);
   const orders = (st.orders||[]).filter(o=>o && o.status!=="cancelled");
   const products = st.products||[], clients = st.clients||[];
   const P = new Map(products.map(p=>[p.id,p])), C = new Map(clients.map(c=>[c.id,c]));
@@ -1971,24 +2154,32 @@ var DistriviaMerge = (function(){
     return out.concat(added);
   }
 
-  /* --- Collisions d'identifiants (nid() = compteur séquentiel par appareil) --- */
+  /* --- Collisions d'identifiants (nid() = compteur séquentiel par appareil) ---
+     Deux appareils partis de la même base tirent leurs identifiants dans la même plage. Une collision peut
+     concerner un enregistrement de premier niveau (commande, client…) OU un élément imbriqué (versement, ligne,
+     retour) rangé sous des parents différents : un versement 5003 créé ici dans la commande A et un versement 5003
+     créé là-bas dans la commande B. Les identifiants sont donc comparés à TOUS les niveaux (correctif P1 :
+     doublons d'identifiants de versement observés en test de concurrence t13_v2). */
+  function deepIds(v, acc, objs){
+    if(Array.isArray(v)) v.forEach(x=>deepIds(x, acc, objs));
+    else if(isObj(v)){ if(typeof v.id==="number"){ acc.add(v.id); if(objs && !objs.has(v.id)) objs.set(v.id, v); } Object.keys(v).forEach(k=>deepIds(v[k], acc, objs)); }
+    return acc;
+  }
   function remapIds(base, local, remote){
     const map=new Map();
     let next=Math.max(+local.seq||1, +remote.seq||1);
     const allIds=new Set();
-    const collect=(st)=>Object.keys(st).forEach(k=>{ if(hasIds(st[k])) st[k].forEach(x=>{ if(typeof x.id==="number") allIds.add(x.id); }); });
-    collect(local); collect(remote);
+    Object.keys(local).forEach(k=>{ if(Array.isArray(local[k])) deepIds(local[k], allIds); });
+    Object.keys(remote).forEach(k=>{ if(Array.isArray(remote[k])) deepIds(remote[k], allIds); });
     allIds.forEach(id=>{ if(id>=next) next=id+1; });
-    Object.keys(local).forEach(k=>{
-      const L=local[k], R=remote[k], B=base[k];
-      if(!hasIds(L) || !Array.isArray(R)) return;
-      const bIds=new Set((Array.isArray(B)?B:[]).map(x=>String(x.id)));
-      const rNew=new Map(R.filter(x=>isObj(x)&&!bIds.has(String(x.id))).map(x=>[String(x.id),x]));
-      L.forEach(x=>{
-        if(bIds.has(String(x.id))) return;
-        const r=rNew.get(String(x.id));
-        if(r && !eq(r,x) && typeof x.id==="number" && !map.has(x.id)){ map.set(x.id, next++); }
-      });
+    const baseIds=new Set(); Object.keys(base).forEach(k=>{ if(Array.isArray(base[k])) deepIds(base[k], baseIds); });
+    const rObjs=new Map(), lObjs=new Map();
+    Object.keys(remote).forEach(k=>{ if(Array.isArray(remote[k])) deepIds(remote[k], new Set(), rObjs); });
+    Object.keys(local).forEach(k=>{ if(Array.isArray(local[k])) deepIds(local[k], new Set(), lObjs); });
+    // identifiant absent de la base, créé des deux côtés pour des objets différents → l'objet local prend un nouvel identifiant
+    [...lObjs.keys()].sort((a,b)=>a-b).forEach(id=>{
+      if(baseIds.has(id) || !rObjs.has(id)) return;
+      if(!eq(rObjs.get(id), lObjs.get(id)) && !map.has(id)) map.set(id, next++);
     });
     if(!map.size) return { local, seq:next, remapped:0 };
     const walk=(v, key)=>{
@@ -2447,6 +2638,11 @@ const KEY_CACHE   = KEY + "-cache";     // copie locale du dernier état serveur
 const KEY_PENDING = KEY + "-pending";   // saisie non encore envoyée (hors connexion)
 let _base = { blob:null, rev:0 };
 let _saveChain = Promise.resolve();
+/* Correctif P1 (concurrence, t13_v2) : pendant qu'un enregistrement est en cours d'envoi, une version reçue en temps réel
+   n'est PAS fusionnée tout de suite. Sinon les mêmes saisies étaient renumérotées deux fois (une fois par la fusion temps
+   réel, une fois par la transaction d'enregistrement) et pouvaient être enregistrées en double (vente comptée deux fois).
+   La transaction intègre déjà la version du serveur ; la version reçue est appliquée à la fin de l'envoi si elle est plus récente. */
+let _saveInFlight = 0, _deferredRemote = null;
 let _retryTimer = null, _retryDelay = 5000;
 let _netState = "ok";
 async function readLocalJSON(k){ try{ const r = await localStore.get(k); return r ? JSON.parse(r) : null; }catch(e){ return null; } }
@@ -2501,7 +2697,9 @@ async function _doSave(opts){
   if (!(FB.ok && StoreV2.isActive()) && bytes > BLOB_LIMIT - 2048){ await keepPending(); setNetState("full"); updateDbBanner(); return false; }
   try{
     _lastSaveOk = false;
-    const res = await FB.commit(snap, _base, mergeBlobs, !!opts.force);
+    _saveInFlight++;
+    let res;
+    try{ res = await FB.commit(snap, _base, mergeBlobs, !!opts.force); } finally { _saveInFlight--; }
     setBase(res.blob, res.rev);
     _lastSaveOk = true;
     try{ await localStore.del(KEY_PENDING); }catch(e){}
@@ -2535,6 +2733,7 @@ async function _doSave(opts){
     else setNetState("offline");
     scheduleRetry();
   }
+  if(!_saveInFlight && _deferredRemote){ const d=_deferredRemote; _deferredRemote=null; if(d.blob!==_base.blob && !(d.rev && d.rev<=(+_base.rev||0))) applyRemoteBlob(d.blob, d.rev); }
   publishPublicCatalog();   // SÉCURITÉ : tient à jour le catalogue public assaini lu par le portail
   publishPortalInvoices();  // SÉCURITÉ : factures par client (le portail ne lit plus la base complète)
   if(_lastSaveOk) syncWebOrderStatuses();
@@ -2769,6 +2968,7 @@ function notifyRejectedPayments(rej){
   return true;
 }
 function applyRemoteBlob(blob, rev){
+  if(_saveInFlight){ if(!_deferredRemote || !(rev < _deferredRemote.rev)) _deferredRemote = { blob, rev }; return; }   // voir _saveInFlight
   try{
     const incoming = JSON.parse(blob);
     const cur = JSON.stringify(S);
@@ -3324,8 +3524,8 @@ function orderRow(o){
     act = `<span class="muted">${esc(o.cancelReason||"annulée")}</span>`;
   }
   const overdue = o.payMode==="credit" && o.dueDate && due>0 && o.dueDate < today();
-  const dueCell = due&&o.status!=="cancelled" ? '<b style="color:var(--terra)">'+fmt(due)+'</b>'+(overdue?' <span class="badge alert">échue</span>':o.dueDate?' <span class="muted">éch. '+o.dueDate+'</span>':'') : "—";
-  return `<tr${o.__hl?' style="background:#FFF7E6"':''}><td><b><a href="#" data-odetail="${o.id}" style="color:var(--bleu);text-decoration:underline;cursor:pointer">${esc(o.num)}</a></b>${o.webRef?` <span class="badge pending" title="${esc(o.webRef)}">Web</span>`:""}${o.needsReview&&o.lines.some(l=>l.productId==null||!(l.price>0))?` <span class="badge alert" title="Articles non reconnus ou sans prix">À compléter</span>`:""}</td><td>${o.date}</td><td><a href="#" data-cdetail="${o.clientId}" style="color:var(--anthra);cursor:pointer">${esc(clientName(o.clientId))}</a></td>
+  const dueCell = due&&o.status!=="cancelled" ? '<b style="color:var(--terra)">'+fmt(due)+'</b>'+(overdue?' <span class="badge alert">échue</span>':o.dueDate?' <span class="muted">éch. '+esc(dsDate(o.dueDate))+'</span>':'') : "—";
+  return `<tr${o.__hl?' style="background:#FFF7E6"':''}><td><b><a href="#" data-odetail="${o.id}" style="color:var(--bleu);text-decoration:underline;cursor:pointer">${esc(o.num)}</a></b>${o.webRef?` <span class="badge pending" title="${esc(o.webRef)}">Web</span>`:""}${o.needsReview&&o.lines.some(l=>l.productId==null||!(l.price>0))?` <span class="badge alert" title="Articles non reconnus ou sans prix">À compléter</span>`:""}</td><td>${esc(dsDate(o.date))}</td><td><a href="#" data-cdetail="${o.clientId}" style="color:var(--anthra);cursor:pointer">${esc(clientName(o.clientId))}</a></td>
     <td class="num">${fmt(orderTotal(o))}</td><td class="num">${dueCell}</td><td>${deliveryLabel(o)}</td><td>${payLabel(o)}</td><td>${act}</td></tr>`;
 }
 function orderTableHead(){
@@ -3366,15 +3566,15 @@ function vInvoices(){
     <div class="card"><div class="v">${withStatus.length}</div><div class="l">Factures émises</div></div>
     <div class="card g"><div class="v">${nbPaid}</div><div class="l">Payées</div></div>
     <div class="card t"><div class="v">${nbUnpaid}</div><div class="l">À encaisser</div></div>
-    <div class="card"><div class="v">${fmt(totalFac)}</div><div class="l">Total facturé</div></div>
-    <div class="card g"><div class="v">${fmt(totalPaid)}</div><div class="l">Total encaissé</div></div>
-    <div class="card ${totalDue?'t':''}"><div class="v">${fmt(totalDue)}</div><div class="l">Reste à encaisser</div></div>
+    <div class="card"><div class="v">${dsMoneyHTML(totalFac)}</div><div class="l">Total facturé</div></div>
+    <div class="card g"><div class="v">${dsMoneyHTML(totalPaid)}</div><div class="l">Total encaissé</div></div>
+    <div class="card ${totalDue?'t':''}"><div class="v">${dsMoneyHTML(totalDue)}</div><div class="l">Reste à encaisser</div></div>
   </div>
 
   ${toInvoice.length?`<div class="panel" style="border-left:4px solid var(--terra)"><h3>À facturer (${toInvoice.length})</h3>
     <p class="muted" style="margin-bottom:8px">Commandes livrées sans facture. Générez la facture en un clic.</p>
     <div class="tablewrap"><table><tr><th>Commande</th><th>Client</th><th>Date</th><th class="num">Montant</th><th></th></tr>
-    ${toInvoice.map(o=>`<tr><td><b>${esc(o.num)}</b></td><td>${esc(clientName(o.clientId))}</td><td>${o.date}</td><td class="num">${fmt(orderTotal(o))}</td><td><button class="btn sm b" data-makeinv="${o.id}">Générer la facture</button></td></tr>`).join("")}
+    ${toInvoice.map(o=>`<tr><td><b>${esc(o.num)}</b></td><td>${esc(clientName(o.clientId))}</td><td>${esc(dsDate(o.date))}</td><td class="num">${fmt(orderTotal(o))}</td><td><button class="btn sm b" data-makeinv="${o.id}">Générer la facture</button></td></tr>`).join("")}
     </table></div></div>`:""}
 
   <div class="panel">
@@ -3542,7 +3742,7 @@ function vWebOrders(){
     ${webAppointments.length?`<div class="tablewrap"><table><tr><th>Client</th><th>Objet</th><th>Quand</th><th>Statut</th><th></th></tr>
       ${[...webAppointments].sort((a,b)=>(a.created<b.created?1:-1)).map(a=>{
         const stBadge = a.status==="cancelled"?'<span class="badge off">Annulé</span>':(a.status==="confirmed"?'<span class="badge paid">Confirmé</span>':'<span class="badge pending">En attente</span>');
-        return `<tr><td>${esc(a.client_name||"")}</td><td class="muted">${esc(a.subject||"")}</td><td>${esc(a.date||"")} ${esc(a.slot||"")}</td>
+        return `<tr><td>${esc(a.client_name||"")}</td><td class="muted">${esc(a.subject||"")}</td><td>${esc(dsDate(a.date))} ${esc(a.slot||"")}</td>
         <td>${stBadge}${a.cancelReason?`<div class="muted" style="font-size:11px">${esc(a.cancelReason)}</div>`:""}</td>
         <td>${a.status==="pending"?`<button class="btn sm b" data-webappt="${esc(a._id)}">Confirmer</button>`:""}</td></tr>`;
       }).join("")}
@@ -3695,9 +3895,9 @@ function kpisPrevMonth(){
 function deltaBadge(cur, prev){
   if(!prev){ return cur>0 ? `<div class="delta up" title="Aucune donnée le mois dernier">▲ nouveau</div>` : ""; }
   const pct = Math.round((cur-prev)/prev*100);
-  if(pct>0)  return `<div class="delta up" title="Mois dernier : ${fmt(prev)}">▲ +${pct} % vs mois dernier</div>`;
-  if(pct<0)  return `<div class="delta down" title="Mois dernier : ${fmt(prev)}">▼ ${pct} % vs mois dernier</div>`;
-  return `<div class="delta flat" title="Mois dernier : ${fmt(prev)}">= stable vs mois dernier</div>`;
+  if(pct>0)  return `<div class="delta up" title="+${pct} % par rapport au mois dernier (${fmt(prev)})" aria-label="+${pct} % par rapport au mois dernier">▲ +${pct} %</div>`;
+  if(pct<0)  return `<div class="delta down" title="${pct} % par rapport au mois dernier (${fmt(prev)})" aria-label="${pct} % par rapport au mois dernier">▼ ${pct} %</div>`;
+  return `<div class="delta flat" title="Stable par rapport au mois dernier (${fmt(prev)})">= stable</div>`;
 }
 function vDash(){
   const k = kpis();
@@ -3708,15 +3908,15 @@ function vDash(){
   return `
   <div class="ord-head"><div><h2 style="margin:0">Tableau de bord</h2><div class="muted">${esc(new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}))} · indicateurs du mois en cours, comparés au mois précédent</div></div></div>
   <div class="cards">
-    <div class="card nav-card" data-gotab="accounting"><div class="v">${fmt(k.caMonth)}</div><div class="l">CA du mois (livré) ›</div>${deltaBadge(k.caMonth, kp.ca)}</div>
-    <div class="card g nav-card" data-gotab="control"><div class="v">${fmt(k.margeMonth)}</div><div class="l">Marge brute du mois ›</div>${deltaBadge(k.margeMonth, kp.marge)}</div>
-    <div class="card nav-card" data-gotab="cash"><div class="v">${fmt(k.encMonth)}</div><div class="l">Encaissé ce mois ›</div>${deltaBadge(k.encMonth, kp.enc)}</div>
-    <div class="card t nav-card" data-gotab="orders"><div class="v">${fmt(k.credit)}</div><div class="l">Crédit client en cours ›</div></div>
-    <div class="card nav-card" data-gotab="products"><div class="v">${fmt(k.stockValue)}</div><div class="l">Valeur du stock (coût) ›</div></div>
-    <div class="card ${k.solde<0?'r':'g'} nav-card" data-gotab="cash"><div class="v">${fmt(k.solde)}</div><div class="l">Solde de caisse ›</div></div>
+    <div class="card nav-card" data-gotab="accounting"><div class="v">${dsMoneyHTML(k.caMonth)}</div><div class="l">CA du mois (livré)&nbsp;›</div>${deltaBadge(k.caMonth, kp.ca)}</div>
+    <div class="card g nav-card" data-gotab="control"><div class="v">${dsMoneyHTML(k.margeMonth)}</div><div class="l">Marge brute du mois&nbsp;›</div>${deltaBadge(k.margeMonth, kp.marge)}</div>
+    <div class="card nav-card" data-gotab="cash"><div class="v">${dsMoneyHTML(k.encMonth)}</div><div class="l">Encaissé ce mois&nbsp;›</div>${deltaBadge(k.encMonth, kp.enc)}</div>
+    <div class="card t nav-card" data-gotab="orders"><div class="v">${dsMoneyHTML(k.credit)}</div><div class="l">Crédit client en cours&nbsp;›</div></div>
+    <div class="card nav-card" data-gotab="products"><div class="v">${dsMoneyHTML(k.stockValue)}</div><div class="l">Valeur du stock (coût)&nbsp;›</div></div>
+    <div class="card ${k.solde<0?'r':'g'} nav-card" data-gotab="cash"><div class="v">${dsMoneyHTML(k.solde)}</div><div class="l">Solde de caisse&nbsp;›</div></div>
   </div>
   ${alertsPanelHTML(5)}
-  ${overdue.length?`<div class="alertbox"><b>${overdue.length} crédit(s) échu(s) :</b> ${overdue.slice(0,5).map(o=>esc(o.num)+" — "+esc(clientName(o.clientId))+" ("+fmt(orderDue(o))+", éch. "+o.dueDate+")").join(" · ")} — relancez en un clic ci-dessous.</div>`:""}
+  ${overdue.length?`<div class="alertbox"><b>${overdue.length} crédit(s) échu(s) :</b> ${overdue.slice(0,5).map(o=>esc(o.num)+" — "+esc(clientName(o.clientId))+" ("+fmt(orderDue(o))+", éch. "+esc(dsDate(o.dueDate))+")").join(" · ")} — relancez en un clic ci-dessous.</div>`:""}
   ${k.alerts.length?`<div class="alertbox"><b>Stock bas :</b> ${k.alerts.map(p=>esc(p.name)+" ("+p.stock+")").join(" · ")} — voir le réassort intelligent ci-dessous.</div>`:""}
   ${restockPanel()}
   ${relancesPanel(toCollect)}
@@ -3858,7 +4058,7 @@ function vClients(){
       <h3 style="margin-bottom:4px">Clients potentiels — inscrits sur le portail (${prospects.length})</h3>
       <p class="muted" style="margin-bottom:10px">Ces personnes ont créé un compte sur le portail mais n'ont pas encore commandé. Ajoutez-les à votre base pour les relancer.</p>
       ${prospects.length?`<div class="tablewrap"><table><tr><th>Nom</th><th>Type</th><th>Zone</th><th>Téléphone</th><th>Email</th><th>Inscrit le</th>${cm?"<th></th>":""}</tr>
-        ${prospects.map(s=>`<tr><td><b>${esc(s.name||"")}</b></td><td class="muted">${esc(s.type||"—")}</td><td>${esc(s.zone||"—")}</td><td>${esc(s.phone||"—")}</td><td class="muted">${esc(s.email||"")}</td><td class="muted">${(s.created||"").slice(0,10)}</td>
+        ${prospects.map(s=>`<tr><td><b>${esc(s.name||"")}</b></td><td class="muted">${esc(s.type||"—")}</td><td>${esc(s.zone||"—")}</td><td>${esc(s.phone||"—")}</td><td class="muted">${esc(s.email||"")}</td><td class="muted">${esc(dsDate(s.created))}</td>
         ${cm?`<td><button class="btn sm b" data-prospect='${esc(JSON.stringify({name:s.name||"",type:s.type||"",zone:s.zone||"",phone:s.phone||"",email:s.email||""}))}'>+ Ajouter</button></td>`:""}</tr>`).join("")}
       </table></div>`:`<p class="empty">Aucun prospect pour l'instant.</p>`}
     </div>`;
@@ -3914,7 +4114,7 @@ function negoPanel(){
       const it=(d.items||[])[0]||{}; const prod=S.products.find(p=>p.name===it.name);
       const asked=parseNegoUnitPrice(d);
       return `<tr>
-      <td><b>${esc(d.ref||"")}</b><div class="muted" style="font-size:11px">${(d.created||"").slice(0,10)}</div></td>
+      <td><b>${esc(d.ref||"")}</b><div class="muted" style="font-size:11px">${esc(dsDate(d.created))}</div></td>
       <td>${esc(d.client_name||"")}${d.client_phone?`<div class="muted" style="font-size:11px">${esc(d.client_phone)}</div>`:""}</td>
       <td>${esc(it.name||"")}${it.qty>1?` <span class="muted">× ${it.qty}</span>`:""}</td>
       <td class="num">${prod?fmt(prod.price):"—"}</td>
@@ -3978,7 +4178,7 @@ function webDevisPanel(){
   return `  <div class="panel"><h3>Demandes de devis du portail ${todo?`<span class="badge new">${todo} à traiter</span>`:""}</h3>
   ${list.length?`<div class="tablewrap"><table><tr><th>Réf</th><th>Client</th><th>Articles</th><th>Total estimé</th><th>Statut</th><th></th></tr>
     ${[...list].sort((a,b)=>(a.created<b.created?1:-1)).map(d=>`<tr>
-      <td><b>${esc(d.ref)}</b><div class="muted" style="font-size:11px">${(d.created||"").slice(0,10)}</div></td>
+      <td><b>${esc(d.ref)}</b><div class="muted" style="font-size:11px">${esc(dsDate(d.created))}</div></td>
       <td>${esc(d.client_name||"")}${d.client_phone?`<div class="muted" style="font-size:11px">${esc(d.client_phone)}</div>`:""}</td>
       <td>${(d.items||[]).map(i=>i.qty+"× "+esc(i.name)).join(", ")}${d.note?`<div class="muted" style="font-size:11px">${esc(d.note)}</div>`:""}</td>
       <td>${d.estTotal!=null?fmt(d.estTotal):"—"}</td>
@@ -4378,7 +4578,7 @@ function vUsers(){
     <div class="row"><button class="btn sm" id="audit-load">Afficher les 200 dernières entrées</button></div><div id="audit-box" style="margin-top:10px"></div></div>`:""}
   <div class="panel"><h3>Journal d'activité (300 dernières actions)</h3><div class="tablewrap"><table>
     <tr><th>Date</th><th>Utilisateur</th><th>Action</th></tr>
-    ${S.logs.length? S.logs.map(l=>`<tr><td class="muted">${l.d}</td><td><b>${esc(l.u)}</b></td><td>${esc(l.a)}</td></tr>`).join("") : `<tr><td colspan="3" class="empty">Aucune action enregistrée.</td></tr>`}
+    ${S.logs.length? S.logs.map(l=>`<tr><td class="muted">${esc(dsDateTime(l.d))}</td><td><b>${esc(l.u)}</b></td><td>${esc(l.a)}</td></tr>`).join("") : `<tr><td colspan="3" class="empty">Aucune action enregistrée.</td></tr>`}
   </table></div></div>`;
 }
 
@@ -4581,12 +4781,12 @@ function rpPage(k, X, pfx){
       C.total ? `Créances en cours : <b>${fmt(C.total)}</b>${C.late?`, dont <b style="color:var(--rouge)">${fmt(C.late)} en retard</b> (échéance dépassée ou impayées depuis plus de 30 jours)`:""}.` : `Aucune créance en attente.`
     ];
     return `<div class="rp-kpis">
-      ${rpKpi("Chiffre d'affaires", fmt(D.ca), D.ca, Dp.ca)}
-      ${rpKpi("Marge brute", fmt(D.margin), D.margin, Dp.margin, marginPct+" % du CA")}
+      ${rpKpi("Chiffre d'affaires", dsMoneyHTML(D.ca), D.ca, Dp.ca)}
+      ${rpKpi("Marge brute", dsMoneyHTML(D.margin), D.margin, Dp.margin, marginPct+" % du CA")}
       ${rpKpi("Commandes", D.n, D.n, Dp.n, "panier moyen "+fmt(D.avg))}
-      ${rpKpi("Encaissé", fmt(D.enc), D.enc, Dp.enc)}
+      ${rpKpi("Encaissé", dsMoneyHTML(D.enc), D.enc, Dp.enc)}
       ${rpKpi("Clients actifs", D.clientsActive, D.clientsActive, Dp.clientsActive, D.newClients+" nouveau(x)")}
-      ${rpKpi("Créances", fmt(C.total), C.total, null, C.late?`<b style="color:var(--rouge)">${fmt(C.late)} en retard</b>`:"aucune en retard", true)}
+      ${rpKpi("Créances", dsMoneyHTML(C.total), C.total, null, C.late?`<b style="color:var(--rouge)">${fmt(C.late)} en retard</b>`:"aucune en retard", true)}
     </div>
     ${rpInsights(ins)}
     <div class="rp-grid">
@@ -4609,11 +4809,11 @@ function rpPage(k, X, pfx){
       D.cancelled.length ? `${D.cancelled.length} commande(s) annulée(s) sur la période (${fmt(D.cancelled.reduce((a,o)=>a+orderTotal(o),0))}).` : ""
     ];
     return `<div class="rp-kpis">
-      ${rpKpi("Chiffre d'affaires", fmt(D.ca), D.ca, Dp.ca)}
+      ${rpKpi("Chiffre d'affaires", dsMoneyHTML(D.ca), D.ca, Dp.ca)}
       ${rpKpi("Commandes", D.n, D.n, Dp.n)}
-      ${rpKpi("Panier moyen", fmt(D.avg), D.avg, Dp.avg)}
+      ${rpKpi("Panier moyen", dsMoneyHTML(D.avg), D.avg, Dp.avg)}
       ${rpKpi("Marge brute", marginPct+" %", marginPct, marginPctP, fmt(D.margin))}
-      ${rpKpi("Ventes / jour", fmt(perDay), perDay, Dp.ca/Math.max(1,X.P.days))}
+      ${rpKpi("Ventes / jour", dsMoneyHTML(perDay), perDay, Dp.ca/Math.max(1,X.P.days))}
     </div>
     ${rpInsights(ins)}
     <div class="rp-grid">
@@ -4671,7 +4871,7 @@ function rpPage(k, X, pfx){
     return `<div class="rp-kpis">
       ${rpKpi("Clients actifs", cl.length, cl.length, Object.keys(Dp.byCli).length)}
       ${rpKpi("Nouveaux clients", D.newClients, D.newClients, Dp.newClients)}
-      ${rpKpi("CA moyen / client", fmt(cl.length?D.ca/cl.length:0), cl.length?D.ca/cl.length:0, Object.keys(Dp.byCli).length?Dp.ca/Object.keys(Dp.byCli).length:0)}
+      ${rpKpi("CA moyen / client", dsMoneyHTML(cl.length?D.ca/cl.length:0), cl.length?D.ca/cl.length:0, Object.keys(Dp.byCli).length?Dp.ca/Object.keys(Dp.byCli).length:0)}
       ${rpKpi("Poids du top 5", rpShare(top5,D.ca)+" %", null, null, fmt(top5))}
       ${rpKpi("Clients à relancer", lost.length, null, null, "actifs avant, absents ensuite")}
     </div>
@@ -4704,11 +4904,11 @@ function rpPage(k, X, pfx){
       cats[0] ? `Premier poste de dépenses : <b>${esc(cats[0][0])}</b> (${fmt(cats[0][1])}).` : ""
     ];
     return `<div class="rp-kpis">
-      ${rpKpi("Encaissé", fmt(D.enc), D.enc, Dp.enc)}
-      ${rpKpi("Sorties", fmt(D.dep), D.dep, Dp.dep, "", true)}
-      ${rpKpi("Solde net", fmt(D.enc-D.dep), D.enc-D.dep, Dp.enc-Dp.dep)}
-      ${rpKpi("Créances", fmt(C.total), null, null, C.rows.length+" commande(s)")}
-      ${rpKpi("Dont en retard", fmt(C.late), null, null, "échéance dépassée ou + de 30 j")}
+      ${rpKpi("Encaissé", dsMoneyHTML(D.enc), D.enc, Dp.enc)}
+      ${rpKpi("Sorties", dsMoneyHTML(D.dep), D.dep, Dp.dep, "", true)}
+      ${rpKpi("Solde net", dsMoneyHTML(D.enc-D.dep), D.enc-D.dep, Dp.enc-Dp.dep)}
+      ${rpKpi("Créances", dsMoneyHTML(C.total), null, null, C.rows.length+" commande(s)")}
+      ${rpKpi("Dont en retard", dsMoneyHTML(C.late), null, null, "échéance dépassée ou + de 30 j")}
     </div>
     ${rpInsights(ins)}
     <div class="rp-grid">
@@ -4738,8 +4938,8 @@ function rpPage(k, X, pfx){
       sleep.length ? `${sleep.length} produit(s) sans vente sur la période immobilisent <b>${fmt(sleep.reduce((a,c)=>a+c.val,0))}</b>.` : ""
     ];
     return `<div class="rp-kpis">
-      ${rpKpi("Valeur du stock", fmt(value), null, null, "au coût d'achat")}
-      ${rpKpi("Valeur de vente", fmt(valueSale), null, null, "si tout est vendu")}
+      ${rpKpi("Valeur du stock", dsMoneyHTML(value), null, null, "au coût d'achat")}
+      ${rpKpi("Valeur de vente", dsMoneyHTML(valueSale), null, null, "si tout est vendu")}
       ${rpKpi("Références", prods.length, null, null, (prods.length-out.length)+" disponibles")}
       ${rpKpi("Ruptures", out.length, null, null, low.length+" sous le seuil")}
       ${rpKpi("Épuisés sous 14 j", soon.length, null, null, "au rythme des ventes")}
@@ -4766,9 +4966,9 @@ function rpPage(k, X, pfx){
       portalClients ? `${portalClients} client(s) ont commandé en ligne.` : ""
     ];
     return `<div class="rp-kpis">
-      ${rpKpi("Équipe", fmt(D.byCh.staff.ca), D.byCh.staff.ca, Dp.byCh.staff.ca, D.byCh.staff.n+" commande(s)")}
-      ${rpKpi("Portail", fmt(D.byCh.web.ca), D.byCh.web.ca, Dp.byCh.web.ca, D.byCh.web.n+" commande(s)")}
-      ${rpKpi("Comptoir", fmt(D.byCh.comptoir.ca), D.byCh.comptoir.ca, Dp.byCh.comptoir.ca, D.byCh.comptoir.n+" vente(s)")}
+      ${rpKpi("Équipe", dsMoneyHTML(D.byCh.staff.ca), D.byCh.staff.ca, Dp.byCh.staff.ca, D.byCh.staff.n+" commande(s)")}
+      ${rpKpi("Portail", dsMoneyHTML(D.byCh.web.ca), D.byCh.web.ca, Dp.byCh.web.ca, D.byCh.web.n+" commande(s)")}
+      ${rpKpi("Comptoir", dsMoneyHTML(D.byCh.comptoir.ca), D.byCh.comptoir.ca, Dp.byCh.comptoir.ca, D.byCh.comptoir.n+" vente(s)")}
       ${rpKpi("Taux d'acceptation portail", wos.length?rpShare(accepted.length,wos.length)+" %":"—", null, null, wos.length+" reçue(s)")}
     </div>
     ${rpInsights(ins)}
@@ -4927,10 +5127,10 @@ function repSales(){
   const byDay={}; os.forEach(o=>{ (byDay[o.date]=byDay[o.date]||{n:0,ca:0}); byDay[o.date].n++; byDay[o.date].ca+=orderTotal(o); });
   const byMode={}; os.forEach(o=>{ const m=o.payMode||"—"; byMode[m]=(byMode[m]||0)+orderTotal(o); });
   return `<div class="cards">
-    <div class="card"><div class="v">${fmt(ca)}</div><div class="l">Chiffre d'affaires</div></div>
-    <div class="card g"><div class="v">${fmt(ca-cost)}</div><div class="l">Marge brute (${ca?Math.round((ca-cost)/ca*100):0} %)</div></div>
+    <div class="card"><div class="v">${dsMoneyHTML(ca)}</div><div class="l">Chiffre d'affaires</div></div>
+    <div class="card g"><div class="v">${dsMoneyHTML(ca-cost)}</div><div class="l">Marge brute (${ca?Math.round((ca-cost)/ca*100):0} %)</div></div>
     <div class="card"><div class="v">${os.length}</div><div class="l">Commandes · panier moy. ${fmt(os.length?Math.round(ca/os.length):0)}</div></div>
-    <div class="card t"><div class="v">${fmt(enc)}</div><div class="l">Encaissé sur la période</div></div>
+    <div class="card t"><div class="v">${dsMoneyHTML(enc)}</div><div class="l">Encaissé sur la période</div></div>
   </div>
   <div class="grid2">
   <div class="panel"><h3>Ventes par jour</h3><div class="tablewrap"><table><tr><th>Date</th><th class="num">Commandes</th><th class="num">CA</th></tr>
@@ -4990,7 +5190,7 @@ function repCredit(){
   }).sort((a,b)=>b.age-a.age);
   const tot=rows.reduce((a,r)=>a+r.due,0);
   return `<div class="cards">
-    ${Object.entries(buckets).map(([b,v],i)=>`<div class="card ${i>=2?"t":""}"><div class="v">${fmt(v)}</div><div class="l">${b}</div></div>`).join("")}
+    ${Object.entries(buckets).map(([b,v],i)=>`<div class="card ${i>=2?"t":""}"><div class="v">${dsMoneyHTML(v)}</div><div class="l">${b}</div></div>`).join("")}
   </div>
   <div class="panel"><h3>Balance âgée des créances — total ${fmt(tot)}</h3><div class="tablewrap"><table>
     <tr><th>Commande</th><th>Client</th><th>Date</th><th>Échéance</th><th class="num">Âge</th><th class="num">Reste dû</th></tr>
@@ -5005,7 +5205,7 @@ function repStock(){
   const byFam={}; rows.forEach(r=>{ byFam[r.p.family||"—"]=(byFam[r.p.family||"—"]||0)+r.val; });
   const ruptures=S.products.filter(p=>(+p.stock||0)===0);
   return `<div class="cards">
-    <div class="card"><div class="v">${fmt(totVal)}</div><div class="l">Valeur du stock (coût)</div></div>
+    <div class="card"><div class="v">${dsMoneyHTML(totVal)}</div><div class="l">Valeur du stock (coût)</div></div>
     <div class="card ${ruptures.length?"r":"g"}"><div class="v">${ruptures.length}</div><div class="l">Produits en rupture</div></div>
     <div class="card t"><div class="v">${S.products.filter(p=>(+p.stock||0)<=(+(p.alert??p.min)||0)).length}</div><div class="l">Sous le seuil d'alerte</div></div>
   </div>
@@ -5023,7 +5223,7 @@ function repPurchases(){
   const tot=ps.reduce((a,p)=>a+(+p.amount||0),0);
   const pending=(S.purchases||[]).filter(p=>Array.isArray(p.lines)&&p.lines.length&&!p.stockApplied);
   return `<div class="cards">
-    <div class="card"><div class="v">${fmt(tot)}</div><div class="l">Achats sur la période</div></div>
+    <div class="card"><div class="v">${dsMoneyHTML(tot)}</div><div class="l">Achats sur la période</div></div>
     <div class="card t"><div class="v">${pending.length}</div><div class="l">Réceptions en attente</div></div>
   </div>
   <div class="panel"><h3>Achats par fournisseur</h3><div class="tablewrap"><table>
@@ -5040,9 +5240,9 @@ function repCash(){
   S.orders.forEach(o=>{ if(o.status!=="cancelled") (o.payments||[]).forEach(p=>{ if(inRep(p.date)){ tin+=p.amount; const m=p.method||"Espèces"; byMethod[m]=(byMethod[m]||0)+p.amount; } }); });
   (S.expenses||[]).forEach(e=>{ if(inRep(e.date)){ tout+=e.amount; const c=e.category||"—"; byCat[c]=(byCat[c]||0)+e.amount; } });
   return `<div class="cards">
-    <div class="card g"><div class="v">${fmt(tin)}</div><div class="l">Encaissements</div></div>
-    <div class="card r"><div class="v">${fmt(tout)}</div><div class="l">Dépenses</div></div>
-    <div class="card ${tin-tout>=0?"g":"r"}"><div class="v">${fmt(tin-tout)}</div><div class="l">Flux net de la période</div></div>
+    <div class="card g"><div class="v">${dsMoneyHTML(tin)}</div><div class="l">Encaissements</div></div>
+    <div class="card r"><div class="v">${dsMoneyHTML(tout)}</div><div class="l">Dépenses</div></div>
+    <div class="card ${tin-tout>=0?"g":"r"}"><div class="v">${dsMoneyHTML(tin-tout)}</div><div class="l">Flux net de la période</div></div>
   </div>
   <div class="grid2">
   <div class="panel"><h3>Encaissements par méthode</h3><div class="tablewrap"><table><tr><th>Méthode</th><th class="num">Montant</th></tr>
@@ -5066,7 +5266,7 @@ function repWeb(){
   </div>
   <div class="panel"><h3>Dernières commandes web</h3><div class="tablewrap"><table>
     <tr><th>Réf</th><th>Client</th><th>Date</th><th>Statut</th></tr>
-    ${[...wo].sort((a,b)=>(a.created<b.created?1:-1)).slice(0,15).map(o=>`<tr><td><b>${esc(o.ref||"")}</b></td><td>${esc(o.client_name||"")}</td><td>${(o.created||"").slice(0,10)}</td><td>${esc(o.status||"")}</td></tr>`).join("")||"<tr><td colspan=4 class='muted'>Aucune commande web sur la période.</td></tr>"}
+    ${[...wo].sort((a,b)=>(a.created<b.created?1:-1)).slice(0,15).map(o=>`<tr><td><b>${esc(o.ref||"")}</b></td><td>${esc(o.client_name||"")}</td><td>${esc(dsDate(o.created))}</td><td>${esc(o.status||"")}</td></tr>`).join("")||"<tr><td colspan=4 class='muted'>Aucune commande web sur la période.</td></tr>"}
   </table></div></div>`;
 }
 function bindReportsOld(){
@@ -5591,15 +5791,15 @@ function recOrderPage(id){
   else st={label:"À livrer", kind:"warn"};
 
   const lignes = o.lines.map(l=>`<tr><td>${esc(prodName(l.productId))}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.price)}</td><td class="num">${fmt(l.qty*l.price)}</td></tr>`).join("");
-  const pays = (o.payments||[]).length ? o.payments.map(p=>`<tr><td>${p.date}</td><td>${esc(p.method||"—")}</td><td class="muted">${esc(p.by||"")}</td><td class="num" style="color:var(--vert)">${fmt(p.amount)}</td><td>${can("orders_pay")?`<button class="del" data-cancelpay="${p.id}" title="Annuler ce versement">✕</button>`:""}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucun versement.</td></tr>`;
+  const pays = (o.payments||[]).length ? o.payments.map(p=>`<tr><td>${esc(dsDate(p.date))}</td><td>${esc(p.method||"—")}</td><td class="muted">${esc(p.by||"")}</td><td class="num" style="color:var(--vert)">${fmt(p.amount)}</td><td>${can("orders_pay")?`<button class="del" data-cancelpay="${p.id}" title="Annuler ce versement">✕</button>`:""}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucun versement.</td></tr>`;
 
   const infoSection = `<div class="recgrid">
     <div class="recfield"><div class="reclbl">Client</div><div class="recval"><a href="${recordHref("client",o.clientId)}" style="color:var(--bleu);font-weight:700;text-decoration:none">${esc(c.name||"—")}</a></div></div>
     <div class="recfield"><div class="reclbl">Téléphone</div><div class="recval">${esc(fullPhone(c)||"—")}</div></div>
     <div class="recfield"><div class="reclbl">Zone</div><div class="recval">${esc(c.zone||"—")}</div></div>
-    <div class="recfield"><div class="reclbl">Date</div><div class="recval">${o.date||"—"}</div></div>
-    <div class="recfield"><div class="reclbl">Paiement</div><div class="recval">${o.payMode==="credit"?("Crédit"+(o.dueDate?" · éch. "+o.dueDate:"")):"Comptant"} ${overdue?'<span class="badge alert">échue</span>':""}</div></div>
-    <div class="recfield"><div class="reclbl">Livraison</div><div class="recval">${o.delivered?("Livrée"+(o.deliveredDate?" le "+o.deliveredDate:"")+(o.deliveredBy?" · "+esc(o.deliveredBy):"")):"Non livrée"}</div></div>
+    <div class="recfield"><div class="reclbl">Date</div><div class="recval">${o.date?esc(dsDate(o.date)):"—"}</div></div>
+    <div class="recfield"><div class="reclbl">Paiement</div><div class="recval">${o.payMode==="credit"?("Crédit"+(o.dueDate?" · éch. "+esc(dsDate(o.dueDate)):"")):"Comptant"} ${overdue?'<span class="badge alert">échue</span>':""}</div></div>
+    <div class="recfield"><div class="reclbl">Livraison</div><div class="recval">${o.delivered?("Livrée"+(o.deliveredDate?" le "+esc(dsDate(o.deliveredDate)):"")+(o.deliveredBy?" · "+esc(o.deliveredBy):"")):"Non livrée"}</div></div>
     ${isInv?`<div class="recfield"><div class="reclbl">N° de facture</div><div class="recval"><b style="color:var(--bleu)">${esc(o.invoiceNum)}</b></div></div>`:""}
     ${o.blNum?`<div class="recfield"><div class="reclbl">Bon de livraison</div><div class="recval">${esc(o.blNum)}</div></div>`:""}
     ${o.status==="cancelled"&&o.cancelReason?`<div class="recfield"><div class="reclbl">Motif d'annulation</div><div class="recval" style="color:var(--rouge)">${esc(o.cancelReason)}</div></div>`:""}
@@ -5645,7 +5845,7 @@ function recClientPage(id){
   const panier = delivered.length ? caTotal/delivered.length : 0;
   const lastDate = co[0]?co[0].date:"—";
   const overdue = co.filter(o=>o.payMode==="credit"&&o.dueDate&&orderDue(o)>0&&o.dueDate<today());
-  const rows = co.length? co.map(o=>`<tr style="cursor:pointer" data-rec-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${o.date}</td><td class="num">${fmt(orderTotal(o))}</td><td class="num">${orderDue(o)?'<span style="color:var(--terra)">'+fmt(orderDue(o))+'</span>':"—"}</td><td>${deliveryLabel(o)} ${payLabel(o)}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucune commande.</td></tr>`;
+  const rows = co.length? co.map(o=>`<tr style="cursor:pointer" data-rec-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${esc(dsDate(o.date))}</td><td class="num">${fmt(orderTotal(o))}</td><td class="num">${orderDue(o)?'<span style="color:var(--terra)">'+fmt(orderDue(o))+'</span>':"—"}</td><td>${deliveryLabel(o)} ${payLabel(o)}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucune commande.</td></tr>`;
 
   const canEditP = can("clients_edit")||can("clients_manage");
   const cp = c.customPrices||{};
@@ -5654,7 +5854,7 @@ function recClientPage(id){
   const negSection = `${keys.length?`<div class="tablewrap"><table><tr><th>Produit</th><th class="num">Catalogue</th><th class="num">Prix négocié</th><th class="num">Écart</th>${canEditP?"<th></th>":""}</tr>${cpRows}</table></div>`:`<p class="muted" style="margin:0 0 6px">Aucun prix négocié.${canEditP?" Ajoutez-en un ci-dessous : il sera prioritaire sur la catégorie tarifaire pour ce client.":""}</p>`}
     ${canEditP&&S.products.length?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
       <select id="cp-prod" style="flex:1;min-width:220px">${S.products.map(p=>`<option value="${p.id}">${esc(p.name)} — catalogue ${fmt(p.price)}</option>`).join("")}</select>
-      <input id="cp-price" type="number" min="0" placeholder="Prix net (F)" style="width:160px">
+      <input id="cp-price" type="number" min="0" placeholder="Prix net (FCFA)" style="width:160px">
       <button class="btn sm b" id="cp-add">Définir</button>
     </div>`:""}`;
 
@@ -5707,10 +5907,10 @@ function recClientPage(id){
   </div>`;
   const histSection = `<div class="tablewrap"><table><tr><th>N°</th><th>Date</th><th class="num">Total</th><th class="num">Dû</th><th>Statut</th></tr>${rows}</table></div>`;
   const paySection = pays.length ? `<div class="tablewrap"><table><tr><th>Date</th><th>Commande</th><th>Moyen</th><th>Par</th><th class="num">Montant</th></tr>
-    ${pays.map(x=>`<tr style="cursor:pointer" data-rec-order="${x.o.id}"><td>${esc(x.p.date||"")}</td><td><b>${esc(x.o.num)}</b></td><td>${esc(x.p.method||"—")}</td><td class="muted">${esc(x.p.by||"")}</td><td class="num" style="color:${x.amt<0?"var(--ds-danger)":"var(--ds-success)"}">${x.amt<0?"− ":""}${fmt(Math.abs(x.amt))}</td></tr>`).join("")}</table></div>`
+    ${pays.map(x=>`<tr style="cursor:pointer" data-rec-order="${x.o.id}"><td>${esc(dsDate(x.p.date))}</td><td><b>${esc(x.o.num)}</b></td><td>${esc(x.p.method||"—")}</td><td class="muted">${esc(x.p.by||"")}</td><td class="num" style="color:${x.amt<0?"var(--ds-danger)":"var(--ds-success)"}">${x.amt<0?"− ":""}${fmt(Math.abs(x.amt))}</td></tr>`).join("")}</table></div>`
     : `<p class="empty">Aucun paiement enregistré.</p>`;
   const retSection = rets.length ? `<div class="tablewrap"><table><tr><th>Avoir</th><th>Date</th><th>Commande</th><th>Motif</th><th class="num">Montant</th><th>Règlement</th></tr>
-    ${rets.map(x=>`<tr style="cursor:pointer" data-rec-order="${x.o.id}"><td><b>${esc(x.r.num)}</b></td><td>${esc(x.r.date)}</td><td>${esc(x.o.num)}</td><td class="muted">${esc(x.r.reason||"")}</td><td class="num">${fmt(x.r.amount)}</td><td>${+x.r.refund>0?"Remboursé":(+x.r.credit>0?"Avoir client":"Déduit du dû")}</td></tr>`).join("")}</table></div>`
+    ${rets.map(x=>`<tr style="cursor:pointer" data-rec-order="${x.o.id}"><td><b>${esc(x.r.num)}</b></td><td>${esc(dsDate(x.r.date))}</td><td>${esc(x.o.num)}</td><td class="muted">${esc(x.r.reason||"")}</td><td class="num">${fmt(x.r.amount)}</td><td>${+x.r.refund>0?"Remboursé":(+x.r.credit>0?"Avoir client":"Déduit du dû")}</td></tr>`).join("")}</table></div>`
     : `<p class="empty">Aucun retour ni avoir.</p>`;
   const prodSection = prodRows.length ? `<div class="tablewrap"><table><tr><th>Produit</th><th class="num">Quantité</th><th class="num">CA</th><th>Dernier achat</th></tr>
     ${prodRows.map(([pid,x])=>`<tr style="cursor:pointer" data-rec-product="${pid}"><td><b>${esc(prodName(+pid))}</b></td><td class="num">${x.qty}</td><td class="num">${fmt(x.ca)}</td><td>${esc(x.last)}</td></tr>`).join("")}</table></div>`
@@ -5780,7 +5980,7 @@ function recSupplierPage(id){
   const prodAgg={}; pu.forEach(p=>(p.lines||[]).forEach(l=>{ const k=l.productId; const x=prodAgg[k]||(prodAgg[k]={qty:0,amt:0,last:"",lastCost:0}); x.qty+=(+l.qty||0); x.amt+=(+l.qty||0)*(+l.cost||0); if(String(p.date)>=x.last){ x.last=p.date; x.lastCost=+l.cost||0; } }));
   const prodRows=Object.entries(prodAgg).sort((a,b)=>b[1].amt-a[1].amt);
   const badge=p=>`<span class="badge ${p.status==="Reçu"?"ok":p.status==="En transit"?"delivered":"pending"}">${esc(p.status||"—")}</span>`;
-  const rows = pu.length? pu.map(p=>`<tr><td><b>${esc(p.num)}</b></td><td>${esc(p.date||"")}</td><td class="muted">${esc(p.ref||"")}</td><td class="muted">${(p.lines||[]).map(l=>(+l.qty||0)+"× "+esc(prodName(l.productId))).join(", ")||"—"}</td><td class="num">${fmt(p.amount)}</td><td>${badge(p)}</td><td>${esc(p.receivedAt||"—")}</td></tr>`).join("")
+  const rows = pu.length? pu.map(p=>`<tr><td><b>${esc(p.num)}</b></td><td>${esc(dsDate(p.date))}</td><td class="muted">${esc(p.ref||"")}</td><td class="muted">${(p.lines||[]).map(l=>(+l.qty||0)+"× "+esc(prodName(l.productId))).join(", ")||"—"}</td><td class="num">${fmt(p.amount)}</td><td>${badge(p)}</td><td>${p.receivedAt?esc(dsDate(p.receivedAt)):"—"}</td></tr>`).join("")
     : `<tr><td colspan="7" class="empty">Aucun achat.</td></tr>`;
   const F=(l,v)=>`<div class="recfield"><div class="reclbl">${l}</div><div class="recval">${v}</div></div>`;
   const infoSection = `<div class="recgrid">
@@ -5859,14 +6059,14 @@ function recProductPage(id){
   const months=[]; { const d=new Date(today()); d.setDate(1); for(let i=5;i>=0;i--){ const x=new Date(d); x.setMonth(d.getMonth()-i); months.push(x.toISOString().slice(0,7)); } }
   const mx=Math.max(1,...months.map(m=>st.byMonth[m]||0));
   const monthsSection = `<div class="ds-bars" role="img" aria-label="Quantités vendues sur les 6 derniers mois">${months.map(m=>`<div class="ds-bar"><div class="ds-bar-v">${st.byMonth[m]||0}</div><div class="ds-bar-c"><span style="height:${Math.round((st.byMonth[m]||0)/mx*100)}%"></span></div><div class="ds-bar-l">${esc(new Date(m+"-01").toLocaleDateString("fr-FR",{month:"short"}))}</div></div>`).join("")}</div>`;
-  const rows = recent.length? recent.map(({o,l})=>`<tr style="cursor:pointer" data-rec-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${o.date}</td><td>${esc(clientName(o.clientId))}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.price)}</td><td class="num">${fmt(lineAmt(l))}</td><td>${o.delivered?"Livrée":"À livrer"}</td></tr>`).join("") : `<tr><td colspan="7" class="empty">Aucune vente.</td></tr>`;
+  const rows = recent.length? recent.map(({o,l})=>`<tr style="cursor:pointer" data-rec-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${esc(dsDate(o.date))}</td><td>${esc(clientName(o.clientId))}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.price)}</td><td class="num">${fmt(lineAmt(l))}</td><td>${o.delivered?"Livrée":"À livrer"}</td></tr>`).join("") : `<tr><td colspan="7" class="empty">Aucune vente.</td></tr>`;
   const histSection = `<div class="tablewrap"><table><tr><th>N°</th><th>Date</th><th>Client</th><th class="num">Qté</th><th class="num">P.U.</th><th class="num">Montant</th><th>État</th></tr>${rows}</table></div>`;
   const buys=[]; S.purchases.forEach(pu=>(pu.lines||[]).forEach(l=>{ if(l.productId===p.id) buys.push({pu,l}); })); buys.sort((a,b)=>String(b.pu.date).localeCompare(String(a.pu.date)));
   const sups={}; buys.forEach(({pu,l})=>{ const k=pu.supplierId; const x=sups[k]||(sups[k]={qty:0,last:"",lastCost:0,n:0}); x.qty+=(+l.qty||0); x.n++; if(String(pu.date)>=x.last){ x.last=pu.date; x.lastCost=+l.cost||0; } });
   const buySection = `${Object.keys(sups).length?`<h4 class="ds-subh">Fournisseurs</h4><div class="tablewrap"><table><tr><th>Fournisseur</th><th class="num">Achats</th><th class="num">Quantité</th><th class="num">Dernier coût</th><th>Dernier achat</th></tr>
       ${Object.entries(sups).map(([sid,x])=>`<tr><td><a href="${recordHref("supplier",sid)}">${esc((S.suppliers.find(z=>z.id===+sid)||{}).name||"—")}</a></td><td class="num">${x.n}</td><td class="num">${x.qty}</td><td class="num">${fmt(x.lastCost)}</td><td>${esc(x.last)}</td></tr>`).join("")}</table></div>`:""}
     <h4 class="ds-subh">Achats</h4>${buys.length?`<div class="tablewrap"><table><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th class="num">Qté</th><th class="num">Coût unitaire</th><th>Statut</th></tr>
-      ${buys.map(({pu,l})=>`<tr><td><b>${esc(pu.num)}</b></td><td>${esc(pu.date)}</td><td>${esc((S.suppliers.find(z=>z.id===pu.supplierId)||{}).name||"—")}</td><td class="num">${+l.qty||0}</td><td class="num">${fmt(+l.cost||0)}</td><td>${esc(pu.status||"")}</td></tr>`).join("")}</table></div>`
+      ${buys.map(({pu,l})=>`<tr><td><b>${esc(pu.num)}</b></td><td>${esc(dsDate(pu.date))}</td><td>${esc((S.suppliers.find(z=>z.id===pu.supplierId)||{}).name||"—")}</td><td class="num">${+l.qty||0}</td><td class="num">${fmt(+l.cost||0)}</td><td>${esc(pu.status||"")}</td></tr>`).join("")}</table></div>`
       :`<p class="empty">Aucun achat enregistré avec ce produit.</p>`}`;
   const priceHist=(p.history||[]).filter(h=>h.ch.some(c=>c[0]==="price"||c[0]==="cost")).slice().reverse();
   const priceSection = priceHist.length ? `<div class="tablewrap"><table><tr><th>Date</th><th>Par</th><th>Prix de vente</th><th>Coût</th></tr>
@@ -5907,7 +6107,7 @@ function openProductEdit(id){
       <div><label for="pe-fam">Famille</label><select id="pe-fam">${fams.map(f=>`<option ${f===p.family?"selected":""}>${esc(f)}</option>`).join("")}</select></div>
       ${I("pe-sku","Référence interne",p.sku||"","text",'placeholder="ex. GOB-8OZ-1000"')}${I("pe-barcode","Code-barres (EAN)",p.barcode||"","text",'inputmode="numeric"')}
       ${I("pe-brand","Marque",p.brand||"")}${I("pe-unit","Unité de vente",p.unit||"","text",'placeholder="carton de 1000, paquet de 50…"')}
-      ${I("pe-price","Prix de vente TTC (F)",p.price,"number",'min="0" step="1"')}${I("pe-cost","Coût d'achat (F)",p.cost||0,"number",'min="0" step="1"')}
+      ${I("pe-price","Prix de vente TTC (FCFA)",p.price,"number",'min="0" step="1"')}${I("pe-cost","Coût d'achat (FCFA)",p.cost||0,"number",'min="0" step="1"')}
       ${I("pe-alert","Seuil d'alerte",p.alert||0,"number",'min="0" step="1"')}${I("pe-max","Stock maximum (surstock)",p.maxStock||"","number",'min="0" step="1" placeholder="facultatif"')}
     </div>
     <label for="pe-desc">Description</label><textarea id="pe-desc" rows="3">${esc(p.description||"")}</textarea>
@@ -6043,7 +6243,7 @@ function openOrderDetail(id){
   const c = S.clients.find(c=>c.id===o.clientId)||{};
   const due = orderDue(o), paid = orderPaid(o);
   const lignes = o.lines.map(l=>`<tr><td>${esc(prodName(l.productId))}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.price)}</td><td class="num">${fmt(l.qty*l.price)}</td></tr>`).join("");
-  const pays = (o.payments||[]).length ? o.payments.map(p=>`<tr><td>${p.date}</td><td>${esc(p.method||"—")}</td><td class="muted">${esc(p.by||"")}</td><td class="num" style="color:var(--vert)">${fmt(p.amount)}</td><td>${can("orders_pay")?`<button class="del" data-cancelpay="${p.id}" title="Annuler ce versement">✕</button>`:""}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucun versement.</td></tr>`;
+  const pays = (o.payments||[]).length ? o.payments.map(p=>`<tr><td>${esc(dsDate(p.date))}</td><td>${esc(p.method||"—")}</td><td class="muted">${esc(p.by||"")}</td><td class="num" style="color:var(--vert)">${fmt(p.amount)}</td><td>${can("orders_pay")?`<button class="del" data-cancelpay="${p.id}" title="Annuler ce versement">✕</button>`:""}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucun versement.</td></tr>`;
   const overdue = o.payMode==="credit" && o.dueDate && due>0 && o.dueDate<today();
   openModal(`<div class="row" style="justify-content:space-between"><h3>Commande ${esc(o.num)}</h3><button class="x" onclick="closeModal()">×</button></div>
     <div class="cards" style="margin-bottom:10px">
@@ -6053,7 +6253,7 @@ function openOrderDetail(id){
     </div>
     ${orderTVA(o)>0?`<p class="muted" style="margin-bottom:6px">HT : ${fmt(orderHT(o))} · TVA (${tvaRate()} %) : ${fmt(orderTVA(o))} · TTC : ${fmt(orderTotal(o))}</p>`:`<p class="muted" style="margin-bottom:6px">${tvaRate()&&!o.tvaApplicable?"Commande non assujettie à la TVA":""}</p>`}
     <p style="margin-bottom:4px"><b>Client :</b> ${esc(c.name||"—")} ${c.phone?"· "+esc(c.phone):""} ${c.zone?"· "+esc(c.zone):""}</p>
-    <p class="muted" style="margin-bottom:10px">Date ${o.date} · ${o.payMode==="credit"?"Crédit"+(o.dueDate?" éch. "+o.dueDate:""):"Comptant"} · Livraison : ${o.delivered?("livrée"+(o.deliveredDate?" le "+o.deliveredDate:"")+(o.deliveredBy?" par "+esc(o.deliveredBy):"")):"non livrée"} ${o.status==="cancelled"?'· <span style="color:var(--rouge)">ANNULÉE'+(o.cancelReason?" ("+esc(o.cancelReason)+")":"")+'</span>':""} ${overdue?'· <span style="color:var(--rouge)">échue</span>':""}</p>
+    <p class="muted" style="margin-bottom:10px">Date ${esc(dsDate(o.date))} · ${o.payMode==="credit"?"Crédit"+(o.dueDate?" éch. "+esc(dsDate(o.dueDate)):""):"Comptant"} · Livraison : ${o.delivered?("livrée"+(o.deliveredDate?" le "+esc(dsDate(o.deliveredDate)):"")+(o.deliveredBy?" par "+esc(o.deliveredBy):"")):"non livrée"} ${o.status==="cancelled"?'· <span style="color:var(--rouge)">ANNULÉE'+(o.cancelReason?" ("+esc(o.cancelReason)+")":"")+'</span>':""} ${overdue?'· <span style="color:var(--rouge)">échue</span>':""}</p>
     <h4 style="margin:8px 0 4px;color:var(--bleu)">Articles</h4>
     <div class="tablewrap"><table><tr><th>Produit</th><th class="num">Qté</th><th class="num">P.U.</th><th class="num">Total</th></tr>${lignes}</table></div>
     <h4 style="margin:12px 0 4px;color:var(--bleu)">Versements</h4>
@@ -6095,7 +6295,7 @@ function openClientDetail(id){
   const panier = nbCmd? caTotal/co.filter(o=>o.delivered).length||0 : 0;
   const lastDate = co[0]?co[0].date:"—";
   const overdue = co.filter(o=>o.payMode==="credit"&&o.dueDate&&orderDue(o)>0&&o.dueDate<today());
-  const rows = co.length? co.map(o=>`<tr style="cursor:pointer" data-md-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${o.date}</td><td class="num">${fmt(orderTotal(o))}</td><td class="num">${orderDue(o)?'<span style="color:var(--terra)">'+fmt(orderDue(o))+'</span>':"—"}</td><td>${deliveryLabel(o)} ${payLabel(o)}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucune commande.</td></tr>`;
+  const rows = co.length? co.map(o=>`<tr style="cursor:pointer" data-md-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${esc(dsDate(o.date))}</td><td class="num">${fmt(orderTotal(o))}</td><td class="num">${orderDue(o)?'<span style="color:var(--terra)">'+fmt(orderDue(o))+'</span>':"—"}</td><td>${deliveryLabel(o)} ${payLabel(o)}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucune commande.</td></tr>`;
   openModal(`<div class="row" style="justify-content:space-between"><h3>${esc(c.name)}</h3><button class="x" onclick="closeModal()">×</button></div>
     <p class="muted">${c.matricule?`<b style="color:var(--bleu)">${esc(c.matricule)}</b> · `:""}${esc(c.type)} · ${esc(c.zone||"—")} · ${esc(fullPhone(c)||"—")}</p>
     <p style="margin:-4px 0 2px"><span class="badge" style="background:var(--terra)">${esc(clientTariffLabel(c))}</span></p>
@@ -6117,7 +6317,7 @@ function openClientDetail(id){
         ${keys.length?`<div class="tablewrap"><table><tr><th>Produit</th><th class="num">Catalogue</th><th class="num">Prix négocié</th><th class="num">Écart</th>${canEditP?"<th></th>":""}</tr>${rows}</table></div>`:`<p class="muted" style="margin:0 0 6px">Aucun prix négocié.${canEditP?" Ajoutez-en un ci-dessous : il sera prioritaire sur la catégorie tarifaire pour ce client.":""}</p>`}
         ${canEditP&&S.products.length?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">
           <select id="cp-prod" style="flex:1;min-width:150px">${S.products.map(p=>`<option value="${p.id}">${esc(p.name)} — catalogue ${fmt(p.price)}</option>`).join("")}</select>
-          <input id="cp-price" type="number" min="0" placeholder="Prix net (F)" style="width:150px">
+          <input id="cp-price" type="number" min="0" placeholder="Prix net (FCFA)" style="width:150px">
           <button class="btn sm b" id="cp-add">Définir</button>
         </div>`:""}`;
     })()}
@@ -6148,7 +6348,7 @@ function openSupplierDetail(id){
   const pu = S.purchases.filter(p=>p.supplierId===id).sort((a,b)=>b.id-a.id);
   const total = pu.reduce((a,p)=>a+p.amount,0);
   const enCours = pu.filter(p=>p.status!=="Reçu").length;
-  const rows = pu.length? pu.map(p=>`<tr><td><b>${esc(p.num)}</b></td><td>${p.date}</td><td class="muted">${esc(p.ref||"")}</td><td class="num">${fmt(p.amount)}</td><td><span class="badge ${p.status==="Reçu"?"ok":p.status==="En transit"?"delivered":"pending"}">${esc(p.status)}</span></td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucun achat.</td></tr>`;
+  const rows = pu.length? pu.map(p=>`<tr><td><b>${esc(p.num)}</b></td><td>${esc(dsDate(p.date))}</td><td class="muted">${esc(p.ref||"")}</td><td class="num">${fmt(p.amount)}</td><td><span class="badge ${p.status==="Reçu"?"ok":p.status==="En transit"?"delivered":"pending"}">${esc(p.status)}</span></td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucun achat.</td></tr>`;
   openModal(`<div class="row" style="justify-content:space-between"><h3>${esc(s.name)}</h3><button class="x" onclick="closeModal()">×</button></div>
     <p class="muted">${esc(s.zone||"—")} · ${esc(s.cat||"—")} ${s.delay?"· délai "+s.delay+" j":""} ${s.contact?"· "+esc(s.contact):""}</p>
     ${s.terms?`<p class="muted">Conditions : ${esc(s.terms)}</p>`:""}
@@ -6181,7 +6381,7 @@ function openProductDetail(id){
   const marge = p.price-(p.cost||0);
   const margePct = p.price? Math.round(marge/p.price*100):0;
   const stockLow = p.stock<=(p.alert||0);
-  const rows = recent.length? recent.map(({o,l})=>`<tr style="cursor:pointer" data-md-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${o.date}</td><td>${esc(clientName(o.clientId))}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.qty*l.price)}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucune vente.</td></tr>`;
+  const rows = recent.length? recent.map(({o,l})=>`<tr style="cursor:pointer" data-md-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${esc(dsDate(o.date))}</td><td>${esc(clientName(o.clientId))}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.qty*l.price)}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucune vente.</td></tr>`;
   openModal(`<div class="row" style="justify-content:space-between"><h3>${esc(p.name)}</h3><button class="x" onclick="closeModal()">×</button></div>
     ${p.img?`<div style="text-align:center;margin:8px 0"><img src="${p.img}" style="max-width:200px;max-height:200px;border-radius:12px;border:1px solid #eee"></div>`:""}
     <p class="muted">${esc(p.family||"—")}</p>
@@ -6569,12 +6769,12 @@ function vCash(){
   </div>
 
   <div class="cash-kpis">
-    <div class="ck ck-main"><div class="l">${sess?"Encaissé depuis l'ouverture":"Encaissé aujourd'hui"}</div><div class="v">${fmt(T.encaisse)}</div><div class="s">${T.nbPays} opération(s)</div></div>
-    ${sess?`<div class="ck"><div class="l">Espèces en caisse</div><div class="v" style="color:var(--vert)">${fmt(T.cashTheo)}</div><div class="s">théorique (fonds inclus)</div></div>`
-         :`<div class="ck"><div class="l">Espèces encaissées</div><div class="v" style="color:var(--vert)">${fmt(T.cashIn-T.apports)}</div><div class="s">aujourd'hui</div></div>`}
-    ${MOBILE_METHODS.map(m=>`<div class="ck"><div class="l">${esc(m)}</div><div class="v">${fmt(T.byMethod[m]||0)}</div></div>`).join("")}
-    ${otherMethods.filter(([m])=>!MOBILE_METHODS.includes(m)).map(([m,v])=>`<div class="ck"><div class="l">${esc(m)}</div><div class="v">${fmt(v)}</div></div>`).join("")}
-    <div class="ck"><div class="l">Sorties</div><div class="v" style="color:var(--rouge)">${fmt(T.sorties)}</div>${T.depots?`<div class="s">+ ${fmt(T.depots)} versé en banque</div>`:""}</div>
+    <div class="ck ck-main"><div class="l">${sess?"Encaissé depuis l'ouverture":"Encaissé aujourd'hui"}</div><div class="v">${dsMoneyHTML(T.encaisse)}</div><div class="s">${T.nbPays} opération(s)</div></div>
+    ${sess?`<div class="ck ok"><div class="l">Espèces en caisse</div><div class="v">${dsMoneyHTML(T.cashTheo)}</div><div class="s">théorique (fonds inclus)</div></div>`
+         :`<div class="ck ok"><div class="l">Espèces encaissées</div><div class="v">${dsMoneyHTML(T.cashIn-T.apports)}</div><div class="s">aujourd'hui</div></div>`}
+    ${MOBILE_METHODS.map(m=>`<div class="ck"><div class="l">${esc(m)}</div><div class="v">${dsMoneyHTML(T.byMethod[m]||0)}</div></div>`).join("")}
+    ${otherMethods.filter(([m])=>!MOBILE_METHODS.includes(m)).map(([m,v])=>`<div class="ck"><div class="l">${esc(m)}</div><div class="v">${dsMoneyHTML(v)}</div></div>`).join("")}
+    <div class="ck bad"><div class="l">Sorties</div><div class="v">${dsMoneyHTML(T.sorties)}</div>${T.depots?`<div class="s">+ ${fmt(T.depots)} versé en banque</div>`:""}</div>
   </div>
 
   ${canPay?`<div class="panel c2-findpanel">
@@ -6840,7 +7040,7 @@ function printTicket(o, pay){
    revendables, puis : diminue le reste dû ; l'excédent éventuel est remboursé (sortie de caisse) ou laissé en avoir. */
 function returnsTableHTML(o){
   return `<div class="tablewrap"><table><tr><th>Avoir</th><th>Date</th><th>Articles</th><th>Stock</th><th class="num">Montant</th><th>Règlement</th><th>Motif</th><th>Par</th></tr>
-  ${(o.returns||[]).map(r=>`<tr><td><b>${esc(r.num)}</b></td><td>${esc(r.date)}</td><td>${(r.lines||[]).map(x=>x.qty+"× "+esc(prodName((o.lines[x.i]||{}).productId))).join(", ")}</td>
+  ${(o.returns||[]).map(r=>`<tr><td><b>${esc(r.num)}</b></td><td>${esc(dsDate(r.date))}</td><td>${(r.lines||[]).map(x=>x.qty+"× "+esc(prodName((o.lines[x.i]||{}).productId))).join(", ")}</td>
     <td>${r.restock?'<span class="badge ok">Remis en stock</span>':'<span class="badge pending">Non revendable</span>'}</td><td class="num">${fmt(r.amount)}</td>
     <td>${+r.refund>0?"Remboursé "+fmt(r.refund)+" ("+esc(r.refundMethod||"Espèces")+")":(+r.credit>0?"Avoir client "+fmt(r.credit):"Déduit du reste dû")}</td><td class="muted">${esc(r.reason||"")}</td><td class="muted">${esc(r.by||"")}</td></tr>`).join("")}
   </table></div>`;
@@ -7170,11 +7370,11 @@ function orderReceiptHTML(o){
     <td style="padding:4px 6px;text-align:right;border-bottom:1px solid #eee">${l.qty}</td>
     <td style="padding:4px 6px;text-align:right;border-bottom:1px solid #eee">${fmt(l.price)}</td>
     <td style="padding:4px 6px;text-align:right;border-bottom:1px solid #eee">${fmt(l.qty*l.price)}</td></tr>`).join("");
-  const pays = (o.payments||[]).map(p=>`<div style="font-size:12px;color:#2E6B3E">Versement du ${p.date} : ${fmt(p.amount)} (${esc(p.by||"")})</div>`).join("");
+  const pays = (o.payments||[]).map(p=>`<div style="font-size:12px;color:#2E6B3E">Versement du ${esc(dsDate(p.date))} : ${fmt(p.amount)} (${esc(p.by||"")})</div>`).join("");
   return `<div style="max-width:420px;margin:0 auto;font-family:Arial,sans-serif;color:#1A1A1A;font-size:13px">
     ${receiptHeader()}
     <div style="display:flex;justify-content:space-between"><b>Bon de commande</b><b style="color:#0F2A4A">${esc(o.num)}</b></div>
-    <div style="font-size:12px;color:#555;margin:6px 0">Date : ${o.date} · Paiement : ${o.payMode==="credit"?"Crédit":"Comptant"} · Statut : ${o.status==="cancelled"?"ANNULÉE":o.status}</div>
+    <div style="font-size:12px;color:#555;margin:6px 0">Date : ${esc(dsDate(o.date))} · Paiement : ${o.payMode==="credit"?"Crédit":"Comptant"} · Statut : ${o.status==="cancelled"?"ANNULÉE":o.status}</div>
     <div style="font-size:12px;margin-bottom:8px"><b>Client :</b> ${esc(c.name||"")}${c.matricule?" ("+esc(c.matricule)+")":""}${c.phone?" · "+esc(c.phone):""}${c.zone?" · "+esc(c.zone):""}</div>
     ${qrDataURL(orderTrackURL(o))?`<div style="text-align:center;margin:6px 0"><img src="${qrDataURL(orderTrackURL(o),3)}" width="78" height="78" alt="QR"><div style="font-size:9px;color:#6B6B64">Scan agent : ouvrir la commande</div></div>`:""}
     <table style="width:100%;border-collapse:collapse;font-size:12px"><tr style="background:#0F2A4A;color:#fff">
@@ -7258,7 +7458,7 @@ function paymentReceiptHTML(o, p){
   return `<div style="max-width:420px;margin:0 auto;font-family:Arial,sans-serif;color:#1A1A1A;font-size:13px">
     ${receiptHeader()}
     <div style="text-align:center;font-size:16px;font-weight:800;color:#2E6B3E;margin-bottom:8px">REÇU DE PAIEMENT</div>
-    <div style="font-size:12px;color:#555">Reçu n° ${esc(o.num)}-P${p.id} · Date : ${p.date}</div>
+    <div style="font-size:12px;color:#555">Reçu n° ${esc(o.num)}-P${p.id} · Date : ${esc(dsDate(p.date))}</div>
     <div style="font-size:13px;margin:10px 0"><b>Reçu de :</b> ${esc(c.name||"")}${c.phone?" · "+esc(c.phone):""}</div>
     <div style="background:#F5F1E8;border-radius:8px;padding:12px;text-align:center;margin:10px 0">
       <div style="font-size:11px;color:#6B6B64">MONTANT REÇU</div>
@@ -7274,7 +7474,7 @@ function expenseReceiptHTML(e){
   return `<div style="max-width:420px;margin:0 auto;font-family:Arial,sans-serif;color:#1A1A1A;font-size:13px">
     ${receiptHeader()}
     <div style="text-align:center;font-size:16px;font-weight:800;color:#A33B3B;margin-bottom:8px">PIÈCE DE DÉPENSE</div>
-    <div style="font-size:12px;color:#555">Date : ${e.date} · Catégorie : ${esc(e.category)}</div>
+    <div style="font-size:12px;color:#555">Date : ${esc(dsDate(e.date))} · Catégorie : ${esc(e.category)}</div>
     <div style="font-size:13px;margin:10px 0"><b>Objet :</b> ${esc(e.label)}</div>
     <div style="background:#F5F1E8;border-radius:8px;padding:12px;text-align:center;margin:10px 0">
       <div style="font-size:11px;color:#6B6B64">MONTANT</div>
@@ -7362,8 +7562,8 @@ function tvaDeclarationHTML(from, to){
     </div>
   </div>`;
 }
-function frDate(d){ if(!d) return ""; const [y,m,j]=d.split("-"); return j+"/"+m+"/"+y; }
-function frDateTime(dt){ if(!dt) return ""; const s=String(dt).replace("T"," "); const [d,h]=s.split(" "); return frDate(d)+(h?" à "+h.slice(0,5):""); }
+function frDate(d){ return dsDate(d); }
+function frDateTime(dt){ return dsDateTime(dt); }
 function moisAnnee(d){ if(!d) return ""; const mois=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"]; const [y,m]=d.split("-"); return mois[(+m)-1]+" "+y; }
 
 /* ================== EXPORTS ================== */
@@ -7433,7 +7633,7 @@ function exportData(kind, format, from, to){
     doc.rect(12,y-5,273,6,"F"); head.forEach((h,i)=>doc.text(String(h).slice(0,16), 13+i*colW, y-1));
     doc.setTextColor(30); y+=2;
     body.forEach((r,ri)=>{ if(y>195){ doc.addPage(); y=20; } if(ri%2){ doc.setFillColor(245,241,232); doc.rect(12,y-4,273,5.5,"F"); }
-      r.forEach((v,i)=>{ let s=String(v??""); if(!isNaN(v)&&v!==""&&i>=5) s=Number(v).toLocaleString("fr-FR"); doc.text(s.slice(0,22), 13+i*colW, y); }); y+=5.5; });
+      r.forEach((v,i)=>{ let s=String(v??""); if(!isNaN(v)&&v!==""&&i>=5) s=Number(v).toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g," "); /* P1 : la police PDF ne connaît pas l'espace fine (chiffres corrompus avant) ; décimales conservées */ doc.text(s.slice(0,22), 13+i*colW, y); }); y+=5.5; });
     doc.save(name+".pdf"); log("Export PDF : "+kind);
   }
   toast("Export "+format.toUpperCase()+" généré ✓");
@@ -7491,7 +7691,7 @@ function vSuppliers(){
     <div class="row"><button class="btn sm b" id="exp-purchases-xlsx">Excel</button><button class="btn sm ghost" id="exp-purchases-csv">CSV</button></div></div>
     <div class="tablewrap"><table><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th>Référence</th><th class="num">Montant</th><th>Statut</th><th></th></tr>
     ${S.purchases.length?[...S.purchases].sort((a,b)=>b.id-a.id).map(p=>{const s=S.suppliers.find(x=>x.id===p.supplierId);
-      return `<tr><td><b>${esc(p.num)}</b></td><td>${p.date}</td><td>${esc(s?s.name:"—")}</td><td class="muted">${esc(p.ref)}${Array.isArray(p.lines)&&p.lines.length?`<div class="muted" style="font-size:11px">${p.lines.length} produit(s)${p.stockApplied?" · stock reçu ✓":""}</div>`:""}</td>
+      return `<tr><td><b>${esc(p.num)}</b></td><td>${esc(dsDate(p.date))}</td><td>${esc(s?s.name:"—")}</td><td class="muted">${esc(p.ref)}${Array.isArray(p.lines)&&p.lines.length?`<div class="muted" style="font-size:11px">${p.lines.length} produit(s)${p.stockApplied?" · stock reçu ✓":""}</div>`:""}</td>
       <td class="num">${fmt(p.amount)}</td><td><span class="badge ${p.status==="Reçu"?"ok":p.status==="En transit"?"delivered":"pending"}">${esc(p.status)}</span></td>
       <td class="row">${(Array.isArray(p.lines)&&p.lines.length&&!p.stockApplied)?`<button class="btn sm b" data-rcvpu="${p.id}">Réceptionner</button> `:""}<select data-pustatus="${p.id}" style="width:120px;padding:4px"><option ${p.status==="Commandé"?"selected":""}>Commandé</option><option ${p.status==="Payé acompte"?"selected":""}>Payé acompte</option><option ${p.status==="En transit"?"selected":""}>En transit</option><option ${p.status==="Reçu"?"selected":""}>Reçu</option></select><button class="del" data-delpu="${p.id}">✕</button></td></tr>`;}).join("")
       :`<tr><td colspan="7" class="empty">Aucun achat.</td></tr>`}
@@ -7540,7 +7740,7 @@ function deliveryHistoryPanel(){
     ${list.length?`<div class="ds-summary"><span><b>${fmt(tot)}</b> livrés</span><span><b>${fmt(due)}</b> restant à encaisser</span>${avg!==null?`<span>Délai moyen <b>${avg.toFixed(1).replace(".",",")} j</b> entre commande et livraison</span>`:""}</div>`:""}
     <div class="tablewrap"><table><tr><th>Livrée le</th><th>Commande</th><th>Client</th><th>Adresse / zone</th><th>Livreur</th><th class="num">Délai</th><th class="num">Montant</th><th>Paiement</th><th></th></tr>
     ${list.length?list.map(o=>{ const c=S.clients.find(c=>c.id===o.clientId)||{}; const due=orderDue(o); const dd=daysBetween(o.date,o.deliveredDate);
-      return `<tr><td>${esc(o.deliveredDate||o.date)}</td>
+      return `<tr><td>${esc(dsDate(o.deliveredDate||o.date))}</td>
         <td><a href="#" data-odetail="${o.id}">${esc(o.num)}</a>${o.blNum?`<div class="muted" style="font-size:11px">${esc(o.blNum)}</div>`:""}</td>
         <td>${esc(clientName(o.clientId))}<div class="muted" style="font-size:11px">${esc(o.deliveryPhone||c.phone||"")}</div></td>
         <td class="muted">${esc(deliveryZone(o))}</td><td>${esc(o.deliveredBy||"—")}</td>
@@ -7574,7 +7774,7 @@ function vLogistics(){
         const tel = o.deliveryPhone || c.phone || "—";
         const adr = o.deliveryMode==="pickup" ? "Retrait entrepôt" : (o.deliveryAddr || c.zone || "—");
         return `<tr><td><b>${esc(o.num)}</b>${o.webRef?`<div class="muted" style="font-size:11px">${esc(o.webRef)}</div>`:""}</td><td>${esc(clientName(o.clientId))}</td><td>${esc(tel)}</td><td class="muted">${esc(adr)}</td>
-        <td class="num">${fmt(orderTotal(o))}</td><td>${o.payMode==="credit"?"Crédit"+(o.dueDate?" (éch. "+o.dueDate+")":""):"Comptant"}</td>
+        <td class="num">${fmt(orderTotal(o))}</td><td>${o.payMode==="credit"?"Crédit"+(o.dueDate?" (éch. "+esc(dsDate(o.dueDate))+")":""):"Comptant"}</td>
         <td>${can("orders_deliver")?`<button class="btn sm b" data-deliver="${o.id}">Marquer livrée</button>`:""}</td></tr>`;}).join("")}
       </table></div></div>`).join("")
     :`<p class="empty">Aucune commande en attente de livraison.</p>`}
@@ -7591,7 +7791,7 @@ function vLogistics(){
     return `<div class="panel"><div class="ds-section-head"><h3>Réceptions effectuées (${rec.length})</h3>${can("suppliers")?`<button class="btn sm ghost" data-gotab="suppliers">Historique complet des achats</button>`:""}</div>
     <div class="tablewrap"><table><tr><th>Date</th><th>N°</th><th>Fournisseur</th><th>Référence</th><th>Produits reçus</th><th>Stock</th><th class="num">Montant</th></tr>
     ${rec.length?rec.map(p=>{const s=S.suppliers.find(x=>x.id===p.supplierId); const L=Array.isArray(p.lines)?p.lines:[];
-      return `<tr><td>${esc(String(p.receivedAt||p.date||"").slice(0,10))}</td><td><b>${esc(p.num)}</b></td><td>${esc(s?s.name:"—")}</td><td class="muted">${esc(p.ref||"")}</td>
+      return `<tr><td>${esc(dsDate(p.receivedAt||p.date))}</td><td><b>${esc(p.num)}</b></td><td>${esc(s?s.name:"—")}</td><td class="muted">${esc(p.ref||"")}</td>
       <td class="muted">${L.length?L.map(l=>(+l.qty||0)+"× "+esc((S.products.find(x=>x.id==l.productId)||{}).name||"?")).join(", "):"—"}</td>
       <td>${L.length?(p.stockApplied?'<span class="badge ok">Entré en stock</span>':'<span class="badge credit">À réceptionner</span>'):'<span class="badge pending">Sans lignes</span>'}</td>
       <td class="num">${fmt(p.amount)}</td></tr>`;}).join(""):`<tr><td colspan="7" class="empty">Aucune réception enregistrée. Passez un achat au statut « Reçu » dans Fournisseurs.</td></tr>`}
@@ -8095,13 +8295,13 @@ function vControl(){
     <span class="muted">Sans période : 6 derniers mois.</span>
   </div></div>
   <div class="cards">
-    <div class="card"><div class="v">${fmt(ca)}</div><div class="l">Chiffre d'affaires</div></div>
-    <div class="card g"><div class="v">${fmt(marge)}</div><div class="l">Marge brute (${ca?Math.round(marge/ca*100):0} %)</div></div>
-    <div class="card"><div class="v">${fmt(encaisse)}</div><div class="l">Encaissements</div></div>
-    <div class="card r"><div class="v">${fmt(charges)}</div><div class="l">Charges (dépenses)</div></div>
-    <div class="card ${resultat<0?'r':'g'}"><div class="v">${fmt(resultat)}</div><div class="l">Résultat d'exploitation</div></div>
-    <div class="card"><div class="v">${fmt(panier)}</div><div class="l">Panier moyen / commande</div></div>
-    <div class="card t"><div class="v">${fmt(achats)}</div><div class="l">Achats fournisseurs</div></div>
+    <div class="card"><div class="v">${dsMoneyHTML(ca)}</div><div class="l">Chiffre d'affaires</div></div>
+    <div class="card g"><div class="v">${dsMoneyHTML(marge)}</div><div class="l">Marge brute (${ca?Math.round(marge/ca*100):0} %)</div></div>
+    <div class="card"><div class="v">${dsMoneyHTML(encaisse)}</div><div class="l">Encaissements</div></div>
+    <div class="card r"><div class="v">${dsMoneyHTML(charges)}</div><div class="l">Charges (dépenses)</div></div>
+    <div class="card ${resultat<0?'r':'g'}"><div class="v">${dsMoneyHTML(resultat)}</div><div class="l">Résultat d'exploitation</div></div>
+    <div class="card"><div class="v">${dsMoneyHTML(panier)}</div><div class="l">Panier moyen / commande</div></div>
+    <div class="card t"><div class="v">${dsMoneyHTML(achats)}</div><div class="l">Achats fournisseurs</div></div>
     <div class="card"><div class="v">${nbCmd}</div><div class="l">Commandes livrées</div></div>
   </div>
 
@@ -8268,9 +8468,9 @@ function discountsPanel(live){
   <div class="panel">
     <h3>Remises accordées sur la période</h3>
     <div class="cards" style="margin:8px 0">
-      <div class="card t"><div class="v">${fmt(totalRemise)}</div><div class="l">Total des remises accordées</div></div>
+      <div class="card t"><div class="v">${dsMoneyHTML(totalRemise)}</div><div class="l">Total des remises accordées</div></div>
       <div class="card"><div class="v">${totalCat?Math.round(totalRemise/totalCat*100):0} %</div><div class="l">Taux de remise moyen (vs catalogue)</div></div>
-      <div class="card"><div class="v">${fmt(totalNet)}</div><div class="l">CA net</div></div>
+      <div class="card"><div class="v">${dsMoneyHTML(totalNet)}</div><div class="l">CA net</div></div>
     </div>
     ${tops.length?`<div class="tablewrap"><table>
       <tr><th>Client</th><th class="num">Remise accordée</th><th class="num">Taux</th></tr>
@@ -8331,7 +8531,7 @@ function vMonitoring(){
     <div class="card"><div class="v">${names.length}</div><div class="l">Collaborateurs actifs</div></div>
     <div class="card"><div class="v">${totals.created}</div><div class="l">Commandes créées</div></div>
     <div class="card g"><div class="v">${totals.delivered}</div><div class="l">Commandes livrées</div></div>
-    <div class="card t"><div class="v">${fmt(totals.collected)}</div><div class="l">Total encaissé (équipe)</div></div>
+    <div class="card t"><div class="v">${dsMoneyHTML(totals.collected)}</div><div class="l">Total encaissé (équipe)</div></div>
   </div>
 
   <div class="panel"><h3>Performance par collaborateur</h3><div class="tablewrap"><table>
@@ -8395,7 +8595,7 @@ function vMarketing(){
   <div class="cards">
     <div class="card"><div class="v">${S.campaigns.length}</div><div class="l">Campagnes</div></div>
     <div class="card t"><div class="v">${running}</div><div class="l">En cours</div></div>
-    <div class="card"><div class="v">${fmt(totalBudget)}</div><div class="l">Budget total engagé</div></div>
+    <div class="card"><div class="v">${dsMoneyHTML(totalBudget)}</div><div class="l">Budget total engagé</div></div>
     <div class="card g"><div class="v">${totalConv}</div><div class="l">Conversions (nouveaux clients)</div></div>
     <div class="card"><div class="v">${activeAnns.length}</div><div class="l">Annonces en ligne</div></div>
     <div class="card"><div class="v">${totalConv?fmt(Math.round(totalBudget/totalConv)):"—"}</div><div class="l">Coût d'acquisition / client</div></div>
@@ -8437,7 +8637,7 @@ function vMarketing(){
       ${anns.map(a=>`<tr>
         <td>${annTypeIcon(a.type)} ${annTypeLabel(a.type)}</td>
         <td><b>${esc(a.title)}</b></td>
-        <td class="muted">${(a.created||"").slice(0,10)}</td>
+        <td class="muted">${esc(dsDate(a.created))}</td>
         <td class="muted">${a.expire||"—"}${a.expire&&a.expire<today()?' <span class="badge off">expirée</span>':""}</td>
         <td>${a.active!==false?'<span class="badge ok">En ligne</span>':'<span class="badge off">Masquée</span>'}</td>
         <td class="row"><button class="btn sm ghost" data-anedit="${a.id}">Modifier</button><button class="btn sm ghost" data-antoggle="${a.id}">${a.active!==false?"Masquer":"Publier"}</button><button class="del" data-andel="${a.id}">✕</button></td>
@@ -8492,7 +8692,7 @@ function vMarketing(){
     ${S.campaigns.length?[...S.campaigns].sort((a,b)=>b.id-a.id).map(c=>{
       const taux=c.reached?Math.round((c.conversions||0)/c.reached*100):0;
       const badge={"En cours":"delivered","Terminée":"ok","Planifiée":"pending","Annulée":"off"}[c.status]||"pending";
-      return `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.channel)}</td><td class="muted">${c.start||""}${c.end?" → "+c.end:""}</td>
+      return `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.channel)}</td><td class="muted">${c.start?esc(dsDate(c.start)):""}${c.end?" → "+esc(dsDate(c.end)):""}</td>
       <td class="num">${fmt(c.budget||0)}</td><td class="num">${c.reached||0}</td><td class="num">${c.conversions||0}</td><td class="num">${taux} %</td>
       <td><span class="badge ${badge}">${esc(c.status)}</span></td>
       ${can("marketing")?`<td class="row"><button class="btn sm ghost" data-mkedit="${c.id}">Modifier</button><button class="del" data-mkdel="${c.id}">✕</button></td>`:""}</tr>`;
@@ -8542,7 +8742,7 @@ function vHR(){
   <h2>Ressources humaines</h2>
   <div class="cards">
     <div class="card"><div class="v">${active.length}</div><div class="l">Employés actifs</div></div>
-    <div class="card t"><div class="v">${fmt(masseSalariale)}</div><div class="l">Masse salariale mensuelle</div></div>
+    <div class="card t"><div class="v">${dsMoneyHTML(masseSalariale)}</div><div class="l">Masse salariale mensuelle</div></div>
     <div class="card"><div class="v">${Object.keys(byDept).length}</div><div class="l">Départements</div></div>
     <div class="card"><div class="v">${active.length?fmt(Math.round(masseSalariale/active.length)):"—"}</div><div class="l">Salaire moyen</div></div>
   </div>
@@ -8848,7 +9048,7 @@ function vMobileHomeG(){
   const ca=orders.reduce((a,o)=>a+(o.lines||[]).reduce((x,l)=>x+(l.qty||0)*(l.price||0),0),0);
   const impaye=orders.reduce((a,o)=>{ const t=(o.lines||[]).reduce((x,l)=>x+(l.qty||0)*(l.price||0),0); const p=(o.payments||[]).reduce((x,y)=>x+(y.amount||0),0); return a+Math.max(0,t-p); },0);
   const stockBas=(S.products||[]).filter(p=>(p.stock||0)<=(p.alert||0)).length;
-  const fmt=n=>Math.round(n).toLocaleString("fr-FR").replace(/[\s\u202f\u00a0]/g,"\u00a0");
+  const fmt=n=>dsNum(n);
   const tiles=mgAllowed().filter(k=>k!=="dash");
   return `
   <div class="mg-hero">
@@ -8857,8 +9057,8 @@ function vMobileHomeG(){
     <div class="mg-quick">
       ${(()=>{ const k=kpis(), kp=kpisPrevMonth(); const pct=kp.ca?Math.round((k.caMonth-kp.ca)/kp.ca*100):null;
         const trend = pct===null?"":(pct>0?` <i style="font-style:normal;color:#8fe3a6;font-size:10px">▲${pct}%</i>`:pct<0?` <i style="font-style:normal;color:#ffb3a7;font-size:10px">▼${pct}%</i>`:"");
-        return `<div class="mg-qchip" data-mggo="control"><b>${fmt(k.caMonth)}${trend}</b><span>CA du mois (F)</span></div>`; })()}
-      <div class="mg-qchip" data-mggo="cash"><b>${fmt(impaye)}</b><span>impayés (F)</span></div>
+        return `<div class="mg-qchip" data-mggo="control"><b>${fmt(k.caMonth)}${trend}</b><span>CA du mois (FCFA)</span></div>`; })()}
+      <div class="mg-qchip" data-mggo="cash"><b>${fmt(impaye)}</b><span>impayés (FCFA)</span></div>
       <div class="mg-qchip" data-mggo="products"><b>${stockBas}</b><span>stock bas</span></div>
     </div>
   </div>

@@ -18,8 +18,6 @@ header .topbar{min-height:var(--ds-topnav-h);}
 .acctnav button.active{font-weight:600;}
 .cs-subnav button{font-size:var(--ds-fs-secondary); min-height:var(--ds-h-sm); padding:0 14px;}
 .cs-bell{width:38px; height:38px;}
-.cs-kpi .v{font-family:var(--ds-font-ui); font-size:20px; font-weight:var(--ds-fw-page); letter-spacing:-.01em;}
-.cs-kpi .l{font-size:var(--ds-fs-meta);}
 /* Catalogue */
 .cat-search,.cat-sort{min-height:var(--ds-input-h); font-size:var(--ds-input-fs); border-radius:var(--ds-input-r);}
 .cat-chip{min-height:var(--ds-h-sm); font-size:var(--ds-fs-secondary); padding:0 14px;}
@@ -37,3 +35,17 @@ header .topbar{padding-top:0; padding-bottom:0; height:var(--ds-topnav-h);}
 .mp-lang{font-size:16px;}
 #chat-send{align-self:flex-end; min-height:var(--ds-h-md);}
 .tiergros h3{font-size:var(--ds-fs-section); font-weight:var(--ds-fw-section);}
+
+/* ---------- P1 — Couleurs d'action : bleu nuit pour les actions principales, terracotta réservé à l'achat ----------
+   .btn.buy (et l'ajout au panier .prod-add) = parcours d'achat : commander, recommander, panier, envoyer la commande. */
+.btn:not(.outline):not(.ghost):not(.b){background:var(--ds-primary); color:var(--ds-on-primary,#fff);}
+.btn:not(.outline):not(.ghost):not(.b):hover:not(:disabled){background:var(--ds-primary-hover);}
+.btn.buy:not(.outline):not(.ghost){background:var(--ds-accent); color:#fff;}
+.btn.buy:not(.outline):not(.ghost):hover:not(:disabled){background:var(--ds-accent-hover);}
+.btn.outline{color:var(--ds-primary); border-color:var(--ds-border-strong);}
+html[data-theme="dark"] .btn.outline{color:var(--ds-text);}
+.btn.outline:hover:not(:disabled){background:var(--ds-primary-soft); border-color:var(--ds-primary);}
+.btn.outline.buy{color:var(--ds-accent-text); border-color:currentColor;}
+/* En-tête public : le bouton d'accès aux espaces n'est pas un achat → bouton clair sur la barre bleu nuit */
+.navlinks .cta{background:#fff; color:#0F2A4A; font-weight:600;}
+.navlinks .cta:hover{background:#E8EEF5; color:#0F2A4A;}

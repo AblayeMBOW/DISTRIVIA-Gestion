@@ -94,6 +94,20 @@ async def main():
         w = await ctx.new_page(); log.attach(w,"workspace"); await w.goto(url("workspace")); await w.wait_for_timeout(2500)
         wc = await w.evaluate("()=>({s:!!session, o:(gestionState.orders||[]).length, c:(gestionState.clients||[]).length})")
         chk("Workspace : lit la base découpée", wc["s"] and wc["o"]==3202 and wc["c"]==300, json.dumps(wc))
+        # P1 — cas déterministes des deux défauts de concurrence trouvés en analysant ce test (instable sous charge) :
+        # 1) versements créés des deux côtés sous des commandes DIFFÉRENTES avec le même identifiant
+        m = await g.evaluate("""()=>{ const B={seq:10,orderSeq:2,orders:[{id:1,num:'CMD-0001',lines:[],payments:[]}]};
+          const L=JSON.parse(JSON.stringify(B)); L.orders.push({id:10,num:'CMD-0002',lines:[{productId:1,qty:1,price:100}],payments:[{id:11,amount:100,by:'poste1'}],note:'p1'}); L.seq=12; L.orderSeq=3;
+          const R=JSON.parse(JSON.stringify(B)); R.orders.push({id:10,num:'CMD-0002',lines:[{productId:1,qty:1,price:200}],payments:[{id:11,amount:200,by:'poste2'}],note:'p2'}); R.seq=12; R.orderSeq=3;
+          const st=DistriviaMerge.mergeStates(B,L,R).state; const ids=st.orders.map(o=>o.id), pids=st.orders.flatMap(o=>o.payments.map(p=>p.id)), nums=st.orders.map(o=>o.num);
+          const all=ids.concat(pids); return {n:st.orders.length, uniq:new Set(all).size===all.length, nums:new Set(nums).size===nums.length, seqOk:st.seq>Math.max(...all),
+            p1:st.orders.filter(o=>o.note==='p1').map(o=>o.payments.map(p=>p.by).join()).join(), all}; }""")
+        chk("Fusion : versements de même identifiant sous deux commandes différentes → identifiants rendus uniques", m["n"]==3 and m["uniq"] and m["nums"] and m["seqOk"] and m["p1"]=="poste1", json.dumps(m))
+        # 2) une version reçue en temps réel pendant un envoi n'est pas fusionnée avant la fin de l'envoi
+        d = await g.evaluate("""()=>{ _saveInFlight++; const before=JSON.stringify(S);
+          applyRemoteBlob(JSON.stringify(Object.assign({}, S, {__probe:1})), (+_base.rev||0)+1);
+          const held = JSON.stringify(S)===before && !!_deferredRemote; _saveInFlight--; _deferredRemote=null; return held; }""")
+        chk("Temps réel : version reçue pendant un envoi mise en attente (pas de double renumérotation)", d)
         await b.close()
         b3, ctx3 = await new_ctx(pw)
         g = await ctx3.new_page(); await g.goto(url("gestion")); await owner_login(g)

@@ -48,8 +48,8 @@ async def main():
         P = p.evaluate
         txt = N(await p.inner_text("#acct-body"))
         chk("Tableau de bord par défaut après connexion", await P("()=>acctTab")=="home" and "Achats sur 12 mois" in txt)
-        chk("KPI achats 12 mois = 140 000 (retour déduit)", "140 000 F" in txt, txt[:400])
-        chk("KPI solde à payer 80 000 / échu 30 000 / avoir 10 000", "80 000 F" in txt and "30 000 F" in txt and "10 000 F" in txt)
+        chk("KPI achats 12 mois = 140 000 (retour déduit)", "140 000 FCFA" in txt, txt[:400])
+        chk("KPI solde à payer 80 000 / échu 30 000 / avoir 10 000", "80 000 FCFA" in txt and "30 000 FCFA" in txt and "10 000 FCFA" in txt)
         chk("Alerte échéance dépassée affichée", "échéance(s) dépassée(s)" in txt)
         chk("Graphique 6 mois + comparaison période", await p.locator(".cs-bars .cs-bar").count()==6 and ("vs 6 mois précédents" in txt or "première période d'achats" in txt))
         chk("Dernières commandes et derniers paiements réels", O1 in txt and O3 in txt and "Wave" in txt)
@@ -58,7 +58,7 @@ async def main():
         # ---------- Finances
         await P("()=>setTab('invoices')"); await p.wait_for_timeout(1200)
         txt = N(await p.inner_text("#acct-body"))
-        chk("Situation : encours 80 000, échu 30 000, non échu 50 000, crédit dispo 220 000", all(x in txt for x in ["80 000 F","30 000 F","50 000 F","220 000 F"]), txt[:300])
+        chk("Situation : encours 80 000, échu 30 000, non échu 50 000, crédit dispo 220 000", all(x in txt for x in ["80 000 FCFA","30 000 FCFA","50 000 FCFA","220 000 FCFA"]), txt[:300])
         chk("Délai de paiement accordé affiché (30 jours)", "30 jours" in txt)
         chk("Échéances dépassées listées avec mention « échue »", "Échéances dépassées" in txt and "échue" in txt)
         await P("()=>{ finTab='avoirs'; renderAcctBody(); }"); await p.wait_for_timeout(900)
@@ -67,7 +67,7 @@ async def main():
         await P("()=>{ finTab='statement'; window.__stFrom=new Date(Date.now()-365*864e5).toISOString().slice(0,10); renderAcctBody(); }"); await p.wait_for_timeout(900)
         txt = N(await p.inner_text("#acct-body"))
         clos = await P("()=>statementRows(_csCache.data, window.__stFrom, today()).closing")
-        chk("Relevé : solde de clôture = encours − avoir (70 000)", round(clos)==70000 and "70 000 F" in txt, str(clos))
+        chk("Relevé : solde de clôture = encours − avoir (70 000)", round(clos)==70000 and "70 000 FCFA" in txt, str(clos))
         async with p.expect_download() as dl:
             await P("()=>downloadStatement('csv')")
         d = await dl.value; path = await d.path(); csv = open(path, encoding="utf-8-sig").read()
@@ -150,7 +150,7 @@ async def main():
         # ---------- Retour côté client
         await P("()=>{ _csCache=null; _myDataCache=null; setTab('home'); }"); await p.wait_for_timeout(2000)
         txt = N(await p.inner_text("#acct-body"))
-        chk("Client : solde mis à jour après encaissement (50 000, plus d'échu)", "50 000 F" in txt and "échéance(s) dépassée(s)" not in txt)
+        chk("Client : solde mis à jour après encaissement (50 000, plus d'échu)", "50 000 FCFA" in txt and "échéance(s) dépassée(s)" not in txt)
         await P("()=>setTab('notifs')"); await p.wait_for_timeout(1200)
         txt = N(await p.inner_text("#acct-body"))
         chk("Notifications : paiement confirmé + paiement non confirmé avec motif", "Paiement confirmé" in txt and "Paiement OM non reçu" in txt)
@@ -161,7 +161,7 @@ async def main():
         txt = N(await p.inner_text("#acct-body"))
         chk("Autre client : ses commandes seulement, aucun justificatif d'Awa", O4 in txt and O1 not in txt and O3 not in txt and await P("()=>(_csCache.proofs||[]).length")==0)
         await P("()=>setTab('invoices')"); await p.wait_for_timeout(1000)
-        chk("Autre client : situation propre (50 000, pas d'avoir AV-0001)", "AV-0001" not in await p.inner_text("#acct-body") and "50 000 F" in N(await p.inner_text("#acct-body")))
+        chk("Autre client : situation propre (50 000, pas d'avoir AV-0001)", "AV-0001" not in await p.inner_text("#acct-body") and "50 000 FCFA" in N(await p.inner_text("#acct-body")))
         await b.close()
     errs = [x for x in log.items if "404" not in x[2] and "Auth" not in x[2] and "ERR_FAILED" not in x[2] and "favicon" not in x[2]]
     print("\n--- erreurs ---"); [print(x[:3]) for x in errs]

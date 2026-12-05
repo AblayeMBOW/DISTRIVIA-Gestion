@@ -31,6 +31,7 @@ SUITE = [
     ("t25_records", "Fiches détaillées, limite de crédit, notes, historique, recherche multicritère"),
     ("t26_portal_client", "Espace client : tableau de bord, finances, paiements déclarés, notifications, favoris, cloisonnement"),
     ("t27_corporate", "Norme corporate : polices, boutons, champs, tableaux, titres mesurés sur toutes les vues (ordinateur, mobile)"),
+    ("t28_p1", "P1 : formats FCFA et jj/mm/aaaa, identité visuelle, KPI commun, messages non masquants (1440/1024/390 px, clair/sombre)"),
 ]
 
 def run(name):

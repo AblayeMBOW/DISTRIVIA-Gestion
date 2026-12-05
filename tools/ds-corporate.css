@@ -93,3 +93,83 @@ td.num,th.num{white-space:nowrap;}
   td select{padding-right:28px;}
   td .row{flex-wrap:nowrap; align-items:center;}
 }
+
+/* ---------- Montants : chiffres tabulaires, jamais coupés ---------- */
+.num,.amt,.ds-amt{font-variant-numeric:tabular-nums; white-space:nowrap;}
+td.num,th.num,td.r,th.r{text-align:right;}
+
+/* ---------- Carte d'indicateur (KPI) commune aux 3 applications ----------
+   Balisage de référence (dsKpi() dans ds-common.js) :
+     <div class="ds-kpi [ds-kpi--airy] [is-ok|is-warn|is-bad]"><div class="ds-kpi-l">Libellé</div>
+       <div class="ds-kpi-v">71 400<span class="ds-cur"> FCFA</span></div><div class="ds-kpi-t up|down|flat">+12 % vs mois préc.</div></div>
+   Les balisages existants (Gestion .cards>.card, Workspace .stat, Portail .cs-kpi, Rapports .rp-kpi) suivent la même règle.
+   Libellé au-dessus, valeur en chiffres tabulaires sur une seule ligne (réduite automatiquement si la carte est étroite),
+   tendance en pastille. État : point coloré devant le libellé ; seule la valeur « critique » passe en rouge. */
+.ds-kpi,.cards>.card,.stat,.cs-kpi,.rp-kpi,.cash-kpis>.ck{
+  display:flex; flex-direction:column; justify-content:flex-start; gap:var(--ds-kpi-gap); min-width:0;
+  padding:var(--ds-kpi-pad); min-height:var(--ds-kpi-minh); box-sizing:border-box;
+  background:var(--ds-surface); border:1px solid var(--ds-border); border-radius:var(--ds-card-r); box-shadow:var(--ds-sh-1); color:var(--ds-text);
+}
+.ds-kpi-l,.cards>.card>.l,.stat>.l,.cs-kpi>.l,.rp-kl,.cash-kpis>.ck>.l{
+  order:-1; margin:0; font-family:var(--ds-font-ui); font-size:var(--ds-kpi-l-fs); font-weight:var(--ds-kpi-l-fw); line-height:1.35;
+  color:var(--ds-text-2); text-transform:none; letter-spacing:0;
+}
+.ds-kpi-v,.cards>.card>.v,.stat>.v,.cs-kpi>.v,.rp-kv,.cash-kpis>.ck>.v{
+  margin:0; font-family:var(--ds-font-ui); font-size:var(--ds-kpi-v-fs); font-weight:var(--ds-kpi-v-fw); line-height:1.2; letter-spacing:-.015em;
+  color:var(--ds-text); font-variant-numeric:tabular-nums; font-feature-settings:"tnum" 1;
+  white-space:nowrap; overflow:visible; text-overflow:clip; word-break:normal; overflow-wrap:normal;
+}
+.ds-cur{font-size:var(--ds-kpi-cur); font-weight:600; letter-spacing:0; color:inherit; opacity:.72; margin-left:.1em;}
+.ds-kpi-t,.cards>.card>.delta,.rp-ks,.cash-kpis>.ck>.s{font-size:var(--ds-kpi-t-fs); font-weight:500; color:var(--ds-text-2); line-height:1.4;}
+.ds-kpi-t.up,.ds-kpi-t.down,.ds-kpi-t.flat,.cards>.card>.delta{align-self:flex-start; font-weight:600; padding:2px 8px; border-radius:var(--ds-r-pill,999px); white-space:nowrap;}
+.ds-kpi-t.up,.cards>.card>.delta.up{color:var(--ds-success); background:var(--ds-success-soft);}
+.ds-kpi-t.down,.cards>.card>.delta.down{color:var(--ds-danger); background:var(--ds-danger-soft);}
+.ds-kpi-t.flat,.cards>.card>.delta.flat{color:var(--ds-text-2); background:var(--ds-sunken,var(--ds-surface-2));}
+/* États (couleurs sémantiques uniques) */
+.ds-kpi.is-ok>.ds-kpi-l::before,.cash-kpis>.ck.ok>.l::before,.cards>.card.g>.l::before,.stat.v>.l::before,.cs-kpi.ok>.l::before,
+.ds-kpi.is-warn>.ds-kpi-l::before,.cards>.card.t>.l::before,.stat.t>.l::before,.stat.y>.l::before,.cs-kpi.accent>.l::before,
+.ds-kpi.is-bad>.ds-kpi-l::before,.cash-kpis>.ck.bad>.l::before,.cards>.card.r>.l::before,.stat.r>.l::before,.cs-kpi.danger>.l::before{
+  content:""; display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:7px; vertical-align:1px; background:var(--ds-success);}
+.ds-kpi.is-warn>.ds-kpi-l::before,.cards>.card.t>.l::before,.stat.t>.l::before,.stat.y>.l::before,.cs-kpi.accent>.l::before{background:var(--ds-warning);}
+.ds-kpi.is-bad>.ds-kpi-l::before,.cash-kpis>.ck.bad>.l::before,.cards>.card.r>.l::before,.stat.r>.l::before,.cs-kpi.danger>.l::before{background:var(--ds-danger);}
+.ds-kpi.is-bad>.ds-kpi-v,.cash-kpis>.ck.bad>.v,.cards>.card.r>.v,.stat.r>.v,.cs-kpi.danger>.v{color:var(--ds-danger);}
+.cards>.card.g>.v,.cards>.card.t>.v,.stat.v>.v,.stat.t>.v,.stat.y>.v,.cs-kpi.ok>.v,.cs-kpi.accent>.v{color:var(--ds-text);}
+.stat,.stat.v,.stat.t,.stat.r,.stat.y{color:var(--ds-text);}
+.cs-kpi.accent,.cs-kpi.danger,.cs-kpi.ok{border-left:1px solid var(--ds-border);}
+/* Densité aérée : Portail client */
+.ds-kpi--airy,.cs-kpi{padding:var(--ds-kpi-airy-pad); gap:var(--ds-kpi-airy-gap); min-height:var(--ds-kpi-airy-minh);}
+.ds-kpi--airy>.ds-kpi-v,.cs-kpi>.v{font-size:var(--ds-kpi-airy-v-fs);}
+/* Cartes cliquables */
+.ds-kpi[data-go],.nav-card,button.cs-kpi:not(:disabled){cursor:pointer;}
+.ds-kpi[data-go]:hover,.nav-card:hover,button.cs-kpi:not(:disabled):hover{border-color:var(--ds-border-strong); box-shadow:var(--ds-sh-2);}
+@media(max-width:760px){
+  .ds-kpi,.cards>.card,.stat,.rp-kpi,.cash-kpis>.ck{min-height:84px; padding:14px;}
+  .ds-kpi-v,.cards>.card>.v,.stat>.v,.rp-kv,.cash-kpis>.ck>.v{font-size:20px;}
+  .ds-kpi--airy,.cs-kpi{padding:16px; min-height:96px;}
+  .ds-kpi--airy>.ds-kpi-v,.cs-kpi>.v{font-size:22px;}
+}
+
+/* ---------- Messages de confirmation (toasts) : placés par dsPlaceToast(), ne captent aucun clic ---------- */
+#toast{pointer-events:none; left:50%; transform:translateX(-50%); max-width:min(560px, calc(100vw - 32px)); width:max-content; text-align:center; line-height:1.4; z-index:1000;}
+@media(max-width:760px){ #toast{font-size:14px; padding:10px 16px;} }
+/* KPI : libellé, valeur et tendance alignés d'une carte à l'autre dans une même rangée (sous-grille),
+   même quand un libellé tient sur deux lignes ou qu'une carte n'a pas de tendance. */
+.ds-kpis,.cards,.cs-kpis,.rp-kpis,.cash-kpis{display:grid;}
+.ds-kpis>.ds-kpi,.cards>.card,.cs-kpis>.cs-kpi,.rp-kpis>.rp-kpi,.grid>.stat,.cash-kpis>.ck{display:grid; grid-template-rows:subgrid; grid-row:span 3; row-gap:var(--ds-kpi-gap); align-content:start;}
+.cs-kpis>.cs-kpi,.grid>.stat{grid-row:span 2;}   /* libellé + valeur */
+.ds-kpi-l,.cards>.card>.l,.stat>.l,.cs-kpi>.l,.rp-kl,.cash-kpis>.ck>.l{align-self:start;}
+.ds-kpi-v,.cards>.card>.v,.stat>.v,.cs-kpi>.v,.rp-kv,.cash-kpis>.ck>.v{align-self:end;}
+.ds-kpi-t,.cards>.card>.delta,.rp-ks,.cash-kpis>.ck>.s{align-self:start; justify-self:start;}
+/* Caisse : carte principale « Encaissé » en bleu nuit (mise en avant), textes clairs */
+.cash-kpis>.ck.ck-main{background:var(--ds-primary); border-color:var(--ds-primary); color:#fff;}
+html[data-theme="dark"] .cash-kpis>.ck.ck-main{background:#1B3D63; border-color:#1B3D63;}
+.cash-kpis>.ck.ck-main>.l,.cash-kpis>.ck.ck-main>.s{color:rgba(255,255,255,.78);}
+.cash-kpis>.ck.ck-main>.v{color:#fff;}
+/* sélecteurs hérités repris ici pour que le thème sombre généré ne les recolore pas */
+.ck .l{color:var(--ds-text-2);} .ck .v{color:var(--ds-text);} .ck .s{color:var(--ds-text-2);}
+.ck.bad .v{color:var(--ds-danger);}
+html[data-theme="dark"] .cash-kpis .ck .l,html[data-theme="dark"] .cash-kpis .ck .s{color:var(--ds-text-2);}
+html[data-theme="dark"] .cash-kpis .ck .v{color:var(--ds-text);}
+html[data-theme="dark"] .cash-kpis .ck.bad .v{color:var(--ds-danger);}
+html[data-theme="dark"] .cash-kpis .ck.ck-main .v{color:#fff;}
+html[data-theme="dark"] .cash-kpis .ck.ck-main .l,html[data-theme="dark"] .cash-kpis .ck.ck-main .s{color:rgba(255,255,255,.78);}

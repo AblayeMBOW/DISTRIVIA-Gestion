@@ -1,3 +1,5 @@
 node_modules
 shots/
 __pycache__/
+dsaudit-*.json
+fmtaudit-*.json

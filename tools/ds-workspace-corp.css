@@ -3,8 +3,6 @@
 .section-title{font-size:var(--ds-fs-section); font-weight:var(--ds-fw-section);}
 .panel h3,.modal h3{font-size:var(--ds-fs-section); font-weight:var(--ds-fw-section);}
 .kcol h4{font-size:var(--ds-fs-meta); font-weight:600; letter-spacing:.06em;}
-.stat .v{font-family:var(--ds-font-ui); font-size:var(--ds-fs-2xl); font-weight:var(--ds-fw-page);}
-.stat .l{font-size:var(--ds-fs-meta);}
 /* Navigation latérale : 248 px, éléments 40 px, 13 px, icônes 18 px */
 @media(min-width:861px){ .sidebar{width:var(--ds-sidebar-w);} .main{margin-left:var(--ds-sidebar-w);} }
 .sb-nav button{font-family:var(--ds-font-ui); font-size:var(--ds-nav-fs); font-weight:500; min-height:var(--ds-nav-item-h); padding:0 12px; gap:10px; border-radius:var(--ds-btn-r-md);}
@@ -23,3 +21,19 @@
 #content h2,.main h2{font-size:var(--ds-fs-page); font-weight:var(--ds-fw-page);}
 .panel h3[style*="clamp"],#content h3{font-size:var(--ds-fs-section);}
 @media(max-width:860px){ #content h2{font-size:20px;} }
+
+/* ---------- P1 — Barre supérieure identique à Gestion : bleu nuit, filet signature terracotta 3 px ---------- */
+.topbar{background:#0F2A4A; color:#fff; border-bottom:3px solid var(--ds-accent); backdrop-filter:none; -webkit-backdrop-filter:none; box-shadow:none;}
+html[data-theme="dark"] .topbar{background:#0B1522; border-bottom-color:var(--ds-accent);}
+.topbar h2,html[data-theme="dark"] .topbar h2{color:#fff;}
+.topbar .search-fake{background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); color:#B5C3D4;}
+.topbar .search-fake:hover{background:rgba(255,255,255,.12);}
+.topbar .search-fake kbd{background:rgba(255,255,255,.10); border-color:rgba(255,255,255,.20); color:#C9D4E2;}
+.topbar .theme-toggle,.topbar .icon-btn,.topbar .menu-btn,html[data-theme="dark"] .topbar .menu-btn{color:#C9D4E2; background:transparent; border-color:transparent;}
+.topbar .theme-toggle:hover,.topbar .icon-btn:hover,.topbar .menu-btn:hover{background:rgba(255,255,255,.10); color:#fff;}
+.topbar .ibadge{border-color:#0F2A4A;}
+html[data-theme="dark"] .topbar .ibadge{border-color:#0B1522;}
+/* Logo du menu aligné sur la barre (même hauteur, même filet) */
+@media(min-width:861px){ .sb-logo{height:var(--ds-topnav-h); box-sizing:border-box; padding:0 20px; display:flex; align-items:center; gap:12px; border-bottom:3px solid var(--ds-accent);} }
+/* En-tête mobile : même filet signature que Gestion et le Portail */
+.m-top{border-bottom:3px solid var(--ds-accent);}

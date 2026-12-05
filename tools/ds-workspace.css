@@ -35,8 +35,8 @@ body.dark .sidebar{background:#0B1522;}
 .btn{font-family:var(--ds-font-display); font-weight:600; font-size:var(--ds-fs-sm); background:var(--ds-primary); color:var(--ds-on-primary); border-radius:var(--ds-r-md); min-height:var(--ds-h-md); padding:0 14px; display:inline-flex; align-items:center; justify-content:center; gap:6px; box-shadow:var(--ds-sh-1); transition:background-color var(--ds-dur) var(--ds-ease), transform 80ms;}
 .btn:hover{background:var(--ds-primary-hover); transform:none; box-shadow:var(--ds-sh-1);}
 .btn:active{transform:translateY(1px);}
-.btn.b{background:var(--ds-accent); box-shadow:var(--ds-sh-1);}
-.btn.b:hover{background:var(--ds-accent-hover); box-shadow:var(--ds-sh-1);}
+.btn.b{background:var(--ds-primary); box-shadow:var(--ds-sh-1);}   /* P1 : action principale en bleu nuit (le terracotta reste la signature) */
+.btn.b:hover{background:var(--ds-primary-hover); box-shadow:var(--ds-sh-1);}
 .btn.ghost{background:var(--ds-surface); color:var(--ds-text); border:1px solid var(--ds-border-strong);}
 .btn.ghost:hover{background:var(--ds-sunken); box-shadow:none;}
 .btn.sm{min-height:var(--ds-h-sm); padding:0 10px; font-size:var(--ds-fs-xs);}

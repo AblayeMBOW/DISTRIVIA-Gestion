@@ -34,6 +34,10 @@
   --ds-th-h:40px; --ds-row-h:44px; --ds-cell-px:12px;
   /* Cartes et navigation */
   --ds-card-r:10px; --ds-card-p:20px;
+  /* Carte d'indicateur (KPI) — densité standard (Gestion, Workspace) et aérée (Portail client) */
+  --ds-kpi-pad:16px 18px; --ds-kpi-gap:6px; --ds-kpi-minh:96px;
+  --ds-kpi-l-fs:13px; --ds-kpi-l-fw:500; --ds-kpi-v-fs:24px; --ds-kpi-v-fw:650; --ds-kpi-t-fs:12px; --ds-kpi-cur:.58em;
+  --ds-kpi-airy-pad:20px 24px; --ds-kpi-airy-gap:8px; --ds-kpi-airy-minh:112px; --ds-kpi-airy-v-fs:28px;
   --ds-sidebar-w:248px; --ds-topnav-h:60px; --ds-nav-item-h:40px; --ds-nav-fs:13px; --ds-icon:18px;
   /* Mouvement */
   --ds-ease:cubic-bezier(.2,.8,.2,1); --ds-dur:150ms; --ds-dur-lg:220ms;

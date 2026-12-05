@@ -36,7 +36,7 @@ async def main():
         chk("Historique : la plus récente en premier", r and "Hôtel Le Djoloff" in r[0], r[0] if r else "")
         chk("Historique : livreur, délai, montant et état du paiement affichés", r and "Awa" in r[0] and "5 j" in r[0] and "Reste" in r[0], r[0] if r else "")
         chk("Historique : commande soldée signalée", any("Moussa" in x and "Soldée" in x for x in r))
-        chk("Résumé : total livré", "30 000 F livrés" in (await g.inner_text(H)).replace(" "," ").replace("\xa0"," "))
+        chk("Résumé : total livré", "30 000 FCFA livrés" in (await g.inner_text(H)).replace(" "," ").replace("\xa0"," "))
         await g.select_option("#lh-zone", "Plateau"); await g.wait_for_timeout(400)
         chk("Filtre par zone", len(await rows()) == 2)
         await g.evaluate("()=>resetLogiHist()"); await g.wait_for_timeout(300)

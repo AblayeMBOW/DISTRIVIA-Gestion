@@ -4,8 +4,6 @@ h3{font-family:var(--ds-font-ui); font-size:var(--ds-fs-section); font-weight:va
 .modal h3{font-size:var(--ds-fs-section); font-weight:var(--ds-fw-section);}
 .ds-subh,.reccard-h,h4{font-size:var(--ds-fs-subtitle); font-weight:var(--ds-fw-subtitle); color:var(--ds-text); text-transform:none; letter-spacing:0;}
 .panel{padding:var(--ds-card-p);}
-.card .l{font-size:var(--ds-fs-meta); font-weight:500;}
-.card .v{font-family:var(--ds-font-ui); font-size:var(--ds-fs-2xl); font-weight:var(--ds-fw-page); letter-spacing:-.015em;}
 /* Navigation latérale : 248 px, éléments 40 px, 13 px, icônes 18 px */
 .gshell{grid-template-columns:var(--ds-sidebar-w) minmax(0,1fr);}
 .gside nav{gap:2px;}
@@ -33,7 +31,7 @@ button.del:hover{background:var(--ds-danger-soft);}
 /* Résultats et récapitulatifs */
 .ds-summary{font-size:var(--ds-fs-secondary);}
 .alertbox{font-size:var(--ds-fs-secondary);}
-@media(max-width:760px){ main h2,h2{font-size:20px;} h3{font-size:16px;} .card .v{font-size:20px;} }
+@media(max-width:760px){ main h2,h2{font-size:20px;} h3{font-size:16px;}  }
 button{font-family:inherit;}
 .ds-ibtn,.gside-collapse,.ds-user{font-size:var(--ds-fs-secondary);}
 .recback,.reclink{font-size:var(--ds-fs-secondary); font-weight:600; min-height:var(--ds-h-sm); padding:0 12px; border-radius:var(--ds-btn-r-sm);}
@@ -44,3 +42,12 @@ button{font-family:inherit;}
 html input[type=date],html input[type=month],html input[type=time]{padding-left:var(--ds-input-px); padding-right:8px;}
 #c2-q{min-height:var(--ds-h-lg); font-size:var(--ds-fs-lg);}
 @media(max-width:760px){ .recback,.reclink{min-height:44px; padding:0 14px;} }
+
+/* ---------- P1 — Accueil mobile : bandeau bleu nuit (comme Workspace) ; le terracotta reste réservé à la signature ---------- */
+.mg-hero{background:linear-gradient(135deg,#0F2A4A 0%,#26517F 100%); color:#fff;}
+html[data-theme="dark"] .mg-hero{background:linear-gradient(135deg,#0B1522 0%,#1B3D63 100%);}
+.mg-qchip{background:rgba(255,255,255,.10); border:1px solid rgba(255,255,255,.12);}
+.mg-qchip b{font-variant-numeric:tabular-nums; white-space:nowrap;}
+/* Caisse : la tuile principale « Vente comptoir » est une action principale → bleu nuit (charte P1) */
+.cash-actions .ca-main{background:var(--ds-primary); border-color:var(--ds-primary); color:#fff;}
+.cash-actions .ca-main:hover{background:var(--ds-primary-hover); border-color:var(--ds-primary-hover);}

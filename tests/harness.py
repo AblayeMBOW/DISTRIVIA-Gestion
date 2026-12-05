@@ -26,6 +26,13 @@ async def route(r):
         if url.endswith("sw.js"):
             return await r.fulfill(status=404, body="")
         return await r.continue_()
+    if "fonts.googleapis.com/css" in url:   # polices réelles (Inter variable + Montserrat) servies en local
+        fc = "".join(f"@font-face{{font-family:'{f}';font-style:normal;font-weight:{w};font-display:swap;src:url(https://fonts.gstatic.com/local/{n}) format('woff2');}}"
+                     for f, w, n in (("Inter","100 900","inter-latin-wght-normal.woff2"),("Montserrat","600","montserrat-latin-600-normal.woff2"),("Montserrat","700","montserrat-latin-700-normal.woff2"),("Montserrat","800","montserrat-latin-800-normal.woff2")))
+        return await r.fulfill(body=fc, content_type="text/css")
+    if "fonts.gstatic.com/local/" in url:
+        n = url.rsplit("/", 1)[1]; d = "node_modules/@fontsource-variable/inter/files" if n.startswith("inter") else "node_modules/@fontsource/montserrat/files"
+        return await r.fulfill(path=str(AUD / d / n), content_type="font/woff2")
     if "firebase-app-compat" in url:
         return await r.fulfill(path=str(AUD / "fakefb.js"), content_type="application/javascript")
     if "firebase-" in url and "gstatic" in url:
