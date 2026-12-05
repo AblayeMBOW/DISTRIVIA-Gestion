@@ -29,6 +29,7 @@ SUITE = [
     ("t23_workflows", "Workflows inter-modules de bout en bout (vente, retour, avoir, stock, compta)"),
     ("t24_exports_filters", "Exports réels, filtres, import contrôlé, suppressions protégées"),
     ("t25_records", "Fiches détaillées, limite de crédit, notes, historique, recherche multicritère"),
+    ("t26_portal_client", "Espace client : tableau de bord, finances, paiements déclarés, notifications, favoris, cloisonnement"),
 ]
 
 def run(name):

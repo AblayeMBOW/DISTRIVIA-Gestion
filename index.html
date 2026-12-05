@@ -560,8 +560,8 @@ window.DISTRIVIA_FB = {
   },
   async updateDoc(name, id, patch){
     if(!FB_OK) return;
-    try{ await firebase.firestore().collection(name).doc(id).update(patch); }
-    catch(e){ console.warn("updateDoc:", e); }
+    try{ await firebase.firestore().collection(name).doc(id).update(patch); return true; }
+    catch(e){ console.warn("updateDoc:", e); return false; }
   },
   async setDoc(name, id, data){
     if(!FB_OK) return;
@@ -1419,6 +1419,7 @@ let webThreads = [];      // portal_threads (conversations WhatsApp)
 let webSignups = [];      // portal_clients (inscriptions portail = prospects)
 let activeThreadId = null;
 let webQuotes = [];       // portal_quotes
+let webPayProofs = [];    // portal_payproofs (preuves de paiement déclarées par les clients — jamais validées automatiquement)
 let webDevis = [];        // portal_devis (demandes de devis clients)
 let webLoaded = false;
 const acctFrom = () => acctPeriod.from; const acctTo = () => acctPeriod.to;
@@ -2251,6 +2252,7 @@ async function loadAll(){
       FB.listenCollection("portal_threads", rows=>{ webThreads=rows; if((tab==="weborders"||tab==="messages")&&me()) render(); refreshWebBadge(); });
       FB.listenCollection("portal_quotes", rows=>{ webQuotes=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
       FB.listenCollection("portal_devis", rows=>{ webDevis=rows; if((tab==="weborders"||tab==="quotes")&&me()) render(); refreshWebBadge(); });
+      FB.listenCollection("portal_payproofs", rows=>{ webPayProofs=rows; if(tab==="weborders"&&me()&&!modalContent) render(); refreshWebBadge(); });
     }
   }
 }
@@ -2261,7 +2263,7 @@ function refreshWebBadge(){
     if(n>0){ if(!b){ b=document.createElement("span"); b.className="navbadge"; btn.appendChild(b); } b.textContent=n; }
     else if(b){ b.remove(); } }); };
   setBadge("orders", webOrders.filter(o=>o.status==="new" && !S.orders.some(x=>x.webRef===o.ref)).length + orphanWebOrders().length);
-  setBadge("weborders", webAppointments.filter(a=>a.status==="pending").length + webQuotes.filter(q=>q.status==="pending").length);
+  setBadge("weborders", webAppointments.filter(a=>a.status==="pending").length + webQuotes.filter(q=>q.status==="pending").length + webPayProofs.filter(x=>x.status==="submitted").length);
   setBadge("quotes", webDevis.filter(d=>d.status==="new").length);
   // pastille messagerie : conversations avec messages non lus côté admin
   const unread = webThreads.filter(t=>t.unreadForAdmin).length;
@@ -2433,7 +2435,9 @@ function clientInvoicesPayload(cli){
     const ttc = orderTotal(o), paid = orderPaid(o), due = orderDue(o);
     return { num:o.num, ref:o.num, date:o.date, payments:(o.payments||[]).map(p=>({ date:p.date, amount:+p.amount||0, method:p.method||"" })), ttc, paid, due, st: due<=0?"paid":(paid>0?"partial":"unpaid"),
       lines: (o.lines||[]).map(l=>({ name:lineName(l), qty:+l.qty||0, price:+l.price||0 })),
-      payMode:o.payMode||"", dueDate:o.dueDate||null };
+      payMode:o.payMode||"", dueDate:o.dueDate||null,
+      gross:orderGross(o), returned:orderReturned(o), refunded:orderRefunded(o),
+      returns:(o.returns||[]).map(r=>({ num:r.num||"", date:r.date||"", amount:+r.amount||0, refund:+r.refund||0, reason:r.reason||"" })) };
   }).sort((a,b)=>(a.num<b.num?1:-1));
   // Toutes les commandes du client (portail ET saisies par l'équipe), 12 derniers mois
   const since = new Date(Date.now()-365*864e5).toISOString().slice(0,10);
@@ -2441,6 +2445,7 @@ function clientInvoicesPayload(cli){
     num:o.num, webRef:o.webRef||"", channel:o.webRef?"web":"staff", date:o.date, stage:orderStage(o),
     deliveredDate:o.deliveredDate||"", blNum:o.blNum||"", invoiceNum:"",
     deliveryMode:o.deliveryMode||"", total:orderTotal(o), paid:orderPaid(o), due:orderDue(o),
+    payMode:o.payMode||"", dueDate:o.dueDate||null,
     lines:(o.lines||[]).map(l=>({ name:lineName(l), qty:+l.qty||0, price:+l.price||0, productId:l.productId }))
   })).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")) || String(b.num).localeCompare(String(a.num)));
   return {
@@ -2449,7 +2454,15 @@ function clientInvoicesPayload(cli){
     company:{ ninea:settings.ninea||"", rccm:settings.rccm||"", tvaEnabled:settings.tvaEnabled, tvaRate:settings.tvaRate||0 },
     invoices,
     orders,
-    pricing: clientPricingPayload(cli)
+    pricing: clientPricingPayload(cli),
+    // Situation de compte (Lot Portail-1) : calculée par Gestion, la seule source de vérité.
+    // L'échu / non échu est recalculé côté portail à partir des dates d'échéance (dépend du jour).
+    account: {
+      encours: mine.filter(o=>o.status!=="cancelled").reduce((a,o)=>a+orderDue(o),0),
+      avoir: clientCreditAvail(cli.id),
+      creditLimit: +cli.creditLimit||0,
+      payTerms: +cli.payTerms||0
+    }
   };
 }
 function clientPricingPayload(cli){
@@ -3356,7 +3369,9 @@ function vWebOrders(){
     <div class="card"><div class="v">${pendingAppts.length}</div><div class="l">Rendez-vous demandés</div></div>
     <div class="card"><div class="v">${webThreads.filter(t=>t.unreadForAdmin).length}</div><div class="l">Messages non lus</div></div>
     <div class="card"><div class="v">${pendingQuotes.length}</div><div class="l">Cotations fournisseurs</div></div>
+    <div class="card ${webPayProofs.some(x=>x.status==="submitted")?'t':''}"><div class="v">${webPayProofs.filter(x=>x.status==="submitted").length}</div><div class="l">Paiements déclarés à vérifier</div></div>
   </div>
+  ${payProofsPanel()}
 
   <div class="infobox" style="margin-bottom:14px">Les <b>commandes du portail</b> sont maintenant dans l'onglet <a href="#" data-goto-orders style="font-weight:700;color:var(--terra)">Commandes → À valider</a>${pendingOrders.length?` — <b>${pendingOrders.length} en attente</b>`:""}.</div>
   <div class="grid2">
@@ -3382,6 +3397,49 @@ function vWebOrders(){
     <td>${q.status==="pending"?`<button class="btn sm b" data-webquote="${esc(q._id)}">Marquer vue</button>`:`<span class="badge paid">Vue</span>`}</td></tr>`).join("")}
   </table></div>`:`<p class="empty">Aucune cotation reçue.</p>`}
   </div>`;
+}
+
+/* ===== Preuves de paiement déclarées depuis le portail (Lot Portail-1) =====
+   Le client DÉCLARE un paiement ; rien n'est encaissé tant qu'un membre de l'équipe ne l'a pas
+   vérifié puis encaissé via la caisse (openPayment). Refus possible avec motif visible du client. */
+function proofOrder(x){
+  const em=String(x.client_email||"").trim().toLowerCase();
+  return (S.orders||[]).find(o=>o.num===x.orderNum && o.status!=="cancelled" && (!em || String(((S.clients||[]).find(c=>c.id===o.clientId)||{}).email||"").trim().toLowerCase()===em)) || null;
+}
+function payProofsPanel(){
+  const list=[...webPayProofs].sort((a,b)=>String(b.created||"").localeCompare(String(a.created||"")));
+  const stB=x=> x.status==="validated"?'<span class="badge paid">Encaissé</span>':x.status==="rejected"?'<span class="badge off">Refusé</span>':'<span class="badge pending">À vérifier</span>';
+  return `<div class="panel" id="payproofs"><h3>Paiements déclarés par les clients (${list.length})</h3>
+  <p class="muted" style="margin-bottom:8px">Un paiement déclaré n'est <b>jamais</b> comptabilisé automatiquement : vérifiez la réception (Wave, OM, virement…) puis encaissez-le, ou refusez-le avec un motif.</p>
+  ${list.length?`<div class="tablewrap"><table><tr><th>Date</th><th>Client</th><th>Commande</th><th class="num">Montant</th><th>Moyen · réf.</th><th>Statut</th><th></th></tr>
+  ${list.map(x=>{ const o=proofOrder(x);
+    return `<tr><td>${esc(frDate(x.payDate||String(x.created||"").slice(0,10)))}</td><td>${esc(x.client_name||"")}<div class="muted" style="font-size:11px">${esc(x.client_email||"")}</div></td>
+    <td>${o?`<a href="#" data-rec-order="${esc(o.id)}"><b>${esc(x.orderNum)}</b></a><div class="muted" style="font-size:11px">reste dû ${fmt(orderDue(o))}</div>`:`<b>${esc(x.orderNum||"—")}</b><div style="font-size:11px;color:var(--rouge)">commande introuvable pour ce client</div>`}</td>
+    <td class="num"><b>${fmt(+x.amount||0)}</b></td><td>${esc(x.method||"")}${x.reference?`<div class="muted" style="font-size:11px">réf. ${esc(x.reference)}</div>`:""}${x.note?`<div class="muted" style="font-size:11px">${esc(x.note)}</div>`:""}</td>
+    <td>${stB(x)}${x.status==="rejected"&&x.rejectReason?`<div class="muted" style="font-size:11px">${esc(x.rejectReason)}</div>`:""}${x.decidedBy?`<div class="muted" style="font-size:11px">par ${esc(x.decidedBy)}</div>`:""}</td>
+    <td style="white-space:nowrap">${x.image?`<button class="btn sm ghost" data-proofimg="${esc(x._id)}">Justificatif</button> `:""}${x.status==="submitted"?`${o&&orderDue(o)>0?`<button class="btn sm b" data-proofok="${esc(x._id)}">Encaisser</button> `:""}<button class="btn sm ghost" data-proofko="${esc(x._id)}">Refuser</button>`:""}</td></tr>`; }).join("")}
+  </table></div>`:`<p class="empty">Aucun paiement déclaré.</p>`}</div>`;
+}
+function bindPayProofs(){
+  document.querySelectorAll("#payproofs [data-rec-order]").forEach(a=> a.onclick=e=>{ e.preventDefault(); goRecord("order", +a.dataset.recOrder); });
+  document.querySelectorAll("[data-proofimg]").forEach(b=> b.onclick=()=>{ const x=webPayProofs.find(y=>y._id===b.dataset.proofimg); if(!x||!x.image) return;
+    if(!/^data:image\/(png|jpe?g|webp);base64,/.test(x.image)) return toast("Justificatif illisible");
+    openModal(`<div class="row" style="justify-content:space-between"><h3>Justificatif — ${esc(x.orderNum||"")}</h3><button class="x" onclick="closeModal()">×</button></div><img src="${x.image}" alt="Justificatif de paiement" style="max-width:100%;border-radius:10px">`); });
+  document.querySelectorAll("[data-proofok]").forEach(b=> b.onclick=()=>{ const x=webPayProofs.find(y=>y._id===b.dataset.proofok); if(!x) return;
+    const o=proofOrder(x); if(!o) return toast("Commande introuvable pour ce client");
+    openPayment(o.id, { amount:Math.min(+x.amount||0, orderDue(o)), method: PAY_METHODS.includes(x.method)?x.method:"Virement bancaire",
+      onKept: async p=>{ const ok=await FB.updateDoc("portal_payproofs", x._id, { status:"validated", decidedAt:new Date().toISOString(), decidedBy:me().name, paidAmount:p.amount, orderNum:o.num });
+        if(!ok) toast("Encaissement enregistré, mais le statut du justificatif n'a pas pu être mis à jour sur le portail (connexion ?)"); } }); });
+  document.querySelectorAll("[data-proofko]").forEach(b=> b.onclick=()=>{ const x=webPayProofs.find(y=>y._id===b.dataset.proofko); if(!x) return;
+    openModal(`<div class="row" style="justify-content:space-between"><h3>Refuser le paiement déclaré</h3><button class="x" onclick="closeModal()">×</button></div>
+      <p>${esc(x.client_name||"")} — ${esc(x.orderNum||"")} — <b>${fmt(+x.amount||0)}</b></p>
+      <label for="pk-r">Motif (visible par le client)</label><input id="pk-r" maxlength="200" placeholder="ex. paiement non reçu sur notre compte Wave">
+      <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn r" id="pk-ok">Refuser</button></div>`);
+    let busy=false;
+    el("pk-ok").onclick=async ()=>{ if(busy) return; const r=el("pk-r").value.trim(); if(r.length<3) return toast("Indiquez un motif");
+      busy=true; const ok=await FB.updateDoc("portal_payproofs", x._id, { status:"rejected", rejectReason:r, decidedAt:new Date().toISOString(), decidedBy:me().name });
+      busy=false; if(!ok) return toast("Refus non enregistré (connexion ou droits) — réessayez");
+      log("Paiement déclaré refusé — "+(x.orderNum||"")+" "+fmt(+x.amount||0)+" : "+r); closeModal(); toast("Paiement déclaré refusé"); }; });
 }
 
 /* ===== Intelligence commerciale — réappro prédictif & relances ===== */
@@ -6680,7 +6738,8 @@ function openReturn(oid){
   };
 }
 window.openReturn=openReturn;
-function openPayment(oid){
+function openPayment(oid, opts){
+  opts = opts || {};
   if(!can("orders_pay")) return toast("Droit insuffisant");
   const o0=S.orders.find(x=>x.id===oid);
   if(!o0){
@@ -6690,7 +6749,7 @@ function openPayment(oid){
   ensureCashSession(()=>{
     const o=S.orders.find(x=>x.id===oid); if(!o) return;
     const c=S.clients.find(x=>x.id===o.clientId)||{};
-    const due=orderDue(o); let method="Espèces";
+    const due=orderDue(o); let method=opts.method||"Espèces";
     openModal(`<div class="row" style="justify-content:space-between"><h3>Encaisser</h3><button class="x" onclick="closeModal()">×</button></div>
       <div class="pay-sum"><div><b>${esc(o.num)}</b> · ${esc(c.name||"")}<div class="muted">${frDate(o.date)} · ${o.delivered?"livrée":"non livrée — paiement d'acompte"}</div>
         <div class="muted" style="font-size:12px;margin-top:4px">${o.lines.map(l=>l.qty+"× "+esc(lineName(l))).join(", ")}</div></div>
@@ -6698,7 +6757,8 @@ function openPayment(oid){
       <label>Moyen de paiement</label>${payMethodsHTML(method,false,clientCreditAvail(o.clientId))}
       ${clientCreditAvail(o.clientId)>0?`<p class="muted" style="margin:6px 0 0">Avoir disponible pour ce client : <b>${fmt(clientCreditAvail(o.clientId))}</b></p>`:""}
       <label style="margin-top:10px">Montant encaissé (FCFA)</label>
-      <input id="py-amt" type="number" min="1" max="${due}" inputmode="numeric" value="${due}" style="font-size:20px;font-weight:800">
+      ${opts.amount?`<p class="muted" style="margin:6px 0 0">Montant déclaré par le client : <b>${fmt(opts.amount)}</b> — vérifiez sa réception avant d'encaisser.</p>`:""}
+      <input id="py-amt" type="number" min="1" max="${due}" inputmode="numeric" value="${opts.amount>0?Math.min(opts.amount,due):due}" style="font-size:20px;font-weight:800">
       <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm ghost" data-pyq="1">Tout (${fmt(due)})</button><button class="btn sm ghost" data-pyq="0.5">Moitié</button></div>
       <div id="py-chg">${changeBlockHTML()}</div>
       <div id="py-rest" class="muted" style="margin-top:6px"></div>
@@ -6726,6 +6786,7 @@ function openPayment(oid){
       const o2=S.orders.find(x=>x.id===o.id || x.num===o.num);
       const kept=o2 && (o2.payments||[]).some(x=>x.ts===p.ts && +x.amount===+p.amount && x.by===p.by);
       if(!kept){ render(); return; }
+      if(typeof opts.onKept==="function"){ try{ await opts.onKept(p); }catch(e){ console.warn(e); } }
       showPaymentDone(o2, p, ok);
     };
   });
@@ -8784,13 +8845,14 @@ function bindApp(){
     });
   });
   document.querySelectorAll("[data-webappt]").forEach(b=> b.onclick = async ()=>{
-    if(FB.updateDoc) await FB.updateDoc("portal_appointments", b.dataset.webappt, { status:"confirmed" });
-    toast("Rendez-vous confirmé ✓");
+    const ok = FB.updateDoc ? await FB.updateDoc("portal_appointments", b.dataset.webappt, { status:"confirmed" }) : false;
+    toast(ok?"Rendez-vous confirmé ✓":"Confirmation non enregistrée (connexion ou droits) — réessayez");
   });
   document.querySelectorAll("[data-webquote]").forEach(b=> b.onclick = async ()=>{
-    if(FB.updateDoc) await FB.updateDoc("portal_quotes", b.dataset.webquote, { status:"resolved" });
-    toast("Cotation marquée vue ✓");
+    const ok = FB.updateDoc ? await FB.updateDoc("portal_quotes", b.dataset.webquote, { status:"resolved" }) : false;
+    toast(ok?"Cotation marquée vue ✓":"Mise à jour non enregistrée (connexion ou droits) — réessayez");
   });
+  bindPayProofs();
   // ===== Demandes de devis (portail) → pré-remplissage de l'éditeur de devis =====
   document.querySelectorAll("[data-webdevis]").forEach(b=> b.onclick = ()=>{
     const dv = webDevis.find(d=>d._id===b.dataset.webdevis); if(!dv) return;
