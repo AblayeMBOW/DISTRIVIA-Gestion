@@ -96,12 +96,16 @@
     /* ---------- Stock : stock = stock précédent + mouvements ajoutés ; jamais négatif ---------- */
     const P = sec("products"), M = sec("stockMoves");
     const added = {};
+    // commandes déjà livrées SUR LE SERVEUR : aucune nouvelle sortie de stock « vente » ou « comptoir » à leur nom
+    const deliveredBefore = new Set(); for (const [, o] of O.old) if (o && o.delivered && o.num) deliveredBefore.add(String(o.num));
     if (M.touched) {
       for (const [k, m] of M.neu) {
         const was = M.old.get(k);
         if (!was) {
           if (m.type === "ouverture") { if (!actor.admin) deny("move_open", "Solde d'ouverture de stock : administrateur"); continue; }
           if (!any(STOCK_PERMS)) deny("move_add", "Mouvement de stock sans droit sur le stock");
+          if (n(m.qty) < 0 && (m.type === "vente" || m.type === "comptoir") && deliveredBefore.has(String(m.ref)))
+            deny("double_delivery", "La commande " + m.ref + " est déjà livrée : nouvelle sortie de stock refusée (double livraison)");
           const pid = String(m.productId); added[pid] = (added[pid] || 0) + n(m.qty);
         } else if (!same(was, m)) deny("move_change", "Mouvement de stock modifié : interdit (correction par un nouveau mouvement)");
       }

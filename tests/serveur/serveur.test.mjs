@@ -118,6 +118,12 @@ test("contournement : mouvement de stock effacé ou réécrit", async () => {
   await refuse(save(ctx("admin1"), st => { st.stockMoves = []; }), /supprimé/);
   await refuse(save(ctx("admin1"), st => { st.stockMoves[0].qty = 50; }), /modifié/);
 });
+test("double livraison : seconde sortie de stock pour une commande déjà livrée (identifiants de mouvement distincts) → refusée", async () => {
+  await save(ctx("livreur"), st => { order(st).delivered = true; st.products[0].stock -= 4; st.stockMoves.push({ id: 601, productId: 100, qty: -4, type: "vente", ref: "CMD-0001" }); });
+  // le second poste avait lu la commande NON livrée : il envoie sa propre livraison, fusionnée avec l'état serveur
+  await refuse(save(ctx("livreur"), st => { order(st).delivered = true; order(st).deliveredBy = "poste 2"; st.products[0].stock -= 4; st.stockMoves.push({ id: 602, productId: 100, qty: -4, type: "vente", ref: "CMD-0001" }); }), /déjà livrée/);
+  assert.equal(load().st.products[0].stock, 6);
+});
 /* ---------- contournements : caisse, droits, paramètres ---------- */
 test("contournement : session de caisse clôturée réécrite par le caissier", () => refuse(save(ctx("caissier"), st => { st.cashSessions[0].totalIn = 0; }), /clôturée/));
 test("contournement : le caissier se donne le rôle administrateur ou des droits", async () => {
