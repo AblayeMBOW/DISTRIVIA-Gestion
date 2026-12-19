@@ -57,9 +57,11 @@ async function device() {
     blocked.push(u.slice(0, 80)); return r.abort();
   });
   const page = await ctx.newPage(); page.on("pageerror", e => errors.push(String(e).slice(0, 200)));
+  page.on("console", m => { if (m.type() === "error" || m.type() === "warning") consoleLog.push(m.type() + ": " + m.text().slice(0, 220)); });
   return page;
 }
-const errors = [];
+const errors = [], consoleLog = [];
+const toastText = g => g.evaluate(() => Array.from(document.querySelectorAll(".toast, #toast, [role=status]")).map(x => x.textContent.trim()).filter(Boolean).join(" | ").slice(0, 300));
 const login = async (g, id, pw) => { await g.fill("#sl-id", id); await g.fill("#sl-pass", pw); await g.click("#sl-go"); await g.waitForTimeout(4000); };
 const serverMeta = g => g.evaluate(async () => { const m = await firebase.firestore().collection("erp").doc("meta").get({ source: "server" }); return m.exists ? { rev: m.data().rev, shards: Object.keys(m.data().shards || {}).length } : null; });
 const saveOk = g => g.evaluate(async () => { const ok = await save(); return { ok: !!ok, net: (document.getElementById("netstate") || {}).textContent || "" }; });
@@ -81,14 +83,15 @@ try {
   // 3. création d'un employé (instance Firebase secondaire, fiche staff écrite par l'administrateur)
   await A.evaluate(() => { tab = "users"; render(); }); await A.waitForTimeout(400);
   await A.fill("#u-name", "Moussa"); await A.fill("#u-login", "moussa"); await A.fill("#u-pass", "moussa2026");
-  await A.check("#perm-orders_create"); await A.check("#perm-orders_deliver"); await A.click("#u-save"); await A.waitForTimeout(3500);
-  const emp = await A.evaluate(() => { const u = S.users.find(u => u.login === "moussa"); return u && u.authUid; });
-  chk("Employé créé avec son compte et sa fiche serveur", !!emp);
+  await A.check("#perm-orders_create"); await A.click("#u-save");
+  let emp = null; for (let i = 0; i < 20 && !emp; i++) { await A.waitForTimeout(500); emp = await A.evaluate(() => { const u = S.users.find(u => u.login === "moussa"); return u && u.authUid; }); }
+  chk("Employé créé avec son compte et sa fiche serveur", !!emp, emp ? "" : "message : " + (await toastText(A)) + " || console : " + consoleLog.slice(-4).join(" || "));
   // 4. l'employé se connecte sur un autre poste et enregistre
   const C = await device();
   await C.goto("http://127.0.0.1:8800/index.html"); await C.waitForTimeout(2500);
   await login(C, "moussa", "moussa2026");
-  chk("Employé connecté sur un second poste", await C.evaluate(() => me() && me().login) === "moussa");
+  const who = await C.evaluate(() => me() && me().login);
+  chk("Employé connecté sur un second poste", who === "moussa", who === "moussa" ? "" : "écran : " + (await C.evaluate(() => (document.getElementById("sl-fb") || document.body).innerText.slice(0, 160))) + " || console : " + consoleLog.slice(-3).join(" || "));
   await C.evaluate(() => { S.orders.push({ id: 5002, num: "CMD-" + String(S.orderSeq++).padStart(4, "0"), date: today(), clientId: 3, payMode: "comptant", lines: [{ productId: 2, qty: 1, price: 5000 }], status: "pending", delivered: false, payments: [], createdBy: "moussa" }); });
   const s2 = await saveOk(C);
   chk("Enregistrement normal de l'employé accepté", s2.ok, JSON.stringify(s2));
