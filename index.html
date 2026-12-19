@@ -441,6 +441,7 @@ table tbody tr:hover, table tr:hover td { background: rgba(245,241,232,.55); }
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
 <script>/* pré-production : le faux Firebase local (même origine) remplace le SDK réel, qui n'est jamais initialisé */
 if(window.DISTRIVIA_PREPROD) document.write('<script src="tests/fakefb.js"><\/script>');</script>
 <script>
@@ -470,6 +471,19 @@ const firebaseConfig = {
 };
 /* >>> 2. Ne touchez a rien d'autre. <<< */
 
+/* Mission P0 — cloisonnement par entreprise (SaaS). null = DISTRIVIA (base historique, collections à la racine).
+   Un compte d'entreprise cliente est rattaché par memberships/{uid} → tenants/{entreprise}/members/{uid} :
+   toutes ses données sont sous tenants/{entreprise}/…, et les règles + la fonction serveur interdisent tout le reste.
+   Les collections d'authentification restent globales. */
+window.DISTRIVIA_TENANT = null;
+const GLOBAL_COLS = ["staff","staff_directory","admins","memberships"];
+function colPath(name){ const t = window.DISTRIVIA_TENANT; return (t && !GLOBAL_COLS.includes(name)) ? "tenants/"+t+"/"+name : name; }
+function staffRef(uid){ const t = window.DISTRIVIA_TENANT; return firebase.firestore().doc(t ? "tenants/"+t+"/members/"+uid : "staff/"+uid); }
+/* Mission P0 — protection serveur : la base Gestion s'enregistre par la fonction erpCommit (Cloud Functions),
+   qui vérifie les droits de la fiche serveur et l'intégrité de chaque opération sensible. Tant que la fonction
+   n'est pas déployée (base DISTRIVIA seulement), l'ancien enregistrement direct reste utilisé. */
+const ERP_REGION = "europe-west1";
+
 const FB_OK = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
 let fbDoc = null;
 let fbUnsub = null;
@@ -478,7 +492,7 @@ const FB_DOCID = "etat";
 if (FB_OK) {
   try {
     firebase.initializeApp(firebaseConfig);
-    fbDoc = firebase.firestore().collection("distrivia").doc(FB_DOCID);
+    fbDoc = firebase.firestore().collection(colPath("distrivia")).doc(FB_DOCID);
     // Connexion : on restaure d'abord une éventuelle session admin (e-mail) persistée.
     // L'anonyme n'est utilisé QUE s'il n'y a aucune session — sinon il l'écraserait.
     // Phase 1 : plus de connexion anonyme. Les données ne sont lues qu'après connexion
@@ -545,7 +559,7 @@ window.DISTRIVIA_FB = {
     if(!FB_OK) return [];
     try{
       const fs = firebase.firestore();
-      const snap = await fs.collection(name).get();
+      const snap = await fs.collection(colPath(name)).get();
       return snap.docs.map(d=>({ _id:d.id, ...d.data() }));
     }catch(e){ console.warn("listCollection "+name+":", e); return []; }
   },
@@ -553,35 +567,35 @@ window.DISTRIVIA_FB = {
     if(!FB_OK) return;
     try{
       const fs = firebase.firestore();
-      return fs.collection(name).onSnapshot(snap=>{
+      return fs.collection(colPath(name)).onSnapshot(snap=>{
         cb(snap.docs.map(d=>({ _id:d.id, ...d.data() })));
       }, err=>console.warn("listen "+name+":", err));
     }catch(e){ console.warn(e); }
   },
   async updateDoc(name, id, patch){
     if(!FB_OK) return;
-    try{ await firebase.firestore().collection(name).doc(id).update(patch); return true; }
+    try{ await firebase.firestore().collection(colPath(name)).doc(id).update(patch); return true; }
     catch(e){ console.warn("updateDoc:", e); return false; }
   },
   async setDoc(name, id, data){
     if(!FB_OK) return;
-    try{ await firebase.firestore().collection(name).doc(id).set(data); return true; }
+    try{ await firebase.firestore().collection(colPath(name)).doc(id).set(data); return true; }
     catch(e){ console.warn("setDoc:", e); return false; }
   },
   async deleteDoc(name, id){
     if(!FB_OK) return;
-    try{ await firebase.firestore().collection(name).doc(id).delete(); }
+    try{ await firebase.firestore().collection(colPath(name)).doc(id).delete(); }
     catch(e){ console.warn("deleteDoc:", e); }
   },
   /* ---- Archive : document séparé (ne compte pas dans la limite du bloc principal) ---- */
   async getArchive(){
     if(!FB_OK) return null;
-    try{ const s = await firebase.firestore().collection("distrivia").doc("archive").get(); return s.exists ? (s.data().blob || null) : null; }
+    try{ const s = await firebase.firestore().collection(colPath("distrivia")).doc("archive").get(); return s.exists ? (s.data().blob || null) : null; }
     catch(e){ console.warn("getArchive:", e); return null; }
   },
   async setArchive(blob){
     if(!FB_OK) return;
-    try{ await firebase.firestore().collection("distrivia").doc("archive").set({ blob, updated: Date.now() }); }
+    try{ await firebase.firestore().collection(colPath("distrivia")).doc("archive").set({ blob, updated: Date.now() }); }
     catch(e){ console.warn("setArchive:", e); }
   },
   /* ---- Archive SÛRE (phase 0, A-03) : aucune erreur avalée ----
@@ -590,12 +604,12 @@ window.DISTRIVIA_FB = {
      depuis la lecture, puis relit sur le serveur et vérifie que chaque commande y figure. */
   async getArchiveStrict(){
     if(!FB_OK) throw new Error("Firebase non configuré");
-    const s = await firebase.firestore().collection("distrivia").doc("archive").get({ source:"server" });
+    const s = await firebase.firestore().collection(colPath("distrivia")).doc("archive").get({ source:"server" });
     return s.exists ? (s.data().blob || null) : null;
   },
   async appendArchiveVerified(expectedRaw, newRaw, ids){
     if(!FB_OK) throw new Error("Firebase non configuré");
-    const fs = firebase.firestore(), ref = fs.collection("distrivia").doc("archive");
+    const fs = firebase.firestore(), ref = fs.collection(colPath("distrivia")).doc("archive");
     await fs.runTransaction(async t=>{
       const s = await t.get(ref);
       const cur = s.exists ? (s.data().blob || null) : null;
@@ -1896,7 +1910,7 @@ function auditWrite(action){
   try{
     if(!FB.ok || typeof firebase==="undefined" || !firebase.auth) return;
     const cu = firebase.auth().currentUser; if(!cu || cu.isAnonymous) return;
-    firebase.firestore().collection("audit_log").add({ uid:cu.uid, email:cu.email||"", user:(me()&&me().name)||"", userId:(me()&&me().id)||null,
+    firebase.firestore().collection(colPath("audit_log")).add({ uid:cu.uid, email:cu.email||"", user:(me()&&me().name)||"", userId:(me()&&me().id)||null,
       action:String(action||"").slice(0,500), at:firebase.firestore.FieldValue.serverTimestamp(), app:"gestion" }).catch(e=>console.warn("audit:", e && e.code));
   }catch(e){}
 }
@@ -2127,8 +2141,8 @@ var StoreV2 = (function(){
   const SECTIONS = ["orders","clients","products","suppliers","purchases","expenses","quotes","campaigns","employees","announcements","promos","cashMoves","cashSessions","stockMoves"];
   const BUCKET = { products:10 };
   const SHARD_MAX = 900*1024;                 // marge sous la limite de 1 Mo par document
-  const META = ()=>firebase.firestore().collection("erp").doc("meta");
-  const SHARDS = ()=>firebase.firestore().collection("erp_shards");
+  const META = ()=>firebase.firestore().collection(colPath("erp")).doc("meta");
+  const SHARDS = ()=>firebase.firestore().collection(colPath("erp_shards"));
   const NUMS = [ ["orders","num","orderSeq"], ["orders","invoiceNum","invoiceSeq"], ["orders","blNum","blSeq"],
                  ["quotes","num","quoteSeq"], ["purchases","num","poSeq"], ["clients","matricule","clientSeq"] ];
   const NUM_REFS = { num:["orderNum","fromQuote","quoteNum"] };
@@ -2174,7 +2188,7 @@ var StoreV2 = (function(){
   }
   /* ---- Migration unique depuis distrivia/etat ---- */
   async function migrate(){
-    const fs = firebase.firestore(), etatRef = fs.collection("distrivia").doc("etat");
+    const fs = firebase.firestore(), etatRef = fs.collection(colPath("distrivia")).doc("etat");
     for(let attempt=0; attempt<3; attempt++){
       const es = await etatRef.get({ source:"server" });
       if(!es.exists || !es.data().blob) return null;
@@ -2186,6 +2200,17 @@ var StoreV2 = (function(){
       const coreStr = JSON.stringify(core);
       checkSizes(coreStr, strs);
       const keys = Object.keys(strs);
+      const callable = serverCallable();
+      if(callable){
+        // protection serveur : la migration passe aussi par la fonction (révision 0 → 1, administrateur seulement)
+        let res;
+        try{ res = await callable({ tenant: window.DISTRIVIA_TENANT || null, baseRev: 0, core: coreStr, shards: strs }); }
+        catch(e){ if(!["not-found","unimplemented"].includes(fnCode(e)) || window.DISTRIVIA_TENANT) throw e; srvAbsent = true; res = null; }
+        if(res){
+          if(!(res.data && res.data.conflict)) await etatRef.update({ frozen:true, migratedTo:"erp", frozenAt:Date.now() });
+          return true;
+        }
+      }
       for(let i=0;i<keys.length;i+=400){
         const b = fs.batch();
         keys.slice(i,i+400).forEach(k=>b.set(SHARDS().doc(k), { items:strs[k], rev:(+ed.rev||0)+1, updated:Date.now() }));
@@ -2260,11 +2285,46 @@ var StoreV2 = (function(){
      transaction, le serveur répond « permission-denied » (révision dépassée) au lieu de « conflit » : le SDK ne
      relance pas. On vérifie alors l'en-tête : s'il a changé depuis notre lecture, c'est un conflit ordinaire et
      on relance la transaction (qui suivra le chemin de fusion). Sinon le refus est réel et il remonte. */
+  /* ---- Protection serveur : la fonction erpCommit écrit à la place du navigateur ----
+     La même logique de calcul et de fusion s'exécute ici, sur une « transaction » qui lit le serveur et retient
+     les écritures ; celles-ci sont envoyées à la fonction, qui revérifie tout (révision, compte, droits, intégrité)
+     et écrit elle-même. Révision dépassée : la fonction répond « conflit » et on recommence (chemin de fusion). */
+  let srvAbsent = false;
+  const fnCode = e => String((e && e.code) || "").replace(/^functions\//, "");
+  function serverCallable(){
+    try{
+      if(srvAbsent && !window.DISTRIVIA_TENANT) return null;
+      if(!firebase.functions) return null;
+      return firebase.app().functions(ERP_REGION).httpsCallable("erpCommit", { timeout: 60000 });
+    }catch(e){ return null; }
+  }
+  async function viaServer(callable, fn, seen){
+    const writes = [];
+    const pt = { get: r=>r.get({ source:"server" }), set:(r,d)=>{ writes.push([r.path, d]); return pt; }, delete:r=>{ writes.push([r.path, null]); return pt; } };
+    const out = await fn(pt);
+    let core = null; const shards = {};
+    writes.forEach(([path, d])=>{ if(/(^|\/)erp\/meta$/.test(path)) core = d.core; else shards[path.slice(path.lastIndexOf("/")+1)] = d ? d.items : null; });
+    if(core===null) return out;
+    let res;
+    try{ res = await callable({ tenant: window.DISTRIVIA_TENANT || null, baseRev: +seen.rev || 0, core, shards }); }
+    catch(e){
+      const c = fnCode(e);
+      if((c==="not-found" || c==="unimplemented") && !window.DISTRIVIA_TENANT){ srvAbsent = true; const x = new Error("fonction absente"); x.code = "__direct"; throw x; }
+      const x = new Error((e && e.message) || "Refus du serveur"); x.code = c || "internal"; x.serveur = true; x.details = e && e.details; throw x;
+    }
+    const r = (res && res.data) || {};
+    if(r.conflict){ const x = new Error("conflit"); x.code = "__conflict"; throw x; }
+    if(out && typeof out==="object" && r.rev){ out.rev = r.rev; lastRev = r.rev; }
+    return out;
+  }
   async function commit(blob, base, _mergeFn, force){
     for(let attempt=0; ; attempt++){
       const seen = { rev:null };
       try{ return await commitOnce(blob, base, _mergeFn, force, seen); }
       catch(e){
+        if(e && e.code==="__direct"){ attempt--; continue; }                     // fonction non déployée : ancien chemin
+        if(e && e.code==="__conflict"){ if(attempt>=8) { const x=new Error("conflit persistant"); x.code="aborted"; throw x; } await new Promise(r=>setTimeout(r, 40 + Math.floor(Math.random()*120)*(attempt+1))); continue; }
+        if(e && e.serveur) throw e;                                             // refus motivé du serveur : jamais relancé tel quel
         if(!(e && e.code==="permission-denied") || attempt>=4 || seen.rev===null) throw e;
         let now = null; try{ const m = await META().get({ source:"server" }); now = m.exists ? (+m.data().rev||0) : null; }catch(x){ throw e; }
         if(now===null || now<=seen.rev) throw e;           // l'en-tête n'a pas bougé : vrai refus de droits
@@ -2274,10 +2334,12 @@ var StoreV2 = (function(){
   }
   async function commitOnce(blob, base, _mergeFn, force, seen){
     const fs = firebase.firestore();
+    const callable = serverCallable();
+    const RUN = callable ? (fn=>viaServer(callable, fn, seen)) : (fn=>fs.runTransaction(fn));
     const L0 = canon(JSON.parse(blob));
     const B = base && base.blob ? canon(JSON.parse(base.blob)) : null;
     const baseRev = +(base && base.rev) || 0;
-    return await fs.runTransaction(async t=>{
+    return await RUN(async t=>{
       const info = { conflicts:0, remapped:0, renumbered:0, rejectedPayments:[], idMap:[] };
       const ms = await t.get(META());
       const meta = ms.exists ? ms.data() : null;
@@ -2561,6 +2623,16 @@ async function _doSave(opts){
     }
   }catch(e){
     _lastSaveOk = false;
+    if(e && e.serveur && (e.code==="permission-denied" || e.code==="invalid-argument")){
+      // refus motivé de la fonction serveur : la modification est abandonnée (elle ne passera jamais), l'état serveur est rechargé
+      console.warn("save refusé par le serveur:", e.message);
+      try{ const full = await FB.getFull(); if(full && full.blob){ setBase(full.blob, full.rev); S = JSON.parse(full.blob); migrate(); } }catch(x){ console.warn("rechargement:", x); }
+      try{ await localStore.del(KEY_PENDING); }catch(x){}
+      window.__serverRefusal = { message: e.message, at: Date.now(), details: e.details || null };
+      setNetState("ok"); render();
+      toast(String(e.message||"Opération refusée par le serveur").slice(0, 300));
+      updateDbBanner(); return false;
+    }
     await keepPending();
     const code = e && e.code;
     console.warn("save:", code||e);
@@ -9498,7 +9570,7 @@ function bindApp(){
   if(auditBtn) auditBtn.onclick = async ()=>{
     const box = el("audit-box"); box.innerHTML = `<p class="muted">Chargement…</p>`;
     try{
-      const snap = await firebase.firestore().collection("audit_log").orderBy("at","desc").limit(200).get();
+      const snap = await firebase.firestore().collection(colPath("audit_log")).orderBy("at","desc").limit(200).get();
       const rows = snap.docs.map(d=>d.data()).map(a=>{ const t=a.at&&a.at.toDate?a.at.toDate():null; return `<tr><td class="muted">${t?frDateTime(t.toISOString()):""}</td><td><b>${esc(a.user||a.email||"")}</b></td><td>${esc(a.action||"")}</td></tr>`; }).join("");
       box.innerHTML = `<div class="tablewrap" style="max-height:420px;overflow:auto"><table><tr><th>Date (serveur)</th><th>Compte</th><th>Action</th></tr>${rows||'<tr><td colspan="3" class="empty">Aucune entrée.</td></tr>'}</table></div>`;
     }catch(e){ box.innerHTML = `<div class="alertbox">Lecture impossible (${esc((e&&e.code)||"erreur")}). Réservé aux administrateurs.</div>`; }
@@ -9942,7 +10014,7 @@ let staffAuth = { user:null, doc:null };
 function isPasswordUser(u){ return !!(u && !u.isAnonymous && u.email); }
 function waitAuthState(){ return new Promise(res=>{ const un=firebase.auth().onAuthStateChanged(x=>{ un(); res(x); }); }); }
 async function readStaffDoc(uid){
-  try{ const s=await firebase.firestore().collection("staff").doc(uid).get({ source:"server" }); return s.exists ? s.data() : null; }
+  try{ const s=await staffRef(uid).get({ source:"server" }); return s.exists ? s.data() : null; }
   catch(e){ console.warn("staff:", e && e.code); return null; }
 }
 function staffDocFor(u, email){
@@ -9953,8 +10025,8 @@ function staffDocFor(u, email){
 async function syncStaffDoc(u){
   if(!FB.ok || !u || !u.authUid) return;
   try{
-    await firebase.firestore().collection("staff").doc(u.authUid).set(staffDocFor(u), { merge:true });
-    if(u.login && u.authEmail) await firebase.firestore().collection("staff_directory").doc(u.login).set({ email:u.authEmail, updated:Date.now() });
+    await staffRef(u.authUid).set(staffDocFor(u), { merge:true });
+    if(u.login && u.authEmail && !window.DISTRIVIA_TENANT) await firebase.firestore().collection("staff_directory").doc(u.login).set({ email:u.authEmail, updated:Date.now() });
   }catch(e){ console.warn("syncStaff:", e); toast("Accès sécurisé non mis à jour ("+((e&&e.code)||"erreur")+")"); }
 }
 /* Crée le compte Firebase d'un membre du personnel SANS déconnecter l'administrateur
@@ -9972,10 +10044,11 @@ async function provisionStaff(u, pass){
     const uid = cred.user.uid;
     try{ await app2.auth().signOut(); }catch(e){}
     const db = firebase.firestore();
-    if(u.authUid && u.authUid!==uid){ try{ await db.collection("staff").doc(u.authUid).set({ active:false, replacedBy:uid, updated:new Date().toISOString() }, { merge:true }); }catch(e){} }
+    if(u.authUid && u.authUid!==uid){ try{ await staffRef(u.authUid).set({ active:false, replacedBy:uid, updated:new Date().toISOString() }, { merge:true }); }catch(e){} }
     u.authUid = uid; u.authEmail = email;
-    await db.collection("staff").doc(uid).set(staffDocFor(u, email));
-    await db.collection("staff_directory").doc(u.login).set({ email, updated:Date.now() });
+    await staffRef(uid).set(staffDocFor(u, email));
+    if(window.DISTRIVIA_TENANT) await db.collection("memberships").doc(uid).set({ tenantId: window.DISTRIVIA_TENANT, updated: Date.now() });
+    else await db.collection("staff_directory").doc(u.login).set({ email, updated:Date.now() });
     return email;
   } finally { try{ await app2.delete(); }catch(e){} }
 }
@@ -10035,8 +10108,16 @@ function showStaffLogin(msg){
 async function enterAsStaff(u){
   el("root").innerHTML = `<div class="loginpage"><div class="login" style="text-align:center"><div class="wordmark">DISTRIVIA</div><div class="bar"></div><p class="muted" style="margin-top:16px">Chargement sécurisé…</p></div></div>`;
   const email = String(u.email||"").toLowerCase();
-  const doc = await readStaffDoc(u.uid);
-  const owner = OWNER_EMAILS.includes(email);
+  window.DISTRIVIA_TENANT = null;
+  let doc = await readStaffDoc(u.uid);
+  if(doc && doc.tenantId) doc = null;                      // une fiche staff ne donne jamais accès à la base DISTRIVIA pour un compte d'entreprise
+  if(!doc){
+    try{
+      const ms = await firebase.firestore().collection("memberships").doc(u.uid).get({ source:"server" });
+      if(ms.exists && ms.data().tenantId){ window.DISTRIVIA_TENANT = String(ms.data().tenantId); doc = await readStaffDoc(u.uid); if(!doc) window.DISTRIVIA_TENANT = null; }
+    }catch(e){ console.warn("memberships:", e && e.code); window.DISTRIVIA_TENANT = null; }
+  }
+  const owner = OWNER_EMAILS.includes(email) && !window.DISTRIVIA_TENANT;
   if(doc && doc.active===false){ try{ await firebase.auth().signOut(); }catch(e){} return showStaffLogin("Accès désactivé — voir l'administrateur."); }
   if(!doc && !owner){ try{ await firebase.auth().signOut(); }catch(e){} return showStaffLogin("Ce compte n'a pas accès à Gestion."); }
   staffAuth = { user:u, doc };
@@ -10074,7 +10155,7 @@ async function syncAllStaffDocs(){
       const cur = await readStaffDoc(u.authUid); if(!cur) continue;
       if(!cur.perms || typeof cur.perms!=="object"){
         const want = staffDocFor(Object.assign({}, u, { role: cur.role==="admin"?"admin":"staff" }), u.authEmail);
-        await firebase.firestore().collection("staff").doc(u.authUid).set({ perms: want.perms, updated: want.updated }, { merge:true });
+        await staffRef(u.authUid).set({ perms: want.perms, updated: want.updated }, { merge:true });
         migrated++;
         if((u.role==="admin") !== (cur.role==="admin")){ restored.push(u.name+" (rôle "+(u.role||"?")+" → "+(cur.role==="admin"?"admin":"employé")+")"); u.role = cur.role==="admin"?"admin":"staff"; }
         continue;
