@@ -120,6 +120,8 @@
     return { useEmulator(){}, httpsCallable(name){
       return async data => {
         if(name!=="erpCommit" || !loadServer()){ const e=new Error("not-found"); e.code="functions/not-found"; throw e; }
+        // simulation d'une fonction non déployée vue depuis un navigateur (404 sans en-têtes CORS → erreur réseau)
+        if(window.__fnUnreachable){ window.__fnCalls.push({ ok:false, code:"internal", unreachable:true }); const e=new Error("internal"); e.code="functions/internal"; throw e; }
         const u = apps["[DEFAULT]"]._auth.currentUser;
         const ctx = u ? { uid:u.uid, email:u.email||"", provider: u.isAnonymous ? "anonymous" : "password" } : null;
         const store = { runTransaction: fn => fs.runTransaction(t => fn({ get: p=>t.get(docByPath(p)), set:(p,d)=>{ t.set(docByPath(p), d); }, delete: p=>{ t.delete(docByPath(p)); } })) };

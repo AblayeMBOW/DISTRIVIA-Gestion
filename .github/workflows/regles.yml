@@ -41,6 +41,8 @@ jobs:
           cp index.html /tmp/index-branche.html && cp /tmp/index-main.html index.html
           RULES_FILE=/tmp/regles-main.rules $FB emulators:exec --only firestore,auth --project demo-distrivia "node tests/regles/integration.mjs" || true
           cp /tmp/index-branche.html index.html
+      - name: "PHASE A (production après déploiement) — Gestion de la branche, règles v2.3, AUCUNE fonction serveur"
+        run: RULES_FILE=regles/firestore-v2.3.rules EXPECT=v2.3 $FB emulators:exec --only firestore,auth --project demo-distrivia "node tests/regles/integration.mjs"
       - name: "APRÈS — règles v3 de la branche (doivent toutes passer)"
         run: $FB emulators:exec --only firestore --project demo-distrivia "node --test tests/regles/regles.test.mjs"
       - name: "APRÈS — application, fonction serveur et règles v3 (doit passer)"

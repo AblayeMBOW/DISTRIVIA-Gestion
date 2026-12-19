@@ -2205,7 +2205,7 @@ var StoreV2 = (function(){
         // protection serveur : la migration passe aussi par la fonction (révision 0 → 1, administrateur seulement)
         let res;
         try{ res = await callable({ tenant: window.DISTRIVIA_TENANT || null, baseRev: 0, core: coreStr, shards: strs }); }
-        catch(e){ if(!["not-found","unimplemented"].includes(fnCode(e)) || window.DISTRIVIA_TENANT) throw e; srvAbsent = true; res = null; }
+        catch(e){ if(["permission-denied","invalid-argument","unauthenticated","failed-precondition"].includes(fnCode(e)) || window.DISTRIVIA_TENANT) throw e; srvAbsent = true; res = null; }
         if(res){
           if(!(res.data && res.data.conflict)) await etatRef.update({ frozen:true, migratedTo:"erp", frozenAt:Date.now() });
           return true;
@@ -2289,7 +2289,7 @@ var StoreV2 = (function(){
      La même logique de calcul et de fusion s'exécute ici, sur une « transaction » qui lit le serveur et retient
      les écritures ; celles-ci sont envoyées à la fonction, qui revérifie tout (révision, compte, droits, intégrité)
      et écrit elle-même. Révision dépassée : la fonction répond « conflit » et on recommence (chemin de fusion). */
-  let srvAbsent = false;
+  let srvAbsent = false, srvConfirmed = false;
   const fnCode = e => String((e && e.code) || "").replace(/^functions\//, "");
   function serverCallable(){
     try{
@@ -2309,10 +2309,15 @@ var StoreV2 = (function(){
     try{ res = await callable({ tenant: window.DISTRIVIA_TENANT || null, baseRev: +seen.rev || 0, core, shards }); }
     catch(e){
       const c = fnCode(e);
-      if((c==="not-found" || c==="unimplemented") && !window.DISTRIVIA_TENANT){ srvAbsent = true; const x = new Error("fonction absente"); x.code = "__direct"; throw x; }
+      // Mise en service progressive : tant que la fonction n'a JAMAIS répondu dans cette session (non déployée,
+      // injoignable : 404, CORS, réseau), on garde l'ancien enregistrement direct. Sans risque : dès que les règles v3
+      // sont publiées, l'écriture directe est refusée par le serveur. Un refus motivé de la fonction n'est jamais contourné.
+      if(!srvConfirmed && !window.DISTRIVIA_TENANT && !["permission-denied","invalid-argument","unauthenticated","failed-precondition"].includes(c)){
+        srvAbsent = true; const x = new Error("fonction indisponible ("+(c||"réseau")+")"); x.code = "__direct"; throw x; }
       const x = new Error((e && e.message) || "Refus du serveur"); x.code = c || "internal"; x.serveur = true; x.details = e && e.details; throw x;
     }
     const r = (res && res.data) || {};
+    srvConfirmed = true; srvAbsent = false;
     if(r.conflict){ const x = new Error("conflit"); x.code = "__conflict"; throw x; }
     if(out && typeof out==="object" && r.rev){ out.rev = r.rev; lastRev = r.rev; }
     return out;
