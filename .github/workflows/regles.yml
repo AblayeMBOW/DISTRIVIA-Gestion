@@ -35,9 +35,21 @@ jobs:
         run: |
           cp /tmp/regles-main.rules regles-a-tester.rules
           npx firebase emulators:exec --only firestore,auth --project demo-distrivia "node integration.mjs"
+      - name: "AVANT — concurrence prolongée : 30 manches simultanées (code et règles de main)"
+        continue-on-error: true
+        run: |
+          git show origin/main:index.html > /tmp/index-main.html
+          cp ../../index.html /tmp/index-branche.html && cp /tmp/index-main.html ../../index.html
+          cp /tmp/regles-main.rules regles-a-tester.rules
+          MANCHES=30 npx firebase emulators:exec --only firestore,auth --project demo-distrivia "node integration.mjs" || true
+          cp /tmp/index-branche.html ../../index.html
       - name: "APRÈS — règles de la branche : tests unitaires (doivent tous passer)"
         run: npx firebase emulators:exec --only firestore --project demo-distrivia "node --test regles.test.mjs"
       - name: "APRÈS — règles de la branche : intégration de l'application (doit passer)"
         run: |
           cp ../../firestore.rules regles-a-tester.rules
           EXPECT=v2.3 npx firebase emulators:exec --only firestore,auth --project demo-distrivia "node integration.mjs"
+      - name: "APRÈS — concurrence prolongée : 30 manches simultanées sur l'émulateur"
+        run: |
+          cp ../../firestore.rules regles-a-tester.rules
+          EXPECT=v2.3 MANCHES=30 npx firebase emulators:exec --only firestore,auth --project demo-distrivia "node integration.mjs"
