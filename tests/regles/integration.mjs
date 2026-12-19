@@ -57,7 +57,7 @@ async function device() {
     blocked.push(u.slice(0, 80)); return r.abort();
   });
   const page = await ctx.newPage(); page.on("pageerror", e => errors.push(String(e).slice(0, 200)));
-  page.on("console", m => { if (m.type() === "error" || m.type() === "warning") consoleLog.push(m.type() + ": " + m.text().slice(0, 220)); });
+  page.on("console", m => { consoleLog.push(m.type() + ": " + m.text().slice(0, 220)); });
   return page;
 }
 const errors = [], consoleLog = [];
@@ -80,6 +80,9 @@ try {
   await A.evaluate(() => { S.orders.push({ id: 5001, num: "CMD-" + String(S.orderSeq++).padStart(4, "0"), date: today(), clientId: 3, payMode: "comptant", lines: [{ productId: 2, qty: 2, price: 5000 }], status: "pending", delivered: false, payments: [], createdBy: "test" }); });
   const s1 = await saveOk(A); const m1 = await serverMeta(A);
   chk("Enregistrement normal du propriétaire accepté (révision +1)", s1.ok && m1.rev === m0.rev + 1, JSON.stringify([s1, m1]));
+  // diagnostic : création directe d'un accès par la fonction de Gestion, erreur exacte remontée
+  const diag = await A.evaluate(async () => { try { const e = await provisionStaff({ id: 9999, login: "diag", name: "Diag", role: "staff", perms: {} }, "diag12345"); return "ok " + e; } catch (e) { return "ERREUR " + (e && (e.code || e.message) || e); } });
+  console.log("     diagnostic provisionStaff :", diag);
   // 3. création d'un employé (instance Firebase secondaire, fiche staff écrite par l'administrateur)
   await A.evaluate(() => { tab = "users"; render(); }); await A.waitForTimeout(400);
   await A.fill("#u-name", "Moussa"); await A.fill("#u-login", "moussa"); await A.fill("#u-pass", "moussa2026");
