@@ -98,7 +98,7 @@ async def main():
         b3, ctx3 = await new_ctx(pw)
         g = await ctx3.new_page(); await g.goto(url("gestion")); await owner_login(g)
         await g.fill("#su-name","Admin"); await g.fill("#su-login","admin"); await g.fill("#su-pass","test1234"); await g.fill("#su-pass2","test1234"); await g.click("#su-go"); await g.wait_for_timeout(1200)
-        await g.evaluate("async()=>{ S.products.push({id:nid(),name:'P',price:1000,cost:500,stock:10,alert:1}); S.clients.push({id:nid(),matricule:nextMatricule(),name:'C',email:'c@x.sn',tier:'detail',remise:0,customPrices:{}}); for(let i=0;i<6;i++) S.orders.push({id:nid(),num:'CMD-'+String(S.orderSeq++).padStart(4,'0'),date:today(),clientId:S.clients[0].id,lines:[{productId:S.products[0].id,qty:1,price:1000}],payments:[],delivered:false,status:'pending'}); await save(); }")
+        await g.evaluate("async()=>{ S.products.push({id:nid(),name:'P',price:1000,cost:500,stock:0,__seed:10,alert:1}); S.clients.push({id:nid(),matricule:nextMatricule(),name:'C',email:'c@x.sn',tier:'detail',remise:0,customPrices:{}}); for(let i=0;i<6;i++) S.orders.push({id:nid(),num:'CMD-'+String(S.orderSeq++).padStart(4,'0'),date:today(),clientId:S.clients[0].id,lines:[{productId:S.products[0].id,qty:1,price:1000}],payments:[],delivered:false,status:'pending'}); __seedStock(); await save(); }")
         ctx = ctx3
         await g.evaluate("async()=>{ _invPubMap={}; await _publishPortalInvoicesNow(); }"); await g.wait_for_timeout(800)
         tok = await g.evaluate("()=>{ const o=S.orders.find(o=>o.num==='CMD-0005'); return o.trackToken; }")

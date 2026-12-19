@@ -9,7 +9,7 @@ async def main():
         b, ctx = await new_ctx(pw)
         g = await ctx.new_page(); log.attach(g,"g1"); await g.goto(url("gestion")); await owner_login(g)
         await g.fill("#su-name","Admin"); await g.fill("#su-login","admin"); await g.fill("#su-pass","test1234"); await g.fill("#su-pass2","test1234"); await g.click("#su-go"); await g.wait_for_timeout(1200)
-        await g.evaluate("async()=>{ S.products.push({id:nid(),name:'P',price:1000,cost:500,stock:10,alert:1}); S.clients.push({id:nid(),matricule:nextMatricule(),name:'C',tier:'detail',remise:0,customPrices:{}}); await save(); }")
+        await g.evaluate("async()=>{ S.products.push({id:nid(),name:'P',price:1000,cost:500,stock:0,__seed:10,alert:1}); S.clients.push({id:nid(),matricule:nextMatricule(),name:'C',tier:'detail',remise:0,customPrices:{}}); __seedStock(); await save(); }")
         g2 = await ctx.new_page(); log.attach(g2,"g2"); await g2.goto(url("gestion")); await g2.wait_for_timeout(2500)
         for i in range(N):
             gap = random.choice([0, 50, 150, 300, 700])

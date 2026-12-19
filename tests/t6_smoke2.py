@@ -10,9 +10,9 @@ async def run(pw, mobile, out):
     await g.goto(url("gestion")); await g.wait_for_timeout(1200)
     await owner_login(g); await g.fill("#su-name", "Admin Test"); await g.fill("#su-login", "admin"); await g.fill("#su-pass", "test1234"); await g.fill("#su-pass2", "test1234")
     await g.click("#su-go"); await g.wait_for_timeout(1000)
-    await g.evaluate("""async()=>{ S.products.push({id:nid(),name:"Gobelet carton 8oz",family:"Restauration & take-away",price:5000,cost:3000,stock:40,alert:5});
+    await g.evaluate("""async()=>{ S.products.push({id:nid(),name:"Gobelet carton 8oz",family:"Restauration & take-away",price:5000,cost:3000,stock:0,__seed:40,alert:5});
       S.clients.push({id:nid(),matricule:nextMatricule(),name:"Restaurant Teranga",email:"t@test.sn",tier:"detail",remise:10,customPrices:{},created:today()});
-      await save(); await publishPublicCatalog(true); _invPubMap={}; await _publishPortalInvoicesNow(); }""")
+      __seedStock(); await save(); await publishPublicCatalog(true); _invPubMap={}; await _publishPortalInvoicesNow(); }""")
     w = await ctx.new_page(); errs=[]; w.on("pageerror", lambda e: errs.append(str(e)[:200]))
     await w.goto(url("workspace")); await w.wait_for_timeout(1200)
     await w.wait_for_timeout(1500)

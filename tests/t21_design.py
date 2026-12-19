@@ -34,9 +34,9 @@ async def main():
         await g.evaluate("()=>{ tab='dash'; render(); }"); await g.wait_for_timeout(300)
         chk("Gestion : le tableau de bord commence par les indicateurs, puis les alertes", await g.evaluate("()=>{const m=document.querySelector('main'); const c=m.querySelector('.cards'), a=[...m.querySelectorAll('.panel h3')].find(h=>/alertes/i.test(h.textContent)); return c && a && (c.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING)}"))
         chk("Gestion : alertes en liste, niveau annoncé en texte (pas seulement en couleur)", await g.evaluate("()=>{const it=document.querySelector('.al-item'); return !it || (!!it.querySelector('.sr-only') && it.getAttribute('aria-label').length>5)}"))
-        await g.evaluate("""async()=>{ const p={id:nid(),name:'Gobelet carton 8oz',family:'Restauration & take-away',price:5000,cost:3000,stock:9,alert:1}; S.products.push(p);
+        await g.evaluate("""async()=>{ const p={id:nid(),name:'Gobelet carton 8oz',family:'Restauration & take-away',price:5000,cost:3000,stock:0,__seed:9,alert:1}; S.products.push(p);
           const c={id:nid(),matricule:nextMatricule(),name:'Restaurant Teranga',tier:'detail',remise:0,customPrices:{}}; S.clients.push(c);
-          S.orders.push({id:nid(),num:'CMD-'+String(S.orderSeq++).padStart(4,'0'),date:today(),clientId:c.id,payMode:'comptant',lines:[{productId:p.id,qty:2,price:5000}],status:'done',delivered:true,deliveredDate:today(),payments:[{id:nid(),amount:10000}]}); await save(); }""")
+          S.orders.push({id:nid(),num:'CMD-'+String(S.orderSeq++).padStart(4,'0'),date:today(),clientId:c.id,payMode:'comptant',lines:[{productId:p.id,qty:2,price:5000}],status:'done',delivered:true,deliveredDate:today(),payments:[{id:nid(),amount:10000}]}); __seedStock(); await save(); }""")
         # Portail
         p = await ctx.new_page(); log.attach(p, "p"); await p.goto(url("portail")); await p.wait_for_timeout(1200)
         tp = await p.evaluate(TOK)
