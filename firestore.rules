@@ -1,6 +1,9 @@
 rules_version = '2';
 // ================================================================
-// DISTRIVIA — Règles Firestore v2.2 (05/12/2026 : + portal_payproofs, paiements déclarés par les clients)
+// DISTRIVIA — Règles Firestore v2.3 (lot 0, Mission P0 — branche fiabilite-p0, NON PUBLIÉES)
+// v2.3 : base Gestion protégée contre la suppression et les écritures hors protocole ;
+//        devis, rendez-vous et réclamations : le client ne modifie plus que ce qui est prévu.
+// v2.2 (05/12/2026) : + portal_payproofs, paiements déclarés par les clients
 // Source de vérité versionnée : ce fichier (dépôt DISTRIVIA-Gestion).
 // Publication : console Firebase → Firestore → Règles → coller → Publier.
 //
@@ -25,6 +28,24 @@ service cloud.firestore {
     function mine(field)   { return signedIn() && resource.data[field] == request.auth.uid; }
     function makesMine(field){ return isEmailUser() && request.resource.data[field] == request.auth.uid; }
     function keepsOwner(field){ return request.resource.data[field] == resource.data[field]; }
+    function onlyChanges(keys){ return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // ----- Base Gestion (stockage v2) : en-tête erp/meta + blocs erp_shards -----
+    // Protocole de l'application (StoreV2.commit) : une transaction écrit les blocs modifiés ET
+    // l'en-tête avec un numéro de révision supérieur. Les règles l'exigent désormais :
+    // pas de suppression de l'en-tête, pas de bloc écrit ou supprimé sans nouvelle révision de l'en-tête.
+    function metaPath()    { return /databases/$(database)/documents/erp/meta; }
+    function validMeta() {
+      let d = request.resource.data;
+      return d.schema == 2 && d.rev is int && d.rev > 0 && d.core is string && d.shards is map
+        && d.keys().hasOnly(['schema','rev','core','shards','updated','migratedFrom','migratedRev']);
+    }
+    function validShard(k) {
+      let d = request.resource.data;
+      return k.matches('^[A-Za-z]+[.][A-Za-z0-9]+$') && d.items is string && d.rev is int
+        && d.keys().hasOnly(['items','rev','updated']);
+    }
+    function newMetaRev() { return getAfter(metaPath()).data.rev > get(metaPath()).data.rev; }
 
     // ===== PERSONNEL =====
     match /staff/{uid} {
@@ -44,8 +65,21 @@ service cloud.firestore {
 
     // ===== GESTION — base principale (personnel uniquement) =====
     // Base découpée (stockage v2, A-04)
-    match /erp/{docId}            { allow read, write: if isStaff(); }
-    match /erp_shards/{docId}     { allow read, write: if isStaff(); }
+    match /erp/{docId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && docId == 'meta' && validMeta();
+      allow update: if isStaff() && docId == 'meta' && validMeta() && request.resource.data.rev > resource.data.rev;
+      allow delete: if false;            // la base ne peut plus être effacée, même par un administrateur
+    }
+    match /erp_shards/{k} {
+      allow read: if isStaff();
+      allow create, update: if isStaff() && validShard(k) && (
+            !exists(metaPath())                                            // migration initiale uniquement
+         || (newMetaRev() && request.resource.data.rev == getAfter(metaPath()).data.rev
+             && (k in getAfter(metaPath()).data.shards)));
+      allow delete: if isStaff() && exists(metaPath()) && newMetaRev()
+                    && !(k in getAfter(metaPath()).data.shards);
+    }
     // Ancienne base : lisible, mais plus modifiable une fois gelée par la migration
     match /distrivia/{docId} {
       allow read: if isStaff();
@@ -93,13 +127,15 @@ service cloud.firestore {
     match /portal_devis/{id} {
       allow read: if isStaff() || mine('client_id');
       allow create: if verified() && makesMine('client_id');
-      allow update: if isStaff() || (mine('client_id') && keepsOwner('client_id'));
+      // le client accepte un devis (statut + date) ; il ne touche ni aux prix ni aux lignes
+      allow update: if isStaff() || (mine('client_id') && onlyChanges(['status','acceptedAt']) && request.resource.data.status == 'accepted');
       allow delete: if isStaff();
     }
     match /portal_appointments/{id} {
       allow read: if isStaff() || mine('client_id');
       allow create: if isEmailUser() && makesMine('client_id');
-      allow update: if isStaff() || (mine('client_id') && keepsOwner('client_id'));
+      // le client annule son rendez-vous ; il ne modifie rien d'autre
+      allow update: if isStaff() || (mine('client_id') && onlyChanges(['status','cancelReason','cancelledAt']) && request.resource.data.status == 'cancelled');
       allow delete: if isStaff();
     }
     match /portal_quotes/{id} {
@@ -126,7 +162,8 @@ service cloud.firestore {
       allow update: if isStaff();
       allow delete: if false;
     }
-    match /portal_claims/{id} { allow read, update: if isStaff(); allow create: if isEmailUser(); allow delete: if false; }
+    // ancien module : le Portail n'en crée plus ; création fermée (évite les dépôts anonymes non vérifiés)
+    match /portal_claims/{id} { allow read, update: if isStaff(); allow create: if false; allow delete: if false; }
 
     // ===== WORKSPACE — personnel uniquement =====
     match /ws_messages/{id}      { allow read, create, update: if isStaff(); allow delete: if false; }
