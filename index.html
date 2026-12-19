@@ -2498,6 +2498,9 @@ async function loadAll(){
       if (blob === _base.blob) return;              // écho de notre écriture : rien de nouveau
       if (typeof rev==="number" && rev>0 && rev < (+_base.rev||0)) return; // version plus ancienne que la nôtre
       if (modalContent){ pendingRemoteBlob = { blob, rev }; showSyncBanner(); return; } // formulaire ouvert : on préserve la saisie
+      // enregistrement en cours : la réponse du serveur contient déjà la fusion ; une mise à jour reçue entre-temps
+      // n'est appliquée qu'APRÈS, et seulement si elle est plus récente (sinon doublon de commande : mission P0, t13)
+      if (_savingNow > 0){ if(!_remoteDuringSave || (+rev||0) >= (+_remoteDuringSave.rev||0)) _remoteDuringSave = { blob, rev }; return; }
       applyRemoteBlob(blob, rev);
     });
     // Écoute des données du portail clients/fournisseurs
@@ -2576,6 +2579,7 @@ function scheduleRetry(){
   _retryDelay = Math.min(_retryDelay*2, 60000);
 }
 window.addEventListener("online", ()=>{ if(_netState!=="ok"){ _retryDelay=5000; save(); } });
+let _savingNow = 0, _remoteDuringSave = null;
 function save(opts){
   if (modalContent) savedDuringModal = true;  // un enregistrement a eu lieu pendant un formulaire ouvert
   const p = _saveChain.then(()=>_doSave(opts||{}));
@@ -2584,6 +2588,16 @@ function save(opts){
 }
 function saveForce(){ return save({ force:true }); }   // remplacement volontaire (restauration / réinitialisation)
 async function _doSave(opts){
+  _savingNow++;
+  try{ return await _doSaveInner(opts); }
+  finally{
+    _savingNow--;
+    const r = _remoteDuringSave;
+    if(_savingNow===0 && r){ _remoteDuringSave = null;
+      if(r.blob !== _base.blob && (!(+r.rev>0) || +r.rev > (+_base.rev||0))){ if(modalContent){ pendingRemoteBlob = r; showSyncBanner(); } else applyRemoteBlob(r.blob, r.rev); } }
+  }
+}
+async function _doSaveInner(opts){
   _lastSaveOk = false;
   if (S && S._rev !== undefined) delete S._rev;          // ancien compteur intégré au bloc : remplacé par la révision serveur
   const snap = JSON.stringify(S);
@@ -10157,7 +10171,7 @@ async function syncAllStaffDocs(){
         const want = staffDocFor(Object.assign({}, u, { role: cur.role==="admin"?"admin":"staff" }), u.authEmail);
         await staffRef(u.authUid).set({ perms: want.perms, updated: want.updated }, { merge:true });
         migrated++;
-        if((u.role==="admin") !== (cur.role==="admin")){ restored.push(u.name+" (rôle "+(u.role||"?")+" → "+(cur.role==="admin"?"admin":"employé")+")"); u.role = cur.role==="admin"?"admin":"staff"; }
+        if((u.role==="admin") !== (cur.role==="admin")){ restored.push(u.name+" (rôle "+(u.role||"?")+" → "+(cur.role==="admin"?"admin":"employé")+")"); u.role = cur.role==="admin"?"admin":"employee"; }
         continue;
       }
       const srvRole = cur.role==="admin" ? "admin" : "staff";
@@ -10166,7 +10180,7 @@ async function syncAllStaffDocs(){
       const permDiff = srvRole!=="admin" && JSON.stringify(Object.keys(blobPerms).sort()) !== JSON.stringify(Object.keys(cur.perms).filter(k=>cur.perms[k]).sort());
       if(roleDiff || permDiff){
         restored.push(u.name+(roleDiff?" (rôle "+(u.role||"?")+" → "+(srvRole==="admin"?"admin":"employé")+")":" (droits)"));
-        u.role = srvRole; if(srvRole!=="admin") u.perms = Object.assign({}, cur.perms);
+        u.role = srvRole==="admin" ? "admin" : "employee"; if(srvRole!=="admin") u.perms = Object.assign({}, cur.perms);
       }
     }catch(e){ console.warn("syncAllStaffDocs:", e && e.code); }
   }
