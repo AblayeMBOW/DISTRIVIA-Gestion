@@ -127,6 +127,17 @@ chk("Base restaurée : horodatages serveur restitués comme horodatages Firestor
 const srcAfter = JSON.stringify((await src.collection("erp_shards").get()).docs.map(d => [d.id, d.data()]));
 chk("Base source jamais modifiée par toute la chaîne", srcAfter === before);
 
+/* ---------- 6. SaaS : création d'une entreprise par le script serveur (émulateur Auth requis) ---------- */
+if (process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+  const { creerEntreprise } = require(path.join(ROOT, "tools/saas/creer-entreprise.js"));
+  const c1 = await creerEntreprise(admin.app("source"), { id: "gamma", nom: "Gamma Distribution", email: "admin@gamma.sn" });
+  const m = await src.doc("tenants/gamma/members/" + c1.uid).get(), ms = await src.doc("memberships/" + c1.uid).get();
+  chk("SaaS : entreprise créée par le script serveur (fiche, administrateur, rattachement)", (await src.doc("tenants/gamma").get()).exists && m.data().role === "admin" && ms.data().tenantId === "gamma");
+  let e1 = ""; try { await creerEntreprise(admin.app("source"), { id: "gamma", nom: "Autre", email: "autre@x.sn" }); } catch (e) { e1 = e.message; }
+  chk("SaaS : refus de recréer une entreprise existante", /existe déjà/.test(e1), e1);
+  let e2 = ""; try { await creerEntreprise(admin.app("source"), { id: "delta", nom: "Delta", email: "admin@gamma.sn" }); } catch (e) { e2 = e.message; }
+  chk("SaaS : refus de rattacher un compte déjà membre d'une autre entreprise", /appartient déjà/.test(e2), e2);
+}
 const bad = R.filter(([, ok]) => !ok);
 console.log(`\n${R.length - bad.length}/${R.length} réussis`);
 process.exit(bad.length ? 1 : 0);

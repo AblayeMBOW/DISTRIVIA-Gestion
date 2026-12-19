@@ -31,7 +31,7 @@ jobs:
       - name: "Fonction serveur seule : contournements et cloisonnement"
         run: node --test tests/serveur/serveur.test.mjs
       - name: "Sauvegarde protégée : anonymisation, chiffrement, restauration sur un projet de démonstration"
-        run: $FB emulators:exec --only firestore --project demo-distrivia "node tests/sauvegarde/pipeline.mjs"
+        run: $FB emulators:exec --only firestore,auth --project demo-distrivia "node tests/sauvegarde/pipeline.mjs"
       - name: "AVANT — règles de main (échecs attendus)"
         continue-on-error: true
         run: RULES_FILE=/tmp/regles-main.rules $FB emulators:exec --only firestore --project demo-distrivia "node --test tests/regles/regles.test.mjs"
