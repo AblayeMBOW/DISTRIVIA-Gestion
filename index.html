@@ -2256,7 +2256,23 @@ var StoreV2 = (function(){
     return out;
   }
   /* ---- Enregistrement : même contrat que l'ancien FB.commit(blob, base, mergeFn, force) ---- */
+  /* Règles v2.3 : l'en-tête doit passer à une révision supérieure. Si un autre poste a enregistré pendant notre
+     transaction, le serveur répond « permission-denied » (révision dépassée) au lieu de « conflit » : le SDK ne
+     relance pas. On vérifie alors l'en-tête : s'il a changé depuis notre lecture, c'est un conflit ordinaire et
+     on relance la transaction (qui suivra le chemin de fusion). Sinon le refus est réel et il remonte. */
   async function commit(blob, base, _mergeFn, force){
+    for(let attempt=0; ; attempt++){
+      const seen = { rev:null };
+      try{ return await commitOnce(blob, base, _mergeFn, force, seen); }
+      catch(e){
+        if(!(e && e.code==="permission-denied") || attempt>=4 || seen.rev===null) throw e;
+        let now = null; try{ const m = await META().get({ source:"server" }); now = m.exists ? (+m.data().rev||0) : null; }catch(x){ throw e; }
+        if(now===null || now<=seen.rev) throw e;           // l'en-tête n'a pas bougé : vrai refus de droits
+        await new Promise(r=>setTimeout(r, 60 + Math.floor(Math.random()*140)*attempt));
+      }
+    }
+  }
+  async function commitOnce(blob, base, _mergeFn, force, seen){
     const fs = firebase.firestore();
     const L0 = canon(JSON.parse(blob));
     const B = base && base.blob ? canon(JSON.parse(base.blob)) : null;
@@ -2266,6 +2282,7 @@ var StoreV2 = (function(){
       const ms = await t.get(META());
       const meta = ms.exists ? ms.data() : null;
       const remoteRev = meta ? (+meta.rev||0) : 0;
+      if(seen) seen.rev = remoteRev;
       const index = Object.assign({}, (meta && meta.shards) || {});
       const lp = split(L0);
       if(force || remoteRev===baseRev || !meta){
