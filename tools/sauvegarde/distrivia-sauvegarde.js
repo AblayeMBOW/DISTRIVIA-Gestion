@@ -20,7 +20,7 @@
   const PROD_PROJECT = "distrivia-group";
   // Toutes les collections citées par les règles Firestore v2.2 et par les trois applications.
   const COLLECTIONS = [
-    "erp", "erp_shards", "distrivia", "distrivia_data", "audit_log",
+    "erp", "erp_shards", "erp_journal", "distrivia", "distrivia_data", "audit_log", "memberships", "members",
     "staff", "staff_directory", "admins",
     "portal_public", "portal_announcements", "portal_clientdata", "portal_track",
     "portal_clients", "portal_suppliers", "portal_orders", "portal_devis", "portal_appointments",
@@ -59,6 +59,10 @@
     const lines = Object.keys(hashes).sort().map(k => k + ":" + hashes[k]);
     return sha256(lines.join("\n"));
   }
+  // clé de publication Portail (identique à invoiceKey() de Gestion) : portal_clientdata n'est pas listable,
+  // chaque dossier client est relu un par un à partir des e-mails des clients de la base Gestion
+  const INV_SALT = "distrivia-inv-v1:";
+  async function invoiceKey(kind, value) { const v = String(value || "").trim().toLowerCase(); if (!v) return null; return (await sha256(INV_SALT + kind + ":" + v)).slice(0, 40); }
   const projectOf = fs => {
     try { if (fs && fs.app && fs.app.options && fs.app.options.projectId) return fs.app.options.projectId; } catch (e) {}
     try { if (root.firebase && root.firebase.app) return root.firebase.app().options.projectId || ""; } catch (e) {}
@@ -69,26 +73,41 @@
   async function exporter(fs, opts) {
     opts = opts || {};
     const data = {}, hashes = {}, report = {};
+    const base = opts.tenant ? "tenants/" + opts.tenant + "/" : "";     // sauvegarde d'une entreprise cliente
+    const col = name => fs.collection((["staff", "staff_directory", "admins", "memberships"].includes(name) ? "" : base) + name);
     for (const name of COLLECTIONS) {
+      if (name === "members" && !opts.tenant) continue;
+      if (opts.tenant && ["staff", "staff_directory", "admins", "memberships"].includes(name)) continue;
       const docs = {};
       let mode = "liste", error = null;
       try {
-        const snap = await fs.collection(name).get();
+        const snap = await col(name).get();
         snap.docs.forEach(d => { docs[d.id] = encode(d.data()); });
       } catch (e) {
         mode = "documents connus"; error = (e && (e.code || e.message)) || String(e);
         for (const id of (KNOWN_DOCS[name] || [])) {
-          try { const s = await fs.collection(name).doc(id).get(); if (s.exists) docs[id] = encode(s.data()); }
+          try { const s = await col(name).doc(id).get(); if (s.exists) docs[id] = encode(s.data()); }
           catch (e2) { error += " ; " + id + " : " + ((e2 && (e2.code || e2.message)) || e2); }
         }
       }
       data[name] = docs;
-      for (const id of Object.keys(docs)) hashes[name + "/" + id] = await sha256(stable(docs[id]));
       report[name] = { documents: Object.keys(docs).length, lecture: mode, erreur: error };
     }
+    // dossiers publiés au Portail : relus un par un (clé calculée depuis l'e-mail de chaque client)
+    const g0 = etatGestion({ donnees: data });
+    if (g0) {
+      let lus = 0, err = null;
+      for (const c of (g0.etat.clients || [])) {
+        const k = await invoiceKey("e", c.email); if (!k || data.portal_clientdata[k]) continue;
+        try { const s = await col("portal_clientdata").doc(k).get(); if (s.exists) { data.portal_clientdata[k] = encode(s.data()); lus++; } }
+        catch (e) { err = (e && (e.code || e.message)) || String(e); }
+      }
+      report.portal_clientdata = { documents: Object.keys(data.portal_clientdata).length, lecture: "un par un (clé e-mail)", erreur: err };
+    }
+    for (const name of Object.keys(data)) for (const id of Object.keys(data[name])) hashes[name + "/" + id] = await sha256(stable(data[name][id]));
     const backup = {
       format: "distrivia-sauvegarde", version: VERSION,
-      projet: projectOf(fs), date: new Date().toISOString(), auteur: opts.auteur || "",
+      projet: opts.projet || projectOf(fs), entreprise: opts.tenant || null, date: new Date().toISOString(), auteur: opts.auteur || "",
       collections: report, empreintes: hashes, empreinte_globale: await globalHash(hashes), donnees: data
     };
     backup.controle = controleGestion(backup);
@@ -151,17 +170,19 @@
     opts = opts || {};
     const v = await verifier(backup);
     if (!v.ok) throw new Error("Sauvegarde invalide, restauration refusée : " + v.erreurs.slice(0, 5).join(" | "));
-    const cible = projectOf(fs);
+    const cible = opts.projet || projectOf(fs);
     if (!cible) throw new Error("Refus : projet cible inconnu. La restauration exige une base identifiée (projet de démonstration ou émulateur).");
     if (cible === PROD_PROJECT && opts.confirmation !== "RESTAURER " + PROD_PROJECT)
       throw new Error("Refus : la cible est la base de PRODUCTION (" + PROD_PROJECT + "). Restauration de production seulement sur décision écrite de la Direction, avec la phrase de confirmation exacte.");
     if (!opts.cibleNonVide) {
       for (const c of Object.keys(backup.donnees)) {
         let n = 0;
-        try { n = (await fs.collection(c).get()).docs.length; } catch (e) { n = 0; }
+        try { n = (await fs.collection((["staff", "staff_directory", "admins", "memberships"].includes(c) ? "" : (backup.entreprise ? "tenants/" + backup.entreprise + "/" : "")) + c).get()).docs.length; } catch (e) { n = 0; }
         if (n > 0) throw new Error("Refus : la collection cible « " + c + " » n'est pas vide (" + n + " documents). Utilisez une base vide.");
       }
     }
+    const tb = backup.entreprise ? "tenants/" + backup.entreprise + "/" : "";
+    const rpath = c => (["staff", "staff_directory", "admins", "memberships"].includes(c) ? "" : tb) + c;
     const Timestamp = opts.Timestamp || (root.firebase && root.firebase.firestore && root.firebase.firestore.Timestamp) || null;
     let written = 0;
     // erp/meta en DERNIER : l'application ne voit la base qu'une fois tous les blocs écrits.
@@ -170,11 +191,11 @@
     items.sort((a, b) => (a[0] === "erp" && a[1] === "meta") - (b[0] === "erp" && b[1] === "meta"));
     for (let i = 0; i < items.length; i += 400) {
       const b = fs.batch();
-      items.slice(i, i + 400).forEach(([c, id]) => b.set(fs.collection(c).doc(id), decode(backup.donnees[c][id], Timestamp)));
+      items.slice(i, i + 400).forEach(([c, id]) => b.set(fs.collection(rpath(c)).doc(id), decode(backup.donnees[c][id], Timestamp)));
       await b.commit(); written += Math.min(400, items.length - i);
     }
     // relecture complète et comparaison des empreintes
-    const relu = await exporter(fs, { auteur: "contrôle de restauration" });
+    const relu = await exporter(fs, { auteur: "contrôle de restauration", tenant: backup.entreprise || null, projet: cible });
     const diff = [];
     Object.keys(backup.empreintes).forEach(k => { if (relu.empreintes[k] !== backup.empreintes[k]) diff.push(k); });
     return { projet: cible, documents_ecrits: written, documents_differents: diff, identique: diff.length === 0,

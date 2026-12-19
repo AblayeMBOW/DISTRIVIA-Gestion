@@ -90,7 +90,8 @@
         else { tx.delete(base + "erp_shards/" + k); delete index[k]; }
       });
       tx.set(base + "erp/meta", { schema: 2, rev: newRev, core: data.core, shards: index, updated: t0 });
-      tx.set(base + "erp_journal/" + String(newRev).padStart(10, "0"), { rev: newRev, uid: actor.uid, name: actor.name, at: t0, blocs: v.keys, entete: !meta || meta.core !== data.core });
+      tx.set(base + "erp_journal/" + String(newRev).padStart(10, "0"), { rev: newRev, uid: actor.uid, name: actor.name, at: t0, blocs: v.keys, entete: !meta || meta.core !== data.core,
+        evenements: r.evenements || [] });
       return { rev: newRev };
     });
   }

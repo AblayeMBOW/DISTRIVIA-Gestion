@@ -29,7 +29,11 @@ const returnedQty = (o, pid) => (o.returns || []).reduce((a, r) => a + (r.lines 
 const tsKey = (ts, d) => String(ts || (d ? d + " 12:00" : "")).replace("T", " ");
 const parseAmount = txt => { const m = String(txt).match(/([\d\s\u202f\u00a0.]+)\s*F/); return m ? +m[1].replace(/[^\d]/g, "") : null; };
 
-function analyser(backup) {
+const crypto = require("crypto");
+const INV_SALT = "distrivia-inv-v1:";
+const invoiceKey = (kind, v) => { v = String(v || "").trim().toLowerCase(); return v ? crypto.createHash("sha256").update(INV_SALT + kind + ":" + v).digest("hex").slice(0, 40) : null; };
+
+function analyser(backup, precedente) {
   const G = Sv.etatGestion(backup);
   if (!G) throw new Error("La sauvegarde ne contient pas la base Gestion (erp/meta).");
   const S = G.etat, F = [];   // constats
@@ -90,6 +94,12 @@ function analyser(backup) {
     if (/Versement ANNULÉ/.test(l.a || "")) add("R08", "Paiements", "critique", (l.a.match(/CMD-\d+/) || ["?"])[0], parseAmount(l.a), "versement EFFACÉ le " + l.d + " par " + l.u + " (" + l.src + ") — aucune écriture corrective");
     if (/Versement REJETÉ/.test(l.a || "")) add("R09", "Paiements", "élevée", (l.a.match(/CMD-\d+/) || ["?"])[0], parseAmount(l.a), "encaissement simultané rejeté le " + l.d + " (" + l.u + ") — vérifier si l'argent a été reçu");
   });
+
+  // versements retirés tracés par la fonction serveur (journal immuable, complet depuis sa mise en service)
+  Object.values(backup.donnees.erp_journal || {}).forEach(j => (j.evenements || []).forEach(e => {
+    if (e.type === "versement_retire") add("R08", "Paiements", "critique", e.commande, n(e.montant), "versement RETIRÉ à la révision " + j.rev + " par " + (j.name || j.uid) + " (journal serveur)");
+    if (e.type === "versement_modifie") add("R08", "Paiements", "critique", e.commande, n(e.apres) - n(e.avant), "versement MODIFIÉ (" + e.avant + " → " + e.apres + ") à la révision " + j.rev + " par " + (j.name || j.uid) + " (journal serveur)");
+  }));
 
   // ---------- Avoirs et remboursements ----------
   orders.forEach(o => (o.returns || []).forEach(r => {
@@ -158,6 +168,53 @@ function analyser(backup) {
     }
   });
 
+  // ---------- Portail : dossiers publiés aux clients (soldes, commandes) ----------
+  const pub = backup.donnees.portal_clientdata || {};
+  let dossiersCompares = 0;
+  clients.forEach(c => {
+    const k = invoiceKey("e", c.email); if (!k) return;
+    const d = pub[k];
+    const mine = orders.filter(o => o.clientId === c.id);
+    const encours = mine.filter(o => o.status !== "cancelled").reduce((a, o) => a + due(o), 0);
+    // même définition que clientCreditAvail() de Gestion
+    const avoir = mine.filter(o => o.status !== "cancelled").reduce((a, o) => a + credit(o) - (o.payments || []).filter(p => p.method === "Avoir client").reduce((x, p) => x + n(p.amount), 0), 0);
+    if (!d) { if (mine.length) add("R20", "Portail", "moyenne", c.name, null, "aucun dossier publié au Portail pour ce client (" + mine.length + " commande(s))"); return; }
+    if (d.retired) return;
+    dossiersCompares++;
+    const acc = d.account || {};
+    if (typeof acc.encours === "number" && acc.encours !== encours) add("R20", "Portail", "élevée", c.name, acc.encours - encours, "encours affiché au client " + acc.encours + " ≠ encours réel " + encours);
+    if (typeof acc.avoir === "number" && acc.avoir !== Math.max(0, Math.round(avoir))) add("R20", "Portail", "élevée", c.name, acc.avoir - Math.max(0, Math.round(avoir)), "avoir affiché au client " + acc.avoir + " ≠ avoir réel " + Math.max(0, Math.round(avoir)));
+    const byNum = new Map(mine.map(o => [o.num, o]));
+    (d.orders || []).forEach(po => {
+      const o = byNum.get(po.num);
+      if (!o) { add("R20", "Portail", "élevée", c.name + " / " + po.num, null, "commande affichée au client mais absente de Gestion"); return; }
+      if (n(po.paid) !== paid(o)) add("R20", "Portail", n(po.paid) > paid(o) ? "critique" : "élevée", po.num, n(po.paid) - paid(o), "payé affiché au client " + n(po.paid) + " ≠ payé dans Gestion " + paid(o) + (n(po.paid) > paid(o) ? " — un versement a pu être effacé après publication" : ""));
+      if (po.due != null && n(po.due) !== due(o)) add("R20", "Portail", "élevée", po.num, n(po.due) - due(o), "reste dû affiché au client " + n(po.due) + " ≠ reste dû réel " + due(o));
+    });
+  });
+
+  // ---------- Comparaison avec une sauvegarde précédente ----------
+  let comparaison = null;
+  if (precedente) {
+    const P = Sv.etatGestion(precedente);
+    if (P) {
+      const archived = new Set(); try { JSON.parse(((backup.donnees.distrivia || {}).archive || {}).blob || "[]").forEach(o => archived.add(o.num)); } catch (e) {}
+      const nowOrders = new Map(orders.map(o => [String(o.id), o]));
+      let disparus = 0;
+      (P.etat.orders || []).forEach(o0 => {
+        const o1 = nowOrders.get(String(o0.id));
+        if (!o1) { if (!archived.has(o0.num)) add("R21", "Comparaison", "critique", o0.num, paid(o0), "commande présente dans la sauvegarde précédente, absente aujourd'hui et non archivée"); return; }
+        const ids = new Set((o1.payments || []).map(p => String(p.id)));
+        (o0.payments || []).forEach(p => { if (!ids.has(String(p.id))) { disparus++; add("R21", "Comparaison", "critique", o0.num, n(p.amount), "versement du " + (p.date || "?") + " (" + (p.method || "") + ") présent dans la sauvegarde précédente, disparu depuis"); } });
+        const ch = (o1.payments || []).filter(p => (o0.payments || []).some(q => String(q.id) === String(p.id) && n(q.amount) !== n(p.amount)));
+        ch.forEach(p => add("R21", "Comparaison", "critique", o0.num, null, "montant d'un versement modifié depuis la sauvegarde précédente"));
+      });
+      const mvIds = new Set(moves.map(m => String(m.id)));
+      (P.etat.stockMoves || []).forEach(m => { if (!mvIds.has(String(m.id))) add("R21", "Comparaison", "élevée", "mouvement " + m.id, n(m.qty), "mouvement de stock présent dans la sauvegarde précédente, disparu depuis"); });
+      comparaison = { precedente: precedente.date, empreinte: precedente.empreinte_globale, versements_disparus: disparus };
+    }
+  }
+
   // ---------- Portail : paiements déclarés ----------
   Object.entries(backup.donnees.portal_payproofs || {}).forEach(([id, x]) => {
     if (x.status !== "validated") return;
@@ -186,17 +243,26 @@ function analyser(backup) {
   const parCode = {}; F.forEach(f => { const k = f.code; parCode[k] = parCode[k] || { nombre: 0, montant: 0 }; parCode[k].nombre++; parCode[k].montant += Math.abs(f.montant || 0); });
   return { genere: new Date().toISOString(), source: { projet: backup.projet, date: backup.date, empreinte: backup.empreinte_globale, rev: G.rev },
            lecture_seule: true, totaux, par_code: parCode, constats: F,
-           limites: [
-             "Le journal Gestion ne garde que les 300 dernières lignes : des versements effacés plus anciens ne laissent aucune trace (R08 incomplet).",
-             "portal_clientdata et portal_track ne sont pas listables par les règles : les soldes publiés au Portail ne sont pas comparés dans cette version.",
-             "Les factures ont été retirées du produit le 15/12/2026 : seuls les anciens numéros sont contrôlés (doublons)."
-           ] };
+           portail: { dossiers_compares: dossiersCompares }, comparaison,
+           limites: LIMITES };
 }
+
+/* Limites de détection des versements effacés (avant la protection serveur). Sources, de la plus sûre à la plus faible. */
+const LIMITES = [
+  "Journal serveur erp_journal (R08) : complet, immuable, avec montant, auteur et révision — mais SEULEMENT depuis la mise en service de la fonction erpCommit. Aucun historique avant.",
+  "Comparaison de deux sauvegardes (R21) : retrouve tout versement présent dans la précédente et disparu dans la suivante. Ne voit pas un versement ajouté puis effacé entre deux sauvegardes : la fréquence des sauvegardes fixe la finesse.",
+  "Dossiers publiés au Portail (R20) : un « payé » affiché au client supérieur au payé réel signale un effacement postérieur à la publication. Ne voit rien si le Portail n'a pas été republié entre le versement et l'effacement, ni pour un client sans e-mail.",
+  "Sessions de caisse clôturées (R12) : les totaux figés à la clôture révèlent un versement effacé ou modifié dans une session déjà clôturée. Rien pour les sessions ouvertes, les versements hors session ou les moyens non comptés.",
+  "Journal d'audit serveur audit_log (R08) : ajout seul, mais écrit par l'application elle-même ; absent si l'appareil était hors connexion, et texte libre (montant lu dans le texte).",
+  "Journal Gestion (R08) : 300 dernières lignes seulement, et modifiable par tout le personnel avant les règles v3 : à considérer comme un indice, pas une preuve.",
+  "Factures : retirées du produit le 15/12/2026 ; seuls les anciens numéros sont contrôlés (doublons). portal_track n'est pas comparé (informations de suivi, sans montant)."
+];
 
 const LIB = { R00: "Intégrité du stockage", R01: "Numéros en double", R02: "Lignes invalides", R03: "Versements sur commandes annulées", R04: "Trop-perçus", R05: "Statut incohérent",
   R06: "Versements invalides", R07: "Doubles encaissements possibles", R08: "Versements effacés", R09: "Encaissements simultanés rejetés", R10: "Avoirs incohérents",
   R11: "Soldes et avoirs clients", R12: "Caisse modifiée après clôture", R13: "Écarts de comptage", R14: "Caisse ≠ rapports", R15: "Stock ≠ mouvements",
-  R16: "Sorties de stock anormales", R17: "Livraisons incohérentes", R18: "Paiements déclarés", R19: "Commandes web orphelines" };
+  R16: "Sorties de stock anormales", R17: "Livraisons incohérentes", R18: "Paiements déclarés", R19: "Commandes web orphelines",
+  R20: "Portail : soldes et montants affichés aux clients", R21: "Disparitions depuis la sauvegarde précédente" };
 
 function html(r) {
   const e = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -221,12 +287,14 @@ function csv(r) {
 
 module.exports = { analyser, html, csv, LIB };
 if (require.main === module) {
-  const [, , file, out = "."] = process.argv;
+  const args = process.argv.slice(2); const pi = args.indexOf("--precedente");
+  const precFile = pi >= 0 ? args.splice(pi, 2)[1] : null;
+  const [file, out = "."] = args;
   if (!file) { console.error("usage : node rapprochement.js sauvegarde.json [dossier]"); process.exit(2); }
   const backup = JSON.parse(fs.readFileSync(file, "utf8"));
   Sv.verifier(backup).then(v => {
     if (!v.ok) { console.error("Sauvegarde invalide : " + v.erreurs.slice(0, 5).join(" | ")); process.exit(1); }
-    const r = analyser(backup);
+    const r = analyser(backup, precFile ? JSON.parse(fs.readFileSync(precFile, "utf8")) : null);
     fs.mkdirSync(out, { recursive: true });
     fs.writeFileSync(path.join(out, "rapprochement.json"), JSON.stringify(r, null, 2));
     fs.writeFileSync(path.join(out, "rapprochement.csv"), csv(r));

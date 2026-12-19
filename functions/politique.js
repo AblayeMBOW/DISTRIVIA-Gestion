@@ -33,14 +33,15 @@
       options : { initial:bool } — retourne { violations:[{code, message}] } */
   function verifier(avant, apres, actor, options) {
     options = options || {};
-    const V = [];
+    const V = [], EV = [];                      // EV : opérations sensibles effectuées (journal serveur immuable)
+    const ev = (type, o) => { if (EV.length < 200) EV.push(Object.assign({ type }, o)); };
     const has = p => !!actor.admin || !!(actor.perms && actor.perms[p]);
     const any = ps => !!actor.admin || ps.some(p => actor.perms && actor.perms[p]);
     const deny = (code, message) => V.push({ code, message });
 
     if (options.initial) {
       if (!actor.admin) deny("initial", "Création ou migration de la base : réservée à un administrateur");
-      return { violations: V };
+      return { violations: V, evenements: [{ type: "creation_base" }] };
     }
     const A = avant.sections || {}, B = apres.sections || {};
     const sec = name => ({ old: mapOf(A[name]), neu: mapOf(B[name]), touched: (name in A) || (name in B) });
@@ -54,6 +55,7 @@
         if (!p) {
           if (!any(["orders_create", "orders_pay"])) deny("order_create", "Création de la commande " + num + " sans le droit « Créer des commandes »");
           if ((o.payments || []).length && !has("orders_pay")) deny("pay_add", "Versement sur " + num + " sans le droit « Encaisser »");
+          (o.payments || []).forEach(pay => ev("versement_ajoute", { commande: num, montant: n(pay.amount), moyen: pay.method || "", id: pay.id }));
           if (o.delivered && !(has("orders_deliver") || (o.channel === "comptoir" && has("orders_pay")))) deny("deliver", "Commande " + num + " créée livrée sans le droit « Livrer »");
           if (o.status === "cancelled" && (o.payments || []).length) deny("pay_cancelled", "Versement sur la commande annulée " + num);
           checkPayments(o, [], num);
@@ -66,16 +68,20 @@
           if (!was) {
             if (!has("orders_pay")) deny("pay_add", "Versement de " + n(pay.amount) + " F sur " + num + " sans le droit « Encaisser »");
             if (o.status === "cancelled" || p.status === "cancelled") deny("pay_cancelled", "Versement ajouté sur la commande annulée " + num);
-          } else if (!same(was, pay) && !actor.admin) deny("pay_change", "Versement modifié sur " + num + " : réservé à un administrateur");
+            ev("versement_ajoute", { commande: num, montant: n(pay.amount), moyen: pay.method || "", id: pay.id });
+          } else if (!same(was, pay)) { if (!actor.admin) deny("pay_change", "Versement modifié sur " + num + " : réservé à un administrateur");
+            ev("versement_modifie", { commande: num, avant: n(was.amount), apres: n(pay.amount), id: pay.id }); }
         }
-        for (const [pk, pay] of pOld) if (!pNew.has(pk) && !(actor.admin || has("payments_cancel")))
-          deny("pay_remove", "Suppression d'un versement de " + n(pay.amount) + " F sur " + num + " : droit spécifique requis");
+        for (const [pk, pay] of pOld) if (!pNew.has(pk)) {
+          if (!(actor.admin || has("payments_cancel"))) deny("pay_remove", "Suppression d'un versement de " + n(pay.amount) + " F sur " + num + " : droit spécifique requis");
+          ev("versement_retire", { commande: num, montant: n(pay.amount), moyen: pay.method || "", date: pay.date || "", id: pay.id });
+        }
         checkPayments(o, [...pOld.keys()], num);
         // annulation / réouverture
-        if (o.status === "cancelled" && p.status !== "cancelled" && !has("orders_cancel")) deny("cancel", "Annulation de " + num + " sans le droit « Annuler »");
+        if (o.status === "cancelled" && p.status !== "cancelled") { if (!has("orders_cancel")) deny("cancel", "Annulation de " + num + " sans le droit « Annuler »"); ev("commande_annulee", { commande: num }); }
         if (p.status === "cancelled" && o.status !== "cancelled" && !actor.admin) deny("reopen", "Réouverture de la commande annulée " + num + " : administrateur");
         // livraison
-        if (!p.delivered && o.delivered && !has("orders_deliver")) deny("deliver", "Livraison de " + num + " sans le droit « Livrer »");
+        if (!p.delivered && o.delivered) { if (!has("orders_deliver")) deny("deliver", "Livraison de " + num + " sans le droit « Livrer »"); ev("commande_livree", { commande: num }); }
         if (p.delivered && !o.delivered && !(actor.admin || (o.status === "cancelled" && has("orders_cancel")))) deny("undeliver", "Livraison de " + num + " annulée hors annulation de commande");
         // contenu et montants
         if (ORDER_EDIT.some(f => !same(p[f], o[f])) && !has("orders_edit")) deny("order_edit", "Modification de " + num + " sans le droit « Modifier les commandes »");
@@ -83,7 +89,7 @@
         for (const [rk] of rNew) if (!rOld.has(rk) && !has("orders_edit")) deny("return_add", "Retour / avoir sur " + num + " sans le droit « Modifier les commandes »");
         for (const [rk, r] of rOld) if (!rNew.has(rk) || !same(r, rNew.get(rk))) { if (!actor.admin) deny("return_change", "Retour / avoir de " + num + " modifié ou supprimé : administrateur"); }
       }
-      for (const [k, p] of O.old) if (!O.neu.has(k) && !actor.admin) deny("order_remove", "Suppression de la commande " + (p.num || k) + " : administrateur (archivage)");
+      for (const [k, p] of O.old) if (!O.neu.has(k)) { if (!actor.admin) deny("order_remove", "Suppression de la commande " + (p.num || k) + " : administrateur (archivage)"); ev("commande_retiree", { commande: p.num || k, versements: (p.payments || []).reduce((a, x) => a + n(x.amount), 0) }); }
     }
     function checkPayments(o, oldKeys, num) {
       (o.payments || []).forEach(pay => {
@@ -180,7 +186,7 @@
       const so = isObj(co.settings) ? co.settings : {}, sn = isObj(cn.settings) ? cn.settings : {};
       SETTINGS_SENSITIVE.forEach(f => { if (!same(so[f], sn[f]) && !actor.admin) deny("settings", "Paramètre « " + f + " » modifié : administrateur"); });
     }
-    return { violations: V };
+    return { violations: V, evenements: EV };
   }
 
   const api = { verifier, stable, STOCK_PERMS, USER_SENSITIVE, SETTINGS_SENSITIVE };

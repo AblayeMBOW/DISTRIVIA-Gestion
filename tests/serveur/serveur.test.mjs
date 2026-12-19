@@ -80,6 +80,12 @@ test("accord : le caissier encaisse ; révision +1 fixée par le serveur ; journ
   const r = await save(ctx("caissier"), st => order(st).payments.push(pay(302, 2000)));
   assert.equal(r.rev, 8); assert.equal(load().rev, 8);
   assert.equal(DB.get("erp_journal/0000000008").uid, "caissier");
+  assert.deepEqual(DB.get("erp_journal/0000000008").evenements.map(e => [e.type, e.montant]), [["versement_ajoute", 2000]]);
+});
+test("journal serveur : un retrait de versement par l'administrateur est tracé avec son montant", async () => {
+  const r = await save(ctx("admin1"), st => { order(st).payments = []; });
+  const e = DB.get("erp_journal/" + String(r.rev).padStart(10, "0")).evenements;
+  assert.deepEqual(e.map(x => [x.type, x.commande, x.montant]), [["versement_retire", "CMD-0001", 1000]]);
 });
 test("accord : le vendeur crée une commande ; le livreur livre avec la sortie de stock", async () => {
   await save(ctx("vendeur"), st => st.orders.push({ id: 310, num: "CMD-0002", clientId: 200, lines: [{ productId: 100, qty: 2, price: 1000 }], status: "pending", delivered: false, payments: [] }));
