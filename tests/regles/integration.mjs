@@ -44,7 +44,8 @@ const INIT = `(() => { let fb; Object.defineProperty(window, "firebase", { confi
   if (v && v.initializeApp && !v.__emu) { v.__emu = true; const orig = v.initializeApp.bind(v);
     v.initializeApp = function(opts, name){ const app = orig(Object.assign({}, opts, { projectId: "demo-distrivia" }), name);
       try { app.auth().useEmulator("http://127.0.0.1:9099", { disableWarnings: true }); } catch(e) {}
-      try { app.firestore().useEmulator("127.0.0.1", 8085); } catch(e) {}
+      // instance secondaire (création des accès du personnel) : l'application n'y utilise que l'authentification
+      if (!name || name === "[DEFAULT]") { try { app.firestore().useEmulator("127.0.0.1", 8085); } catch(e) {} }
       return app; }; } } }); })();`;
 const blocked = [];
 const browser = await chromium.launch();
@@ -81,7 +82,7 @@ try {
   const s1 = await saveOk(A); const m1 = await serverMeta(A);
   chk("Enregistrement normal du propriétaire accepté (révision +1)", s1.ok && m1.rev === m0.rev + 1, JSON.stringify([s1, m1]));
   // diagnostic : création directe d'un accès par la fonction de Gestion, erreur exacte remontée
-  const diag = await A.evaluate(async () => { try { const e = await provisionStaff({ id: 9999, login: "diag", name: "Diag", role: "staff", perms: {} }, "diag12345"); return "ok " + e; } catch (e) { return "ERREUR " + (e && (e.code || e.message) || e); } });
+  const diag = await A.evaluate(async () => { const lim = new Promise(r => setTimeout(() => r("ERREUR délai dépassé (20 s)"), 20000)); try { return await Promise.race([lim, (async () => "ok " + await provisionStaff({ id: 9999, login: "diag", name: "Diag", role: "staff", perms: {} }, "diag12345"))()]); } catch (e) { return "ERREUR " + (e && (e.code || e.message) || e); } });
   console.log("     diagnostic provisionStaff :", diag);
   // 3. création d'un employé (instance Firebase secondaire, fiche staff écrite par l'administrateur)
   await A.evaluate(() => { tab = "users"; render(); }); await A.waitForTimeout(400);
