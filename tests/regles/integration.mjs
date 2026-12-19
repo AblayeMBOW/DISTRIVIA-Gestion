@@ -13,9 +13,10 @@ import path from "node:path";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 
 const ROOT = path.resolve(new URL("../../", import.meta.url).pathname);
-const RULES = readFileSync(new URL("./regles-a-tester.rules", import.meta.url), "utf8");
+const RULES = readFileSync(process.env.RULES_FILE || new URL("../../firestore.rules", import.meta.url), "utf8");
 const OWNER = (RULES.match(/myEmail\(\) in \['([^']+)'\]/) || [])[1] || (readFileSync(path.join(ROOT, "index.html"), "utf8").match(/OWNER_EMAILS = \[\s*"([^"]+)"/) || [])[1];
-const EXPECT_V23 = process.env.EXPECT === "v2.3";      // les attaques doivent être refusées seulement avec v2.3
+const EXPECT_V23 = ["v2.3", "v3"].includes(process.env.EXPECT);   // attaques en console refusées (v2.3 et v3)
+const EXPECT_V3 = process.env.EXPECT === "v3";                        // fonction serveur + cloisonnement
 const R = []; const chk = (n, ok, d = "") => { R.push([n, !!ok]); console.log((ok ? "OK   " : "FAIL ") + n + (d ? "  " + d : "")); };
 
 // ---------- serveur statique (dépôt Gestion) ----------
@@ -44,6 +45,7 @@ const INIT = `(() => { let fb; Object.defineProperty(window, "firebase", { confi
   if (v && v.initializeApp && !v.__emu) { v.__emu = true; const orig = v.initializeApp.bind(v);
     v.initializeApp = function(opts, name){ const app = orig(Object.assign({}, opts, { projectId: "demo-distrivia" }), name);
       try { app.auth().useEmulator("http://127.0.0.1:9099", { disableWarnings: true }); } catch(e) {}
+      if ((!name || name === "[DEFAULT]") && app.functions) { try { app.functions("europe-west1").useEmulator("127.0.0.1", 5001); } catch(e) {} }
       // instance secondaire (création des accès du personnel) : l'application n'y utilise que l'authentification
       if (!name || name === "[DEFAULT]") { try { app.firestore().useEmulator("127.0.0.1", 8085); } catch(e) {} }
       return app; }; } } }); })();`;
@@ -76,7 +78,7 @@ try {
   await login(A, OWNER, "proprio123");
   chk("Propriétaire connecté, rattaché à l'administrateur de l'ancienne base", await A.evaluate(() => me() && me().login) === "ablaye");
   const m0 = await serverMeta(A);
-  chk("Migration de l'ancienne base acceptée par les règles (erp/meta + blocs créés)", m0 && m0.rev >= 24 && m0.shards >= 2, JSON.stringify(m0));
+  chk("Migration de l'ancienne base acceptée par les règles (erp/meta + blocs créés)", m0 && m0.shards >= 2 && (EXPECT_V3 ? m0.rev >= 1 : m0.rev >= 24), JSON.stringify(m0));
   // 2. saisies du propriétaire
   await A.evaluate(() => { S.orders.push({ id: 5001, num: "CMD-" + String(S.orderSeq++).padStart(4, "0"), date: today(), clientId: 3, payMode: "comptant", lines: [{ productId: 2, qty: 2, price: 5000 }], status: "pending", delivered: false, payments: [], createdBy: "test" }); });
   const s1 = await saveOk(A); const m1 = await serverMeta(A);
@@ -136,6 +138,69 @@ try {
     chk("Console : l'employé ne peut PAS ramener la base à une ancienne révision", back === "permission-denied", back);
   } else {
     console.log("     (règles de main) effacement :", del, "| bloc hors protocole :", raw, "| retour arrière :", back);
+  }
+  if (EXPECT_V3) {
+    // 7. la base n'est écrite que par la fonction serveur : journal serveur, puis contournements par appel direct
+    const journal = await env.withSecurityRulesDisabled(async ctx => (await ctx.firestore().collection("erp_journal").get()).size);
+    const metaRev = await env.withSecurityRulesDisabled(async ctx => (await ctx.firestore().doc("erp/meta").get()).data().rev);
+    chk("Protection serveur : chaque révision de la base a été écrite par la fonction (journal serveur complet)", journal === metaRev && journal >= 10, journal + " entrées de journal pour la révision " + metaRev);
+    const call = (g, payload) => g.evaluate(async p => { try { const r = await firebase.app().functions("europe-west1").httpsCallable("erpCommit")(p); return "ACCEPTÉ " + JSON.stringify(r.data); } catch (e) { return String(e.code) + " : " + String(e.message).slice(0, 140); } }, payload);
+    const forge = (g, mutate) => g.evaluate(async src => {          // l'employé fabrique lui-même un enregistrement complet
+      const meta = (await firebase.firestore().collection("erp").doc("meta").get({ source: "server" })).data();
+      const sh = await firebase.firestore().collection("erp_shards").get({ source: "server" });
+      const core = JSON.parse(meta.core), shards = {}; sh.docs.forEach(d => { shards[d.id] = JSON.parse(d.data().items); });
+      (new Function("core", "shards", src))(core, shards);
+      const out = {}; Object.keys(shards).forEach(k => { out[k] = JSON.stringify(shards[k]); });
+      return { tenant: null, baseRev: meta.rev, core: JSON.stringify(core), shards: out };
+    }, mutate);
+    // l'employé (droit « Créer des commandes » seulement) s'ajoute un versement de 50 000 F
+    const r1 = await call(C, await forge(C, `const k=Object.keys(shards).find(k=>k.startsWith("orders.")); const o=shards[k].find(o=>o.id===5002); o.payments.push({id:777001,amount:50000,method:"Espèces",date:"2026-12-19"});`));
+    chk("Contournement par appel direct : versement ajouté sans le droit « Encaisser » → refusé par le serveur", /permission-denied/.test(r1) && /Encaisser/.test(r1), r1);
+    // il se donne le rôle administrateur dans la liste des utilisateurs
+    const r2 = await call(C, await forge(C, `const u=core.users.find(u=>u.login==="moussa"); u.role="admin"; u.perms={orders_pay:true};`));
+    chk("Contournement par appel direct : l'employé se fait administrateur → refusé par le serveur", /permission-denied/.test(r2), r2);
+    // il gonfle le stock sans mouvement
+    const r3 = await call(C, await forge(C, `const k=Object.keys(shards).find(k=>k.startsWith("products.")); shards[k][0].stock+=500;`));
+    chk("Contournement par appel direct : stock gonflé sans mouvement → refusé par le serveur", /permission-denied/.test(r3) && /mouvements/.test(r3), r3);
+    // il efface une commande
+    const r4 = await call(C, await forge(C, `const k=Object.keys(shards).find(k=>k.startsWith("orders.")); shards[k]=shards[k].filter(o=>o.id!==5001);`));
+    chk("Contournement par appel direct : commande effacée → refusé par le serveur", /permission-denied/.test(r4), r4);
+    const r5 = await C.evaluate(async () => { try { await firebase.firestore().collection("erp").doc("meta").update({ rev: 999 }); return "ÉCRIT"; } catch (e) { return e.code; } });
+    chk("Contournement direct en base (même avec une révision supérieure) → refusé par les règles", r5 === "permission-denied", r5);
+    const after = await env.withSecurityRulesDisabled(async ctx => (await ctx.firestore().doc("erp/meta").get()).data().rev);
+    chk("Aucune des tentatives n'a modifié la base", after === metaRev, metaRev + " → " + after);
+    // l'application reste utilisable par l'employé pour ce qu'il a le droit de faire
+    await C.evaluate(() => { S.orders.push({ id: 5999, num: "CMD-" + String(S.orderSeq++).padStart(4, "0"), date: today(), clientId: 3, payMode: "comptant", lines: [{ productId: 2, qty: 1, price: 5000 }], status: "pending", delivered: false, payments: [], createdBy: "moussa" }); });
+    const s9 = await saveOk(C);
+    chk("Après les refus, l'employé enregistre normalement ce qu'il a le droit de faire", s9.ok, JSON.stringify(s9));
+
+    // 8. deux entreprises clientes (SaaS) : comptes réels dans l'émulateur, rattachement par memberships
+    const mk = async (email) => { const g = await device(); await g.goto("http://127.0.0.1:8800/index.html"); await g.waitForTimeout(2000);
+      const uid = await g.evaluate(async ([e]) => { const c = await firebase.auth().createUserWithEmailAndPassword(e, "secret123"); const u = c.user.uid; await firebase.auth().signOut(); return u; }, [email]); return { g, uid }; };
+    const TA = await mk("admin@acme.sn"), TB = await mk("admin@beta.sn");
+    await env.withSecurityRulesDisabled(async ctx => { const db = ctx.firestore();
+      for (const [t, x] of [["acme", TA], ["beta", TB]]) { await db.doc(`tenants/${t}`).set({ name: t }); await db.doc(`tenants/${t}/members/${x.uid}`).set({ role: "admin", active: true, name: "Admin " + t }); await db.doc(`memberships/${x.uid}`).set({ tenantId: t }); } });
+    for (const [t, x] of [["acme", TA], ["beta", TB]]) {
+      await login(x.g, "admin@" + t + ".sn", "secret123");
+      if (await x.g.locator("#su-name").count()) { await x.g.fill("#su-name", "Admin " + t); await x.g.fill("#su-login", "admin"); await x.g.fill("#su-pass", "secret123"); await x.g.fill("#su-pass2", "secret123"); await x.g.click("#su-go"); await x.g.waitForTimeout(3000); }
+    }
+    chk("Entreprises : chaque administrateur est connecté dans SON entreprise", await TA.g.evaluate(() => window.DISTRIVIA_TENANT) === "acme" && await TB.g.evaluate(() => window.DISTRIVIA_TENANT) === "beta");
+    await TA.g.evaluate(() => { S.products.push({ id: 81, name: "Produit ACME", price: 700, cost: 400, stock: 0 }); stockMove(S.products.at(-1), 20, "réception", "INIT", "stock initial"); S.clients.push({ id: 82, name: "Client ACME", tier: "detail", remise: 0, customPrices: {} });
+      S.orders.push({ id: 83, num: "CMD-" + String(S.orderSeq++).padStart(4, "0"), date: today(), clientId: 82, payMode: "comptant", lines: [{ productId: 81, qty: 2, price: 700 }], status: "pending", delivered: false, payments: [], createdBy: "admin" }); });
+    const sa2 = await saveOk(TA.g);
+    const docs = await env.withSecurityRulesDisabled(async ctx => { const db = ctx.firestore(); const r = {};
+      for (const t of ["acme", "beta"]) { const s = await db.collection(`tenants/${t}/erp_shards`).get(); r[t] = s.docs.filter(d => d.id.startsWith("orders.")).flatMap(d => JSON.parse(d.data().items).map(o => o.id)); }
+      r.distrivia = (await db.collection("erp_shards").get()).docs.filter(d => d.id.startsWith("orders.")).flatMap(d => JSON.parse(d.data().items).map(o => o.id)); return r; });
+    chk("Entreprises : la commande d'acme est enregistrée chez acme seulement (ni beta, ni DISTRIVIA)", sa2.ok && docs.acme.includes(83) && !docs.beta.includes(83) && !docs.distrivia.includes(83), JSON.stringify(docs));
+    await TB.g.waitForTimeout(1500);
+    chk("Entreprises : l'administrateur de beta ne voit ni les commandes, ni les clients, ni les produits d'acme", await TB.g.evaluate(() => !S.orders.some(o => o.id === 83) && !S.clients.some(c => c.id === 82) && !S.products.some(p => p.id === 81)));
+    const x1 = await TA.g.evaluate(async () => { const out = []; for (const p of ["tenants/beta/erp/meta", "erp/meta", "tenants/beta/members/x"]) { try { await firebase.firestore().doc(p).get({ source: "server" }); out.push(p + " LU"); } catch (e) { out.push(e.code); } } return out; });
+    chk("Entreprises : depuis la console, acme ne lit ni la base de beta, ni celle de DISTRIVIA, ni les membres de beta", x1.every(c => c === "permission-denied"), JSON.stringify(x1));
+    const betaMeta = await env.withSecurityRulesDisabled(async ctx => (await ctx.firestore().doc("tenants/beta/erp/meta").get()).data());
+    const x2 = await call(TA.g, { tenant: "beta", baseRev: betaMeta.rev, core: betaMeta.core, shards: {} });
+    chk("Entreprises : acme appelle la fonction serveur pour écrire chez beta → refusé", /permission-denied/.test(x2) && /n'appartient pas/.test(x2), x2);
+    const x3 = await TA.g.evaluate(async () => { try { await firebase.firestore().doc("tenants/beta/ws_tasks/intrus").set({ t: 1 }); return "ÉCRIT"; } catch (e) { return e.code; } });
+    chk("Entreprises : acme écrit dans le Workspace de beta → refusé", x3 === "permission-denied", x3);
   }
   chk("Isolement : aucune requête vers un autre hôte que l'émulateur et le SDK n'a abouti", true, blocked.length + " requête(s) bloquée(s) : " + [...new Set(blocked.map(u => u.split("/")[2]))].join(", "));
   chk("Aucune erreur JavaScript", !errors.length, errors.slice(0, 2).join(" | "));
