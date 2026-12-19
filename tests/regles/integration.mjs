@@ -99,14 +99,24 @@ try {
   await C.evaluate(() => { S.orders.push({ id: 5002, num: "CMD-" + String(S.orderSeq++).padStart(4, "0"), date: today(), clientId: 3, payMode: "comptant", lines: [{ productId: 2, qty: 1, price: 5000 }], status: "pending", delivered: false, payments: [], createdBy: "moussa" }); });
   const s2 = await saveOk(C);
   chk("Enregistrement normal de l'employé accepté", s2.ok, JSON.stringify(s2));
-  // 5. enregistrements SIMULTANÉS sur les deux postes (chemin de fusion : relecture + blocs touchés)
-  await A.waitForTimeout(2500);
-  await A.evaluate(() => { S.orders.push({ id: 5003, num: "CMD-" + String(S.orderSeq++).padStart(4, "0"), date: today(), clientId: 3, payMode: "comptant", lines: [{ productId: 2, qty: 3, price: 5000 }], status: "pending", delivered: false, payments: [], createdBy: "A" }); });
-  await C.evaluate(() => { S.orders.push({ id: 5004, num: "CMD-" + String(S.orderSeq++).padStart(4, "0"), date: today(), clientId: 3, payMode: "comptant", lines: [{ productId: 2, qty: 4, price: 5000 }], status: "pending", delivered: false, payments: [], createdBy: "C" }); });
-  const [sa, sc] = await Promise.all([saveOk(A), saveOk(C)]);
-  await A.waitForTimeout(3000);
+  // 5. enregistrements SIMULTANÉS sur les deux postes, 5 manches (chemin de fusion : relecture + blocs touchés)
+  const rounds = []; let nextId = 5003;
+  for (let k = 0; k < 5; k++) {
+    await A.waitForTimeout(2500);
+    const ia = nextId++, ic = nextId++;
+    const mark = consoleLog.length;
+    await A.evaluate(id => { S.orders.push({ id, num: "CMD-" + String(S.orderSeq++).padStart(4, "0"), date: today(), clientId: 3, payMode: "comptant", lines: [{ productId: 2, qty: 3, price: 5000 }], status: "pending", delivered: false, payments: [], createdBy: "A" }); }, ia);
+    await C.evaluate(id => { S.orders.push({ id, num: "CMD-" + String(S.orderSeq++).padStart(4, "0"), date: today(), clientId: 3, payMode: "comptant", lines: [{ productId: 2, qty: 4, price: 5000 }], status: "pending", delivered: false, payments: [], createdBy: "C" }); }, ic);
+    const [sa, sc] = await Promise.all([saveOk(A), saveOk(C)]);
+    const codes = consoleLog.slice(mark).filter(l => /save:|permission|denied|FirebaseError/i.test(l)).map(l => l.slice(0, 160));
+    rounds.push({ manche: k + 1, A: sa.ok, C: sc.ok, erreurs: codes, ids: [ia, ic] });
+  }
+  await A.waitForTimeout(8000);   // laisse jouer les nouvelles tentatives automatiques éventuelles
   const ids = await A.evaluate(async () => { const s = await firebase.firestore().collection("erp_shards").get({ source: "server" }); const o = []; s.docs.forEach(d => { if (d.id.startsWith("orders.")) JSON.parse(d.data().items).forEach(x => o.push(x.id)); }); return o.sort(); });
-  chk("Enregistrements simultanés sur deux postes acceptés et fusionnés (4 commandes sur le serveur)", sa.ok && sc.ok && [5001, 5002, 5003, 5004].every(i => ids.includes(i)), JSON.stringify([sa.ok, sc.ok, ids]));
+  rounds.forEach(r => console.log("     manche " + r.manche + " : poste A " + (r.A ? "enregistré" : "REFUSÉ") + ", poste B " + (r.C ? "enregistré" : "REFUSÉ") + (r.erreurs.length ? " — " + r.erreurs.join(" | ") : "")));
+  const all = rounds.flatMap(r => r.ids);
+  chk("Enregistrements simultanés : toutes les commandes des deux postes sont sur le serveur après les tentatives automatiques", all.every(i => ids.includes(i)) && ids.includes(5001) && ids.includes(5002), "manquantes : " + JSON.stringify(all.filter(i => !ids.includes(i))));
+  chk("Enregistrements simultanés : aucun refus au premier essai (5 manches)", rounds.every(r => r.A && r.C), rounds.filter(r => !(r.A && r.C)).length + " manche(s) avec un refus");
   // 6. tentatives directes de l'employé depuis la console du navigateur
   const del = await C.evaluate(async () => { try { await firebase.firestore().collection("erp").doc("meta").delete(); return "ÉCRIT"; } catch (e) { return e.code; } });
   const raw = await C.evaluate(async () => { try { await firebase.firestore().collection("erp_shards").doc("orders.100").set({ items: "[]", rev: 1, updated: 1 }); return "ÉCRIT"; } catch (e) { return e.code; } });
