@@ -11,7 +11,7 @@ async def main():
         await g.fill("#su-name","Admin"); await g.fill("#su-login","admin"); await g.fill("#su-pass","test1234"); await g.fill("#su-pass2","test1234"); await g.click("#su-go"); await g.wait_for_timeout(1200)
         await g.evaluate("""async()=>{
           const D=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
-          const P=(name,stock,alert,price,cost)=>{ const p={id:nid(),name,family:'R',price,cost,stock,alert}; S.products.push(p); return p; };
+          const P=(name,stock,alert,price,cost)=>{ const p={id:nid(),name,family:'R',price,cost,stock:0,alert}; S.products.push(p); if(stock) stockMove(p, stock, 'réception', 'JEU-TEST', 'stock initial du jeu de test'); return p; };
           const a=P('Gobelet',0,5,5000,3000), b=P('Gants',3,5,12000,8000), c=P('Kraft',10,0,4000,2500), d=P('Nappes',15,5,3000,2000);
           const C=name=>{ const c={id:nid(),matricule:nextMatricule(),name,tier:'detail',remise:0,customPrices:{}}; S.clients.push(c); return c; };
           const t=C('Teranga'), m=C('Modou'), r=C('Régulier');

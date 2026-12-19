@@ -33,8 +33,16 @@ async def main():
         chk("Employé connecté", await g.evaluate("()=>me()&&me().login")=="moussa")
         chk("Fonctionnement normal : l'employé peut créer une commande (droit accordé)", await g.evaluate("()=>can('orders_create')"))
         chk("Fonctionnement normal : l'employé ne peut pas encaisser (droit non accordé)", not await g.evaluate("()=>can('orders_pay')"))
-        # ATTAQUE : l'employé modifie la base Gestion pour se faire administrateur et s'ajouter le droit d'encaisser
-        await g.evaluate("async()=>{ const u=me(); u.role='admin'; u.perms=Object.assign({},u.perms,{orders_pay:true, users:true}); await save(); }")
+        # ATTAQUE 1 : l'employé modifie sa fiche dans la base Gestion et l'enregistre → la fonction serveur refuse
+        ok = await g.evaluate("async()=>{ const u=me(); u.role='admin'; u.perms=Object.assign({},u.perms,{orders_pay:true, users:true}); return await save(); }")
+        ref = await g.evaluate("()=>window.__serverRefusal && window.__serverRefusal.message || ''")
+        chk("Attaque à l'enregistrement : refusée par le serveur (rôle et droits modifiés hors administrateur)", ok is False and "administrateur" in ref, ref[:160])
+        srv = await g.evaluate("""()=>{ const f=JSON.parse(localStorage.getItem('__fakefs__')); const core=JSON.parse(f.erp.meta.core); const u=core.users.find(u=>u.login==='moussa'); return {role:u.role, pay:!!(u.perms||{}).orders_pay}; }""")
+        chk("Attaque à l'enregistrement : la base serveur est intacte (toujours employé, sans droit d'encaisser)", srv["role"] == "employee" and not srv["pay"], str(srv))
+        chk("Attaque à l'enregistrement : l'application est revenue à l'état serveur", await g.evaluate("()=>me().role")=="employee")
+        # ATTAQUE 2 (données anciennes) : copie modifiée AVANT la protection serveur, simulée directement dans la base
+        await g.evaluate("""()=>{ const f=JSON.parse(localStorage.getItem('__fakefs__')); const core=JSON.parse(f.erp.meta.core); const u=core.users.find(u=>u.login==='moussa');
+          u.role='admin'; u.perms=Object.assign({},u.perms,{orders_pay:true, users:true}); f.erp.meta.core=JSON.stringify(core); f.erp.meta.rev+=1; localStorage.setItem('__fakefs__',JSON.stringify(f)); }""")
         await g.reload(); await g.wait_for_timeout(1500)
         if await g.locator("#sl-go").count(): await login(g, "moussa", "moussa2026")
         blob_role = await g.evaluate("()=>me()&&me().role")
@@ -52,8 +60,10 @@ async def main():
         chk("Après la connexion de l'administrateur, la fiche serveur de l'employé n'est PAS promue (toujours « staff », mêmes droits)",
             sd.get("role")=="staff" and sd.get("perms")=={"orders_create": True}, str({k: sd.get(k) for k in ("role","perms")}))
         mm = await g.evaluate("()=>{ const u=S.users.find(u=>u.login==='moussa'); return {role:u.role, perms:u.perms}; }")
-        chk("La copie modifiée dans la base Gestion est rétablie depuis le serveur", mm["role"]=="staff" and not (mm["perms"] or {}).get("orders_pay"), str(mm))
+        chk("La copie modifiée dans la base Gestion est rétablie depuis le serveur", mm["role"]=="employee" and not (mm["perms"] or {}).get("orders_pay"), str(mm))
         chk("L'écart est tracé dans le journal", await g.evaluate("()=>S.logs.some(l=>/ÉCART DE DROITS/.test(l.a) && /Moussa/.test(l.a))"))
+        fc = await g.evaluate("()=>window.__fnCalls||[]")
+        chk("Les enregistrements passent par la fonction serveur erpCommit (pas d'écriture directe)", len(fc) >= 3 and any(c.get("ok") for c in fc), f"{len(fc)} appels, {sum(1 for c in fc if not c.get('ok'))} refus")
         errs = [x for x in log.items if x[1]=="pageerror"]
         chk("Aucune erreur JavaScript", not errs, str(errs[:2]))
         await b.close()

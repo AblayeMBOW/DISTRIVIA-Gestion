@@ -74,3 +74,13 @@ def _owner():
     m = re.search(r'const OWNER_EMAILS = \[\s*"([^"]+)"', src)
     return m.group(1) if m else "proprietaire@exemple.sn"
 OWNER = _owner()
+
+
+async def until(fn, timeout=15000, step=250):
+    """Attend qu'une condition soit vraie (au plus `timeout` ms) au lieu d'un délai fixe.
+    Renvoie la dernière valeur obtenue : le test vérifie ensuite cette valeur, il n'est jamais assoupli."""
+    import time as _t
+    t0 = _t.time(); v = await fn()
+    while not v and (_t.time() - t0) * 1000 < timeout:
+        await asyncio.sleep(step / 1000); v = await fn()
+    return v

@@ -18,13 +18,22 @@ async def main():
             if order=="12": await g.evaluate("()=>save()"); await g.wait_for_timeout(gap); await g2.evaluate("()=>save()")
             elif order=="21": await g2.evaluate("()=>save()"); await g.wait_for_timeout(gap); await g.evaluate("()=>save()")
             else: await asyncio.gather(g.evaluate("()=>save()"), g2.evaluate("()=>save()"))
-            await g.wait_for_timeout(1200)
-            fs = await g.evaluate(FS)
-            allo = [o for k,v in fs["erp_shards"].items() if k.startswith("orders.") for o in json.loads(v["items"])]
+            want_n = 2*(i+1)
+            async def server_orders():
+                fs = await g.evaluate(FS)
+                return [o for k,v in fs["erp_shards"].items() if k.startswith("orders.") for o in json.loads(v["items"])]
+            async def ready():                          # attente bornée (15 s) que les deux postes aient enregistré
+                return len([o for o in await server_orders() if o.get("note")]) >= want_n
+            await until(ready)
+            allo = await server_orders()
             tags = sorted(o.get("note") for o in allo)
             nums = [o["num"] for o in allo]; ids=[o["id"] for o in allo]
             want = sorted([f"A{j}" for j in range(i+1)]+[f"B{j}" for j in range(i+1)])
             ok = tags==want and len(set(nums))==len(nums) and len(set(ids))==len(ids)
+            async def converged():                      # les deux postes rattrapent le serveur (temps réel)
+                a = sorted(o.get("note") for o in await g.evaluate("()=>S.orders")); c = sorted(o.get("note") for o in await g2.evaluate("()=>S.orders"))
+                return a == want and c == want
+            await until(converged)
             s1 = sorted(o.get("note") for o in await g.evaluate("()=>S.orders")); s2 = sorted(o.get("note") for o in await g2.evaluate("()=>S.orders"))
             conv = s1==want and s2==want
             if not ok or not conv: fails+=1

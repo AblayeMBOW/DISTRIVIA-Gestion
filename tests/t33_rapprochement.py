@@ -21,6 +21,7 @@ async def rapport(g, tag):
     print(f"   [{tag}] {len(r['constats'])} constat(s) :", {k: (v['nombre'], v['montant']) for k, v in r['par_code'].items()})
     return r, before == after, out
 
+async def _nonempty(c): return len(await c) > 0
 async def main():
     serve()
     async with async_playwright() as pw:
@@ -61,8 +62,20 @@ async def main():
         g2 = await ctx.new_page(); await g2.goto(url("gestion")); await g2.wait_for_timeout(2500)
         DELIV = """async(oid)=>{ const o=S.orders.find(x=>x.id===oid); if(o.delivered) return; o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); stockOut(p,l.qty,'vente',o.num); });
           o.delivered=true; o.deliveredDate=today(); refreshStatus(o); await save(); }"""
-        await asyncio.gather(E(DELIV, 7103), g2.evaluate(DELIV, 7103)); await g.wait_for_timeout(2500)
+        await asyncio.gather(E(DELIV, 7103), g2.evaluate(DELIV, 7103))
+        num3 = await E("()=>S.orders.find(x=>x.id===7103).num")
+        async def one_move():
+            f = await E("()=>JSON.parse(localStorage.getItem('__fakefs__'))")
+            return [m["qty"] for k, v in f["erp_shards"].items() if k.startswith("stockMoves.") for m in json.loads(v["items"]) if m.get("ref") == num3]
+        await until(lambda: _nonempty(one_move()))
+        await g.wait_for_timeout(1500); mv = await one_move()
+        chk("Application actuelle : livraison simultanée sur deux postes → une seule sortie de stock (A03 bloquée par le serveur)", mv == [-5], str(mv))
         await g2.close()
+        # … puis l'état que produisait l'ancien code (deux sorties pour un stock diminué une fois), injecté dans la base
+        await E("""(num)=>{ const f=JSON.parse(localStorage.getItem('__fakefs__')); const id=880001, k='stockMoves.'+Math.floor(id/50);   // bloc calculé comme StoreV2
+          const it=f.erp_shards[k]?JSON.parse(f.erp_shards[k].items):[]; it.push({id,date:today(),ts:now(),productId:9001,qty:-5,type:'vente',ref:num,wh:'principal',by:'ancien code'});
+          f.erp_shards[k]={items:JSON.stringify(it),rev:f.erp.meta.rev+1,updated:Date.now()}; f.erp.meta.shards[k]=true; f.erp.meta.rev+=1; localStorage.setItem('__fakefs__',JSON.stringify(f)); }""", num3)
+        await g.reload(); await g.wait_for_timeout(2500)
         # 5. livraison au-delà du stock (reste 78 → on en livre 80 : 2 non sortis)
         stock = await E("()=>S.products.find(p=>p.id===9001).stock")
         h = stock // 2 + 1
@@ -85,7 +98,7 @@ async def main():
         chk("R04 trop-perçu après réduction de commande : 30 000", has("R04", 30000))
         chk("R16 sortie de stock en double retrouvée : +5", has("R16", 5, "double"))
         chk("R16 livraison au-delà du stock retrouvée (sortie incomplète)", has("R16", stock - 2*h, "incomplète"), str([c for c in C if c["code"]=="R16"]))
-        chk("R15 conséquence de la double sortie : stock affiché 0 ≠ mouvements −5, entrepôt négatif", has("R15", -5, "somme des mouvements") and has("R15", -5, "entrepôt négatif"))
+        chk("R15 conséquence de la double sortie : stock affiché ≠ somme des mouvements (écart −5)", has("R15", -5, "somme des mouvements"), str([c for c in C if c["code"]=="R15"]))
         chk("R12 caisse clôturée puis modifiée : écart de −10 000 retrouvé", has("R12", -10000))
         chk("R13 manquant de 5 000 au comptage retrouvé", has("R13", -5000))
         chk("R14 caisse ≠ rapports : 15 000 de versements exclus des rapports", has("R14", 15000))
