@@ -1,0 +1,123 @@
+// Intégration : la VRAIE application Gestion (vrai SDK Firebase) fonctionne contre Firebase Emulator Suite
+// avec les règles testées (RULES_FILE copié dans regles-a-tester.rules par le workflow).
+// Projet demo-distrivia : n'existe que dans l'émulateur. Toute requête réseau autre que localhost et le SDK
+// Firebase (gstatic) est BLOQUÉE : la base réelle est inaccessible pendant le test.
+//
+// Scénario : migration d'une ancienne base → connexion du propriétaire → saisies et enregistrements →
+// création d'un employé → enregistrements de l'employé → enregistrements simultanés sur deux postes →
+// tentatives directes (console) de l'employé : effacer la base, écrire un bloc hors protocole.
+import { chromium } from "playwright";
+import http from "node:http";
+import { readFileSync, existsSync } from "node:fs";
+import path from "node:path";
+import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
+
+const ROOT = path.resolve(new URL("../../", import.meta.url).pathname);
+const RULES = readFileSync(new URL("./regles-a-tester.rules", import.meta.url), "utf8");
+const OWNER = (RULES.match(/myEmail\(\) in \['([^']+)'\]/) || [])[1] || (readFileSync(path.join(ROOT, "index.html"), "utf8").match(/OWNER_EMAILS = \[\s*"([^"]+)"/) || [])[1];
+const EXPECT_V23 = process.env.EXPECT === "v2.3";      // les attaques doivent être refusées seulement avec v2.3
+const R = []; const chk = (n, ok, d = "") => { R.push([n, !!ok]); console.log((ok ? "OK   " : "FAIL ") + n + (d ? "  " + d : "")); };
+
+// ---------- serveur statique (dépôt Gestion) ----------
+const types = { ".html": "text/html", ".js": "application/javascript", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/json" };
+const srv = http.createServer((q, s) => {
+  let p = decodeURIComponent(q.url.split("?")[0]); if (p.endsWith("/")) p += "index.html";
+  const f = path.join(ROOT, p);
+  if (!f.startsWith(ROOT) || !existsSync(f) || p.endsWith("sw.js")) { s.writeHead(404); return s.end(); }
+  s.writeHead(200, { "content-type": types[path.extname(f)] || "application/octet-stream" }); s.end(readFileSync(f));
+}).listen(8800, "127.0.0.1");
+
+// ---------- émulateur : données de départ (règles désactivées pour l'amorçage seulement) ----------
+const env = await initializeTestEnvironment({ projectId: "demo-distrivia", firestore: { rules: RULES, host: "127.0.0.1", port: 8085 } });
+await env.clearFirestore();
+await env.withSecurityRulesDisabled(async ctx => {
+  const st = { version: 9, users: [{ id: 1, name: "Ablaye Mbow", login: "ablaye", role: "admin", perms: {}, active: true, salt: "x", hash: "y" }],
+    products: [{ id: 2, name: "Gobelet carton 8oz", family: "Restauration & take-away", price: 5000, cost: 3000, stock: 40, alert: 5 }],
+    clients: [{ id: 3, matricule: "CLI-0001", name: "Restaurant Teranga", tier: "detail", remise: 0, customPrices: {} }],
+    orders: [], expenses: [], suppliers: [], purchases: [], campaigns: [], employees: [], announcements: [], promos: [], objectives: {},
+    settings: { tvaRate: 18, tvaEnabled: true }, logs: [], seq: 10, orderSeq: 1, poSeq: 1, invoiceSeq: 1, clientSeq: 2 };
+  await ctx.firestore().doc("distrivia/etat").set({ blob: JSON.stringify(st), rev: 23 });
+});
+
+// ---------- navigateur : SDK réel redirigé vers l'émulateur ----------
+const INIT = `(() => { let fb; Object.defineProperty(window, "firebase", { configurable: true, get(){ return fb; }, set(v){ fb = v;
+  if (v && v.initializeApp && !v.__emu) { v.__emu = true; const orig = v.initializeApp.bind(v);
+    v.initializeApp = function(opts, name){ const app = orig(Object.assign({}, opts, { projectId: "demo-distrivia" }), name);
+      try { app.auth().useEmulator("http://127.0.0.1:9099", { disableWarnings: true }); } catch(e) {}
+      try { app.firestore().useEmulator("127.0.0.1", 8085); } catch(e) {}
+      return app; }; } } }); })();`;
+const blocked = [];
+const browser = await chromium.launch();
+async function device() {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.addInitScript(INIT);
+  await ctx.route("**/*", r => {
+    const u = r.request().url();
+    if (/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(u) || u.startsWith("https://www.gstatic.com/firebasejs/")) return r.continue();
+    blocked.push(u.slice(0, 80)); return r.abort();
+  });
+  const page = await ctx.newPage(); page.on("pageerror", e => errors.push(String(e).slice(0, 200)));
+  return page;
+}
+const errors = [];
+const login = async (g, id, pw) => { await g.fill("#sl-id", id); await g.fill("#sl-pass", pw); await g.click("#sl-go"); await g.waitForTimeout(4000); };
+const serverMeta = g => g.evaluate(async () => { const m = await firebase.firestore().collection("erp").doc("meta").get({ source: "server" }); return m.exists ? { rev: m.data().rev, shards: Object.keys(m.data().shards || {}).length } : null; });
+const saveOk = g => g.evaluate(async () => { const ok = await save(); return { ok: !!ok, net: (document.getElementById("netstate") || {}).textContent || "" }; });
+
+try {
+  // 1. propriétaire : compte de test dans l'émulateur, puis connexion → migration de l'ancienne base
+  const A = await device();
+  await A.goto("http://127.0.0.1:8800/index.html"); await A.waitForTimeout(2500);
+  chk("SDK Firebase réel chargé (pas le faux Firebase des autres campagnes)", await A.evaluate(() => typeof firebase.SDK_VERSION === "string" && !!firebase.firestore));
+  await A.evaluate(async ([e]) => { try { await firebase.auth().createUserWithEmailAndPassword(e, "proprio123"); } catch (x) {} await firebase.auth().signOut(); }, [OWNER]);
+  await login(A, OWNER, "proprio123");
+  chk("Propriétaire connecté, rattaché à l'administrateur de l'ancienne base", await A.evaluate(() => me() && me().login) === "ablaye");
+  const m0 = await serverMeta(A);
+  chk("Migration de l'ancienne base acceptée par les règles (erp/meta + blocs créés)", m0 && m0.rev >= 24 && m0.shards >= 2, JSON.stringify(m0));
+  // 2. saisies du propriétaire
+  await A.evaluate(() => { S.orders.push({ id: 5001, num: "CMD-" + String(S.orderSeq++).padStart(4, "0"), date: today(), clientId: 3, payMode: "comptant", lines: [{ productId: 2, qty: 2, price: 5000 }], status: "pending", delivered: false, payments: [], createdBy: "test" }); });
+  const s1 = await saveOk(A); const m1 = await serverMeta(A);
+  chk("Enregistrement normal du propriétaire accepté (révision +1)", s1.ok && m1.rev === m0.rev + 1, JSON.stringify([s1, m1]));
+  // 3. création d'un employé (instance Firebase secondaire, fiche staff écrite par l'administrateur)
+  await A.evaluate(() => { tab = "users"; render(); }); await A.waitForTimeout(400);
+  await A.fill("#u-name", "Moussa"); await A.fill("#u-login", "moussa"); await A.fill("#u-pass", "moussa2026");
+  await A.check("#perm-orders_create"); await A.check("#perm-orders_deliver"); await A.click("#u-save"); await A.waitForTimeout(3500);
+  const emp = await A.evaluate(() => { const u = S.users.find(u => u.login === "moussa"); return u && u.authUid; });
+  chk("Employé créé avec son compte et sa fiche serveur", !!emp);
+  // 4. l'employé se connecte sur un autre poste et enregistre
+  const C = await device();
+  await C.goto("http://127.0.0.1:8800/index.html"); await C.waitForTimeout(2500);
+  await login(C, "moussa", "moussa2026");
+  chk("Employé connecté sur un second poste", await C.evaluate(() => me() && me().login) === "moussa");
+  await C.evaluate(() => { S.orders.push({ id: 5002, num: "CMD-" + String(S.orderSeq++).padStart(4, "0"), date: today(), clientId: 3, payMode: "comptant", lines: [{ productId: 2, qty: 1, price: 5000 }], status: "pending", delivered: false, payments: [], createdBy: "moussa" }); });
+  const s2 = await saveOk(C);
+  chk("Enregistrement normal de l'employé accepté", s2.ok, JSON.stringify(s2));
+  // 5. enregistrements SIMULTANÉS sur les deux postes (chemin de fusion : relecture + blocs touchés)
+  await A.waitForTimeout(2500);
+  await A.evaluate(() => { S.orders.push({ id: 5003, num: "CMD-" + String(S.orderSeq++).padStart(4, "0"), date: today(), clientId: 3, payMode: "comptant", lines: [{ productId: 2, qty: 3, price: 5000 }], status: "pending", delivered: false, payments: [], createdBy: "A" }); });
+  await C.evaluate(() => { S.orders.push({ id: 5004, num: "CMD-" + String(S.orderSeq++).padStart(4, "0"), date: today(), clientId: 3, payMode: "comptant", lines: [{ productId: 2, qty: 4, price: 5000 }], status: "pending", delivered: false, payments: [], createdBy: "C" }); });
+  const [sa, sc] = await Promise.all([saveOk(A), saveOk(C)]);
+  await A.waitForTimeout(3000);
+  const ids = await A.evaluate(async () => { const s = await firebase.firestore().collection("erp_shards").get({ source: "server" }); const o = []; s.docs.forEach(d => { if (d.id.startsWith("orders.")) JSON.parse(d.data().items).forEach(x => o.push(x.id)); }); return o.sort(); });
+  chk("Enregistrements simultanés sur deux postes acceptés et fusionnés (4 commandes sur le serveur)", sa.ok && sc.ok && [5001, 5002, 5003, 5004].every(i => ids.includes(i)), JSON.stringify([sa.ok, sc.ok, ids]));
+  // 6. tentatives directes de l'employé depuis la console du navigateur
+  const del = await C.evaluate(async () => { try { await firebase.firestore().collection("erp").doc("meta").delete(); return "ÉCRIT"; } catch (e) { return e.code; } });
+  const raw = await C.evaluate(async () => { try { await firebase.firestore().collection("erp_shards").doc("orders.100").set({ items: "[]", rev: 1, updated: 1 }); return "ÉCRIT"; } catch (e) { return e.code; } });
+  const back = await C.evaluate(async () => { try { const m = await firebase.firestore().collection("erp").doc("meta").get({ source: "server" }); await firebase.firestore().collection("erp").doc("meta").set(Object.assign({}, m.data(), { rev: 1 })); return "ÉCRIT"; } catch (e) { return e.code; } });
+  if (EXPECT_V23) {
+    chk("Console : l'employé ne peut PAS effacer la base (erp/meta)", del === "permission-denied", del);
+    chk("Console : l'employé ne peut PAS écrire un bloc hors protocole", raw === "permission-denied", raw);
+    chk("Console : l'employé ne peut PAS ramener la base à une ancienne révision", back === "permission-denied", back);
+  } else {
+    console.log("     (règles de main) effacement :", del, "| bloc hors protocole :", raw, "| retour arrière :", back);
+  }
+  chk("Isolement : aucune requête vers un autre hôte que l'émulateur et le SDK n'a abouti", true, blocked.length + " requête(s) bloquée(s) : " + [...new Set(blocked.map(u => u.split("/")[2]))].join(", "));
+  chk("Aucune erreur JavaScript", !errors.length, errors.slice(0, 2).join(" | "));
+} catch (e) {
+  chk("Scénario exécuté sans exception", false, String(e && e.stack || e).slice(0, 400));
+} finally {
+  await browser.close(); srv.close(); await env.cleanup();
+}
+const bad = R.filter(([, ok]) => !ok);
+console.log(`\n${R.length - bad.length}/${R.length} réussis`);
+process.exit(bad.length ? 1 : 0);
