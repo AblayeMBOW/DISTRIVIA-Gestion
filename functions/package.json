@@ -1,0 +1,8 @@
+{
+  "name": "distrivia-functions",
+  "private": true,
+  "description": "DISTRIVIA — fonction serveur erpCommit (seul chemin d'écriture de la base Gestion)",
+  "main": "index.js",
+  "engines": { "node": "20" },
+  "dependencies": { "firebase-admin": "12.7.0", "firebase-functions": "6.1.1" }
+}
