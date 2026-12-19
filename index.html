@@ -1865,8 +1865,26 @@ async function sha256(txt){
   let h = 0; for (let i=0;i<txt.length;i++){ h = (h*31 + txt.charCodeAt(i))|0; } return "x"+(h>>>0).toString(16);
 }
 const me = () => S.users.find(u=>u.id===session?.userId) || null;
-const isAdmin = () => me()?.role === "admin";
-const can = p => isAdmin() || !!me()?.perms?.[p];
+/* Lot 0 — sécurisation (Mission P0) : le rôle et les droits d'un compte du personnel font foi depuis sa fiche
+   serveur staff/{uid}, que seul un administrateur peut écrire (règles Firestore). La copie dans la base Gestion
+   (S.users), modifiable par tout le personnel, ne peut plus à elle seule donner le rôle administrateur ni un droit :
+   il faut que la fiche serveur ET la base Gestion l'accordent. Mode local (sans Firebase) : inchangé. */
+function serverStaff(){ try{ return (typeof FB!=="undefined" && FB.ok && staffAuth && staffAuth.user) ? staffAuth : null; }catch(e){ return null; } }
+function serverOwner(){ try{ const a=serverStaff(); return !!(a && OWNER_EMAILS.includes(String(a.user.email||"").toLowerCase())); }catch(e){ return false; } }
+const isAdmin = () => {
+  if(me()?.role !== "admin") return false;
+  const a = serverStaff(); if(!a) return true;
+  return serverOwner() || (!!a.doc && a.doc.role === "admin" && a.doc.active !== false);
+};
+const can = p => {
+  if(isAdmin()) return true;
+  if(!me()?.perms?.[p]) return false;
+  const a = serverStaff(); if(!a || serverOwner()) return true;
+  // fiche serveur pas encore synchronisée (anciens comptes) : droits de la base Gestion, en attendant
+  // la synchronisation faite à la prochaine connexion d'un administrateur
+  if(!a.doc || !a.doc.perms || typeof a.doc.perms!=="object") return true;
+  return !!a.doc.perms[p];
+};
 function log(action){
   S.logs.unshift({ d: now(), u: me()?.name || "—", a: action });
   if (S.logs.length > 300) S.logs.length = 300;
@@ -9911,8 +9929,9 @@ async function readStaffDoc(uid){
   catch(e){ console.warn("staff:", e && e.code); return null; }
 }
 function staffDocFor(u, email){
+  const perms = {}; if(u.role!=="admin") Object.keys(u.perms||{}).forEach(k=>{ if(u.perms[k]) perms[k]=true; });
   return { userId:u.id, login:u.login, name:u.name, role:u.role==="admin"?"admin":"staff", active:u.active!==false,
-    email: email || u.authEmail || "", updated: new Date().toISOString() };
+    perms, email: email || u.authEmail || "", updated: new Date().toISOString() };
 }
 async function syncStaffDoc(u){
   if(!FB.ok || !u || !u.authUid) return;
@@ -10022,6 +10041,43 @@ async function enterAsStaff(u){
   try{ if(!(S.settings && S.settings.stockMovesInit) && isAdmin()){ ensureStockMoves(); log("Mouvements de stock : reprise des soldes d'ouverture"); await save(); } }catch(e){ console.warn("stockMoves:", e); }
   log("Connexion"); render();
   watchStaffAuth();
+  syncAllStaffDocs();
+}
+/* Fiches du personnel : la fiche serveur staff/{uid} (écrite seulement par un administrateur, via le formulaire
+   Utilisateurs) fait foi. À la connexion d'un administrateur confirmé par le serveur :
+   - fiche ancienne sans droits enregistrés → on y écrit une fois les droits actuels (migration ; le rôle n'est pas changé) ;
+   - copie de la base Gestion différente de la fiche serveur (rôle ou droits modifiés hors formulaire) → la copie
+     est RÉTABLIE depuis le serveur et l'écart est tracé dans le journal. Rien n'est jamais promu automatiquement. */
+async function syncAllStaffDocs(){
+  if(!FB.ok || !isAdmin()) return;
+  let migrated=0; const restored=[];
+  for(const u of (S.users||[])){
+    if(!u.authUid) continue;
+    try{
+      const cur = await readStaffDoc(u.authUid); if(!cur) continue;
+      if(!cur.perms || typeof cur.perms!=="object"){
+        const want = staffDocFor(Object.assign({}, u, { role: cur.role==="admin"?"admin":"staff" }), u.authEmail);
+        await firebase.firestore().collection("staff").doc(u.authUid).set({ perms: want.perms, updated: want.updated }, { merge:true });
+        migrated++;
+        if((u.role==="admin") !== (cur.role==="admin")){ restored.push(u.name+" (rôle "+(u.role||"?")+" → "+(cur.role==="admin"?"admin":"employé")+")"); u.role = cur.role==="admin"?"admin":"staff"; }
+        continue;
+      }
+      const srvRole = cur.role==="admin" ? "admin" : "staff";
+      const blobPerms = {}; Object.keys(u.perms||{}).forEach(k=>{ if(u.perms[k]) blobPerms[k]=true; });
+      const roleDiff = (u.role==="admin"?"admin":"staff") !== srvRole;
+      const permDiff = srvRole!=="admin" && JSON.stringify(Object.keys(blobPerms).sort()) !== JSON.stringify(Object.keys(cur.perms).filter(k=>cur.perms[k]).sort());
+      if(roleDiff || permDiff){
+        restored.push(u.name+(roleDiff?" (rôle "+(u.role||"?")+" → "+(srvRole==="admin"?"admin":"employé")+")":" (droits)"));
+        u.role = srvRole; if(srvRole!=="admin") u.perms = Object.assign({}, cur.perms);
+      }
+    }catch(e){ console.warn("syncAllStaffDocs:", e && e.code); }
+  }
+  if(migrated) log("Droits du personnel enregistrés sur le serveur (première fois) : "+migrated+" compte"+(migrated>1?"s":""));
+  if(restored.length){
+    log("ÉCART DE DROITS : copie de la base Gestion modifiée hors formulaire, rétablie depuis le serveur — "+restored.join(" ; "));
+    toast("Droits rétablis depuis le serveur pour : "+restored.join(", ")+" (voir le journal)");
+  }
+  if(migrated || restored.length){ await save(); render(); }
 }
 /* Si le compte Firebase change ou se ferme pendant l'utilisation (déconnexion dans un autre onglet,
    session expirée, autre compte ouvert sur la même adresse), on verrouille AVANT tout enregistrement :
