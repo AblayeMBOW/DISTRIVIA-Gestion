@@ -1,18 +1,18 @@
 rules_version = '2';
 // ================================================================
-// DISTRIVIA — Règles Firestore v2.3 (lot 0, Mission P0 — branche fiabilite-p0, NON PUBLIÉES)
-// v2.3 : base Gestion protégée contre la suppression et les écritures hors protocole ;
-//        devis, rendez-vous et réclamations : le client ne modifie plus que ce qui est prévu.
-// v2.2 (05/12/2026) : + portal_payproofs, paiements déclarés par les clients
+// DISTRIVIA — Règles Firestore v3.0 (Mission P0 — branche fiabilite-p0, NON PUBLIÉES)
 // Source de vérité versionnée : ce fichier (dépôt DISTRIVIA-Gestion).
-// Publication : console Firebase → Firestore → Règles → coller → Publier.
 //
-// Principe : plus aucun accès anonyme aux données internes.
-// - Personnel : compte Firebase e-mail/mot de passe + fiche staff/{uid} active,
-//   créée par un administrateur depuis Gestion → Utilisateurs.
-// - Propriétaire : e-mail listé dans isOwner() (secours, même sans fiche staff).
-// - Clients et fournisseurs du Portail : compte Firebase ; chacun ne lit que
-//   ses propres documents (client_id / supplier_id = son identifiant Firebase).
+// v3.0 : 1) la base Gestion (erp, erp_shards) n'est plus JAMAIS écrite par un navigateur : seule la
+//           fonction serveur erpCommit (Cloud Functions, SDK administrateur) écrit, après contrôle des
+//           droits de la fiche serveur et de l'intégrité de chaque opération sensible ;
+//        2) cloisonnement SaaS : chaque entreprise cliente a ses données sous tenants/{entreprise}/… ;
+//           seuls ses membres (tenants/{entreprise}/members/{uid}) y accèdent ; le propriétaire de la
+//           plateforme n'y a AUCUN accès ; une entreprise est créée par le script serveur
+//           tools/saas/creer-entreprise.js (SDK administrateur), jamais depuis un navigateur ;
+//        3) validation des paiements déclarés et archive des commandes : droits lus sur la fiche serveur.
+// ORDRE DE PUBLICATION : déployer la fonction erpCommit AVANT ces règles (sinon Gestion ne peut plus enregistrer).
+// v2.3 : base protégée contre la suppression ; devis, rendez-vous, réclamations limités. v2.2 : + portal_payproofs.
 // ================================================================
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -23,36 +23,40 @@ service cloud.firestore {
     function verified()    { return isEmailUser() && request.auth.token.email_verified == true; }
     function isOwner()     { return isEmailUser() && myEmail() in ['mbow8383@gmail.com']; }
     function staffPath()   { return /databases/$(database)/documents/staff/$(request.auth.uid); }
-    function isStaff()     { return isOwner() || (isEmailUser() && exists(staffPath()) && get(staffPath()).data.active == true); }
-    function isStaffAdmin(){ return isOwner() || (isStaff() && get(staffPath()).data.role == 'admin'); }
+    // personnel DISTRIVIA (base historique) : fiche staff active, sans rattachement à une entreprise cliente
+    function isLegacyStaff(){ return isEmailUser() && exists(staffPath()) && get(staffPath()).data.active == true && !('tenantId' in get(staffPath()).data); }
+    function isStaff()     { return isOwner() || isLegacyStaff(); }
+    function isStaffAdmin(){ return isOwner() || (isLegacyStaff() && get(staffPath()).data.role == 'admin'); }
+    function staffPerm(p)  { return isOwner() || (isLegacyStaff() && (get(staffPath()).data.role == 'admin' || get(staffPath()).data.get('perms', {}).get(p, false) == true)); }
+    // membres d'une entreprise cliente
+    function memberPath(t) { return /databases/$(database)/documents/tenants/$(t)/members/$(request.auth.uid); }
+    function isMember(t)   { return isEmailUser() && exists(memberPath(t)) && get(memberPath(t)).data.get('active', true) == true; }
+    function isTenantAdmin(t){ return isMember(t) && get(memberPath(t)).data.role == 'admin'; }
+    function memberPerm(t, p){ return isMember(t) && (get(memberPath(t)).data.role == 'admin' || get(memberPath(t)).data.get('perms', {}).get(p, false) == true); }
+    function tenantClient(t){ return isEmailUser() && exists(/databases/$(database)/documents/tenants/$(t)/portal_clients/$(request.auth.uid)); }
+
     function mine(field)   { return signedIn() && resource.data[field] == request.auth.uid; }
     function makesMine(field){ return isEmailUser() && request.resource.data[field] == request.auth.uid; }
     function keepsOwner(field){ return request.resource.data[field] == resource.data[field]; }
     function onlyChanges(keys){ return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
-
-    // ----- Base Gestion (stockage v2) : en-tête erp/meta + blocs erp_shards -----
-    // Protocole de l'application (StoreV2.commit) : une transaction écrit les blocs modifiés ET
-    // l'en-tête avec un numéro de révision supérieur. Les règles l'exigent désormais :
-    // pas de suppression de l'en-tête, pas de bloc écrit ou supprimé sans nouvelle révision de l'en-tête.
-    function metaPath()    { return /databases/$(database)/documents/erp/meta; }
-    function validMeta() {
+    function validPayproof(){
       let d = request.resource.data;
-      return d.schema == 2 && d.rev is int && d.rev > 0 && d.core is string && d.shards is map
-        && d.keys().hasOnly(['schema','rev','core','shards','updated','migratedFrom','migratedRev']);
+      return d.status == 'submitted' && d.client_email == myEmail()
+        && d.amount is number && d.amount > 0 && d.amount < 1000000000
+        && d.orderNum is string && d.orderNum.size() < 40
+        && (!('image' in d) || (d.image is string && d.image.size() < 700000))
+        && d.keys().hasOnly(['id','client_id','client_email','client_name','orderNum','amount','method','reference','payDate','note','image','status','created']);
     }
-    function validShard(k) {
+    function validMember(){
       let d = request.resource.data;
-      return k.matches('^[A-Za-z]+[.][A-Za-z0-9]+$') && d.items is string && d.rev is int
-        && d.keys().hasOnly(['items','rev','updated']);
+      return d.role in ['admin', 'staff'] && d.keys().hasOnly(['userId','login','name','role','active','perms','email','updated','replacedBy']);
     }
-    function newMetaRev() { return getAfter(metaPath()).data.rev > get(metaPath()).data.rev; }
 
-    // ===== PERSONNEL =====
+    // ===== AUTHENTIFICATION (global) =====
     match /staff/{uid} {
       allow read: if isStaff() || (signedIn() && request.auth.uid == uid);
-      allow write: if isStaffAdmin();
+      allow write: if isStaffAdmin() && !('tenantId' in request.resource.data);
     }
-    // Annuaire de connexion : identifiant → e-mail technique (aucune donnée sensible)
     match /staff_directory/{login} {
       allow get: if true;
       allow list: if false;
@@ -62,39 +66,33 @@ service cloud.firestore {
       allow read: if signedIn() && request.auth.uid == uid;
       allow write: if isOwner() && request.auth.uid == uid;
     }
+    // rattachement d'un compte à SON entreprise ; écrit par un administrateur de cette entreprise, jamais déplacé
+    match /memberships/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isTenantAdmin(resource.data.tenantId));
+      allow create: if request.resource.data.tenantId is string && isTenantAdmin(request.resource.data.tenantId)
+                    && request.resource.data.keys().hasOnly(['tenantId','updated']);
+      allow update: if isTenantAdmin(resource.data.tenantId) && request.resource.data.tenantId == resource.data.tenantId;
+      allow delete: if false;
+    }
 
-    // ===== GESTION — base principale (personnel uniquement) =====
-    // Base découpée (stockage v2, A-04)
-    match /erp/{docId} {
-      allow read: if isStaff();
-      allow create: if isStaff() && docId == 'meta' && validMeta();
-      allow update: if isStaff() && docId == 'meta' && validMeta() && request.resource.data.rev > resource.data.rev;
-      allow delete: if false;            // la base ne peut plus être effacée, même par un administrateur
-    }
-    match /erp_shards/{k} {
-      allow read: if isStaff();
-      allow create, update: if isStaff() && validShard(k) && (
-            !exists(metaPath())                                            // migration initiale uniquement
-         || (newMetaRev() && request.resource.data.rev == getAfter(metaPath()).data.rev
-             && (k in getAfter(metaPath()).data.shards)));
-      allow delete: if isStaff() && exists(metaPath()) && newMetaRev()
-                    && !(k in getAfter(metaPath()).data.shards);
-    }
-    // Ancienne base : lisible, mais plus modifiable une fois gelée par la migration
+    // ===== GESTION DISTRIVIA — base historique =====
+    match /erp/{docId}        { allow read: if isStaff(); allow write: if false; }   // seule la fonction erpCommit écrit
+    match /erp_shards/{k}     { allow read: if isStaff(); allow write: if false; }
+    match /erp_journal/{rev}  { allow read: if isStaffAdmin(); allow write: if false; }
     match /distrivia/{docId} {
       allow read: if isStaff();
-      allow write: if isStaff() && !(resource != null && resource.data.get('frozen', false) == true);
+      // archive des commandes : administrateur ; ancienne base : gelée après migration
+      allow write: if (docId == 'archive' && isStaffAdmin())
+                   || (docId != 'archive' && isStaff() && !(resource != null && resource.data.get('frozen', false) == true));
     }
-    match /distrivia_data/{docId} { allow read, write: if isStaff(); }
-    // Journal d'audit : ajout seul — ni modification ni suppression, même par un administrateur (A-12)
+    match /distrivia_data/{docId} { allow read: if isStaff(); allow write: if isStaffAdmin(); }
     match /audit_log/{id} {
       allow read: if isStaffAdmin();
-      allow create: if isStaff() && request.resource.data.uid == request.auth.uid
-                    && request.resource.data.at == request.time;
+      allow create: if isStaff() && request.resource.data.uid == request.auth.uid && request.resource.data.at == request.time;
       allow update, delete: if false;
     }
 
-    // ===== PORTAIL — publié par Gestion =====
+    // ===== PORTAIL DISTRIVIA =====
     match /portal_public/{id}       { allow read: if true; allow write: if isStaff(); }
     match /portal_announcements/{id}{ allow read: if true; allow write: if isStaff(); }
     match /portal_clientdata/{key} {
@@ -103,8 +101,6 @@ service cloud.firestore {
       allow write: if isStaff();
     }
     match /portal_track/{key} { allow get: if true; allow list: if false; allow write: if isStaff(); }
-
-    // ===== PORTAIL — comptes (document = identifiant Firebase) =====
     match /portal_clients/{uid} {
       allow read: if isStaff() || (signedIn() && request.auth.uid == uid);
       allow create: if isEmailUser() && request.auth.uid == uid && request.resource.data.email == myEmail();
@@ -117,8 +113,6 @@ service cloud.firestore {
       allow update: if isStaff() || (signedIn() && request.auth.uid == uid && keepsOwner('email'));
       allow delete: if false;
     }
-
-    // ===== PORTAIL — échanges (chacun ne voit que les siens) =====
     match /portal_orders/{id} {
       allow read: if isStaff() || mine('client_id');
       allow create: if verified() && makesMine('client_id') && request.resource.data.status == 'new';
@@ -127,14 +121,12 @@ service cloud.firestore {
     match /portal_devis/{id} {
       allow read: if isStaff() || mine('client_id');
       allow create: if verified() && makesMine('client_id');
-      // le client accepte un devis (statut + date) ; il ne touche ni aux prix ni aux lignes
       allow update: if isStaff() || (mine('client_id') && onlyChanges(['status','acceptedAt']) && request.resource.data.status == 'accepted');
       allow delete: if isStaff();
     }
     match /portal_appointments/{id} {
       allow read: if isStaff() || mine('client_id');
       allow create: if isEmailUser() && makesMine('client_id');
-      // le client annule son rendez-vous ; il ne modifie rien d'autre
       allow update: if isStaff() || (mine('client_id') && onlyChanges(['status','cancelReason','cancelledAt']) && request.resource.data.status == 'cancelled');
       allow delete: if isStaff();
     }
@@ -148,24 +140,16 @@ service cloud.firestore {
       allow create, update: if isStaff() || (isEmailUser() && (tid == 'c_' + request.auth.uid || tid == 's_' + request.auth.uid));
       allow delete: if false;
     }
-    // Lot Portail-1 (05/12/2026) : paiements DÉCLARÉS par le client (preuve). Jamais validés côté client :
-    // seul le personnel change le statut (encaissement réel fait dans Gestion → caisse).
+    // paiements DÉCLARÉS par le client ; seul un compte ayant le droit « Encaisser » (fiche serveur) les valide ou refuse
     match /portal_payproofs/{id} {
       allow read: if isStaff() || mine('client_id');
-      allow create: if verified() && makesMine('client_id')
-        && request.resource.data.status == 'submitted'
-        && request.resource.data.client_email == myEmail()
-        && request.resource.data.amount is number && request.resource.data.amount > 0 && request.resource.data.amount < 1000000000
-        && request.resource.data.orderNum is string && request.resource.data.orderNum.size() < 40
-        && (!('image' in request.resource.data) || (request.resource.data.image is string && request.resource.data.image.size() < 700000))
-        && request.resource.data.keys().hasOnly(['id','client_id','client_email','client_name','orderNum','amount','method','reference','payDate','note','image','status','created']);
-      allow update: if isStaff();
+      allow create: if verified() && makesMine('client_id') && validPayproof();
+      allow update: if staffPerm('orders_pay');
       allow delete: if false;
     }
-    // ancien module : le Portail n'en crée plus ; création fermée (évite les dépôts anonymes non vérifiés)
     match /portal_claims/{id} { allow read, update: if isStaff(); allow create: if false; allow delete: if false; }
 
-    // ===== WORKSPACE — personnel uniquement =====
+    // ===== WORKSPACE DISTRIVIA =====
     match /ws_messages/{id}      { allow read, create, update: if isStaff(); allow delete: if false; }
     match /ws_tasks/{id}         { allow read, write: if isStaff(); }
     match /ws_approvals/{id}     { allow read, write: if isStaff(); }
@@ -176,6 +160,64 @@ service cloud.firestore {
     match /ws_attendance/{id}    { allow read, write: if isStaff(); }
     match /ws_expenses/{id}      { allow read, write: if isStaff(); }
 
+    // ===== ENTREPRISES CLIENTES (SaaS) : tout est sous tenants/{t}, rien n'en sort =====
+    match /tenants/{t} {
+      allow read: if isMember(t);
+      allow write: if false;                                   // création par le script serveur uniquement
+      match /members/{uid} {
+        allow read: if isMember(t);
+        allow create, update: if isTenantAdmin(t) && validMember();
+        allow delete: if false;
+      }
+      match /erp/{docId}       { allow read: if isMember(t); allow write: if false; }
+      match /erp_shards/{k}    { allow read: if isMember(t); allow write: if false; }
+      match /erp_journal/{rev} { allow read: if isTenantAdmin(t); allow write: if false; }
+      match /distrivia/{docId} { allow read: if isMember(t); allow write: if isTenantAdmin(t); }
+      match /audit_log/{id} {
+        allow read: if isTenantAdmin(t);
+        allow create: if isMember(t) && request.resource.data.uid == request.auth.uid && request.resource.data.at == request.time;
+        allow update, delete: if false;
+      }
+      match /portal_public/{id}        { allow read: if true; allow write: if isMember(t); }
+      match /portal_announcements/{id} { allow read: if true; allow write: if isMember(t); }
+      match /portal_clientdata/{key} {
+        allow get: if isMember(t) || (verified() && resource.data.ownerEmail == myEmail());
+        allow list: if false;
+        allow write: if isMember(t);
+      }
+      match /portal_track/{key} { allow get: if true; allow list: if false; allow write: if isMember(t); }
+      match /portal_clients/{uid} {
+        allow read: if isMember(t) || (signedIn() && request.auth.uid == uid);
+        allow create: if isEmailUser() && request.auth.uid == uid && request.resource.data.email == myEmail();
+        allow update: if isMember(t) || (signedIn() && request.auth.uid == uid && keepsOwner('email'));
+        allow delete: if false;
+      }
+      match /portal_orders/{id} {
+        allow read: if isMember(t) || mine('client_id');
+        allow create: if verified() && tenantClient(t) && makesMine('client_id') && request.resource.data.status == 'new';
+        allow update, delete: if isMember(t);
+      }
+      match /portal_devis/{id} {
+        allow read: if isMember(t) || mine('client_id');
+        allow create: if verified() && tenantClient(t) && makesMine('client_id');
+        allow update: if isMember(t) || (mine('client_id') && onlyChanges(['status','acceptedAt']) && request.resource.data.status == 'accepted');
+        allow delete: if isMember(t);
+      }
+      match /portal_payproofs/{id} {
+        allow read: if isMember(t) || mine('client_id');
+        allow create: if verified() && tenantClient(t) && makesMine('client_id') && validPayproof();
+        allow update: if memberPerm(t, 'orders_pay');
+        allow delete: if false;
+      }
+      match /portal_threads/{tid} {
+        allow read: if isMember(t) || (signedIn() && tid == 'c_' + request.auth.uid);
+        allow create, update: if isMember(t) || (tenantClient(t) && tid == 'c_' + request.auth.uid);
+        allow delete: if false;
+      }
+      match /{ws}/{id} {
+        allow read, write: if ws in ['ws_messages','ws_tasks','ws_approvals','ws_announcements','ws_leave','ws_objectives','ws_presence','ws_attendance','ws_expenses'] && isMember(t);
+      }
+    }
     // Tout le reste est refusé.
   }
 }
