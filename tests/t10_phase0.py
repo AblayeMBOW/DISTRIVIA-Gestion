@@ -3,13 +3,13 @@ sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(_
 from harness import *
 R=[]
 def chk(n, ok, d=""): R.append((n,bool(ok))); print("OK  " if ok else "FAIL", n, d)
-SEED = """async()=>{ S.products.push({id:nid(),name:"Gobelet",family:"R",price:5000,cost:3000,stock:10,alert:5});
+SEED = """async()=>{ S.products.push({id:nid(),name:"Gobelet",family:"R",price:5000,cost:3000,stock:0,__seed:10,alert:5});
   S.clients.push({id:nid(),matricule:nextMatricule(),name:"Client A",email:"a@test.sn",tier:"detail",remise:0,customPrices:{},created:today()});
   S.clients.push({id:nid(),matricule:nextMatricule(),name:"Client B",email:"b@test.sn",tier:"detail",remise:0,customPrices:{},created:today()});
   for(let i=0;i<5;i++) S.orders.push({id:nid(),num:"CMD-"+String(S.orderSeq++).padStart(4,"0"),date:"2026-01-0"+(i+1),clientId:S.clients[0].id,lines:[{productId:S.products[0].id,qty:1,price:1000}],payments:[{id:nid(),amount:1000,date:"2026-01-01"}],delivered:true,status:"paid"});
   S.orders.push({id:nid(),num:"CMD-"+String(S.orderSeq++).padStart(4,"0"),date:today(),clientId:S.clients[0].id,payMode:"comptant",lines:[{productId:S.products[0].id,qty:8,price:5000}],status:"pending",delivered:false,payments:[]});
   S.quotes=S.quotes||[]; S.quotes.push({id:nid(),num:"DEV-0001",clientId:S.clients[0].id,date:today(),status:"envoyé",lines:[{productId:S.products[0].id,qty:4,price:100}]});
-  await save(); }"""
+  __seedStock(); await save(); }"""
 async def setup(ctx):
     g = await ctx.new_page(); await g.goto(url("gestion")); await g.wait_for_timeout(1200)
     await owner_login(g); await g.fill("#su-name","Admin"); await g.fill("#su-login","admin"); await g.fill("#su-pass","test1234"); await g.fill("#su-pass2","test1234")

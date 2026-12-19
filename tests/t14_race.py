@@ -9,7 +9,7 @@ async def main():
         b, ctx = await new_ctx(pw)
         g = await ctx.new_page(); log.attach(g,"g1"); await g.goto(url("gestion")); await owner_login(g)
         await g.fill("#su-name","Admin"); await g.fill("#su-login","admin"); await g.fill("#su-pass","test1234"); await g.fill("#su-pass2","test1234"); await g.click("#su-go"); await g.wait_for_timeout(1200)
-        await g.evaluate("async()=>{ S.products.push({id:nid(),name:'P',price:1000,cost:500,stock:10,alert:1}); S.clients.push({id:nid(),matricule:nextMatricule(),name:'C',tier:'detail',remise:0,customPrices:{}}); await save(); }")
+        await g.evaluate("async()=>{ S.products.push({id:nid(),name:'P',price:1000,cost:500,stock:0,__seed:10,alert:1}); S.clients.push({id:nid(),matricule:nextMatricule(),name:'C',tier:'detail',remise:0,customPrices:{}}); __seedStock(); await save(); }")
         g2 = await ctx.new_page(); log.attach(g2,"g2"); await g2.goto(url("gestion")); await g2.wait_for_timeout(2500)
         for i in range(N):
             gap = random.choice([0, 50, 150, 300, 700])
@@ -18,13 +18,22 @@ async def main():
             if order=="12": await g.evaluate("()=>save()"); await g.wait_for_timeout(gap); await g2.evaluate("()=>save()")
             elif order=="21": await g2.evaluate("()=>save()"); await g.wait_for_timeout(gap); await g.evaluate("()=>save()")
             else: await asyncio.gather(g.evaluate("()=>save()"), g2.evaluate("()=>save()"))
-            await g.wait_for_timeout(1200)
-            fs = await g.evaluate(FS)
-            allo = [o for k,v in fs["erp_shards"].items() if k.startswith("orders.") for o in json.loads(v["items"])]
+            want_n = 2*(i+1)
+            async def server_orders():
+                fs = await g.evaluate(FS)
+                return [o for k,v in fs["erp_shards"].items() if k.startswith("orders.") for o in json.loads(v["items"])]
+            async def ready():                          # attente bornée (15 s) que les deux postes aient enregistré
+                return len([o for o in await server_orders() if o.get("note")]) >= want_n
+            await until(ready)
+            allo = await server_orders()
             tags = sorted(o.get("note") for o in allo)
             nums = [o["num"] for o in allo]; ids=[o["id"] for o in allo]
             want = sorted([f"A{j}" for j in range(i+1)]+[f"B{j}" for j in range(i+1)])
             ok = tags==want and len(set(nums))==len(nums) and len(set(ids))==len(ids)
+            async def converged():                      # les deux postes rattrapent le serveur (temps réel)
+                a = sorted(o.get("note") for o in await g.evaluate("()=>S.orders")); c = sorted(o.get("note") for o in await g2.evaluate("()=>S.orders"))
+                return a == want and c == want
+            await until(converged)
             s1 = sorted(o.get("note") for o in await g.evaluate("()=>S.orders")); s2 = sorted(o.get("note") for o in await g2.evaluate("()=>S.orders"))
             conv = s1==want and s2==want
             if not ok or not conv: fails+=1

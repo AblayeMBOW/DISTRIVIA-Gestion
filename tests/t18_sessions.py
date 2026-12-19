@@ -12,7 +12,7 @@ async def main():
         b, ctx = await new_ctx(pw)
         g = await ctx.new_page(); log.attach(g,"gestion"); await g.goto(url("gestion")); await owner_login(g)
         await g.fill("#su-name","Admin"); await g.fill("#su-login","admin"); await g.fill("#su-pass","test1234"); await g.fill("#su-pass2","test1234"); await g.click("#su-go"); await g.wait_for_timeout(1200)
-        await g.evaluate("async()=>{ S.products.push({id:nid(),name:'Gobelet',family:'R',price:5000,cost:3000,stock:40,alert:5}); S.clients.push({id:nid(),matricule:nextMatricule(),name:'Awa',email:'awa@test.sn',tier:'detail',remise:0,customPrices:{}}); await save(); await publishPublicCatalog(true); }")
+        await g.evaluate("async()=>{ S.products.push({id:nid(),name:'Gobelet',family:'R',price:5000,cost:3000,stock:0,__seed:40,alert:5}); S.clients.push({id:nid(),matricule:nextMatricule(),name:'Awa',email:'awa@test.sn',tier:'detail',remise:0,customPrices:{}}); __seedStock(); await save(); await publishPublicCatalog(true); }")
         owner_uid = await g.evaluate("()=>firebase.auth().currentUser.uid")
         # même navigateur, autre onglet : un client se connecte au Portail et commande
         p = await ctx.new_page(); log.attach(p,"portail"); await p.goto(url("portail")); await p.wait_for_timeout(1500)

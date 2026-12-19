@@ -16,7 +16,7 @@ async def main():
             await g.fill("#su-name","Ablaye"); await g.fill("#su-login","admin"); await g.fill("#su-pass","test1234"); await g.fill("#su-pass2","test1234"); await g.click("#su-go"); await g.wait_for_timeout(1200)
         await g.evaluate("""async()=>{
           const D=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
-          const p={id:nid(),name:'Gobelet carton 8oz',family:'Restauration & take-away',price:5000,cost:3000,stock:200,alert:5}; S.products.push(p);
+          const p={id:nid(),name:'Gobelet carton 8oz',family:'Restauration & take-away',price:5000,cost:3000,stock:0,__seed:200,alert:5}; S.products.push(p);
           const a={id:nid(),matricule:nextMatricule(),name:'Restaurant Teranga',zone:'Plateau',phone:'+221771112233',tier:'detail',remise:0,customPrices:{}}; S.clients.push(a);
           const c={id:nid(),matricule:nextMatricule(),name:'Hôtel Le Djoloff',zone:'Fann',tier:'detail',remise:0,customPrices:{}}; S.clients.push(c);
           const O=(cl,opt)=>{ const o=Object.assign({id:nid(),num:'CMD-'+String(S.orderSeq++).padStart(4,'0'),date:D(6),clientId:cl.id,payMode:'comptant',lines:[{productId:p.id,qty:2,price:5000}],status:'pending',delivered:false,payments:[]},opt); S.orders.push(o); return o; };
@@ -27,7 +27,7 @@ async def main():
           O(a,{delivered:true,deliveredDate:D(2),status:'cancelled'}); // annulée : exclue
           S.suppliers.push({id:nid(),name:'Guangzhou Pack Co.'});
           S.purchases.push({id:nid(),num:'ACH-0001',date:D(10),receivedAt:D(8),supplierId:S.suppliers[S.suppliers.length-1].id,ref:'Conteneur 20',amount:900000,status:'Reçu',lines:[{productId:p.id,qty:100,cost:3000}],stockApplied:true});
-          await save(); tab='logistics'; render(); }""")
+          __seedStock(); await save(); tab='logistics'; render(); }""")
         await g.wait_for_timeout(500)
         H = "#deliv-history"
         rows = lambda: g.evaluate("()=>[...document.querySelectorAll('#deliv-history tr')].slice(1).filter(r=>!r.querySelector('.empty')).map(r=>r.innerText.replace(/\\s+/g,' '))")

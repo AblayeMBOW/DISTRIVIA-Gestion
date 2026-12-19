@@ -14,10 +14,10 @@ async def gestion(pw, mobile, log, results):
     await p.click("#su-go"); await p.wait_for_timeout(1500)
     # seed: produits, client
     await p.evaluate("""async()=>{
-      S.products.push({id:nid(),name:"Gobelet carton 8oz",family:"Restauration & take-away",price:5000,cost:3200,stock:40,min:10,unit:"carton"});
-      S.products.push({id:nid(),name:"Gants nitrile M",family:"Consommables médicaux",price:12000,cost:8000,stock:3,min:5,unit:"carton"});
+      S.products.push({id:nid(),name:"Gobelet carton 8oz",family:"Restauration & take-away",price:5000,cost:3200,stock:0,__seed:40,min:10,unit:"carton"});
+      S.products.push({id:nid(),name:"Gants nitrile M",family:"Consommables médicaux",price:12000,cost:8000,stock:0,__seed:3,min:5,unit:"carton"});
       S.clients.push({id:nid(),matricule:nextMatricule(),name:"Restaurant Teranga",type:"Restaurant",zone:"Plateau",dial:"+221",local:"771234567",phone:"+221771234567",email:"teranga@test.sn",points:0,tier:"detail",remise:10,customPrices:{},created:today()});
-      await save(); render(); }""")
+      __seedStock(); await save(); render(); }""")
     await p.wait_for_timeout(800)
     for t in TABS:
         before = len(log.items)

@@ -12,7 +12,7 @@
   function docSnap(coll,id,data){ return { id, exists: data!==undefined, data:()=>clone(data), metadata:{hasPendingWrites:false}, ref:docRef(coll,id) }; }
   function docRef(coll,id){
     return {
-      id, _coll:coll,
+      id, _coll:coll, path: coll+"/"+id,
       async get(){ const db=load(); return docSnap(coll,id,(db[coll]||{})[id]); },
       async set(data,opt){ const db=load(); db[coll]=db[coll]||{}; db[coll][id]= opt&&opt.merge ? Object.assign({},db[coll][id]||{},clone(data)) : clone(data); db.__ver=db.__ver||{}; db.__ver[coll+"/"+id]=(db.__ver[coll+"/"+id]||0)+1; save(db); window.__fsWrites.push(["set",coll,id]); setTimeout(notify,0); },
       async update(p){ const db=load(); if(!db[coll]||!db[coll][id]) throw {code:"not-found"}; Object.assign(db[coll][id],clone(p)); db.__ver=db.__ver||{}; db.__ver[coll+"/"+id]=(db.__ver[coll+"/"+id]||0)+1; save(db); window.__fsWrites.push(["update",coll,id]); setTimeout(notify,0); },
@@ -40,7 +40,8 @@
     return Object.assign(q,{ doc:id=>docRef(name,id||("auto"+Date.now().toString(36)+Math.random().toString(36).slice(2,8))),
       async add(data){ const r=docRef(name,"auto"+Date.now().toString(36)+Math.random().toString(36).slice(2,8)); await r.set(data); return r; } });
   }
-  const fs={ collection, enablePersistence:()=>Promise.resolve(),
+  const docByPath = p => { const i=String(p).lastIndexOf("/"); return docRef(String(p).slice(0,i), String(p).slice(i+1)); };
+  const fs={ collection, doc: docByPath, enablePersistence:()=>Promise.resolve(),
     async runTransaction(fn){
       // Concurrence optimiste comme Firestore : si un document lu a changé avant la validation, on rejoue.
       for(let attempt=0; attempt<8; attempt++){
@@ -98,7 +99,40 @@
   const authFn=()=>apps["[DEFAULT]"]._auth; authFn.Auth={Persistence:{LOCAL:"local",NONE:"none"}};
   authFn.EmailAuthProvider={ credential:(email,pass)=>({email,pass}) };
   const fsFn=()=>fs; fsFn.FieldValue={ serverTimestamp:()=>({ __ts:Date.now() }) };
+  /* ---- Cloud Functions simulées : la VRAIE fonction serveur (functions/commit.js + politique.js) exécutée
+     contre la base simulée, comme le SDK administrateur (hors règles), dans une transaction. Les campagnes
+     vérifient ainsi que la politique serveur ne bloque aucune opération légitime de l'application. ---- */
+  let srvLoaded = null;
+  function loadServer(){
+    if(srvLoaded !== null) return srvLoaded;
+    try{
+      ["functions/politique.js","functions/commit.js"].forEach(f=>{
+        const x=new XMLHttpRequest(); x.open("GET", f, false); x.send(null);
+        if(x.status!==200) throw new Error(f+" "+x.status);
+        (0,eval)(x.responseText);
+      });
+      srvLoaded = !!window.DistriviaCommit;
+    }catch(e){ srvLoaded = false; }
+    return srvLoaded;
+  }
+  window.__fnCalls = [];
+  function functionsFor(app){
+    return { useEmulator(){}, httpsCallable(name){
+      return async data => {
+        if(name!=="erpCommit" || !loadServer()){ const e=new Error("not-found"); e.code="functions/not-found"; throw e; }
+        // simulation d'une fonction non déployée vue depuis un navigateur (404 sans en-têtes CORS → erreur réseau)
+        if(window.__fnUnreachable){ window.__fnCalls.push({ ok:false, code:"internal", unreachable:true }); const e=new Error("internal"); e.code="functions/internal"; throw e; }
+        const u = apps["[DEFAULT]"]._auth.currentUser;
+        const ctx = u ? { uid:u.uid, email:u.email||"", provider: u.isAnonymous ? "anonymous" : "password" } : null;
+        const store = { runTransaction: fn => fs.runTransaction(t => fn({ get: p=>t.get(docByPath(p)), set:(p,d)=>{ t.set(docByPath(p), d); }, delete: p=>{ t.delete(docByPath(p)); } })) };
+        try{ const r = await window.DistriviaCommit.erpCommit(store, ctx, JSON.parse(JSON.stringify(data))); window.__fnCalls.push({ ok:true, rev:r.rev, conflict:!!r.conflict }); return { data:r }; }
+        catch(e){ window.__fnCalls.push({ ok:false, code:e.code, message:e.message }); const x=new Error(e.message); x.code="functions/"+(e.code||"internal"); x.details=e.details||null; throw x; }
+      };
+    } };
+  }
+  apps["[DEFAULT]"].functions = () => functionsFor(apps["[DEFAULT]"]);
   window.firebase={
+    functions: () => functionsFor(apps["[DEFAULT]"]),
     initializeApp(cfg, name){ if(!name) return apps["[DEFAULT]"]; const a={ name, options:cfg, _auth:makeAuth(name, !String(name).startsWith("prov-")), auth(){ return a._auth; }, firestore:fsFn, async delete(){ delete apps[name]; } }; apps[name]=a; return a; },
     app(){ return apps["[DEFAULT]"]; }, auth:authFn, firestore:fsFn };
 })();

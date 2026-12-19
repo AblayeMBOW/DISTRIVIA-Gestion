@@ -1,0 +1,166 @@
+// Tests de la fonction serveur erpCommit + politique (Node, base en mémoire, sans réseau).
+// Chaque test « contournement » joue ce qu'un employé pourrait envoyer en appelant la fonction lui-même
+// (console du navigateur, script) : le serveur doit refuser, quel que soit le contenu envoyé.
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { erpCommit } = require("../../functions/commit.js");
+
+/* ---------- base en mémoire avec transactions sérialisées ---------- */
+let DB;
+const store = { runTransaction: async fn => {
+  const writes = [];
+  const out = await fn({ get: async p => ({ exists: DB.has(p), data: () => structuredClone(DB.get(p)) }),
+                         set: (p, d) => writes.push([p, structuredClone(d)]), delete: p => writes.push([p, null]) });
+  writes.forEach(([p, d]) => d === null ? DB.delete(p) : DB.set(p, d));
+  return out;
+} };
+const OWNER = "mbow8383@gmail.com";
+const ctx = (uid, email) => ({ uid, email: email || uid + "@staff.distrivia.app", provider: "password" });
+const SECTIONS = ["orders","clients","products","suppliers","purchases","expenses","quotes","campaigns","employees","announcements","promos","cashMoves","cashSessions","stockMoves"];
+const bucket = (sec, id) => sec + "." + Math.floor(id / (sec === "products" ? 10 : 50));
+function split(state) {
+  const core = {}, shards = {};
+  Object.keys(state).forEach(k => { if (!SECTIONS.includes(k)) core[k] = state[k]; });
+  SECTIONS.forEach(s => (state[s] || []).forEach(it => { const k = bucket(s, it.id); (shards[k] = shards[k] || []).push(it); }));
+  return { core, shards };
+}
+function load(base = "") {
+  const m = DB.get(base + "erp/meta"); const st = JSON.parse(m.core); SECTIONS.forEach(s => st[s] = []);
+  for (const [p, d] of DB) if (p.startsWith(base + "erp_shards/")) { const k = p.slice((base + "erp_shards/").length); st[k.slice(0, k.indexOf("."))].push(...JSON.parse(d.items)); }
+  return { st, rev: m.rev };
+}
+// l'application envoie l'en-tête + les blocs qui diffèrent de ce qu'elle a lu
+async function save(who, mutate, opts = {}) {
+  const base = opts.tenant ? "tenants/" + opts.tenant + "/" : "";
+  const { st, rev } = load(base); const before = split(structuredClone(st));
+  mutate(st);
+  const after = split(st); const shards = {};
+  new Set([...Object.keys(before.shards), ...Object.keys(after.shards)]).forEach(k => {
+    const a = JSON.stringify(after.shards[k] || []), b = JSON.stringify(before.shards[k] || []);
+    if (a !== b) shards[k] = (after.shards[k] || []).length ? a : null;
+  });
+  return erpCommit(store, who, { tenant: opts.tenant || null, baseRev: opts.baseRev ?? rev, core: JSON.stringify(after.core), shards });
+}
+const refuse = async (p, re) => { await assert.rejects(p, e => { assert.equal(e.code, "permission-denied", e.message); if (re) assert.match(e.message, re); return true; }); };
+
+beforeEach(async () => {
+  DB = new Map();
+  DB.set("staff/admin1", { role: "admin", active: true, userId: 1 });
+  DB.set("staff/caissier", { role: "staff", active: true, userId: 2, perms: { orders_pay: true } });
+  DB.set("staff/vendeur", { role: "staff", active: true, userId: 3, perms: { orders_create: true } });
+  DB.set("staff/livreur", { role: "staff", active: true, userId: 4, perms: { orders_deliver: true } });
+  DB.set("staff/ancien", { role: "staff", active: false, userId: 5, perms: { orders_pay: true } });
+  DB.set("staff/membreA", { role: "staff", active: true, tenantId: "acme", userId: 9 });
+  const st = { users: [{ id: 1, name: "Admin", role: "admin", perms: {} }, { id: 2, name: "Caissier", role: "staff", perms: { orders_pay: true } }, { id: 3, name: "Vendeur", role: "staff", perms: { orders_create: true } }, { id: 4, name: "Livreur", role: "staff", perms: { orders_deliver: true } }],
+    settings: { tvaRate: 18, stockMovesInit: "2026-12-01" }, logs: [], orderSeq: 2,
+    products: [{ id: 100, name: "Gobelet", price: 1000, cost: 600, stock: 10 }],
+    stockMoves: [{ id: 500, productId: 100, qty: 10, type: "ouverture" }],
+    clients: [{ id: 200, name: "Teranga", creditLimit: 0 }],
+    orders: [{ id: 300, num: "CMD-0001", clientId: 200, lines: [{ productId: 100, qty: 4, price: 1000 }], status: "pending", delivered: false, payments: [{ id: 301, amount: 1000, method: "Espèces" }] }],
+    cashSessions: [{ id: 400, openedAt: "2026-12-19 08:00", closedAt: "2026-12-19 18:00", totalIn: 1000 }], expenses: [], cashMoves: [] };
+  const { core, shards } = split(st);
+  DB.set("erp/meta", { schema: 2, rev: 7, core: JSON.stringify(core), shards: Object.fromEntries(Object.keys(shards).map(k => [k, true])) });
+  Object.entries(shards).forEach(([k, v]) => DB.set("erp_shards/" + k, { items: JSON.stringify(v), rev: 7 }));
+  // entreprise « acme » (SaaS) : copie indépendante de la même base
+  DB.set("tenants/acme/members/adminA", { role: "admin", active: true, userId: 1 });
+  DB.set("tenants/acme/members/caissierA", { role: "staff", active: true, userId: 2, perms: { orders_pay: true } });
+  DB.set("tenants/beta/members/adminB", { role: "admin", active: true, userId: 1 });
+  DB.set("tenants/acme/erp/meta", { ...DB.get("erp/meta") });
+  Object.entries(shards).forEach(([k, v]) => DB.set("tenants/acme/erp_shards/" + k, { items: JSON.stringify(v), rev: 7 }));
+  DB.set("tenants/beta/erp/meta", { ...DB.get("erp/meta") });
+  Object.entries(shards).forEach(([k, v]) => DB.set("tenants/beta/erp_shards/" + k, { items: JSON.stringify(v), rev: 7 }));
+});
+const order = st => st.orders.find(o => o.id === 300);
+const pay = (id, amount) => ({ id, amount, method: "Espèces", date: "2026-12-19" });
+
+/* ---------- fonctionnement normal ---------- */
+test("accord : le caissier encaisse ; révision +1 fixée par le serveur ; journal immuable écrit", async () => {
+  const r = await save(ctx("caissier"), st => order(st).payments.push(pay(302, 2000)));
+  assert.equal(r.rev, 8); assert.equal(load().rev, 8);
+  assert.equal(DB.get("erp_journal/0000000008").uid, "caissier");
+  assert.deepEqual(DB.get("erp_journal/0000000008").evenements.map(e => [e.type, e.montant]), [["versement_ajoute", 2000]]);
+});
+test("journal serveur : un retrait de versement par l'administrateur est tracé avec son montant", async () => {
+  const r = await save(ctx("admin1"), st => { order(st).payments = []; });
+  const e = DB.get("erp_journal/" + String(r.rev).padStart(10, "0")).evenements;
+  assert.deepEqual(e.map(x => [x.type, x.commande, x.montant]), [["versement_retire", "CMD-0001", 1000]]);
+});
+test("accord : le vendeur crée une commande ; le livreur livre avec la sortie de stock", async () => {
+  await save(ctx("vendeur"), st => st.orders.push({ id: 310, num: "CMD-0002", clientId: 200, lines: [{ productId: 100, qty: 2, price: 1000 }], status: "pending", delivered: false, payments: [] }));
+  await save(ctx("livreur"), st => { const o = order(st); o.delivered = true; st.products[0].stock -= 4; st.stockMoves.push({ id: 501, productId: 100, qty: -4, type: "vente", ref: "CMD-0001" }); });
+  assert.equal(load().st.products[0].stock, 6);
+});
+test("conflit : révision dépassée → aucune écriture, l'application doit fusionner et renvoyer", async () => {
+  const r = await save(ctx("caissier"), st => order(st).payments.push(pay(302, 2000)), { baseRev: 6 });
+  assert.deepEqual(r, { conflict: true, rev: 7 }); assert.equal(load().rev, 7);
+});
+
+/* ---------- contournements : versements ---------- */
+test("contournement : le vendeur s'ajoute un versement sans le droit d'encaisser", () => refuse(save(ctx("vendeur"), st => order(st).payments.push(pay(302, 3000))), /Encaisser/));
+test("contournement : le caissier efface un versement", () => refuse(save(ctx("caissier"), st => { order(st).payments = []; }), /Suppression d'un versement/));
+test("contournement : le caissier modifie le montant d'un versement existant", () => refuse(save(ctx("caissier"), st => { order(st).payments[0].amount = 1; }), /modifié/));
+test("contournement : versement négatif ou décimal", async () => {
+  await refuse(save(ctx("caissier"), st => order(st).payments.push(pay(302, -500))), /invalide/);
+  await refuse(save(ctx("caissier"), st => order(st).payments.push(pay(303, 10.5))), /invalide/);
+});
+test("contournement : versement ajouté sur une commande annulée", async () => {
+  DB.set("staff/chef", { role: "staff", active: true, userId: 6, perms: { orders_pay: true, orders_cancel: true } });
+  await save(ctx("chef"), st => { order(st).status = "cancelled"; });
+  await refuse(save(ctx("chef"), st => order(st).payments.push(pay(302, 1000))), /annulée/);
+});
+/* ---------- contournements : commandes ---------- */
+test("contournement : le caissier annule une commande, change ses lignes ou la supprime", async () => {
+  await refuse(save(ctx("caissier"), st => { order(st).status = "cancelled"; }), /Annuler/);
+  await refuse(save(ctx("caissier"), st => { order(st).lines[0].price = 1; }), /Modifier les commandes/);
+  await refuse(save(ctx("caissier"), st => { st.orders = []; }), /Suppression de la commande/);
+});
+test("contournement : le caissier marque une commande livrée", () => refuse(save(ctx("caissier"), st => { order(st).delivered = true; }), /Livrer/));
+/* ---------- contournements : stock ---------- */
+test("contournement : stock modifié sans mouvement (même par un administrateur)", () => refuse(save(ctx("admin1"), st => { st.products[0].stock = 999; }), /sans les mouvements/));
+test("contournement : stock négatif", () => refuse(save(ctx("admin1"), st => { st.products[0].stock = -2; st.stockMoves.push({ id: 502, productId: 100, qty: -12, type: "ajustement" }); }), /négatif/));
+test("contournement : mouvement de stock effacé ou réécrit", async () => {
+  await refuse(save(ctx("admin1"), st => { st.stockMoves = []; }), /supprimé/);
+  await refuse(save(ctx("admin1"), st => { st.stockMoves[0].qty = 50; }), /modifié/);
+});
+test("double livraison : seconde sortie de stock pour une commande déjà livrée (identifiants de mouvement distincts) → refusée", async () => {
+  await save(ctx("livreur"), st => { order(st).delivered = true; st.products[0].stock -= 4; st.stockMoves.push({ id: 601, productId: 100, qty: -4, type: "vente", ref: "CMD-0001" }); });
+  // le second poste avait lu la commande NON livrée : il envoie sa propre livraison, fusionnée avec l'état serveur
+  await refuse(save(ctx("livreur"), st => { order(st).delivered = true; order(st).deliveredBy = "poste 2"; st.products[0].stock -= 4; st.stockMoves.push({ id: 602, productId: 100, qty: -4, type: "vente", ref: "CMD-0001" }); }), /déjà livrée/);
+  assert.equal(load().st.products[0].stock, 6);
+});
+/* ---------- contournements : caisse, droits, paramètres ---------- */
+test("contournement : session de caisse clôturée réécrite par le caissier", () => refuse(save(ctx("caissier"), st => { st.cashSessions[0].totalIn = 0; }), /clôturée/));
+test("contournement : le caissier se donne le rôle administrateur ou des droits", async () => {
+  await refuse(save(ctx("caissier"), st => { st.users[1].role = "admin"; }), /administrateur/);
+  await refuse(save(ctx("caissier"), st => { st.users[1].perms.orders_cancel = true; }), /administrateur/);
+});
+test("contournement : le caissier change la TVA ou les conditions financières d'un client", async () => {
+  await refuse(save(ctx("caissier"), st => { st.settings.tvaRate = 0; }), /tvaRate/);
+  await refuse(save(ctx("caissier"), st => { st.clients[0].creditLimit = 9999999; }), /financières/);
+});
+test("contournement : compte désactivé, compte inconnu, sans connexion, connexion anonyme", async () => {
+  await refuse(save(ctx("ancien"), st => order(st).payments.push(pay(302, 1000))));
+  await refuse(save(ctx("inconnu"), st => order(st).payments.push(pay(302, 1000))));
+  await assert.rejects(save(null, st => {}), e => e.code === "unauthenticated");
+  await refuse(save({ uid: "anon", provider: "anonymous" }, st => {}));
+});
+test("contournement : requêtes malformées (bloc hors sections, section dans l'en-tête, entreprise invalide)", async () => {
+  const { rev } = load();
+  await assert.rejects(erpCommit(store, ctx("admin1"), { baseRev: rev, core: "{}", shards: { "pirate.0": "[]" } }), e => e.code === "invalid-argument");
+  await assert.rejects(erpCommit(store, ctx("admin1"), { baseRev: rev, core: JSON.stringify({ orders: [] }), shards: {} }), e => e.code === "invalid-argument");
+  await assert.rejects(erpCommit(store, ctx("admin1"), { tenant: "../erp", baseRev: rev, core: "{}", shards: {} }), e => e.code === "invalid-argument");
+});
+
+/* ---------- cloisonnement entre entreprises ---------- */
+test("cloisonnement : le caissier d'acme encaisse chez acme ; rien ne change chez beta ni dans DISTRIVIA", async () => {
+  const beta0 = DB.get("tenants/beta/erp/meta").rev, legacy0 = DB.get("erp/meta").rev;
+  await save(ctx("caissierA"), st => order(st).payments.push(pay(302, 500)), { tenant: "acme" });
+  assert.equal(DB.get("tenants/acme/erp/meta").rev, 8);
+  assert.equal(DB.get("tenants/beta/erp/meta").rev, beta0); assert.equal(DB.get("erp/meta").rev, legacy0);
+});
+test("cloisonnement : l'administrateur d'acme ne peut pas écrire chez beta", () => refuse(save(ctx("adminA"), st => order(st).payments.push(pay(302, 500)), { tenant: "beta" }), /n'appartient pas/));
+test("cloisonnement : le propriétaire de la plateforme n'a aucun droit dans une entreprise cliente", () => refuse(save(ctx("owner", OWNER), st => order(st).payments.push(pay(302, 500)), { tenant: "acme" }), /n'appartient pas/));
+test("cloisonnement : un membre d'entreprise n'écrit pas dans la base DISTRIVIA, même avec une fiche staff", () => refuse(save(ctx("membreA"), st => order(st).payments.push(pay(302, 500))), /inactif ou inconnu/));
+test("cloisonnement : le personnel DISTRIVIA n'écrit pas chez acme", () => refuse(save(ctx("caissier"), st => order(st).payments.push(pay(302, 500)), { tenant: "acme" }), /n'appartient pas/));

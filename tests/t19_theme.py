@@ -23,10 +23,10 @@ def summary(store):
 async def seed(g):
     await g.evaluate("""async()=>{
       const D=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
-      const p={id:nid(),name:'Gobelet carton 8oz',family:'Restauration & take-away',price:5000,cost:3000,stock:2,alert:5}; S.products.push(p);
+      const p={id:nid(),name:'Gobelet carton 8oz',family:'Restauration & take-away',price:5000,cost:3000,stock:0,__seed:2,alert:5}; S.products.push(p);
       const c={id:nid(),matricule:nextMatricule(),name:'Restaurant Teranga',tier:'detail',remise:0,customPrices:{},phone:'+221770000000'}; S.clients.push(c);
       for(let i=0;i<4;i++) S.orders.push({id:nid(),num:'CMD-'+String(S.orderSeq++).padStart(4,'0'),date:D(i),clientId:c.id,payMode:i%2?'credit':'comptant',dueDate:D(-3),lines:[{productId:p.id,qty:2,price:5000}],status:i?'pending':'done',delivered:!!i,deliveredDate:D(i),payments:i%2?[]:[{id:nid(),amount:10000}]});
-      await save(); }""")
+      __seedStock(); await save(); }""")
 
 async def main():
     serve(); log = Log()

@@ -1,0 +1,16 @@
+{
+ "name": "distrivia-regles",
+ "private": true,
+ "type": "module",
+ "description": "Tests des règles Firestore sur Firebase Emulator Suite (projet demo-, hors ligne, aucune base réelle)",
+ "scripts": {
+  "test": "firebase emulators:exec --only firestore --project demo-distrivia \"node --test regles.test.mjs\"",
+  "integration": "firebase emulators:exec --only firestore,auth --project demo-distrivia \"node integration.mjs\""
+ },
+ "devDependencies": {
+  "@firebase/rules-unit-testing": "3.0.4",
+  "firebase": "10.14.1",
+  "firebase-tools": "13.29.1",
+  "playwright": "1.47.0"
+ }
+}

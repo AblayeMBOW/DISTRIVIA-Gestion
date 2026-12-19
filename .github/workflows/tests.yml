@@ -3,7 +3,7 @@
 name: Tests DISTRIVIA
 on:
   push:
-    branches: [ main ]
+    branches: [ main, fiabilite-p0 ]
   pull_request:
   workflow_dispatch:
 jobs:

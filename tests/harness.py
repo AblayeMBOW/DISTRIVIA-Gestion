@@ -54,6 +54,9 @@ async def new_ctx(pw, mobile=False):
         ctx = await b.new_context(viewport={"width": 1440, "height": 900})
     await ctx.route("**/*", route)
     await ctx.add_init_script("window.__OWNER=" + json.dumps(OWNER) + ";")
+    # Jeux de test : le stock initial d'un produit est posé par un mouvement de stock, comme dans l'application
+    # (la fonction serveur refuse tout stock sans mouvement correspondant, même pour un administrateur).
+    await ctx.add_init_script("""window.__seedStock=function(){ (S.products||[]).forEach(function(p){ var q=+p.__seed||0; if(!q) return; delete p.__seed; stockMove(p, q, 'réception', 'JEU-TEST', 'stock initial du jeu de test'); }); };""")
     return b, ctx
 
 async def owner_login(page, email=None, pw="proprio123"):
@@ -71,3 +74,13 @@ def _owner():
     m = re.search(r'const OWNER_EMAILS = \[\s*"([^"]+)"', src)
     return m.group(1) if m else "proprietaire@exemple.sn"
 OWNER = _owner()
+
+
+async def until(fn, timeout=15000, step=250):
+    """Attend qu'une condition soit vraie (au plus `timeout` ms) au lieu d'un délai fixe.
+    Renvoie la dernière valeur obtenue : le test vérifie ensuite cette valeur, il n'est jamais assoupli."""
+    import time as _t
+    t0 = _t.time(); v = await fn()
+    while not v and (_t.time() - t0) * 1000 < timeout:
+        await asyncio.sleep(step / 1000); v = await fn()
+    return v

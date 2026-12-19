@@ -31,7 +31,14 @@ SUITE = [
     ("t25_records", "Fiches détaillées, limite de crédit, notes, historique, recherche multicritère"),
     ("t26_portal_client", "Espace client : tableau de bord, finances, paiements déclarés, notifications, favoris, cloisonnement"),
     ("t27_corporate", "Norme corporate : polices, boutons, champs, tableaux, titres mesurés sur toutes les vues (ordinateur, mobile)"),
+    ("t31_sauvegarde", "Lot 0 : sauvegarde complète en lecture seule, restauration vérifiée, refus de la production"),
+    ("t32_droits", "Lot 0 : rôle et droits fixés par la fiche serveur (un employé ne peut pas se faire administrateur)"),
+    ("t33_rapprochement", "Lot 0 : rapprochement historique en lecture seule, anomalies retrouvées et chiffrées"),
+    ("t34_deploiement", "Mise en service progressive : Gestion avant la fonction serveur, sans perte ni contournement"),
 ]
+# Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots
+# correctifs ne sont pas faits ; elle n'est donc pas dans la suite bloquante. Lancer : python3 tests/t30_audit_probe.py
+AUDIT = [("t30_audit_probe", "Audit P0 : reproduction des anomalies (échecs attendus avant correction)")]
 
 def run(name):
     t0 = time.time()

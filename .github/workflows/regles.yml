@@ -1,0 +1,51 @@
+# Mission P0 — sécurité serveur et cloisonnement, testés sur Firebase Emulator Suite (projet demo-distrivia :
+# n'existe que dans l'émulateur, aucune connexion à la base réelle, aucun secret).
+#   1. fonction serveur erpCommit seule (Node, base en mémoire) ;
+#   2. règles : AVANT = main, APRÈS = branche ;
+#   3. application réelle (vrai SDK) contre les émulateurs Firestore + Auth + Functions : AVANT / APRÈS ;
+#   4. concurrence prolongée (30 manches) avec la fonction serveur.
+name: Règles Firestore (émulateur)
+on:
+  push:
+    branches: [ fiabilite-p0 ]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  regles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env: { FB: "tests/regles/node_modules/.bin/firebase" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - uses: actions/setup-java@v4
+        with: { distribution: "temurin", java-version: "21" }
+      - name: Dépendances
+        run: |
+          (cd tests/regles && npm install --no-audit --no-fund && npx playwright install --with-deps chromium)
+          (cd functions && npm install --no-audit --no-fund)
+          git show origin/main:firestore.rules > /tmp/regles-main.rules
+          git show origin/main:index.html > /tmp/index-main.html
+      - name: "Fonction serveur seule : contournements et cloisonnement"
+        run: node --test tests/serveur/serveur.test.mjs
+      - name: "Sauvegarde protégée : anonymisation, chiffrement, restauration sur un projet de démonstration"
+        run: $FB emulators:exec --only firestore,auth --project demo-distrivia "node tests/sauvegarde/pipeline.mjs"
+      - name: "AVANT — règles de main (échecs attendus)"
+        continue-on-error: true
+        run: RULES_FILE=/tmp/regles-main.rules $FB emulators:exec --only firestore --project demo-distrivia "node --test tests/regles/regles.test.mjs"
+      - name: "AVANT — application et règles de main"
+        continue-on-error: true
+        run: |
+          cp index.html /tmp/index-branche.html && cp /tmp/index-main.html index.html
+          RULES_FILE=/tmp/regles-main.rules $FB emulators:exec --only firestore,auth --project demo-distrivia "node tests/regles/integration.mjs" || true
+          cp /tmp/index-branche.html index.html
+      - name: "PHASE A (production après déploiement) — Gestion de la branche, règles v2.3, AUCUNE fonction serveur"
+        run: RULES_FILE=regles/firestore-v2.3.rules EXPECT=v2.3 $FB emulators:exec --only firestore,auth --project demo-distrivia "node tests/regles/integration.mjs"
+      - name: "APRÈS — règles v3 de la branche (doivent toutes passer)"
+        run: $FB emulators:exec --only firestore --project demo-distrivia "node --test tests/regles/regles.test.mjs"
+      - name: "APRÈS — application, fonction serveur et règles v3 (doit passer)"
+        run: EXPECT=v3 $FB emulators:exec --only firestore,auth,functions --project demo-distrivia "node tests/regles/integration.mjs"
+      - name: "APRÈS — concurrence prolongée : 30 manches avec la fonction serveur"
+        run: EXPECT=v3 MANCHES=30 $FB emulators:exec --only firestore,auth,functions --project demo-distrivia "node tests/regles/integration.mjs"
