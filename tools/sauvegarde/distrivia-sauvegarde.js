@@ -21,7 +21,7 @@
   // Toutes les collections citées par les règles Firestore v2.2 et par les trois applications.
   const COLLECTIONS = [
     "erp", "erp_shards", "erp_journal", "distrivia", "distrivia_data", "audit_log", "memberships", "members",
-    "staff", "staff_directory", "admins",
+    "staff", "staff_directory", "admins", "roles", "invitations", "habilitations_journal", "plateforme_admins",
     "portal_public", "portal_announcements", "portal_clientdata", "portal_track",
     "portal_clients", "portal_suppliers", "portal_orders", "portal_devis", "portal_appointments",
     "portal_quotes", "portal_threads", "portal_payproofs", "portal_claims",
@@ -74,10 +74,10 @@
     opts = opts || {};
     const data = {}, hashes = {}, report = {};
     const base = opts.tenant ? "tenants/" + opts.tenant + "/" : "";     // sauvegarde d'une entreprise cliente
-    const col = name => fs.collection((["staff", "staff_directory", "admins", "memberships"].includes(name) ? "" : base) + name);
+    const col = name => fs.collection((["staff", "staff_directory", "admins", "memberships", "plateforme_admins"].includes(name) ? "" : base) + name);
     for (const name of COLLECTIONS) {
-      if (name === "members" && !opts.tenant) continue;
-      if (opts.tenant && ["staff", "staff_directory", "admins", "memberships"].includes(name)) continue;
+      if ((name === "members" || name === "roles") && !opts.tenant) continue;
+      if (opts.tenant && ["staff", "staff_directory", "admins", "memberships", "plateforme_admins"].includes(name)) continue;
       const docs = {};
       let mode = "liste", error = null;
       try {
@@ -177,12 +177,12 @@
     if (!opts.cibleNonVide) {
       for (const c of Object.keys(backup.donnees)) {
         let n = 0;
-        try { n = (await fs.collection((["staff", "staff_directory", "admins", "memberships"].includes(c) ? "" : (backup.entreprise ? "tenants/" + backup.entreprise + "/" : "")) + c).get()).docs.length; } catch (e) { n = 0; }
+        try { n = (await fs.collection((["staff", "staff_directory", "admins", "memberships", "plateforme_admins"].includes(c) ? "" : (backup.entreprise ? "tenants/" + backup.entreprise + "/" : "")) + c).get()).docs.length; } catch (e) { n = 0; }
         if (n > 0) throw new Error("Refus : la collection cible « " + c + " » n'est pas vide (" + n + " documents). Utilisez une base vide.");
       }
     }
     const tb = backup.entreprise ? "tenants/" + backup.entreprise + "/" : "";
-    const rpath = c => (["staff", "staff_directory", "admins", "memberships"].includes(c) ? "" : tb) + c;
+    const rpath = c => (["staff", "staff_directory", "admins", "memberships", "plateforme_admins"].includes(c) ? "" : tb) + c;
     const Timestamp = opts.Timestamp || (root.firebase && root.firebase.firestore && root.firebase.firestore.Timestamp) || null;
     let written = 0;
     // erp/meta en DERNIER : l'application ne voit la base qu'une fois tous les blocs écrits.

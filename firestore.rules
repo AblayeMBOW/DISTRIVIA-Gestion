@@ -1,6 +1,6 @@
 rules_version = '2';
 // ================================================================
-// DISTRIVIA — Règles Firestore v3.0 (Mission P0 — branche fiabilite-p0, NON PUBLIÉES)
+// DISTRIVIA — Règles Firestore v3.1 (branche fiabilite-p0, NON PUBLIÉES)
 // Source de vérité versionnée : ce fichier (dépôt DISTRIVIA-Gestion).
 //
 // v3.0 : 1) la base Gestion (erp, erp_shards) n'est plus JAMAIS écrite par un navigateur : seule la
@@ -11,6 +11,10 @@ rules_version = '2';
 //           plateforme n'y a AUCUN accès ; une entreprise est créée par le script serveur
 //           tools/saas/creer-entreprise.js (SDK administrateur), jamais depuis un navigateur ;
 //        3) validation des paiements déclarés et archive des commandes : droits lus sur la fiche serveur.
+// v3.1 : référentiel des employés et habilitations — fiches du personnel d'entreprise, rôles, invitations,
+//        rattachements et historique des habilitations écrits UNIQUEMENT par les fonctions serveur
+//        (functions/employes.js) ; lecture selon les permissions effectives de la fiche (« droits ») ;
+//        profil technique de la plateforme (plateforme_admins) séparé, sans accès aux entreprises.
 // ORDRE DE PUBLICATION : déployer la fonction erpCommit AVANT ces règles (sinon Gestion ne peut plus enregistrer).
 // v2.3 : base protégée contre la suppression ; devis, rendez-vous, réclamations limités. v2.2 : + portal_payproofs.
 // ================================================================
@@ -32,6 +36,8 @@ service cloud.firestore {
     function memberPath(t) { return /databases/$(database)/documents/tenants/$(t)/members/$(request.auth.uid); }
     function isMember(t)   { return isEmailUser() && exists(memberPath(t)) && get(memberPath(t)).data.get('active', true) == true; }
     function isTenantAdmin(t){ return isMember(t) && get(memberPath(t)).data.role == 'admin'; }
+    // permission du référentiel (fiche calculée par le serveur : droits.{CLE} == true)
+    function memberHas(t, p) { return isMember(t) && get(memberPath(t)).data.get('droits', {}).get(p, false) == true; }
     function memberPerm(t, p){ return isMember(t) && (get(memberPath(t)).data.role == 'admin' || get(memberPath(t)).data.get('perms', {}).get(p, false) == true); }
     function tenantClient(t){ return isEmailUser() && exists(/databases/$(database)/documents/tenants/$(t)/portal_clients/$(request.auth.uid)); }
 
@@ -46,10 +52,6 @@ service cloud.firestore {
         && d.orderNum is string && d.orderNum.size() < 40
         && (!('image' in d) || (d.image is string && d.image.size() < 700000))
         && d.keys().hasOnly(['id','client_id','client_email','client_name','orderNum','amount','method','reference','payDate','note','image','status','created']);
-    }
-    function validMember(){
-      let d = request.resource.data;
-      return d.role in ['admin', 'staff'] && d.keys().hasOnly(['userId','login','name','role','active','perms','email','updated','replacedBy']);
     }
 
     // ===== AUTHENTIFICATION (global) =====
@@ -66,14 +68,19 @@ service cloud.firestore {
       allow read: if signedIn() && request.auth.uid == uid;
       allow write: if isOwner() && request.auth.uid == uid;
     }
-    // rattachement d'un compte à SON entreprise ; écrit par un administrateur de cette entreprise, jamais déplacé
+    // rattachement d'un compte à SON entreprise : écrit par la fonction serveur accepterInvitation, jamais déplacé
     match /memberships/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isTenantAdmin(resource.data.tenantId));
-      allow create: if request.resource.data.tenantId is string && isTenantAdmin(request.resource.data.tenantId)
-                    && request.resource.data.keys().hasOnly(['tenantId','updated']);
-      allow update: if isTenantAdmin(resource.data.tenantId) && request.resource.data.tenantId == resource.data.tenantId;
-      allow delete: if false;
+      allow write: if false;
     }
+    // profil technique de la plateforme : séparé des entreprises (aucune règle d'entreprise ne le reconnaît)
+    match /plateforme_admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    // invitations et historique des habilitations de la base DISTRIVIA historique : serveur uniquement
+    match /invitations/{id}            { allow read: if isStaffAdmin(); allow write: if false; }
+    match /habilitations_journal/{id}  { allow read: if isStaffAdmin(); allow write: if false; }
 
     // ===== GESTION DISTRIVIA — base historique =====
     match /erp/{docId}        { allow read: if isStaff(); allow write: if false; }   // seule la fonction erpCommit écrit
@@ -164,11 +171,14 @@ service cloud.firestore {
     match /tenants/{t} {
       allow read: if isMember(t);
       allow write: if false;                                   // création par le script serveur uniquement
+      // fiches du personnel : écrites par les fonctions serveur seulement (droits calculés par le référentiel)
       match /members/{uid} {
-        allow read: if isMember(t);
-        allow create, update: if isTenantAdmin(t) && validMember();
-        allow delete: if false;
+        allow read: if isMember(t) && (request.auth.uid == uid || isTenantAdmin(t) || memberHas(t, 'utilisateurs.consulter'));
+        allow write: if false;
       }
+      match /roles/{roleId}                { allow read: if isMember(t); allow write: if false; }
+      match /invitations/{id}              { allow read: if isTenantAdmin(t) || memberHas(t, 'MANAGE_USERS'); allow write: if false; }
+      match /habilitations_journal/{id}    { allow read: if isTenantAdmin(t) || memberHas(t, 'MANAGE_ROLES') || memberHas(t, 'VIEW_AUDIT_LOG'); allow write: if false; }
       match /erp/{docId}       { allow read: if isMember(t); allow write: if false; }
       match /erp_shards/{k}    { allow read: if isMember(t); allow write: if false; }
       match /erp_journal/{rev} { allow read: if isTenantAdmin(t); allow write: if false; }
