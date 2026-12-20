@@ -1310,6 +1310,261 @@ html[data-theme="dark"] .rp-pages{border-bottom:2px solid #333B47}
 html[data-theme="dark"] .rp-pages button{color:#C8C8C4}
 html[data-theme="dark"] .rp-pages button.on{color:#8DB4E2}
 html[data-theme="dark"] .rp-kpi{background:#1B2129;border:1px solid #333B47}
+/* ---------- Contrôle de gestion : bloc KPI financiers ---------- */
+.mny{display:inline-flex; align-items:baseline; flex-wrap:wrap; column-gap:.35em; font-variant-numeric:tabular-nums; font-feature-settings:"tnum" 1;}
+.mny-v{white-space:nowrap;} .mny-c{font-size:.5em; font-weight:600; letter-spacing:.04em; color:#4F5B69; white-space:nowrap;}
+.kp-wrap{--kp-brand:#0F2A4A; --kp-pos:#2E6B3E; --kp-neg:#A33B3B; --kp-text:#17202B; --kp-text2:#4F5B69; --kp-surface:#FFFFFF; --kp-border:#E6E1D6;
+  container-type:inline-size; margin-bottom:var(--ds-5,20px); font-family:'Inter','Segoe UI',system-ui,sans-serif;}
+.kp-period{font-size:13px; color:var(--kp-text2); margin:0 0 10px;} .kp-period b{color:var(--kp-text); font-weight:600;}
+.kp-empty{font-size:13px; color:var(--kp-text2); background:var(--kp-surface); border:1px dashed var(--kp-border); border-radius:10px; padding:10px 14px; margin:0 0 10px;}
+.kp-grid{display:grid; grid-template-columns:1fr; gap:12px;}
+@container (min-width:420px){ .kp-grid{grid-template-columns:repeat(2,minmax(0,1fr));} }
+@container (min-width:900px){ .kp-grid{grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px;} .kp-primary,.kp-activity{grid-column:span 2;} }
+.kp-card{--tone:var(--kp-text2); --tint:rgba(79,91,105,.08); position:relative; background:var(--kp-surface); border:1px solid var(--kp-border); border-radius:12px;
+  box-shadow:0 1px 2px rgba(15,42,74,.05); padding:16px 16px 14px; display:flex; flex-direction:column; gap:10px; min-width:0; container-type:inline-size; transition:box-shadow .15s ease, border-color .15s ease;}
+@media (hover:hover){ .kp-card:hover{box-shadow:0 4px 14px rgba(15,42,74,.08); border-color:#D8D1C2;} }
+.kp-card[data-tone=brand]{--tone:var(--kp-brand); --tint:rgba(15,42,74,.08);}
+.kp-card[data-tone=pos],.kp-card[data-tone=cash]{--tone:var(--kp-pos); --tint:rgba(46,107,62,.10);}
+.kp-card[data-tone=neg],.kp-card[data-tone=cost]{--tone:var(--kp-neg); --tint:rgba(163,59,59,.09);}
+.kp-card[data-tone=zero],.kp-card[data-tone=neutral]{--tone:var(--kp-text2); --tint:rgba(79,91,105,.08);}
+.kp-primary{padding:18px 20px 16px; border-top:3px solid var(--tone);}
+.kp-head{display:flex; align-items:center; gap:10px; min-width:0;}
+.kp-ico{flex:0 0 auto; width:34px; height:34px; border-radius:9px; background:var(--tint); color:var(--tone); display:inline-flex; align-items:center; justify-content:center;}
+.kp-primary .kp-ico{width:38px; height:38px;}
+.kp-lab{flex:1 1 auto; min-width:0; font-size:13px; font-weight:600; color:var(--kp-text2); line-height:1.3;}
+.kp-primary .kp-lab{font-size:14px; color:var(--kp-text);}
+.kp-amount{font-weight:700; letter-spacing:-.02em; line-height:1.1; color:var(--kp-text); font-size:clamp(18px, 10.5cqi, 26px); min-width:0;}
+.kp-primary .kp-amount{font-size:clamp(24px, 9cqi, 36px);}
+.kp-activity .kp-amount{font-size:clamp(18px, 7cqi, 26px);}
+.kp-card[data-tone=neg] .kp-amount, .kp-card[data-tone=pos] .kp-amount{color:var(--tone);}
+.kp-card[data-kpi=ca] .kp-amount{color:var(--kp-brand);}
+.kp-foot{margin-top:auto; display:flex; flex-direction:column; gap:6px;}
+.kp-cmp{display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:11.5px; color:var(--kp-text2);}
+.kp-sub{font-size:12.5px; color:var(--kp-text2); line-height:1.4;} .kp-sub b{color:var(--kp-text); font-weight:600;}
+.kp-card[data-tone=pos] .kp-sub b, .kp-card[data-tone=neg] .kp-sub b{color:var(--tone);}
+.kp-delta{flex:0 0 auto; display:inline-flex; align-items:center; gap:3px; font-size:12px; font-weight:600; padding:3px 7px; border-radius:999px; white-space:nowrap; font-variant-numeric:tabular-nums;}
+.kp-delta.good{background:rgba(46,107,62,.10); color:#2E6B3E;} .kp-delta.bad{background:rgba(163,59,59,.09); color:#A33B3B;} .kp-delta.flat{background:rgba(79,91,105,.09); color:#4F5B69;}
+html[data-theme="dark"] .kp-wrap{--kp-brand:#8FB3DE; --kp-pos:#7CC08E; --kp-neg:#E58C8C; --kp-text:#E8ECF1; --kp-text2:#A9B4C2; --kp-surface:#1B2129; --kp-border:#333B47;}
+html[data-theme="dark"] .kp-wrap .mny-c{color:#A9B4C2;}
+/* ================== DISTRIVIA — espaces d'analyse (Rapports, Monitoring, Contrôle, Marketing) ================== */
+.dx-page{--dx-navy:#0F2A4A; --dx-blue2:#24466A; --dx-cream:#F6F4EF; --dx-white:#FFFFFF; --dx-terra:#AD4F1D; --dx-green:#2E6B3E; --dx-red:#A33B3B; --dx-ocre:#7F5F18; --dx-slate:#4F5B69;
+  --dx-ink:#17202B; --dx-line:#E6E1D6; --dx-soft:#FBFAF7; --dx-r:14px; --dx-shadow:0 1px 2px rgba(15,42,74,.05), 0 6px 18px rgba(15,42,74,.04);
+  container-type:inline-size; display:flex; flex-direction:column; gap:20px; font-variant-numeric:tabular-nums;}
+.dx-page h2,.dx-page h3{letter-spacing:-.01em;}
+/* en-tête signé */
+.dx-hero{position:relative; background:var(--dx-navy); color:#fff; border-radius:18px; padding:24px 26px 20px; overflow:hidden; box-shadow:0 10px 30px rgba(15,42,74,.18);}
+.dx-hero::after{content:""; position:absolute; left:0; right:0; bottom:0; height:4px; background:var(--dx-terra);}
+.dx-hero::before{content:""; position:absolute; right:-120px; top:-140px; width:360px; height:360px; border-radius:50%; border:1px solid rgba(255,255,255,.07); box-shadow:0 0 0 60px rgba(255,255,255,.025);}
+.dx-hero-top{position:relative; display:flex; justify-content:space-between; align-items:flex-start; gap:18px; flex-wrap:wrap;}
+.dx-hero-id{display:flex; gap:16px; align-items:flex-start; min-width:0; flex:1 1 320px;}
+.dx-hero-ico{flex:0 0 auto; width:54px; height:54px; border-radius:14px; display:inline-flex; align-items:center; justify-content:center; background:rgba(255,255,255,.09); color:#F2C6AC; border:1px solid rgba(255,255,255,.12);}
+.dx-kicker{font-family:var(--ds-font-brand,Montserrat,sans-serif); font-weight:800; font-size:11px; letter-spacing:.24em; color:#E9A886;}
+.dx-kicker span{letter-spacing:.06em; color:rgba(255,255,255,.62); font-weight:600;}
+.dx-hero h2{color:#fff; margin:4px 0 4px; font-size:clamp(22px,2.4vw,30px); font-weight:700; line-height:1.15;}
+.dx-hero p{margin:0; color:rgba(255,255,255,.74); font-size:14px; line-height:1.5; max-width:640px;}
+.dx-hero-actions{display:flex; gap:8px; flex-wrap:wrap; align-items:center;}
+.dx-hero-bar{position:relative; margin-top:18px; padding-top:16px; border-top:1px solid rgba(255,255,255,.12); display:flex; gap:10px 14px; align-items:flex-end; flex-wrap:wrap; font-size:13px; color:rgba(255,255,255,.78);}
+.dx-hero-bar label{color:rgba(255,255,255,.7); font-size:11.5px; margin:0 0 4px; display:block;}
+.dx-hero-bar input[type=date]{width:auto; background:rgba(255,255,255,.08); color:#fff; border:1px solid rgba(255,255,255,.22); color-scheme:dark; min-height:38px;}
+.dx-hero .btn.ghost,.dx-hero .btn.sm.ghost{background:rgba(255,255,255,.08); color:#fff; border:1px solid rgba(255,255,255,.24);}
+.dx-hero .btn.ghost:hover{background:rgba(255,255,255,.16);}
+.dx-hero .btn.b,.dx-hero .btn:not(.ghost){background:var(--dx-terra); border-color:var(--dx-terra); color:#fff;}
+.dx-hero .seg{background:rgba(255,255,255,.07); border-color:rgba(255,255,255,.14);}
+.dx-hero .seg button{color:rgba(255,255,255,.8);} .dx-hero .seg button.on{background:#fff; color:var(--dx-navy);}
+.dx-chip{display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:999px; background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.16); color:#fff; font-size:12.5px; font-weight:600; white-space:nowrap;}
+.dx-hero-strip{position:relative; margin-top:18px; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px;}
+.dx-hs{background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:12px 14px; min-width:0;}
+.dx-hs-l{font-size:11.5px; color:rgba(255,255,255,.66); letter-spacing:.02em; display:flex; align-items:center; gap:6px;}
+.dx-hs-v{font-size:clamp(20px,2.2vw,28px); font-weight:700; color:#fff; margin-top:4px; line-height:1.1; white-space:nowrap;}
+.dx-hs-v .mny-c{color:rgba(255,255,255,.6);}
+.dx-hs-s{font-size:12px; color:rgba(255,255,255,.66); margin-top:4px;}
+.dx-hs.dx-hs-ok{border-color:rgba(124,192,142,.45);} .dx-hs.dx-hs-watch{border-color:rgba(214,170,80,.5);} .dx-hs.dx-hs-risk{border-color:rgba(229,140,140,.55);}
+/* sections et panneaux */
+.dx-panel{background:var(--dx-white); border:1px solid var(--dx-line); border-radius:var(--dx-r); box-shadow:var(--dx-shadow); padding:20px 22px; min-width:0;}
+.dx-panel.dx-soft{background:var(--dx-soft);}
+.dx-panel.dx-accent-terra{border-top:3px solid var(--dx-terra);} .dx-panel.dx-accent-navy{border-top:3px solid var(--dx-navy);} .dx-panel.dx-accent-ocre{border-top:3px solid var(--dx-ocre);} .dx-panel.dx-accent-green{border-top:3px solid var(--dx-green);}
+.dx-sh{display:flex; align-items:flex-start; gap:12px; margin-bottom:16px;}
+.dx-sh-ico{flex:0 0 auto; width:36px; height:36px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; background:rgba(15,42,74,.07); color:var(--dx-navy);}
+.dx-sh-t{flex:1 1 auto; min-width:0;} .dx-sh-t h3{margin:0; font-size:16px; font-weight:700; color:var(--dx-ink);} .dx-sh-t p{margin:3px 0 0; font-size:12.5px; color:var(--dx-slate); line-height:1.45;}
+.dx-sh-r{flex:0 0 auto; display:flex; gap:6px; align-items:center; flex-wrap:wrap;}
+.dx-chart{position:relative; width:100%;}
+.dx-zone-title{display:flex; align-items:center; gap:10px; font-size:11.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; color:var(--dx-slate); margin:4px 0 -6px;}
+.dx-zone-title::after{content:""; flex:1; height:1px; background:var(--dx-line);}
+/* grilles asymétriques */
+.dx-split{display:grid; grid-template-columns:1fr; gap:20px; min-width:0;}
+@container (min-width:900px){ .dx-split.r2-1{grid-template-columns:minmax(0,2fr) minmax(300px,1fr);} .dx-split.r1-2{grid-template-columns:minmax(300px,1fr) minmax(0,2fr);} .dx-split.r5-7{grid-template-columns:minmax(0,5fr) minmax(0,7fr);} .dx-split.r1-1{grid-template-columns:repeat(2,minmax(0,1fr));} }
+.dx-col{display:flex; flex-direction:column; gap:20px; min-width:0;}
+/* statistiques */
+.dx-stats{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px;}
+@container (min-width:900px){ .dx-stats.c3{grid-template-columns:repeat(3,minmax(0,1fr));} .dx-stats.c4{grid-template-columns:repeat(4,minmax(0,1fr));} }
+.dx-stat{display:flex; gap:12px; align-items:flex-start; background:var(--dx-white); border:1px solid var(--dx-line); border-radius:12px; padding:14px; min-width:0; box-shadow:0 1px 2px rgba(15,42,74,.04);}
+.dx-stat-ico{flex:0 0 auto; width:36px; height:36px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; background:var(--tint); color:var(--tone);}
+.dx-stat-b{min-width:0;} .dx-stat-l{font-size:12.5px; color:var(--dx-slate); font-weight:600;} .dx-stat-v{font-size:clamp(18px,2vw,24px); font-weight:700; color:var(--dx-ink); line-height:1.15; margin-top:3px; white-space:nowrap;}
+.dx-stat-s{font-size:12px; color:var(--dx-slate); margin-top:3px; line-height:1.35;}
+.dx-tone-brand{--tone:#0F2A4A; --tint:rgba(15,42,74,.08);} .dx-tone-terra{--tone:#AD4F1D; --tint:rgba(173,79,29,.10);} .dx-tone-green{--tone:#2E6B3E; --tint:rgba(46,107,62,.10);}
+.dx-tone-red{--tone:#A33B3B; --tint:rgba(163,59,59,.09);} .dx-tone-ocre{--tone:#7F5F18; --tint:rgba(127,95,24,.11);} .dx-tone-slate{--tone:#4F5B69; --tint:rgba(79,91,105,.09);} .dx-tone-blue2{--tone:#24466A; --tint:rgba(36,70,106,.09);}
+/* progression */
+.dx-prog{padding:12px 0; border-bottom:1px solid var(--dx-line);} .dx-prog:last-child{border-bottom:0;}
+.dx-prog-h{display:flex; justify-content:space-between; gap:10px; align-items:baseline; margin-bottom:8px;}
+.dx-prog-l{font-size:13.5px; font-weight:600; color:var(--dx-ink);} .dx-prog-v{font-size:13px; color:var(--dx-slate); white-space:nowrap;} .dx-prog-v b{color:var(--dx-ink); font-weight:700;}
+.dx-prog-bar{position:relative; height:10px; border-radius:999px; background:#EFEBE2; overflow:hidden;}
+.dx-prog-bar span{position:absolute; left:0; top:0; bottom:0; border-radius:999px; background:var(--pg); transition:width .5s ease;}
+.dx-prog-bar em{position:absolute; right:3px; top:2px; width:6px; height:6px; border-radius:50%; background:#fff;}
+.dx-prog-f{display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:7px; font-size:12.5px;} .dx-prog-f b{color:var(--pg);}
+.dx-pg-ok{--pg:#2E6B3E;} .dx-pg-watch{--pg:#7F5F18;} .dx-pg-risk{--pg:#A33B3B;} .dx-pg-none{--pg:#9AA3AE;}
+/* statuts */
+.dx-status{display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:700; padding:3px 9px; border-radius:999px; white-space:nowrap;}
+.dx-status i{width:7px; height:7px; border-radius:50%; background:currentColor;}
+.dx-st-ok{background:rgba(46,107,62,.10); color:var(--dx-green,#2E6B3E);} .dx-st-watch{background:rgba(127,95,24,.12); color:var(--dx-ocre,#7F5F18);} .dx-st-risk{background:rgba(163,59,59,.10); color:var(--dx-red,#A33B3B);} .dx-st-none{background:rgba(79,91,105,.09); color:var(--dx-slate,#4F5B69);}
+.dx-st-run{background:rgba(15,42,74,.08); color:#0F2A4A;} .dx-st-plan{background:rgba(173,79,29,.10); color:#AD4F1D;}
+/* alertes */
+.dx-alerts{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px;}
+.dx-al{display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border-radius:10px; background:var(--dx-soft); border:1px solid var(--dx-line); border-left:3px solid var(--al);}
+.dx-al[role=button]{cursor:pointer;} .dx-al[role=button]:hover{background:#fff; box-shadow:0 2px 8px rgba(15,42,74,.06);}
+.dx-al-ico{color:var(--al); flex:0 0 auto; margin-top:1px;} .dx-al-t{font-size:13px; font-weight:600; color:var(--dx-ink); line-height:1.35;} .dx-al-d{font-size:12px; color:var(--dx-slate); margin-top:2px; line-height:1.4;}
+.dx-al-cat{display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--al); margin-right:6px;}
+.dx-al-crit{--al:#A33B3B;} .dx-al-warn{--al:#7F5F18;} .dx-al-info{--al:#24466A;}
+.dx-more{font-size:12px; color:var(--dx-slate); margin-top:8px;}
+.dx-sev{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;}
+/* timeline */
+.dx-tl{list-style:none; margin:0; padding:0; position:relative;}
+.dx-tl::before{content:""; position:absolute; left:13px; top:6px; bottom:6px; width:2px; background:var(--dx-line);}
+.dx-tl li{position:relative; display:flex; gap:12px; align-items:flex-start; padding:8px 0;}
+.dx-tl-dot{position:relative; z-index:1; flex:0 0 auto; width:28px; height:28px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; background:#fff; border:2px solid var(--tl); color:var(--tl);}
+.dx-tl-b{flex:1 1 auto; min-width:0;} .dx-tl-t{font-size:13px; color:var(--dx-ink); line-height:1.35;} .dx-tl-m{font-size:11.5px; color:var(--dx-slate); margin-top:2px;}
+.dx-tl-a{font-size:13px; font-weight:700; white-space:nowrap;} .dx-tl-a .mny-c{font-size:10px;}
+.dx-tl-cree{--tl:#24466A;} .dx-tl-livre{--tl:#0F2A4A;} .dx-tl-enc{--tl:#2E6B3E;} .dx-tl-contre{--tl:#A33B3B;}
+/* tableau premium */
+.dx-table{width:100%; border-collapse:separate; border-spacing:0; font-size:13px;}
+.dx-table th{background:var(--dx-navy); color:#fff; font-weight:600; font-size:12px; letter-spacing:.02em; text-align:left; padding:10px 12px; white-space:nowrap;}
+.dx-table th:first-child{border-top-left-radius:10px;} .dx-table th:last-child{border-top-right-radius:10px;}
+.dx-table td{padding:11px 12px; border-bottom:1px solid var(--dx-line); color:var(--dx-ink); vertical-align:middle;}
+.dx-table tr:nth-child(even) td{background:var(--dx-soft);}
+.dx-table .num,.dx-table th.num{text-align:right; font-variant-numeric:tabular-nums;}
+.dx-table tr.dx-total td{background:#F1EDE4; font-weight:700; border-top:2px solid var(--dx-navy);}
+.dx-tw{overflow-x:auto; border-radius:10px;}
+/* état vide */
+.dx-empty{display:flex; flex-direction:column; align-items:center; text-align:center; gap:6px; padding:26px 16px; color:var(--dx-slate);}
+.dx-empty span{width:46px; height:46px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; background:rgba(15,42,74,.06); color:var(--dx-navy);}
+.dx-empty b{color:var(--dx-ink); font-size:14px;} .dx-empty p{margin:0; font-size:12.5px; max-width:360px;}
+/* avatars */
+.dx-av{flex:0 0 auto; width:34px; height:34px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; color:#fff; background:var(--dx-blue2);}
+.dx-rank{width:22px; text-align:center; font-weight:700; color:var(--dx-slate); font-size:13px;}
+html[data-theme="dark"] .dx-page{--dx-white:#1B2129; --dx-soft:#20262F; --dx-line:#333B47; --dx-ink:#E8ECF1; --dx-slate:#A9B4C2; --dx-cream:#14181E; --dx-green:#7CC08F; --dx-red:#E79393; --dx-ocre:#D9B25C;}
+html[data-theme="dark"] .dx-hero{background:#0B1F38;}
+html[data-theme="dark"] .dx-tone-green{--tone:#7CC08F;} html[data-theme="dark"] .dx-tone-red{--tone:#E79393;} html[data-theme="dark"] .dx-tone-ocre{--tone:#D9B25C;}
+html[data-theme="dark"] .dx-pg-ok{--pg:#7CC08F;} html[data-theme="dark"] .dx-pg-watch{--pg:#D9B25C;} html[data-theme="dark"] .dx-pg-risk{--pg:#E79393;}
+html[data-theme="dark"] .dx-tl-enc{--tl:#7CC08F;} html[data-theme="dark"] .dx-al-warn{--al:#D9B25C;} html[data-theme="dark"] .dx-al-crit{--al:#E79393;} html[data-theme="dark"] .dx-camp-ok{--cc:#7CC08F;}
+html[data-theme="dark"] .mny-c{color:#A9B4C2;}
+html[data-theme="dark"] .dx-prog-bar{background:#2A313C;} html[data-theme="dark"] .dx-table tr.dx-total td{background:#262D37;}
+html[data-theme="dark"] .dx-tl-dot{background:#1B2129;} html[data-theme="dark"] .dx-sh-ico{background:rgba(143,179,222,.12); color:#8FB3DE;}
+html[data-theme="dark"] .dx-al[role=button]:hover{background:#262D37;}
+@container (max-width:700px){ .dx-hero{padding:18px 16px 16px; border-radius:14px;} .dx-hero-ico{width:44px; height:44px;} .dx-hero-strip{grid-template-columns:repeat(2,minmax(0,1fr));} .dx-panel{padding:16px;} .dx-stats{grid-template-columns:1fr;} }
+@container (max-width:420px){ .dx-hero-strip{grid-template-columns:1fr;} .dx-hero-bar{align-items:stretch;} .dx-hero-bar > *{flex:1 1 100%;} }
+/* cascade de rentabilité */
+.dx-wfall{display:flex; flex-direction:column; gap:4px;}
+.dx-wf{display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto; gap:12px; align-items:center; padding:9px 0;}
+.dx-wf-l{font-size:13.5px; color:var(--dx-ink); display:flex; align-items:center; gap:8px;} .dx-wf-op{width:18px; text-align:center; font-weight:700; color:var(--dx-slate);}
+.dx-wf-bar{height:12px; background:#F1EDE4; border-radius:4px; overflow:hidden;} .dx-wf-bar span{display:block; height:100%; border-radius:4px; background:var(--wf,#0F2A4A);}
+.dx-wf-v{font-size:14px; font-weight:600; text-align:right; white-space:nowrap;} .dx-wf-v .mny-c{font-size:10px;}
+.dx-wf-ca{--wf:#0F2A4A;} .dx-wf-out{--wf:#C98C8C;} .dx-wf-out .dx-wf-v{color:var(--dx-slate);}
+.dx-wf-pos{--wf:#2E6B3E;} .dx-wf-neg{--wf:#A33B3B;} .dx-wf-pos .dx-wf-v{color:var(--dx-green,#2E6B3E);} .dx-wf-neg .dx-wf-v{color:var(--dx-red,#A33B3B);}
+.dx-wf-sub{border-top:1px solid var(--dx-line);} .dx-wf-sub .dx-wf-l{font-weight:600;}
+.dx-wf-tot{border-top:2px solid var(--dx-navy); margin-top:4px; padding-top:12px;} .dx-wf-tot .dx-wf-l{font-weight:700;} .dx-wf-tot .dx-wf-v{font-size:17px; font-weight:700;}
+html[data-theme="dark"] .dx-wf-bar{background:#2A313C;} html[data-theme="dark"] .dx-wf-ca{--wf:#8FB3DE;}
+.dx-inline-bar{display:flex; align-items:center; gap:10px;} .dx-inline-bar span{display:block; height:8px; border-radius:999px; background:#2E6B3E; min-width:2px; flex:0 0 auto; max-width:calc(100% - 52px);} .dx-inline-bar b{font-size:12.5px;}
+.dx-obj-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px 14px;}
+.dx-legacy{display:flex; flex-direction:column; gap:20px;} .dx-legacy > .grid2, .dx-legacy > .panel{margin:0;}
+.dx-legacy .panel{border-radius:var(--dx-r); box-shadow:var(--dx-shadow); border:1px solid var(--dx-line);}
+.dx-legacy table tr:first-child th{background:var(--dx-navy); color:#fff;}
+@container (max-width:560px){ .dx-wf{grid-template-columns:minmax(0,1fr) auto; } .dx-wf-bar{grid-column:1 / -1; order:3;} }
+/* marketing */
+.dx-hero--marketing .dx-hero-ico{background:#AD4F1D; color:#fff; border-color:#AD4F1D;}
+.dx-hero--marketing::after{height:6px;}
+.dx-mk-strip{grid-template-columns:1.4fr 1fr 1fr 1fr;} .dx-hs-big{background:rgba(173,79,29,.22); border-color:rgba(233,168,134,.5);} .dx-hs-big .dx-hs-v{font-size:clamp(28px,3.2vw,40px);}
+.dx-camps{display:grid; grid-template-columns:1fr; gap:14px;}
+@container (min-width:640px){ .dx-camps{grid-template-columns:repeat(2,minmax(0,1fr));} }
+@container (min-width:1060px){ .dx-camps{grid-template-columns:repeat(3,minmax(0,1fr));} }
+.dx-camp{display:flex; flex-direction:column; gap:12px; border:1px solid var(--dx-line); border-radius:12px; padding:16px; background:var(--dx-white); position:relative; overflow:hidden; transition:box-shadow .15s ease;}
+.dx-camp::before{content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--cc,#AD4F1D);}
+.dx-camp-run{--cc:#0F2A4A;} .dx-camp-plan{--cc:#AD4F1D;} .dx-camp-ok{--cc:#2E6B3E;} .dx-camp-none{--cc:#9AA3AE;}
+@media (hover:hover){ .dx-camp:hover{box-shadow:0 6px 18px rgba(15,42,74,.08);} }
+.dx-camp-h{display:flex; gap:10px; align-items:flex-start;}
+.dx-camp-ico{flex:0 0 auto; width:38px; height:38px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; background:rgba(173,79,29,.1); color:#AD4F1D;}
+.dx-camp-t{flex:1 1 auto; min-width:0; display:flex; flex-direction:column;} .dx-camp-t b{font-size:14.5px; color:var(--dx-ink);} .dx-camp-t span{font-size:12px; color:var(--dx-slate); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.dx-camp-d{font-size:12px; color:var(--dx-slate); display:flex; align-items:center; gap:6px;}
+.dx-camp-m{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:10px 0; border-top:1px solid var(--dx-line); border-bottom:1px solid var(--dx-line);}
+.dx-camp-m span{display:block; font-size:11px; color:var(--dx-slate); text-transform:uppercase; letter-spacing:.05em;} .dx-camp-m b{font-size:15px; color:var(--dx-ink); white-space:nowrap;} .dx-camp-m .mny-c{font-size:9px;}
+.dx-camp-cl{display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:6px;} .dx-camp-cl span{color:var(--dx-slate);} .dx-camp-cl b{color:#AD4F1D;}
+.dx-camp-cac{font-size:12px; color:var(--dx-slate); margin-top:6px;} .dx-camp-cac .mny-c{font-size:9px;}
+.dx-camp-a{display:flex; gap:6px; justify-content:flex-end; align-items:center;}
+.dx-lbw{container-type:inline-size;}
+.dx-lb .dx-lb-obj{min-width:180px;}
+@container (max-width:620px){
+  .dx-lb, .dx-lb tbody{display:block;} .dx-lb tr:first-child{display:none;}
+  .dx-lb tr{display:grid; grid-template-columns:28px minmax(0,1fr) auto; gap:4px 10px; align-items:center; padding:12px 4px; border-bottom:1px solid var(--dx-line);}
+  .dx-lb td{display:block; padding:0 !important; border:0 !important; background:transparent !important;}
+  .dx-lb .dx-lb-obj{grid-column:2 / -1; min-width:0;}
+  .dx-lb-n{min-width:0;} .dx-lb-n .muted{white-space:normal;}
+}
+.dx-cal{display:flex; flex-direction:column;}
+.dx-cal-r{display:grid; grid-template-columns:minmax(110px,170px) minmax(0,1fr); gap:12px; align-items:center; min-height:34px; border-bottom:1px dashed var(--dx-line);}
+.dx-cal-hd{border-bottom:1px solid var(--dx-line); min-height:26px;}
+.dx-cal-n{font-size:12.5px; font-weight:600; color:var(--dx-ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; gap:7px;}
+.dx-cal-n i{flex:0 0 auto; width:8px; height:8px; border-radius:2px;}
+.dx-cal-track{position:relative; height:100%; min-height:26px; display:grid; grid-template-columns:repeat(12,1fr);}
+.dx-cal-hd .dx-cal-track span{font-size:11px; color:var(--dx-slate); text-transform:capitalize; border-left:1px solid var(--dx-line); padding-left:4px; white-space:nowrap; overflow:hidden; align-self:end; padding-bottom:4px;}
+.dx-cal-hd .dx-cal-track span.y{color:var(--dx-ink); font-weight:700;}
+.dx-cal-now{position:absolute; top:0; bottom:0; width:0; border-left:2px solid #AD4F1D; z-index:2;} .dx-cal-now em{position:absolute; top:2px; left:4px; font-size:10px; font-style:normal; font-weight:700; color:#AD4F1D; background:var(--dx-white); padding:0 3px;}
+.dx-cal-bar{position:absolute; top:50%; transform:translateY(-50%); height:16px; border-radius:5px; min-width:6px; z-index:1;}
+.dx-cal-bar.cut{border-top-left-radius:0; border-bottom-left-radius:0;}
+.dx-cb-run{background:#0F2A4A;} .dx-cb-plan{background:#AD4F1D;} .dx-cb-ok{background:#2E6B3E;} .dx-cb-none{background:#9AA3AE;}
+.dx-legend{display:flex; gap:14px; flex-wrap:wrap; margin-top:12px; font-size:12px; color:var(--dx-slate);} .dx-legend i{display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:-1px;}
+.dx-ideas{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px;} .dx-ideas li{display:flex; gap:10px; align-items:flex-start; font-size:13px; color:var(--dx-ink); line-height:1.45;} .dx-ideas svg{flex:0 0 auto; color:#AD4F1D; margin-top:2px;}
+.dx-segs{display:flex; flex-direction:column; gap:12px;} .dx-seg{display:grid; grid-template-columns:minmax(110px,1fr) minmax(0,2fr) 32px; gap:10px; align-items:center; font-size:13px;}
+.dx-seg-l{display:flex; align-items:center; gap:8px; color:var(--dx-ink);} .dx-seg-l i{width:10px; height:10px; border-radius:3px; flex:0 0 auto;}
+.dx-seg-b{height:12px; background:#F1EDE4; border-radius:999px; overflow:hidden;} .dx-seg-b span{display:block; height:100%; border-radius:999px;} .dx-seg b{text-align:right;}
+.dx-lib{display:grid; grid-template-columns:1fr; gap:12px;} @container (min-width:760px){ .dx-lib{grid-template-columns:repeat(2,minmax(0,1fr));} }
+.dx-ann{display:flex; border:1px solid var(--dx-line); border-radius:12px; overflow:hidden; background:var(--dx-white); min-width:0;}
+.dx-ann.is-off{opacity:.72;}
+.dx-ann-thumb{flex:0 0 92px; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:10px;}
+.dx-ann-thumb span{width:38px; height:38px; border-radius:50%; background:rgba(255,255,255,.18); display:inline-flex; align-items:center; justify-content:center;} .dx-ann-thumb em{font-style:normal; font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;}
+.dx-ann-b{flex:1 1 auto; min-width:0; padding:12px 14px; display:flex; flex-direction:column; gap:6px;} .dx-ann-b b{font-size:13.5px; color:var(--dx-ink); line-height:1.35;}
+.dx-ann-m{font-size:11.5px; color:var(--dx-slate);} .dx-ann-a{display:flex; gap:6px; align-items:center; flex-wrap:wrap;}
+.dx-promos{display:flex; flex-direction:column; gap:10px;}
+.dx-promo{display:flex; gap:12px; align-items:center; border:1px solid var(--dx-line); border-radius:12px; padding:12px; flex-wrap:wrap;} .dx-promo.is-off{opacity:.72;}
+.dx-promo-pct{flex:0 0 auto; min-width:70px; text-align:center; font-size:20px; font-weight:800; color:#fff; background:#2E6B3E; border-radius:10px; padding:10px 8px;}
+.dx-promo-b{flex:1 1 160px; min-width:0; display:flex; flex-direction:column; gap:3px;} .dx-promo-b b{font-size:13px; color:var(--dx-ink);} .dx-promo-b span{font-size:12px; color:var(--dx-slate);}
+.dx-promo-a{display:flex; gap:6px; align-items:center;}
+.dx-atelier-tabs{margin-bottom:16px; display:flex; max-width:100%; overflow-x:auto;} .dx-atelier-tabs button{display:inline-flex; align-items:center; gap:6px; white-space:nowrap;}
+.dx-atl{display:none;} .dx-atl.on{display:block;}
+.dx-preview{background:var(--dx-soft); border:1px dashed var(--dx-line); border-radius:12px; padding:14px; min-width:0;} .dx-preview-l{font-size:11.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--dx-slate); margin-bottom:10px;}
+html[data-theme="dark"] .dx-seg-b{background:#2A313C;} html[data-theme="dark"] .dx-cal-now em{background:#1B2129;}
+@container (max-width:700px){ .dx-mk-strip{grid-template-columns:1fr 1fr;} .dx-hs-big{grid-column:1 / -1;} .dx-cal-hd .dx-cal-track span:nth-child(even){visibility:hidden;} .dx-cal-r{grid-template-columns:96px minmax(0,1fr); gap:8px;} }
+@container (max-width:420px){ .dx-mk-strip{grid-template-columns:1fr;} .dx-seg{grid-template-columns:minmax(90px,1fr) minmax(0,1.4fr) 28px;} }
+/* rapports : univers business intelligence */
+.dx-reports .rp{display:flex; flex-direction:column; gap:16px;}
+.dx-reports .dx-hero p b{color:#fff;}
+.dx-rp-nav.rp-pages{display:flex; gap:8px; border:0; margin:0; padding:2px; overflow-x:auto; scrollbar-width:none;}
+.dx-rp-nav.rp-pages button{display:inline-flex; align-items:center; gap:8px; padding:0 16px; min-height:42px; border-radius:12px; border:1px solid var(--dx-line); background:var(--dx-white); color:var(--dx-slate); font-weight:600; white-space:nowrap; box-shadow:0 1px 2px rgba(15,42,74,.04);}
+.dx-rp-nav.rp-pages button svg{color:var(--dx-blue2);}
+.dx-rp-nav.rp-pages button.on{background:var(--dx-navy); color:#fff; border-color:var(--dx-navy); box-shadow:inset 0 -3px 0 #AD4F1D;} .dx-rp-nav.rp-pages button.on svg{color:#F2C6AC;}
+.dx-reports .rp-kpis{gap:12px;}
+.dx-reports .rp-kpi{border-radius:14px; padding:16px 18px; border-color:var(--dx-line); box-shadow:var(--dx-shadow); position:relative; overflow:hidden;}
+.dx-reports .rp-kpi::before{content:""; position:absolute; left:0; top:0; right:0; height:3px; background:#24466A;}
+.dx-reports .rp-kpi:first-child::before{background:#AD4F1D;}
+.dx-reports .rp-kpi{container-type:inline-size;}
+.dx-reports .rp-kv{font-size:clamp(16px,12cqi,28px); letter-spacing:-.02em; white-space:nowrap;}
+.dx-reports .rp-card{border-radius:14px; padding:18px 20px; border-color:var(--dx-line); box-shadow:var(--dx-shadow);}
+.dx-reports .rp-ct{font-size:15px; font-weight:700; color:var(--dx-ink);}
+.dx-reports .rp-ins{background:var(--dx-navy); border-radius:14px; padding:18px 22px; border-left:5px solid #AD4F1D;}
+.dx-reports .rp-grid{gap:16px;}
+.dx-reports table th{background:var(--dx-navy); color:#fff;}
+html[data-theme="dark"] .dx-rp-nav.rp-pages button{background:#1B2129; border-color:#333B47; color:#C8D0DA;}
+html[data-theme="dark"] .dx-rp-nav.rp-pages button.on{background:#24466A; color:#fff;}
+
+html[data-theme="dark"] .kp-delta.good{background:rgba(124,192,142,.14); color:#7CC08E;} html[data-theme="dark"] .kp-delta.bad{background:rgba(229,140,140,.14); color:#E58C8C;} html[data-theme="dark"] .kp-delta.flat{color:#A9B4C2;}
+
 html[data-theme="dark"] .rp-kl{color:#C8C8C4}
 html[data-theme="dark"] .rp-kv{color:#8DB4E2}
 html[data-theme="dark"] .rp-ks{color:#C8C8C4}
@@ -1411,12 +1666,12 @@ html[data-theme="dark"] [style*="background:var(--creme)"]{background:#373D45!im
 html[data-theme="dark"] [style*="color:#000"]{color:#FFFFFF!important}
 html[data-theme="dark"] [style*="color:#0F2A4A"]{color:#8DB4E2!important}
 html[data-theme="dark"] [style*="color:#1A1A1A"]{color:#F1F1F1!important}
-html[data-theme="dark"] [style*="color:#2E6B3E"]{color:#9BD4AA!important}
+html[data-theme="dark"] [style*="color:var(--dx-green,#2E6B3E)"]{color:#9BD4AA!important}
 html[data-theme="dark"] [style*="color:#444"]{color:#DADADA!important}
 html[data-theme="dark"] [style*="color:#555"]{color:#D0D0D0!important}
 html[data-theme="dark"] [style*="color:#666"]{color:#C7C7C7!important}
 html[data-theme="dark"] [style*="color:#6B6B64"]{color:#C8C8C4!important}
-html[data-theme="dark"] [style*="color:#A33B3B"]{color:#D99696!important}
+html[data-theme="dark"] [style*="color:var(--dx-red,#A33B3B)"]{color:#D99696!important}
 html[data-theme="dark"] [style*="color:#AD4F1D"]{color:#E2AB8D!important}
 html[data-theme="dark"] [style*="color:var(--anthra)"]{color:#F1F1F1!important}
 html[data-theme="dark"] [style*="color:var(--bleu)"]{color:#8DB4E2!important}
@@ -1639,6 +1894,12 @@ const acctFrom = () => acctPeriod.from; const acctTo = () => acctPeriod.to;
 const ctrlFrom = () => ctrlPeriod.from; const ctrlTo = () => ctrlPeriod.to;
 
 const fmt = n => (Math.round(n)||0).toLocaleString("fr-FR") + " F";
+/* Montants — formatage centralisé (bloc KPI et futurs écrans) : milliers séparés par une espace fine insécable
+   (U+202F), signe moins typographique, devise FCFA séparée du nombre par une espace insécable. */
+const NNBSP = "\u202f";
+function numText(n){ const v = Math.round(+n||0); return (v<0?"−":"") + Math.abs(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, NNBSP); }
+function moneyText(n){ return numText(n) + "\u00a0FCFA"; }
+function moneyHTML(n){ return `<span class="mny"><span class="mny-v">${numText(n)}</span><span class="mny-c">FCFA</span></span>`; }
 const today = () => new Date().toISOString().slice(0,10);
 const now = () => new Date().toISOString().slice(0,16).replace("T"," ");
 const monthKey = d => (d||today()).slice(0,7);
@@ -3938,7 +4199,9 @@ function drawCharts(){
 function dsT(v){ try{ return getComputedStyle(document.documentElement).getPropertyValue(v).trim() || "#4F5B69"; }catch(e){ return "#4F5B69"; } }
 function dsC(i){ try{ return getComputedStyle(document.documentElement).getPropertyValue("--ds-chart-"+i).trim() || ["","#0F2A4A","#AD4F1D","#2E6B3E","#8C6A1E","#5B7FA6","#9AA3AE"][i]; }catch(e){ return "#0F2A4A"; } }
 function dsA(i,a){ const c=dsC(i); if(c[0]!=="#") return c; const n=parseInt(c.slice(1),16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
-function chartOpts(legend){ return {responsive:true,maintainAspectRatio:true,plugins:{legend:{display:!!legend}},scales:{y:{ticks:{font:{size:9},callback:v=>v>=1000000?(v/1000000)+"M":v>=1000?(v/1000)+"k":v}},x:{ticks:{font:{size:9}}}}}; }
+/* graduations : montants abrégés sur un axe numérique ; libellés réels sur un axe de catégories (barres horizontales) */
+function chartTick(v){ if(this && this.type==="category") return this.getLabelForValue(v); const a=Math.abs(v); return a>=1000000?(v/1000000)+"M":a>=1000?(v/1000)+"k":v; }
+function chartOpts(legend){ return {responsive:true,maintainAspectRatio:true,plugins:{legend:{display:!!legend}},scales:{y:{ticks:{font:{size:9},callback:chartTick}},x:{ticks:{font:{size:9},callback:chartTick}}}}; }
 
 function vProducts(){
   const pm = can("products_manage"), sr = can("stock_receive");
@@ -4865,6 +5128,13 @@ function bindEmployes(){
   QAll("[data-empdup]").forEach(b=> b.onclick = ()=> openDuplication(b.dataset.empdup));
 }
 const QAll = s => document.querySelectorAll(s);
+/* espaces d'analyse : atelier marketing, raccourcis de l'en-tête, alertes cliquables */
+function bindEspaces(){
+  QAll("[data-mkatelier]").forEach(b=> b.onclick = ()=>{ mkAtelier=b.dataset.mkatelier; QAll("[data-mkatelier]").forEach(x=>x.classList.toggle("on", x===b)); QAll("[data-atl]").forEach(x=>x.classList.toggle("on", x.dataset.atl===mkAtelier)); });
+  QAll("[data-mkgo]").forEach(b=> b.onclick = ()=>{ const k=b.dataset.mkgo; const t=document.querySelector('[data-mkatelier="'+k+'"]'); if(t) t.click(); const a=el("mk-atelier"); if(a) a.scrollIntoView({behavior:"smooth", block:"start"}); setTimeout(()=>{ const f=el(k==="campagne"?"mk-name":"an-title"); if(f) f.focus(); }, 350); });
+  QAll("[data-dxalert]").forEach(li=>{ const go=()=>{ const a=(window.__dxAlerts||[])[+li.dataset.dxalert]; if(!a||!a.go) return; if(a.go.type) goRecord(a.go.type, a.go.id); else { exitRecord(); tab=a.go.tab; render(); window.scrollTo(0,0); } };
+    li.onclick=go; li.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); go(); } }; });
+}
 /* ---------- invitation : l'employé crée SON accès (mot de passe choisi par lui) puis rejoint son entreprise ---------- */
 function invitationEnAttente(){
   const m = String(location.hash||"").match(/^#invitation=([^&]+)/); if(!m) return null;
@@ -5299,30 +5569,23 @@ function rpPage(k, X, pfx){
 }
 
 /* ---------- écran ---------- */
+const RP_ICO = { synth:"gauge", sales:"ca", products:"package", clients:"users", money:"encaisse", stock:"grid", channels:"radio" };
 function vReports(){
   repSpecs=[]; repTables=[];
   const X=rpCtx();
   const presets=[["7d","7 jours"],["month","Ce mois"],["lastmonth","Mois dernier"],["90d","90 jours"],["year","Cette année"],["12m","12 mois"]];
   const idx=RP_PAGES.findIndex(p=>p[0]===repPage);
-  return `<div class="rp ${repPresent?"rp-present":""}">
-    <div class="rp-head">
-      <div><div class="rp-brand">DISTRIVIA <span>· Rapports</span></div>
-        <h2 style="margin:2px 0 0">${RP_PAGES[idx][1]}</h2>
-        <div class="muted">${frDate(repFrom)} → ${frDate(repTo)} · comparé au ${frDate(X.P.from)} → ${frDate(X.P.to)}</div></div>
-      <div class="rp-tools">
-        <div class="seg">${presets.map(([k,l])=>`<button class="${repPreset===k?"on":""}" data-rppre="${k}">${l}</button>`).join("")}</div>
-        <div class="row" style="gap:6px;align-items:center"><input type="date" id="rp-from" value="${repFrom}"><span class="muted">→</span><input type="date" id="rp-to" value="${repTo}"></div>
-        <div class="row" style="gap:6px">
-          <button class="btn sm b" id="rp-present">${repPresent?"Quitter la présentation":"Présenter"}</button>
-          <button class="btn sm ghost" id="rp-pdf">PDF</button>
-          <button class="btn sm ghost" id="rp-xlsx">Excel</button>
-        </div>
-      </div>
-    </div>
-    <div class="rp-pages">${RP_PAGES.map(([k,l])=>`<button class="${repPage===k?"on":""}" data-rppage="${k}">${l}</button>`).join("")}</div>
+  return `<div class="dx-page dx-reports" data-layout="bi"><div class="rp ${repPresent?"rp-present":""}">
+    ${dxHero({ espace:"rapports", ico:"bars", kicker:"Business intelligence", title:RP_PAGES[idx][1],
+      desc:`Rapport du <b>${frDate(repFrom)}</b> au <b>${frDate(repTo)}</b>, comparé au ${frDate(X.P.from)} → ${frDate(X.P.to)}.`,
+      actions:`<button class="btn sm b" id="rp-present">${dxI("present",14)} ${repPresent?"Quitter la présentation":"Présenter"}</button>
+        <button class="btn sm ghost" id="rp-pdf">${dxI("download",14)} PDF</button><button class="btn sm ghost" id="rp-xlsx">${dxI("download",14)} Excel</button>`,
+      period:`<div class="seg">${presets.map(([k,l])=>`<button class="${repPreset===k?"on":""}" data-rppre="${k}">${l}</button>`).join("")}</div>
+        <div class="row" style="gap:6px;align-items:center"><input type="date" id="rp-from" value="${repFrom}" aria-label="Début de la période"><span>→</span><input type="date" id="rp-to" value="${repTo}" aria-label="Fin de la période"></div>` })}
+    <div class="dx-rp-nav rp-pages" role="tablist" aria-label="Catégories de rapports">${RP_PAGES.map(([k,l])=>`<button class="${repPage===k?"on":""}" data-rppage="${k}">${dxI(RP_ICO[k]||"file",16)}<span>${l}</span></button>`).join("")}</div>
     <div class="rp-body" id="rp-body">${rpPage(repPage, X, "rp")}</div>
     ${repPresent?`<div class="rp-nav"><button class="btn ghost" id="rp-prev" ${idx<=0?"disabled":""}>‹ ${idx>0?RP_PAGES[idx-1][1]:""}</button><span>${idx+1} / ${RP_PAGES.length}</span><button class="btn b" id="rp-next" ${idx>=RP_PAGES.length-1?"disabled":""}>${idx<RP_PAGES.length-1?RP_PAGES[idx+1][1]:""} ›</button></div>`:""}
-  </div>`;
+  </div></div>`;
 }
 
 /* ===== Thème clair / sombre (A-16) ===== */
@@ -8598,11 +8861,15 @@ function periodMonths(f, t){
 function varCell(actual, target){
   if(!target) return `<td class="num">${fmt(actual)}</td><td class="num muted">—</td><td class="num muted">—</td>`;
   const gap = actual-target; const pct = Math.round(actual/target*100);
-  const col = pct>=100?"var(--vert)":pct>=80?"var(--terra)":"var(--rouge)";
+  const col = pct>=100?"var(--vert)":pct>=80?"#7F5F18":"var(--rouge)";
   return `<td class="num">${fmt(actual)}</td><td class="num" style="color:${col}">${gap>=0?"+":""}${fmt(gap)}</td><td class="num"><b style="color:${col}">${pct} %</b></td>`;
 }
-function vControl(){
-  const f=ctrlFrom(), t=ctrlTo();
+/* ================== CONTRÔLE DE GESTION — BLOC KPI FINANCIERS ==================
+   Calculs : controlKpis() reprend À L'IDENTIQUE les formules d'origine de vControl (prouvé par la campagne t37).
+   Affichage : grille de pilotage (2 indicateurs principaux, 4 flux financiers, 2 indicateurs d'activité),
+   montants formatés par moneyHTML(), couleur décidée par la valeur réelle, variations seulement avec une
+   période de comparaison réelle (même durée, juste avant, mêmes formules). */
+function controlKpis(f, t){
   const inR=d=>(!f||d>=f)&&(!t||d<=t);
   const live=S.orders.filter(o=>o.status!=="cancelled" && o.delivered && inR(o.date));
   const ca=live.reduce((a,o)=>a+orderTotal(o),0);
@@ -8614,6 +8881,184 @@ function vControl(){
   const panier=nbCmd?ca/nbCmd:0;
   const achats=S.purchases.filter(p=>inR(p.date)).reduce((a,p)=>a+p.amount,0);
   let encaisse=0; S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(inR(p.date)) encaisse+=p.amount; }));
+  return { live, ca, cost, marge, charges, resultat, nbCmd, panier, achats, encaisse };
+}
+/** période précédente de même durée (jours inclus), uniquement si la période est complète (du … au …) */
+function periodePrecedente(f, t){
+  if(!f || !t || t < f) return null;
+  const D = s => new Date(s+"T00:00:00Z"), iso = d => d.toISOString().slice(0,10);
+  const jours = Math.round((D(t)-D(f))/864e5) + 1;
+  // mois civils complets (du 1er au dernier jour) : comparaison avec le même nombre de mois civils précédents
+  const fin = new Date(D(t).getTime() + 864e5);
+  if(f.slice(8)==="01" && fin.getUTCDate()===1){
+    const nbMois = (fin.getUTCFullYear()-D(f).getUTCFullYear())*12 + fin.getUTCMonth()-D(f).getUTCMonth();
+    const debut = new Date(Date.UTC(D(f).getUTCFullYear(), D(f).getUTCMonth()-nbMois, 1));
+    const finP = new Date(D(f).getTime() - 864e5);
+    return { from: iso(debut), to: iso(finP), jours: Math.round((finP-debut)/864e5)+1, mois: nbMois };
+  }
+  const pt = new Date(D(f).getTime() - 864e5), pf = new Date(pt.getTime() - (jours-1)*864e5);
+  return { from: iso(pf), to: iso(pt), jours };
+}
+const KP_ICO = {
+  ca:'<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+  resultat:'<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
+  marge:'<line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+  charges:'<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
+  achats:'<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+  encaisse:'<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+  nbCmd:'<path d="m16 16 2 2 4-4"/><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" x2="12" y1="22" y2="12"/>',
+  panier:'<path d="m15 11-1 9"/><path d="m19 11-4-7"/><path d="M2 11h20"/><path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4"/><path d="M4.5 15.5h15"/><path d="m5 11 4-7"/><path d="m9 11 1 9"/>',
+  up:'<path d="M7 17 17 7"/><path d="M7 7h10v10"/>', down:'<path d="m7 7 10 10"/><path d="M17 7v10H7"/>', flat:'<path d="M5 12h14"/>'
+};
+const kpIco = (k, s) => `<svg viewBox="0 0 24 24" width="${s||18}" height="${s||18}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KP_ICO[k]||""}</svg>`;
+/** badge de variation : seulement si la période précédente a une valeur non nulle */
+function kpDelta(cur, prev, sens, enMontant){
+  if(prev == null) return "";
+  if(enMontant){
+    const d = Math.round(cur - prev); if(!prev && !cur) return "";
+    const etat = d === 0 ? "flat" : ((d > 0) === (sens >= 0) ? "good" : "bad");
+    return `<span class="kp-delta ${sens===0?"flat":etat}" title="Écart avec la période précédente">${kpIco(d>0?"up":d<0?"down":"flat",13)}${d>0?"+":""}${d<0?"−":""}${numText(Math.abs(d))}\u00a0FCFA</span>`;
+  }
+  if(!prev) return "";
+  const p = Math.round((cur - prev) / Math.abs(prev) * 100);
+  const etat = p === 0 ? "flat" : ((p > 0) === (sens >= 0) ? "good" : "bad");
+  return `<span class="kp-delta ${sens===0?"flat":etat}" title="Évolution par rapport à la période précédente">${kpIco(p>0?"up":p<0?"down":"flat",13)}${p>0?"+":p<0?"−":""}${Math.abs(p)}\u00a0%</span>`;
+}
+function vControlKpis(K, f, t){
+  const prevP = periodePrecedente(f, t);
+  const P = prevP ? controlKpis(prevP.from, prevP.to) : null;
+  const pv = k => P ? P[k] : null;
+  const signe = v => Math.round(v) > 0 ? "pos" : Math.round(v) < 0 ? "neg" : "zero";
+  const taux = K.ca ? Math.round(K.marge / K.ca * 100) : null;
+  const poids = K.ca ? Math.round(K.charges / K.ca * 100) : null;
+  const nature = { pos:"Bénéfice d'exploitation", neg:"Perte d'exploitation", zero:"Résultat à l'équilibre" }[signe(K.resultat)];
+  const cards = [
+    { k:"ca", lab:"Chiffre d'affaires", tone:"brand", rank:"primary", val:moneyHTML(K.ca), raw:K.ca,
+      sub:`Ventes livrées · ${numText(K.nbCmd)} commande${K.nbCmd>1?"s":""}`, delta:kpDelta(K.ca, pv("ca"), 1) },
+    { k:"resultat", lab:"Résultat d'exploitation", tone:signe(K.resultat), rank:"primary", val:moneyHTML(K.resultat), raw:K.resultat,
+      sub:`<b>${nature}</b> · marge brute − charges`, delta:kpDelta(K.resultat, pv("resultat"), 1, true) },
+    { k:"marge", lab:"Marge brute", tone:signe(K.marge), val:moneyHTML(K.marge), raw:K.marge,
+      sub: taux==null ? "Taux de marge : —" : `Taux de marge <b>${taux}\u00a0%</b>`, delta:kpDelta(K.marge, pv("marge"), 1, true) },
+    { k:"charges", lab:"Charges (dépenses)", tone:"cost", val:moneyHTML(K.charges), raw:K.charges,
+      sub: poids==null ? "Dépenses de la période" : `<b>${poids}\u00a0%</b> du chiffre d'affaires`, delta:kpDelta(K.charges, pv("charges"), -1) },
+    { k:"achats", lab:"Achats fournisseurs", tone:"cost", val:moneyHTML(K.achats), raw:K.achats,
+      sub:"Commandes fournisseurs de la période", delta:kpDelta(K.achats, pv("achats"), 0) },
+    { k:"encaisse", lab:"Encaissements", tone:"cash", val:moneyHTML(K.encaisse), raw:K.encaisse,
+      sub: K.ca ? `Taux de recouvrement <b>${Math.round(K.encaisse/K.ca*100)}\u00a0%</b> du chiffre d'affaires` : "Versements reçus, contrepassations déduites", delta:kpDelta(K.encaisse, pv("encaisse"), 1) },
+    { k:"nbCmd", lab:"Commandes livrées", tone:"neutral", rank:"activity", val:`<span class="mny"><span class="mny-v">${numText(K.nbCmd)}</span></span>`, raw:K.nbCmd,
+      sub:"Hors commandes annulées ou non livrées", delta:kpDelta(K.nbCmd, pv("nbCmd"), 1) },
+    { k:"panier", lab:"Panier moyen / commande", tone:"neutral", rank:"activity", val:moneyHTML(K.panier), raw:K.panier,
+      sub:"Chiffre d'affaires ÷ commandes livrées", delta:kpDelta(K.panier, pv("panier"), 1) }
+  ];
+  const periode = f && t ? `Du <b>${frDate(f)}</b> au <b>${frDate(t)}</b> · comparé au ${frDate(prevP.from)} – ${frDate(prevP.to)} (${prevP.mois ? prevP.mois+" mois" : prevP.jours+" j"})`
+    : f ? `Depuis le <b>${frDate(f)}</b> · choisissez aussi une date de fin pour comparer`
+    : t ? `Jusqu'au <b>${frDate(t)}</b> · choisissez aussi une date de début pour comparer`
+    : `Depuis le début de l'activité · choisissez une période pour comparer`;
+  const vide = K.nbCmd === 0 ? `<div class="kp-empty" role="status">${K.charges||K.achats||K.encaisse ? "Aucune vente livrée sur la période : chiffre d'affaires, marge et panier moyen sont à zéro." : "Aucune vente livrée, dépense ni achat sur la période."}</div>` : "";
+  return `<section class="kp-wrap" aria-label="Indicateurs financiers">
+    <div class="kp-period">${periode}</div>${vide}
+    <div class="kp-grid">${cards.map(c=>`<article class="kp-card kp-${c.rank||"secondary"}" data-kpi="${c.k}" data-tone="${c.tone}" data-value="${c.raw}">
+      <div class="kp-head"><span class="kp-ico">${kpIco(c.k, c.rank==="primary"?20:18)}</span><span class="kp-lab">${c.lab}</span></div>
+      <div class="kp-amount">${c.val}</div>
+      <div class="kp-foot"><div class="kp-sub">${c.sub}</div>${c.delta?`<div class="kp-cmp">${c.delta}<span>vs période préc.</span></div>`:""}</div>
+    </article>`).join("")}</div>
+  </section>`;
+}
+/* ================== DISTRIVIA — BIBLIOTHÈQUE VISUELLE DES ESPACES D'ANALYSE ==================
+   Composants partagés par Rapports, Monitoring, Contrôle de gestion et Marketing (préfixe dx-) :
+     dxHero (SectionHeader de page)   dxSection (SectionHeader de bloc)   dxChart (ChartPanel)
+     dxProgress (ProgressIndicator)   dxStatus (StatusIndicator)          dxBadge (PerformanceBadge)
+     dxAlerts (AlertPanel)            dxTimeline (ActivityTimeline)       dxEmpty (EmptyState)
+     dxStat (bloc de statistique)     dxCampaignCard (CampaignCard)       .dx-table (PremiumDataTable)
+   Les cartes KPI financières (ExecutiveKpiCard / FinancialKpiCard) sont celles du Contrôle de gestion (vControlKpis).
+   Palette : bleu #0F2A4A, bleu secondaire #24466A, crème #F6F4EF, terracotta #AD4F1D, émeraude #2E6B3E,
+   rouge doux #A33B3B, ocre #7F5F18, ardoise #4F5B69. Icônes : tracés Lucide (licence ISC) en SVG intégré. */
+const DX_ICO = Object.assign({}, KP_ICO, {
+  bars:'<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+  activity:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  landmark:'<line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/>',
+  megaphone:'<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  target:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  warn:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  crit:'<polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+  info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  clock:'<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  gauge:'<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  trophy:'<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+  pie:'<path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>',
+  calendar:'<rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>',
+  pin:'<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+  tag:'<path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/>',
+  grid:'<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+  file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  package:'<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  user:'<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  radio:'<path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/>',
+  check:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+  present:'<path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/>',
+  download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+  plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+  send:'<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  chat:'<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  sms:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/>',
+  image:'<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  lightbulb:'<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+  sliders:'<line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/>',
+  coins:'<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>'
+});
+const dxI = (k, s) => `<svg viewBox="0 0 24 24" width="${s||18}" height="${s||18}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DX_ICO[k]||""}</svg>`;
+/** En-tête de page signé : bande bleu institutionnel, filet terracotta, icône, titre, description, période, actions */
+function dxHero(o){
+  return `<section class="dx-hero dx-hero--${o.espace}" data-espace="${o.espace}" aria-label="${esc(o.title)}">
+    <div class="dx-hero-top">
+      <div class="dx-hero-id"><span class="dx-hero-ico">${dxI(o.ico, 26)}</span>
+        <div><div class="dx-kicker">DISTRIVIA <span>· ${esc(o.kicker)}</span></div><h2>${esc(o.title)}</h2><p>${o.desc}</p></div></div>
+      ${o.actions?`<div class="dx-hero-actions">${o.actions}</div>`:""}
+    </div>
+    ${o.period?`<div class="dx-hero-bar">${o.period}</div>`:""}
+    ${o.extra||""}
+  </section>`;
+}
+const dxSection = (ico, title, sub, right) => `<div class="dx-sh"><span class="dx-sh-ico">${dxI(ico, 17)}</span><div class="dx-sh-t"><h3>${title}</h3>${sub?`<p>${sub}</p>`:""}</div>${right?`<div class="dx-sh-r">${right}</div>`:""}</div>`;
+const dxChart = (id, h) => `<div class="dx-chart" style="height:${h||300}px"><canvas id="${id}"></canvas></div>`;
+/** niveau d'atteinte d'un objectif : mêmes seuils que les tableaux existants (≥ 100 %, 80–99 %, < 80 %) */
+const dxLevel = pct => pct == null ? "none" : pct >= 100 ? "ok" : pct >= 80 ? "watch" : "risk";
+const DX_LEVEL_LABEL = { ok:"Atteint", watch:"Vigilance", risk:"En retard", none:"Sans objectif" };
+const dxStatus = (lvl, label) => `<span class="dx-status dx-st-${lvl}"><i></i>${label||DX_LEVEL_LABEL[lvl]}</span>`;
+function dxProgress(label, valHTML, pct, opts){
+  opts = opts || {}; const lvl = opts.level || dxLevel(pct);
+  const w = pct == null ? 0 : Math.max(0, Math.min(100, pct));
+  return `<div class="dx-prog dx-pg-${lvl}">
+    <div class="dx-prog-h"><span class="dx-prog-l">${label}</span><span class="dx-prog-v">${valHTML}</span></div>
+    <div class="dx-prog-bar" role="progressbar" aria-valuenow="${pct==null?0:pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${w}%"></span>${pct!=null&&pct>100?'<em></em>':""}</div>
+    <div class="dx-prog-f">${pct==null?`<span class="muted">${opts.empty||"Aucun objectif défini"}</span>`:`${dxStatus(lvl)}<b>${pct}\u00a0%</b>`}${opts.foot?`<span class="muted">${opts.foot}</span>`:""}</div>
+  </div>`;
+}
+const dxStat = (ico, label, valHTML, sub, tone) => `<div class="dx-stat dx-tone-${tone||"brand"}"><span class="dx-stat-ico">${dxI(ico, 18)}</span><div class="dx-stat-b"><div class="dx-stat-l">${label}</div><div class="dx-stat-v">${valHTML}</div>${sub?`<div class="dx-stat-s">${sub}</div>`:""}</div></div>`;
+const dxEmpty = (ico, title, text) => `<div class="dx-empty"><span>${dxI(ico, 22)}</span><b>${title}</b>${text?`<p>${text}</p>`:""}</div>`;
+function dxAlerts(list, max){
+  const ord = { crit:0, warn:1, info:2 }, L = [...list].sort((a,b)=>(ord[a.lvl]??3)-(ord[b.lvl]??3)).slice(0, max||6);
+  if(!list.length) return dxEmpty("check", "Aucune alerte", "Stock, créances, objectifs et activité sont dans les normes.");
+  window.__dxAlerts = L;
+  return `<ul class="dx-alerts">${L.map((a,i)=>`<li class="dx-al dx-al-${a.lvl}" ${a.go?`data-dxalert="${i}" tabindex="0" role="button"`:""} title="${esc(a.detail||"")}">
+    <span class="dx-al-ico">${dxI(a.lvl==="crit"?"crit":a.lvl==="warn"?"warn":"info", 16)}</span>
+    <div><div class="dx-al-t"><span class="dx-al-cat">${esc(a.cat||"")}</span>${esc(a.title)}</div><div class="dx-al-d">${esc(a.detail||"")}</div></div></li>`).join("")}</ul>
+    ${list.length>L.length?`<div class="dx-more">+ ${list.length-L.length} autre(s) alerte(s) dans la cloche de notifications</div>`:""}`;
+}
+function dxTimeline(events){
+  if(!events.length) return dxEmpty("clock", "Aucune activité sur la période");
+  return `<ol class="dx-tl">${events.map(e=>`<li class="dx-tl-${e.kind}"><span class="dx-tl-dot">${dxI(e.ico, 13)}</span>
+    <div class="dx-tl-b"><div class="dx-tl-t">${e.title}</div><div class="dx-tl-m">${esc(frDate(e.date))}${e.who?" · "+esc(e.who):""}</div></div>${e.amount!=null?`<div class="dx-tl-a">${moneyHTML(e.amount)}</div>`:""}</li>`).join("")}</ol>`;
+}
+/** options Chart.js pour les panneaux dx (hauteur fixée par le conteneur) */
+function dxChartOpts(legend, extra){ return Object.assign(chartOpts(legend), { maintainAspectRatio:false }, extra||{}); }
+
+function vControl(){
+  const f=ctrlFrom(), t=ctrlTo();
+  const K = controlKpis(f, t);
+  const { live, ca, cost, marge, charges, resultat, encaisse } = K;
   // marge par famille
   const fam={}; live.forEach(o=>netLines(o).forEach(l=>{const p=S.products.find(p=>p.id===l.productId);const f2=p?p.family:"Autre";const m=(fam[f2]=fam[f2]||{ca:0,marge:0});m.ca+=l.qty*l.price;m.marge+=l.qty*(l.price-(p?p.cost:0));}));
   // Objectifs : mois de la période + cumul
@@ -8629,75 +9074,93 @@ function vControl(){
   });
   const curMonth = monthKey();
   const co = obj[curMonth]||{};
-  return `
-  <h2>Contrôle de gestion</h2>
-  <div class="panel"><div class="row" style="align-items:flex-end">
-    <div><label>Du</label><input type="date" id="ct-from" value="${f||""}"></div>
-    <div><label>Au</label><input type="date" id="ct-to" value="${t||""}"></div>
-    <button class="btn ghost sm" id="ct-apply">Appliquer la période</button>
-    <span class="muted">Sans période : 6 derniers mois.</span>
-  </div></div>
-  <div class="cards">
-    <div class="card"><div class="v">${fmt(ca)}</div><div class="l">Chiffre d'affaires</div></div>
-    <div class="card g"><div class="v">${fmt(marge)}</div><div class="l">Marge brute (${ca?Math.round(marge/ca*100):0} %)</div></div>
-    <div class="card"><div class="v">${fmt(encaisse)}</div><div class="l">Encaissements</div></div>
-    <div class="card r"><div class="v">${fmt(charges)}</div><div class="l">Charges (dépenses)</div></div>
-    <div class="card ${resultat<0?'r':'g'}"><div class="v">${fmt(resultat)}</div><div class="l">Résultat d'exploitation</div></div>
-    <div class="card"><div class="v">${fmt(panier)}</div><div class="l">Panier moyen / commande</div></div>
-    <div class="card t"><div class="v">${fmt(achats)}</div><div class="l">Achats fournisseurs</div></div>
-    <div class="card"><div class="v">${nbCmd}</div><div class="l">Commandes livrées</div></div>
+  // Budget / réalisé du mois en cours (mêmes définitions que le suivi des écarts : monthActuals)
+  const am = monthActuals(curMonth);
+  const pc = (a, o) => +o ? Math.round(a / +o * 100) : null;
+  const moisLib = new Date(curMonth+"-01T00:00:00Z").toLocaleDateString("fr-FR", { month:"long", year:"numeric", timeZone:"UTC" });
+  const budget = [
+    ["Chiffre d'affaires", am.ca, co.ca, true], ["Marge brute", am.marge, co.marge, true], ["Encaissements", am.encaissement, co.encaissement, true],
+    ["Commandes livrées", am.orders, co.orders, false], ["Nouveaux clients", am.newClients, co.newClients, false]
+  ].map(([l, a, o, m]) => dxProgress(l, m ? `<b>${numText(a)}</b> / ${+o?numText(o):"—"} FCFA` : `<b>${numText(a)}</b> / ${+o?numText(o):"—"}`, pc(a, o))).join("");
+  // cascade de rentabilité (compte de résultat simplifié) : largeurs proportionnelles au chiffre d'affaires
+  const W = v => ca ? Math.max(2, Math.min(100, Math.abs(v) / ca * 100)) : 0;
+  const ligne = (lab, v, cls, op) => `<div class="dx-wf ${cls}"><div class="dx-wf-l">${op?`<span class="dx-wf-op">${op}</span>`:""}${lab}</div><div class="dx-wf-bar"><span style="width:${W(v)}%"></span></div><div class="dx-wf-v">${moneyHTML(v)}</div></div>`;
+  const famRows = Object.entries(fam).sort((a,b)=>b[1].ca-a[1].ca);
+  const tauxMax = Math.max(1, ...famRows.map(([,m])=>m.ca?m.marge/m.ca*100:0));
+  return `<div class="dx-page dx-controle" data-layout="finance">
+  ${dxHero({ espace:"controle", ico:"landmark", kicker:"Finance & performance", title:"Contrôle de gestion",
+    desc:"Rentabilité, budget et écarts : la lecture financière de l'activité, calculée sur les ventes livrées, les dépenses et les achats enregistrés.",
+    actions:`<span class="dx-chip">${dxI("calendar",14)} ${f||t?`${f?frDate(f):"début"} → ${t?frDate(t):"aujourd'hui"}`:"Depuis le début de l'activité"}</span>`,
+    period:`<div><label for="ct-from">Du</label><input type="date" id="ct-from" value="${f||""}"></div>
+      <div><label for="ct-to">Au</label><input type="date" id="ct-to" value="${t||""}"></div>
+      <button class="btn sm" id="ct-apply">Appliquer la période</button>
+      <span>Sans période : indicateurs depuis le début de l'activité ; objectifs sur les 6 derniers mois.</span>` })}
+  <div class="dx-zone-title">Performance financière</div>
+  <div data-zone="kpi">${vControlKpis(K, f, t)}</div>
+
+  <div class="dx-zone-title">Budget et réalisé</div>
+  <div class="dx-split r5-7" data-zone="budget">
+    <section class="dx-panel dx-accent-ocre">${dxSection("target","Objectifs de "+esc(moisLib), "Réalisé du mois en cours face aux objectifs fixés.")}${budget}</section>
+    <section class="dx-panel">${dxSection("bars","Réalisé face à l'objectif","Chiffre d'affaires par mois de la période")}${dxChart("ct-trend", 340)}</section>
   </div>
-
-  ${can("control")?`<div class="panel"><h3>Fixer les objectifs du mois (${curMonth})</h3>
-    <div class="grid2">
-      <div><label>Objectif CA (FCFA)</label><input type="number" min="0" id="ob-ca" value="${co.ca||""}" placeholder="ex. 2000000"></div>
-      <div><label>Objectif marge (FCFA)</label><input type="number" min="0" id="ob-marge" value="${co.marge||""}" placeholder="ex. 600000"></div>
-      <div><label>Objectif nb commandes</label><input type="number" min="0" id="ob-orders" value="${co.orders||""}" placeholder="ex. 40"></div>
-      <div><label>Objectif encaissements (FCFA)</label><input type="number" min="0" id="ob-enc" value="${co.encaissement||""}" placeholder="ex. 1800000"></div>
-      <div><label>Objectif nouveaux clients</label><input type="number" min="0" id="ob-newcli" value="${co.newClients||""}" placeholder="ex. 8"></div>
-    </div>
-    <div class="row" style="margin-top:10px"><button class="btn" id="ob-save">Enregistrer les objectifs de ${curMonth}</button></div>
-  </div>`:""}
-
-  <div class="panel"><h3>Objectifs vs réalisé — suivi des écarts</h3><div class="tablewrap"><table>
+  <section class="dx-panel" data-zone="ecarts">${dxSection("sliders","Suivi des écarts par mois","≥ 100 % atteint · 80–99 % vigilance · &lt; 80 % écart défavorable")}
+    <div class="dx-tw"><table class="dx-table">
     <tr><th>Mois</th><th class="num">CA réalisé</th><th class="num">Écart</th><th class="num">Atteinte</th><th class="num">Marge réal.</th><th class="num">Écart</th><th class="num">Atteinte</th><th class="num">Cmd</th><th class="num">Atteinte</th></tr>
     ${rows.map(r=>`<tr><td><b>${r.mk}</b></td>
       ${varCell(r.a.ca, +r.o.ca||0)}
       ${varCell(r.a.marge, +r.o.marge||0)}
-      <td class="num">${r.a.orders}${r.o.orders?` / ${r.o.orders}`:""}</td><td class="num">${r.o.orders?'<b style="color:'+(r.a.orders>=r.o.orders?'var(--vert)':r.a.orders>=r.o.orders*0.8?'var(--terra)':'var(--rouge)')+'">'+Math.round(r.a.orders/r.o.orders*100)+' %</b>':'<span class="muted">—</span>'}</td>
+      <td class="num">${r.a.orders}${r.o.orders?` / ${r.o.orders}`:""}</td><td class="num">${r.o.orders?'<b style="color:'+(r.a.orders>=r.o.orders?'var(--vert)':r.a.orders>=r.o.orders*0.8?'var(--dx-ocre,#7F5F18)':'var(--rouge)')+'">'+Math.round(r.a.orders/r.o.orders*100)+' %</b>':'<span class="muted">—</span>'}</td>
     </tr>`).join("")}
-    <tr style="font-weight:800;background:var(--creme)"><td>CUMUL</td>
+    <tr class="dx-total"><td>CUMUL</td>
       ${varCell(sum.ca, objSum.ca)}
       ${varCell(sum.marge, objSum.marge)}
       <td class="num">${sum.orders}${objSum.orders?` / ${objSum.orders}`:""}</td><td class="num">${objSum.orders?Math.round(sum.orders/objSum.orders*100)+' %':'—'}</td>
     </tr>
-  </table></div>
-  <p class="muted" style="margin-top:6px">≥100 % atteint · 80–99 % · &lt;80 %. Définissez les objectifs mois par mois ci-dessus.</p>
-  </div>
+  </table></div></section>
 
-  <div class="grid2">
-    <div class="panel"><h3>Évolution CA : réalisé vs objectif</h3><canvas id="ct-trend" height="170"></canvas></div>
-    <div class="panel"><h3>Marge par famille de produits</h3><canvas id="ct-fam" height="170"></canvas></div>
+  <div class="dx-zone-title">Rentabilité</div>
+  <div class="dx-split r1-1" data-zone="rentabilite">
+    <section class="dx-panel dx-accent-navy">${dxSection("charges","Compte de résultat simplifié","Du chiffre d'affaires au résultat d'exploitation")}
+      <div class="dx-wfall">
+        ${ligne("Chiffre d'affaires", ca, "dx-wf-ca")}
+        ${ligne("Coût d'achat des marchandises vendues", cost, "dx-wf-out", "−")}
+        ${ligne("Marge brute", marge, marge<0?"dx-wf-neg dx-wf-sub":"dx-wf-pos dx-wf-sub", "=")}
+        ${ligne("Charges d'exploitation", charges, "dx-wf-out", "−")}
+        ${ligne("Résultat d'exploitation", resultat, resultat<0?"dx-wf-neg dx-wf-tot":"dx-wf-pos dx-wf-tot", "=")}
+      </div>
+      <div class="dx-stats c3" style="margin-top:16px">
+        ${dxStat("marge","Taux de marge", `${ca?Math.round(marge/ca*100):0}\u00a0%`, "marge brute ÷ CA", "green")}
+        ${dxStat("target","Point mort estimé", marge>0&&ca?moneyHTML(Math.round(charges/(marge/ca))):"—", "CA couvrant les charges", "ocre")}
+        ${dxStat("encaisse","Taux de recouvrement", `${ca?Math.round(encaisse/ca*100):0}\u00a0%`, "encaissé ÷ CA", "brand")}
+      </div></section>
+    <section class="dx-panel">${dxSection("pie","Marge par famille de produits","Marge brute réalisée sur la période")}${dxChart("ct-fam", 340)}</section>
   </div>
+  <section class="dx-panel" data-zone="familles">${dxSection("package","Détail par famille","Chiffre d'affaires, marge et taux de marge")}
+    <div class="dx-tw"><table class="dx-table">
+      <tr><th>Famille</th><th class="num">CA</th><th class="num">Marge</th><th>Taux de marge</th></tr>
+      ${famRows.length?famRows.map(([f2,m])=>{ const tx=m.ca?Math.round(m.marge/m.ca*100):0; return `<tr><td><b>${esc(f2)}</b></td><td class="num">${moneyHTML(m.ca)}</td><td class="num">${moneyHTML(m.marge)}</td>
+        <td style="min-width:180px"><div class="dx-inline-bar"><span style="width:${Math.max(0,tx)/tauxMax*100}%"></span><b>${tx}\u00a0%</b></div></td></tr>`; }).join("")
+        :`<tr><td colspan="4">${dxEmpty("package","Aucune vente livrée sur la période")}</td></tr>`}
+    </table></div></section>
 
-  <div class="grid2">
-    <div class="panel"><h3>Compte de résultat simplifié</h3>
-      <table><tr><td>Chiffre d'affaires</td><td class="num"><b>${fmt(ca)}</b></td></tr>
-      <tr><td>− Coût d'achat des marchandises vendues</td><td class="num">${fmt(cost)}</td></tr>
-      <tr><td><b>= Marge brute</b></td><td class="num"><b style="color:var(--vert)">${fmt(marge)}</b></td></tr>
-      <tr><td>− Charges d'exploitation</td><td class="num">${fmt(charges)}</td></tr>
-      <tr style="font-weight:800;background:var(--creme)"><td>= Résultat</td><td class="num" style="color:${resultat<0?'var(--rouge)':'var(--vert)'}">${fmt(resultat)}</td></tr>
-      </table>
-      <p class="muted" style="margin-top:8px">Taux de marge : ${ca?Math.round(marge/ca*100):0} % · Point mort estimé : ${marge>0&&ca?fmt(Math.round(charges/(marge/ca))):"—"} de CA · Taux de recouvrement : ${ca?Math.round(encaisse/ca*100):0} %</p>
+  ${can("control")?`<section class="dx-panel dx-soft" data-zone="fixer">${dxSection("target",`Fixer les objectifs du mois (${curMonth})`,"Ils alimentent le budget, le suivi des écarts et les alertes.")}
+    <div class="dx-obj-grid">
+      <div><label for="ob-ca">Objectif CA (FCFA)</label><input type="number" min="0" id="ob-ca" value="${co.ca||""}" placeholder="ex. 2000000"></div>
+      <div><label for="ob-marge">Objectif marge (FCFA)</label><input type="number" min="0" id="ob-marge" value="${co.marge||""}" placeholder="ex. 600000"></div>
+      <div><label for="ob-orders">Objectif nb commandes</label><input type="number" min="0" id="ob-orders" value="${co.orders||""}" placeholder="ex. 40"></div>
+      <div><label for="ob-enc">Objectif encaissements (FCFA)</label><input type="number" min="0" id="ob-enc" value="${co.encaissement||""}" placeholder="ex. 1800000"></div>
+      <div><label for="ob-newcli">Objectif nouveaux clients</label><input type="number" min="0" id="ob-newcli" value="${co.newClients||""}" placeholder="ex. 8"></div>
     </div>
-    <div class="panel"><h3>Détail par famille</h3><div class="tablewrap"><table>
-      <tr><th>Famille</th><th class="num">CA</th><th class="num">Marge</th><th class="num">Taux</th></tr>
-      ${Object.keys(fam).length?Object.entries(fam).sort((a,b)=>b[1].ca-a[1].ca).map(([f2,m])=>`<tr><td><b>${esc(f2)}</b></td><td class="num">${fmt(m.ca)}</td><td class="num">${fmt(m.marge)}</td><td class="num">${m.ca?Math.round(m.marge/m.ca*100):0} %</td></tr>`).join(""):`<tr><td colspan="4" class="empty">Aucune vente sur la période.</td></tr>`}
-    </table></div></div>
-  </div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="ob-save">Enregistrer les objectifs de ${curMonth}</button></div>
+  </section>`:""}
+
+  <div class="dx-zone-title">Analyses complémentaires</div>
+  <div class="dx-legacy" data-zone="analyses">
   ${topProductsPanel(live)}
   ${rfmPanel()}
-  ${discountsPanel(live)}`;
+  ${discountsPanel(live)}
+  </div>
+  </div>`;
 }
 
 /* ===== Analytique avancée — Top produits & produits dormants ===== */
@@ -8827,15 +9290,16 @@ function drawControlCharts(){
   const f=ctrlFrom(), t=ctrlTo(); const inR=d=>(!f||d>=f)&&(!t||d<=t);
   const live=S.orders.filter(o=>o.status!=="cancelled"&&o.delivered&&inR(o.date));
   const fam={}; live.forEach(o=>netLines(o).forEach(l=>{const p=S.products.find(p=>p.id===l.productId);const f2=p?p.family:"Autre";fam[f2]=(fam[f2]||0)+l.qty*(l.price-(p?p.cost:0));}));
-  const ctx=el("ct-fam"); if(ctx&&Object.keys(fam).length) new Chart(ctx,{type:"bar",data:{labels:Object.keys(fam),datasets:[{label:"Marge",data:Object.values(fam),backgroundColor:dsC(3)}]},options:{indexAxis:"y",...chartOpts()}});
-  // Tendance CA réalisé vs objectif
+  const famE = Object.entries(fam).sort((a,b)=>b[1]-a[1]);
+  const ctx=el("ct-fam"); if(ctx&&famE.length) new Chart(ctx,{type:"bar",data:{labels:famE.map(x=>x[0]),datasets:[{label:"Marge",data:famE.map(x=>x[1]),backgroundColor:famE.map(x=>x[1]<0?"#A33B3B":"#2E6B3E"),borderRadius:6,maxBarThickness:26}]},options:{indexAxis:"y",...dxChartOpts()}});
+  // Réalisé (barres) face à l'objectif (repère) : lisible même pour un seul mois
   const months = periodMonths(f,t); const obj=S.objectives||{};
   const real = months.map(mk=>monthActuals(mk).ca);
-  const goal = months.map(mk=>+(obj[mk]||{}).ca||0);
-  const ctx2=el("ct-trend"); if(ctx2) new Chart(ctx2,{type:"line",data:{labels:months,datasets:[
-    {label:"CA réalisé",data:real,borderColor:dsC(1),backgroundColor:dsA(1,.1),fill:true,tension:.3},
-    {label:"Objectif",data:goal,borderColor:dsC(2),borderDash:[6,4],fill:false,tension:.3}
-  ]},options:chartOpts(true)});
+  const goal = months.map(mk=>+(obj[mk]||{}).ca||null);
+  const ctx2=el("ct-trend"); if(ctx2) new Chart(ctx2,{type:"bar",data:{labels:months,datasets:[
+    {type:"bar",label:"CA réalisé",data:real,backgroundColor:real.map((v,i)=>goal[i]&&v<goal[i]*0.8?"#A33B3B":goal[i]&&v<goal[i]?"#7F5F18":"#0F2A4A"),borderRadius:6,maxBarThickness:56,order:2},
+    {type:"line",label:"Objectif",data:goal,borderColor:"#AD4F1D",backgroundColor:"#AD4F1D",borderDash:[6,4],pointRadius:6,pointStyle:"rectRot",showLine:months.length>1,spanGaps:true,fill:false,order:1}
+  ]},options:dxChartOpts(true, { scales:{ y:{ beginAtZero:true, ticks:{font:{size:10},callback:v=>v>=1000000?(v/1000000)+"M":v>=1000?(v/1000)+"k":v}}, x:{ticks:{font:{size:10}}} } })});
 }
 
 /* ================== MONITORING — PERFORMANCE ÉQUIPE ================== */
@@ -8861,195 +9325,240 @@ function vMonitoring(){
   const totals = names.reduce((a,n)=>{const s=stats[n];a.created+=s.created;a.createdAmount+=s.createdAmount;a.delivered+=s.delivered;a.collected+=s.collected;return a;},{created:0,createdAmount:0,delivered:0,collected:0});
   // liste des acteurs possibles = utilisateurs + employés (pour fixer objectifs)
   const actors = [...new Set([...S.users.map(u=>u.name), ...names])];
-  return `
-  <h2>Monitoring des performances</h2>
-  <div class="panel"><div class="row" style="align-items:flex-end">
-    <div><label>Du</label><input type="date" id="mo-from" value="${f||""}"></div>
-    <div><label>Au</label><input type="date" id="mo-to" value="${t||""}"></div>
-    <button class="btn ghost sm" id="mo-apply">Appliquer</button>
-    <button class="btn ghost sm" id="mo-clear">Tout l'historique</button>
-    <span class="muted">Activité attribuée à l'utilisateur connecté qui a créé / livré / encaissé.</span>
-  </div></div>
-  <div class="cards">
-    <div class="card"><div class="v">${names.length}</div><div class="l">Collaborateurs actifs</div></div>
-    <div class="card"><div class="v">${totals.created}</div><div class="l">Commandes créées</div></div>
-    <div class="card g"><div class="v">${totals.delivered}</div><div class="l">Commandes livrées</div></div>
-    <div class="card t"><div class="v">${fmt(totals.collected)}</div><div class="l">Total encaissé (équipe)</div></div>
-  </div>
-
-  <div class="panel"><h3>Performance par collaborateur</h3><div class="tablewrap"><table>
-    <tr><th>Collaborateur</th><th class="num">Cmd créées</th><th class="num">Montant créé</th><th class="num">Cmd livrées</th><th class="num">Encaissé</th><th class="num">Objectif encaissé</th><th class="num">Atteinte</th></tr>
-    ${names.length?names.map(n=>{
-      const s=stats[n]; const ob=teamObj[n]||{};
-      const goal=+ob.collected||0;
-      const pct=goal?Math.round(s.collected/goal*100):0;
-      const col=!goal?"var(--gris)":pct>=100?"var(--vert)":pct>=80?"var(--terra)":"var(--rouge)";
-      return `<tr><td><b>${esc(n)}</b></td><td class="num">${s.created}</td><td class="num">${fmt(s.createdAmount)}</td>
-      <td class="num">${s.delivered}</td><td class="num"><b>${fmt(s.collected)}</b></td>
-      <td class="num">${goal?fmt(goal):'<span class="muted">—</span>'}</td>
-      <td class="num">${goal?'<b style="color:'+col+'">'+pct+' %</b>':'<span class="muted">—</span>'}</td></tr>`;
-    }).join(""):`<tr><td colspan="7" class="empty">Aucune activité sur la période. Les performances apparaissent dès que les collaborateurs créent, livrent ou encaissent des commandes.</td></tr>`}
-  </table></div></div>
-
-  <div class="grid2">
-    <div class="panel"><h3>Encaissements par collaborateur</h3><canvas id="mo-collect" height="170"></canvas></div>
-    <div class="panel"><h3>Commandes créées vs livrées</h3><canvas id="mo-orders" height="170"></canvas></div>
-  </div>
-
-  ${isAdmin()?`<div class="panel"><h3>Objectifs individuels (encaissement)</h3>
-    <div class="grid2">
-      <div><label>Collaborateur</label><select id="mob-who">${actors.map(n=>`<option ${teamObj[n]?'':''}>${esc(n)}</option>`).join("")}</select></div>
-      <div><label>Objectif d'encaissement (FCFA)</label><input type="number" min="0" id="mob-val" placeholder="ex. 1500000"></div>
+  // santé de l'équipe : encaissé des collaborateurs qui ont un objectif ÷ somme de leurs objectifs (seuils existants)
+  const avecObj = names.filter(n=>+(teamObj[n]||{}).collected>0);
+  const objTot = avecObj.reduce((a,n)=>a+(+teamObj[n].collected||0),0), encObj = avecObj.reduce((a,n)=>a+stats[n].collected,0);
+  const sante = objTot ? Math.round(encObj/objTot*100) : null, lvl = dxLevel(sante);
+  const tauxLiv = totals.created ? Math.round(totals.delivered/totals.created*100) : null;
+  const alerts = distriviaAlerts(S, today());
+  const nCrit = alerts.filter(a=>a.lvl==="crit").length, nWarn = alerts.filter(a=>a.lvl==="warn").length;
+  const per = f||t ? `${f?frDate(f):"début"} → ${t?frDate(t):"aujourd'hui"}` : "Tout l'historique";
+  // fil d'activité : événements réels de la période (création, livraison, encaissement, contrepassation)
+  const inR = d => (!f||d>=f) && (!t||(d||"").slice(0,10)<=t);
+  const ev = [];
+  S.orders.forEach(o=>{
+    if(o.status==="cancelled") return;
+    const cn = clientName(o.clientId);
+    if(o.createdBy && inR(o.date)) ev.push({ date:o.date, k:1, kind:"cree", ico:"file", who:o.createdBy, title:`Commande <b>${esc(o.num)}</b> créée · ${esc(cn)}`, amount:orderTotal(o) });
+    if(o.delivered && o.deliveredBy && inR(o.deliveredDate||o.date)) ev.push({ date:o.deliveredDate||o.date, k:2, kind:"livre", ico:"achats", who:o.deliveredBy, title:`Commande <b>${esc(o.num)}</b> livrée · ${esc(cn)}`, amount:null });
+    (o.payments||[]).forEach(p=>{ if(inR(p.date)) ev.push({ date:String(p.ts||p.date), k:3, kind:p.reversalOf!=null?"contre":"enc", ico:p.reversalOf!=null?"warn":"encaisse", who:p.by||"", title:p.reversalOf!=null?`Contrepassation sur <b>${esc(o.num)}</b>${p.motif?" · "+esc(p.motif):""}`:`Encaissement <b>${esc(o.num)}</b> · ${esc(p.method||"")}`, amount:+p.amount||0 }); });
+  });
+  ev.sort((a,b)=>String(b.date).localeCompare(String(a.date)) || b.k-a.k);
+  const leader = names.map((n,i)=>{
+    const s=stats[n], goal=+(teamObj[n]||{}).collected||0, pct=goal?Math.round(s.collected/goal*100):null, L=dxLevel(pct);
+    return `<tr><td class="dx-lb-r"><span class="dx-rank">${i+1}</span></td>
+      <td class="dx-lb-c"><div class="row" style="gap:10px;align-items:center;flex-wrap:nowrap"><span class="dx-av" style="background:${["#0F2A4A","#24466A","#AD4F1D","#2E6B3E","#4F5B69"][i%5]}">${esc(initials(n))}</span><div class="dx-lb-n"><b>${esc(n)}</b><div class="muted" style="font-size:12px">${s.created} créée(s) · ${s.delivered} livrée(s) · ${fmt(s.createdAmount)} créés</div></div></div></td>
+      <td class="num"><b>${moneyHTML(s.collected)}</b></td>
+      <td class="dx-lb-obj">${goal?`<div class="dx-prog dx-pg-${L}" style="padding:0;border:0"><div class="dx-prog-bar"><span style="width:${Math.min(100,pct)}%"></span></div><div class="dx-prog-f" style="margin-top:5px">${dxStatus(L)}<b>${pct}\u00a0%</b></div><div class="muted" style="font-size:11.5px">objectif ${fmt(goal)}</div></div>`:`${dxStatus("none")}`}</td></tr>`;
+  }).join("");
+  return `<div class="dx-page dx-monitoring" data-layout="control-center">
+  ${dxHero({ espace:"monitoring", ico:"activity", kicker:"Supervision", title:"Monitoring des performances",
+    desc:"Centre de supervision de l'équipe : activité attribuée au collaborateur connecté qui crée, livre ou encaisse, alertes opérationnelles et objectifs individuels.",
+    actions:`<span class="dx-chip">${dxI("calendar",14)} ${esc(per)}</span>`,
+    period:`<div><label for="mo-from">Du</label><input type="date" id="mo-from" value="${f||""}"></div>
+      <div><label for="mo-to">Au</label><input type="date" id="mo-to" value="${t||""}"></div>
+      <button class="btn sm" id="mo-apply">Appliquer</button><button class="btn ghost sm" id="mo-clear">Tout l'historique</button>`,
+    extra:`<div class="dx-hero-strip" data-zone="sante">
+      <div class="dx-hs dx-hs-${lvl}"><div class="dx-hs-l">${dxI("gauge",14)} Santé de l'équipe</div><div class="dx-hs-v">${sante==null?"—":sante+"\u00a0%"}</div><div class="dx-hs-s">${sante==null?"Aucun objectif individuel défini":DX_LEVEL_LABEL[lvl]+" · encaissé ÷ objectifs"}</div></div>
+      <div class="dx-hs"><div class="dx-hs-l">${dxI("encaisse",14)} Encaissé par l'équipe</div><div class="dx-hs-v">${moneyHTML(totals.collected)}</div><div class="dx-hs-s">${names.length} collaborateur(s) actif(s)</div></div>
+      <div class="dx-hs"><div class="dx-hs-l">${dxI("achats",14)} Taux de livraison</div><div class="dx-hs-v">${tauxLiv==null?"—":tauxLiv+"\u00a0%"}</div><div class="dx-hs-s">${totals.delivered} livrée(s) / ${totals.created} créée(s)</div></div>
+      <div class="dx-hs ${nCrit?"dx-hs-risk":nWarn?"dx-hs-watch":"dx-hs-ok"}"><div class="dx-hs-l">${dxI(nCrit?"crit":"warn",14)} Alertes ouvertes</div><div class="dx-hs-v">${nCrit+nWarn}</div><div class="dx-hs-s">${nCrit} critique(s) · ${nWarn} vigilance(s)</div></div>
+    </div>` })}
+  <div class="dx-split r2-1">
+    <div class="dx-col">
+      <section class="dx-panel" data-zone="classement">${dxSection("trophy","Classement de l'équipe","Encaissement de la période et progression vers l'objectif individuel (≥ 100 % atteint · 80–99 % vigilance · &lt; 80 % en retard).")}
+        ${names.length?`<div class="dx-tw dx-lbw"><table class="dx-table dx-lb"><tr><th></th><th>Collaborateur</th><th class="num">Encaissé</th><th>Objectif</th></tr>${leader}</table></div>`
+          :dxEmpty("users","Aucune activité sur la période","Les performances apparaissent dès que les collaborateurs créent, livrent ou encaissent des commandes.")}</section>
+      <div class="dx-split r1-1" data-zone="graphiques">
+        <section class="dx-panel">${dxSection("encaisse","Encaissements par collaborateur","Montants encaissés sur la période")}${dxChart("mo-collect", 300)}</section>
+        <section class="dx-panel">${dxSection("bars","Commandes créées et livrées","Volume par collaborateur")}${dxChart("mo-orders", 300)}</section>
+      </div>
     </div>
-    <div class="row" style="margin-top:10px"><button class="btn" id="mob-save">Définir l'objectif</button>
-    <span class="muted">Objectif de référence comparé à l'encaissement de la période affichée.</span></div>
-    ${Object.keys(teamObj).length?`<div class="tablewrap" style="margin-top:10px"><table><tr><th>Collaborateur</th><th class="num">Objectif encaissé</th><th></th></tr>
-      ${Object.entries(teamObj).map(([n,o])=>`<tr><td>${esc(n)}</td><td class="num">${fmt(+o.collected||0)}</td><td><button class="del" data-mobdel="${esc(n)}">✕</button></td></tr>`).join("")}
-    </table></div>`:""}
-  </div>`:""}`;
+    <aside class="dx-col">
+      <section class="dx-panel dx-accent-${nCrit?"terra":"navy"}" data-zone="alertes">${dxSection("warn","Alertes opérationnelles","Stock, créances, objectifs et activité, par niveau de gravité")}
+        <div class="dx-sev">${dxStatus("risk", nCrit+" critique(s)")}${dxStatus("watch", nWarn+" vigilance(s)")}</div>${dxAlerts(alerts, 6)}</section>
+      <section class="dx-panel" data-zone="activite">${dxSection("clock","Activité récente","Derniers événements de la période")}${dxTimeline(ev.slice(0,10))}</section>
+    </aside>
+  </div>
+  ${isAdmin()?`<section class="dx-panel dx-soft" data-zone="objectifs">${dxSection("target","Objectifs individuels d'encaissement","Objectif de référence comparé à l'encaissement de la période affichée.")}
+    <div class="dx-split r1-2">
+      <div><label for="mob-who">Collaborateur</label><select id="mob-who">${actors.map(n=>`<option>${esc(n)}</option>`).join("")}</select>
+        <label for="mob-val">Objectif d'encaissement (FCFA)</label><input type="number" min="0" id="mob-val" placeholder="ex. 1500000">
+        <div class="row" style="margin-top:12px"><button class="btn" id="mob-save">Définir l'objectif</button></div></div>
+      <div>${Object.keys(teamObj).length?`<div class="dx-tw"><table class="dx-table"><tr><th>Collaborateur</th><th class="num">Objectif encaissé</th><th></th></tr>
+        ${Object.entries(teamObj).map(([n,o])=>`<tr><td>${esc(n)}</td><td class="num">${moneyHTML(+o.collected||0)}</td><td style="text-align:right"><button class="del" data-mobdel="${esc(n)}" title="Supprimer l'objectif">✕</button></td></tr>`).join("")}
+      </table></div>`:dxEmpty("target","Aucun objectif individuel","Définissez un objectif pour suivre la progression de chaque collaborateur.")}</div>
+    </div></section>`:""}
+  </div>`;
 }
 function drawMonitoringCharts(){
   if(typeof Chart==="undefined") return;
   const stats = monitorStats(monitorPeriod.from, monitorPeriod.to);
   const names = Object.keys(stats).sort((a,b)=>stats[b].collected-stats[a].collected);
-  const ctx=el("mo-collect"); if(ctx) new Chart(ctx,{type:"bar",data:{labels:names,datasets:[{label:"Encaissé",data:names.map(n=>stats[n].collected),backgroundColor:dsC(2)}]},options:{indexAxis:"y",...chartOpts()}});
+  const ctx=el("mo-collect"); if(ctx) new Chart(ctx,{type:"bar",data:{labels:names,datasets:[{label:"Encaissé",data:names.map(n=>stats[n].collected),backgroundColor:dsC(2),borderRadius:6,maxBarThickness:34}]},options:{indexAxis:"y",...dxChartOpts()}});
   const ctx2=el("mo-orders"); if(ctx2) new Chart(ctx2,{type:"bar",data:{labels:names,datasets:[
-    {label:"Créées",data:names.map(n=>stats[n].created),backgroundColor:dsC(1)},
-    {label:"Livrées",data:names.map(n=>stats[n].delivered),backgroundColor:dsC(3)}
-  ]},options:chartOpts(true)});
+    {label:"Créées",data:names.map(n=>stats[n].created),backgroundColor:dsC(5),borderRadius:6,maxBarThickness:30},
+    {label:"Livrées",data:names.map(n=>stats[n].delivered),backgroundColor:dsC(1),borderRadius:6,maxBarThickness:30}
+  ]},options:dxChartOpts(true)});
 }
 
 /* ================== MARKETING ================== */
+let mkAtelier = "annonce";
+const MK_CH_ICO = { "WhatsApp":"chat", "SMS":"sms", "Facebook":"share", "Instagram":"image", "Terrain / visite":"pin", "Affichage":"image", "Radio":"radio", "Bouche à oreille":"users", "Autre":"megaphone" };
+const MK_ST = { "En cours":"run", "Terminée":"ok", "Planifiée":"plan", "Annulée":"none" };
+const MK_ANN_COL = { terra:"#AD4F1D", bleu:"#0F2A4A", vert:"#2E6B3E", rouge:"#A33B3B" };
+const MK_ANN_ICO = { promo:"tag", info:"info", alert:"warn", event:"calendar" };
+function dxCampaignCard(c, edit, tauxMax){
+  const taux = c.reached ? Math.round((c.conversions||0)/c.reached*1000)/10 : null;
+  const cac = c.conversions ? Math.round((c.budget||0)/c.conversions) : null;
+  return `<article class="dx-camp dx-camp-${MK_ST[c.status]||"plan"}">
+    <div class="dx-camp-h"><span class="dx-camp-ico">${dxI(MK_CH_ICO[c.channel]||"megaphone", 18)}</span>
+      <div class="dx-camp-t"><b>${esc(c.name)}</b><span>${esc(c.channel||"")}${c.target?" · "+esc(c.target):""}</span></div>${dxStatus(MK_ST[c.status]||"plan", esc(c.status||"Planifiée"))}</div>
+    <div class="dx-camp-d">${dxI("calendar",13)} ${c.start?esc(frDate(c.start)):"—"}${c.end?" → "+esc(frDate(c.end)):""}</div>
+    <div class="dx-camp-m">
+      <div><span>Budget</span><b>${moneyHTML(c.budget||0)}</b></div>
+      <div><span>Touchés</span><b>${numText(c.reached||0)}</b></div>
+      <div><span>Conversions</span><b>${numText(c.conversions||0)}</b></div>
+    </div>
+    <div class="dx-camp-conv"><div class="dx-camp-cl"><span>Taux de conversion</span><b>${taux==null?"—":String(taux).replace(".",",")+"\u00a0%"}</b></div>
+      <div class="dx-prog-bar" title="Comparé à la meilleure campagne (${String(tauxMax||0).replace(".",",")} %)"><span style="width:${taux==null||!tauxMax?0:Math.min(100, taux/tauxMax*100)}%;background:#AD4F1D"></span></div>
+      <div class="dx-camp-cac">${cac==null?"Coût par client : —":"Coût par client gagné : <b>"+moneyHTML(cac)+"</b>"}</div></div>
+    ${edit?`<div class="dx-camp-a"><button class="btn sm ghost" data-mkedit="${c.id}">Modifier</button><button class="del" data-mkdel="${c.id}" title="Supprimer la campagne">✕</button></div>`:""}
+  </article>`;
+}
+function mkCalendrier(camps){
+  const dated = camps.filter(c=>c.start);
+  if(!dated.length) return dxEmpty("calendar","Aucune campagne datée");
+  const now = new Date(today()+"T00:00:00Z");
+  const a = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()-6, 1)), b = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()+6, 1));
+  const D = s => new Date(s+"T00:00:00Z"), span = b - a, pos = d => Math.max(0, Math.min(100, (d - a) / span * 100));
+  const mois = []; for(let m = new Date(a); m < b; m = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth()+1, 1))) mois.push(m);
+  const visibles = dated.filter(c=>D(c.start) < b && D(c.end||c.start) >= a).sort((x,y)=>x.start.localeCompare(y.start));
+  const lib = m => m.toLocaleDateString("fr-FR",{month:"short",timeZone:"UTC"}).replace(".","") + (m.getUTCMonth()===0 ? " "+String(m.getUTCFullYear()).slice(2) : "");
+  return `<div class="dx-cal">
+    <div class="dx-cal-r dx-cal-hd"><div></div><div class="dx-cal-track">${mois.map(m=>`<span class="${m.getUTCMonth()===0?"y":""}">${lib(m)}</span>`).join("")}<i class="dx-cal-now" style="left:${pos(now)}%"></i></div></div>
+    ${visibles.length?visibles.map(c=>{ const s=pos(D(c.start)), e=pos(new Date(D(c.end||c.start).getTime()+864e5)), coupe=D(c.start)<a;
+      return `<div class="dx-cal-r"><div class="dx-cal-n" title="${esc(c.name)}"><i class="dx-cb-${MK_ST[c.status]||"plan"}"></i>${esc(c.name)}</div>
+        <div class="dx-cal-track"><i class="dx-cal-now" style="left:${pos(now)}%"></i><div class="dx-cal-bar dx-cb-${MK_ST[c.status]||"plan"} ${coupe?"cut":""}" style="left:${s}%;width:${Math.max(1.5,e-s)}%" title="${esc(c.name)} · ${esc(frDate(c.start))} → ${esc(frDate(c.end||c.start))}"></div></div></div>`; }).join("")
+      :`<div class="muted" style="padding:16px 0">Aucune campagne entre ${frDate(a.toISOString().slice(0,10))} et ${frDate(b.toISOString().slice(0,10))}.</div>`}
+  </div>`;
+}
 function vMarketing(){
   const ec = editCampaignId ? S.campaigns.find(c=>c.id===editCampaignId) : null;
   // KPIs marketing
   const totalBudget = S.campaigns.reduce((a,c)=>a+(c.budget||0),0);
   const totalReached = S.campaigns.reduce((a,c)=>a+(c.reached||0),0);
   const totalConv = S.campaigns.reduce((a,c)=>a+(c.conversions||0),0);
-  // CA généré = CA des clients créés depuis le lancement (approx : clients liés à une campagne)
   const running = S.campaigns.filter(c=>c.status==="En cours").length;
-  // Répartition clients par zone (ciblage)
+  // Répartition clients par zone (ciblage) et par type (segmentation)
   const byZone={}; S.clients.forEach(c=>{ const z=c.zone||"Non précisé"; byZone[z]=(byZone[z]||0)+1; });
+  const byType={}; S.clients.filter(c=>!c.walkin).forEach(c=>{ const z=c.type||"Non renseigné"; byType[z]=(byType[z]||0)+1; });
   const anns = [...(S.announcements||[])].sort((a,b)=>b.id-a.id);
   const activeAnns = anns.filter(a=>a.active!==false);
   const ea = editAnnId ? anns.find(a=>a.id===editAnnId) : null;
-  return `
-  <h2>Marketing & Communication</h2>
-  <div class="cards">
-    <div class="card"><div class="v">${S.campaigns.length}</div><div class="l">Campagnes</div></div>
-    <div class="card t"><div class="v">${running}</div><div class="l">En cours</div></div>
-    <div class="card"><div class="v">${fmt(totalBudget)}</div><div class="l">Budget total engagé</div></div>
-    <div class="card g"><div class="v">${totalConv}</div><div class="l">Conversions (nouveaux clients)</div></div>
-    <div class="card"><div class="v">${activeAnns.length}</div><div class="l">Annonces en ligne</div></div>
-    <div class="card"><div class="v">${totalConv?fmt(Math.round(totalBudget/totalConv)):"—"}</div><div class="l">Coût d'acquisition / client</div></div>
+  const edit = can("marketing");
+  if(ea) mkAtelier = "annonce"; else if(ec) mkAtelier = "campagne";
+  const tauxGlobal = totalReached ? Math.round(totalConv/totalReached*1000)/10 : null;
+  const promosActives = (S.promos||[]).filter(p=>p.active!==false && !(p.expire && p.expire<today())).length;
+  const typeE = Object.entries(byType).sort((a,b)=>b[1]-a[1]), typeMax = Math.max(1, ...typeE.map(x=>x[1]));
+  const SEG = ["#0F2A4A","#AD4F1D","#2E6B3E","#24466A","#7F5F18","#4F5B69","#C9825A","#5B7FA6"];
+  const camps = [...S.campaigns].sort((a,b)=>b.id-a.id);
+  return `<div class="dx-page dx-marketing" data-layout="marketing">
+  ${dxHero({ espace:"marketing", ico:"megaphone", kicker:"Marketing intelligence", title:"Marketing & communication",
+    desc:"Campagnes, annonces et promotions publiées sur le portail client, avec leur rendement réel : personnes touchées, clients gagnés, coût d'acquisition.",
+    actions: edit?`<button class="btn sm" data-mkgo="campagne">${dxI("plus",14)} Nouvelle campagne</button><button class="btn ghost sm" data-mkgo="annonce">${dxI("send",14)} Publier une annonce</button>`:"",
+    extra:`<div class="dx-hero-strip dx-mk-strip" data-zone="acquisition">
+      <div class="dx-hs dx-hs-big"><div class="dx-hs-l">${dxI("users",14)} Clients gagnés par les campagnes</div><div class="dx-hs-v">${numText(totalConv)}</div><div class="dx-hs-s">sur ${numText(totalReached)} personne(s) touchée(s)${tauxGlobal==null?"":" · conversion "+String(tauxGlobal).replace(".",",")+"\u00a0%"}</div></div>
+      <div class="dx-hs"><div class="dx-hs-l">${dxI("coins",14)} Coût d'acquisition / client</div><div class="dx-hs-v">${totalConv?moneyHTML(Math.round(totalBudget/totalConv)):"—"}</div><div class="dx-hs-s">budget engagé ÷ clients gagnés</div></div>
+      <div class="dx-hs"><div class="dx-hs-l">${dxI("encaisse",14)} Budget engagé</div><div class="dx-hs-v">${moneyHTML(totalBudget)}</div><div class="dx-hs-s">${S.campaigns.length} campagne(s) · ${running} en cours</div></div>
+      <div class="dx-hs"><div class="dx-hs-l">${dxI("send",14)} Présence sur le portail</div><div class="dx-hs-v">${activeAnns.length}</div><div class="dx-hs-s">annonce(s) en ligne · ${promosActives} promotion(s) active(s)</div></div>
+    </div>` })}
+
+  <section class="dx-panel dx-accent-terra" data-zone="campagnes">${dxSection("megaphone",`Campagnes (${S.campaigns.length})`,"Rendement de chaque action : budget, audience, clients gagnés, coût par client.",
+      `<button class="btn sm b" id="exp-marketing-xlsx">Excel</button><button class="btn sm ghost" id="exp-marketing-csv">CSV</button>`)}
+    ${camps.length?`<div class="dx-camps">${camps.map(c=>dxCampaignCard(c, edit, Math.max(0, ...camps.map(x=>x.reached?Math.round((x.conversions||0)/x.reached*1000)/10:0)))).join("")}</div>`:dxEmpty("megaphone","Aucune campagne","Créez votre première action marketing dans l'atelier ci-dessous.")}
+  </section>
+
+  <div class="dx-split r2-1" data-zone="calendrier">
+    <section class="dx-panel">${dxSection("calendar","Calendrier des campagnes","Six mois avant et après aujourd'hui")}${mkCalendrier(S.campaigns)}
+      <div class="dx-legend">${["run","plan","ok","none"].map(k=>`<span><i class="dx-cb-${k}"></i>${{run:"En cours",plan:"Planifiée",ok:"Terminée",none:"Annulée"}[k]}</span>`).join("")}<span><i style="width:2px;height:12px;border-radius:0;background:#AD4F1D"></i>Aujourd'hui</span></div></section>
+    <section class="dx-panel dx-soft">${dxSection("lightbulb","Idées de campagnes","Leviers adaptés au marché sénégalais")}
+      <ul class="dx-ideas"><li>${dxI("chat",15)}<span>WhatsApp Business : catalogue + relance des clients inactifs</span></li><li>${dxI("calendar",15)}<span>Offres avant les grandes fêtes (Tabaski, Korité, Magal, Gamou)</span></li>
+      <li>${dxI("users",15)}<span>Parrainage : un client qui en amène un autre = remise</span></li><li>${dxI("pin",15)}<span>Visites terrain dibiteries / restaurants avec échantillons</span></li></ul></section>
   </div>
 
-  ${can("marketing")?`<div class="panel" style="border-left:4px solid var(--terra)">
-    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px">
-      <h3 style="margin:0">Centre de communication ${FB.ok?'<span class="badge ok">portail connecté</span>':'<span class="badge alert">portail hors-ligne</span>'}</h3>
-    </div>
-    <p class="muted" style="margin-bottom:12px">Publiez des <b>affiches promo</b> et des <b>notes d'information</b> qui s'affichent en temps réel sur le portail de vos clients.</p>
-    <div class="grid2">
-      <div><label>Type</label><select id="an-type">
-        <option value="promo" ${ea&&ea.type==="promo"?"selected":""}>Promotion / offre</option>
-        <option value="info" ${ea&&ea.type==="info"?"selected":""}>Note d'information</option>
-        <option value="alert" ${ea&&ea.type==="alert"?"selected":""}>Alerte / urgent</option>
-        <option value="event" ${ea&&ea.type==="event"?"selected":""}>Événement / fête</option>
-      </select></div>
-      <div><label>Couleur d'accent</label><select id="an-color">
-        ${[["terra","Terracotta"],["bleu","Bleu nuit"],["vert","Vert"],["rouge","Rouge"]].map(([v,l])=>`<option value="${v}" ${ea&&ea.color===v?"selected":""}>${l}</option>`).join("")}
-      </select></div>
-    </div>
-    <label>Titre de l'annonce</label><input id="an-title" value="${ea?esc(ea.title):""}" placeholder="Ex. -15% sur les emballages kraft jusqu'au 30 juin !">
-    <label>Message</label><textarea id="an-body" rows="3" placeholder="Détaillez l'offre, l'information ou l'événement...">${ea?esc(ea.body):""}</textarea>
-    <div class="grid2">
-      <div><label>Bouton d'action (optionnel)</label><input id="an-cta" value="${ea?esc(ea.cta||""):""}" placeholder="Ex. Commander maintenant"></div>
-      <div><label>Date d'expiration (optionnel)</label><input id="an-expire" type="date" value="${ea?ea.expire||"":""}"></div>
-    </div>
-    <div class="row" style="margin-top:10px">
-      <button class="btn" id="an-save">${ea?"Enregistrer les modifications":"Publier sur le portail"}</button>
-      ${ea?'<button class="btn ghost" id="an-cancel">Annuler</button>':""}
-      <button class="btn ghost" id="an-preview">Aperçu</button>
-    </div>
-    <div id="an-preview-box" style="margin-top:12px"></div>
+  <div class="dx-zone-title">Segmentation clients</div>
+  <div class="dx-split r1-1" data-zone="segmentation">
+    <section class="dx-panel">${dxSection("pin","Clients par zone","Ciblage géographique")}${dxChart("mk-zone", 300)}</section>
+    <section class="dx-panel">${dxSection("users","Clients par type d'établissement","Segments à cibler en priorité")}
+      ${typeE.length?`<div class="dx-segs">${typeE.map(([k,v],i)=>`<div class="dx-seg"><span class="dx-seg-l"><i style="background:${SEG[i%SEG.length]}"></i>${esc(k)}</span><span class="dx-seg-b"><span style="width:${v/typeMax*100}%;background:${SEG[i%SEG.length]}"></span></span><b>${v}</b></div>`).join("")}</div>`:dxEmpty("users","Aucun client")}</section>
   </div>
 
-  <div class="panel"><h3 style="margin-bottom:8px">Annonces publiées (${anns.length})</h3>
-    ${anns.length?`<div class="tablewrap"><table>
-      <tr><th>Type</th><th>Titre</th><th>Publiée</th><th>Expire</th><th>État</th><th></th></tr>
-      ${anns.map(a=>`<tr>
-        <td>${annTypeIcon(a.type)} ${annTypeLabel(a.type)}</td>
-        <td><b>${esc(a.title)}</b></td>
-        <td class="muted">${(a.created||"").slice(0,10)}</td>
-        <td class="muted">${a.expire||"—"}${a.expire&&a.expire<today()?' <span class="badge off">expirée</span>':""}</td>
-        <td>${a.active!==false?'<span class="badge ok">En ligne</span>':'<span class="badge off">Masquée</span>'}</td>
-        <td class="row"><button class="btn sm ghost" data-anedit="${a.id}">Modifier</button><button class="btn sm ghost" data-antoggle="${a.id}">${a.active!==false?"Masquer":"Publier"}</button><button class="del" data-andel="${a.id}">✕</button></td>
-      </tr>`).join("")}
-    </table></div>`:`<p class="empty">Aucune annonce. Publiez votre première promo ou note d'information ci-dessus — elle apparaîtra sur le portail de vos clients.</p>`}
-  </div>
-
-  <div class="panel" style="border-left:4px solid var(--vert)">
-    <h3 style="margin-bottom:4px">Promotions & réductions de prix</h3>
-    <p class="muted" style="margin-bottom:12px">Appliquez une réduction sur un produit ou une famille entière. Le prix barré et le prix promo s'affichent sur le portail (comme Jumia).</p>
-    <div class="grid2">
-      <div><label>Cible</label><select id="pr-target">
-        <option value="all">Tout le catalogue</option>
-        <optgroup label="Par famille">${FAMILIES.map(f=>`<option value="fam:${esc(f)}">${esc(f)}</option>`).join("")}</optgroup>
-        <optgroup label="Par produit">${S.products.map(p=>`<option value="prod:${p.id}">${esc(p.name)}</option>`).join("")}</optgroup>
-      </select></div>
-      <div><label>Réduction (%)</label><input id="pr-pct" type="number" min="1" max="90" placeholder="Ex. 15"></div>
-      <div><label>Étiquette (optionnel)</label><input id="pr-label" placeholder="Ex. Soldes Tabaski"></div>
-      <div><label>Expire le (optionnel)</label><input id="pr-expire" type="date"></div>
-    </div>
-    <div class="row" style="margin-top:10px"><button class="btn b" id="pr-add">Activer la promotion</button></div>
-    ${(S.promos&&S.promos.length)?`<div class="tablewrap" style="margin-top:14px"><table>
-      <tr><th>Cible</th><th>Réduction</th><th>Étiquette</th><th>Expire</th><th>État</th><th></th></tr>
-      ${S.promos.map(pr=>{
-        const expired = pr.expire && pr.expire<today();
+  <div class="dx-zone-title">Portail client</div>
+  <div class="dx-split r2-1" data-zone="contenus">
+    <section class="dx-panel">${dxSection("grid",`Bibliothèque de contenus (${anns.length})`,`Annonces affichées sur le portail ${FB.ok?'<span class="badge ok">portail connecté</span>':'<span class="badge alert">portail hors ligne</span>'}`)}
+      ${anns.length?`<div class="dx-lib">${anns.map(a=>{ const col=MK_ANN_COL[a.color]||"#AD4F1D", exp=a.expire&&a.expire<today(); return `<article class="dx-ann ${a.active===false||exp?"is-off":""}">
+        <div class="dx-ann-thumb" style="background:${col}"><span>${dxI(MK_ANN_ICO[a.type]||"megaphone", 20)}</span><em>${esc(annTypeLabel(a.type))}</em></div>
+        <div class="dx-ann-b"><b>${esc(a.title)}</b><div class="dx-ann-m">Publiée ${esc((a.created||"").slice(0,10)||"—")}${a.expire?" · expire "+esc(a.expire):""}</div>
+          <div class="dx-ann-s">${a.active!==false&&!exp?dxStatus("ok","En ligne"):exp?dxStatus("none","Expirée"):dxStatus("none","Masquée")}</div>
+          ${edit?`<div class="dx-ann-a"><button class="btn sm ghost" data-anedit="${a.id}">Modifier</button><button class="btn sm ghost" data-antoggle="${a.id}">${a.active!==false?"Masquer":"Publier"}</button><button class="del" data-andel="${a.id}" title="Supprimer l'annonce">✕</button></div>`:""}</div>
+      </article>`; }).join("")}</div>`:dxEmpty("grid","Aucune annonce","Publiez votre première promotion ou note d'information depuis l'atelier : elle apparaîtra sur le portail de vos clients.")}</section>
+    <section class="dx-panel">${dxSection("tag","Promotions actives","Prix barrés affichés sur le portail")}
+      ${(S.promos&&S.promos.length)?`<div class="dx-promos">${S.promos.map(pr=>{ const expired=pr.expire&&pr.expire<today();
         const tgt = pr.target==="all"?"Tout le catalogue":(pr.target.startsWith("fam:")?("Famille : "+pr.target.slice(4)):("Produit : "+((S.products.find(p=>p.id===+pr.target.slice(5))||{}).name||"?")));
-        return `<tr><td>${esc(tgt)}</td><td><b style="color:var(--vert)">−${pr.pct}%</b></td><td class="muted">${esc(pr.label||"—")}</td><td class="muted">${pr.expire||"—"}${expired?' <span class="badge off">expirée</span>':""}</td><td>${pr.active!==false&&!expired?'<span class="badge ok">Active</span>':'<span class="badge off">Inactive</span>'}</td>
-        <td class="row"><button class="btn sm ghost" data-prtoggle="${pr.id}">${pr.active!==false?"Désactiver":"Activer"}</button><button class="del" data-prdel="${pr.id}">✕</button></td></tr>`;
-      }).join("")}
-    </table></div>`:`<p class="empty" style="margin-top:10px">Aucune promotion active.</p>`}
-  </div>`:""}
+        return `<div class="dx-promo ${pr.active===false||expired?"is-off":""}"><div class="dx-promo-pct">−${pr.pct}\u00a0%</div><div class="dx-promo-b"><b>${esc(tgt)}</b><span>${esc(pr.label||"Sans étiquette")}${pr.expire?" · jusqu'au "+esc(pr.expire):""}</span>
+          <div>${pr.active!==false&&!expired?dxStatus("ok","Active"):dxStatus("none",expired?"Expirée":"Désactivée")}</div></div>
+          ${edit?`<div class="dx-promo-a"><button class="btn sm ghost" data-prtoggle="${pr.id}">${pr.active!==false?"Désactiver":"Activer"}</button><button class="del" data-prdel="${pr.id}" title="Supprimer la promotion">✕</button></div>`:""}</div>`; }).join("")}</div>`
+        :dxEmpty("tag","Aucune promotion","Activez une réduction sur un produit ou une famille depuis l'atelier.")}</section>
+  </div>
 
-  ${can("marketing")?`<div class="panel"><h3>${ec?"Modifier la campagne":"Nouvelle campagne (suivi interne)"}</h3>
-    <div class="grid2">
-      <div><label>Nom de la campagne</label><input id="mk-name" value="${ec?esc(ec.name):""}" placeholder="Ex. Promo Tabaski 2026"></div>
-      <div><label>Canal</label><select id="mk-channel">${CHANNELS.map(c=>`<option ${ec&&ec.channel===c?"selected":""}>${c}</option>`).join("")}</select></div>
-      <div><label>Cible</label><input id="mk-target" value="${ec?esc(ec.target):""}" placeholder="Ex. dibiteries de Pikine"></div>
-      <div><label>Budget (FCFA)</label><input id="mk-budget" type="number" min="0" value="${ec?ec.budget:""}" placeholder="50000"></div>
-      <div><label>Date début</label><input id="mk-start" type="date" value="${ec?ec.start:today()}"></div>
-      <div><label>Date fin</label><input id="mk-end" type="date" value="${ec?ec.end:""}"></div>
-      <div><label>Personnes touchées</label><input id="mk-reached" type="number" min="0" value="${ec?ec.reached:""}" placeholder="ex. 300"></div>
-      <div><label>Conversions (clients gagnés)</label><input id="mk-conv" type="number" min="0" value="${ec?ec.conversions:""}" placeholder="ex. 12"></div>
-      <div><label>Statut</label><select id="mk-status">${["Planifiée","En cours","Terminée","Annulée"].map(s=>`<option ${ec&&ec.status===s?"selected":""}>${s}</option>`).join("")}</select></div>
+  ${edit?`<section class="dx-panel dx-atelier" id="mk-atelier" data-zone="atelier">${dxSection("sliders","Atelier marketing","Créer et publier : annonce sur le portail, promotion de prix, campagne de suivi interne.")}
+    <div class="seg dx-atelier-tabs">${[["annonce","send","Annonce portail"],["promo","tag","Promotion"],["campagne","megaphone","Campagne"]].map(([k,i,l])=>`<button class="${mkAtelier===k?"on":""}" data-mkatelier="${k}">${dxI(i,14)} ${l}</button>`).join("")}</div>
+    <div class="dx-atl ${mkAtelier==="annonce"?"on":""}" data-atl="annonce"><div class="dx-split r1-1">
+      <div>
+        <div class="grid2">
+          <div><label for="an-type">Type</label><select id="an-type">
+            <option value="promo" ${ea&&ea.type==="promo"?"selected":""}>Promotion / offre</option><option value="info" ${ea&&ea.type==="info"?"selected":""}>Note d'information</option>
+            <option value="alert" ${ea&&ea.type==="alert"?"selected":""}>Alerte / urgent</option><option value="event" ${ea&&ea.type==="event"?"selected":""}>Événement / fête</option></select></div>
+          <div><label for="an-color">Couleur d'accent</label><select id="an-color">${[["terra","Terracotta"],["bleu","Bleu nuit"],["vert","Vert"],["rouge","Rouge"]].map(([v,l])=>`<option value="${v}" ${ea&&ea.color===v?"selected":""}>${l}</option>`).join("")}</select></div>
+        </div>
+        <label for="an-title">Titre de l'annonce</label><input id="an-title" value="${ea?esc(ea.title):""}" placeholder="Ex. -15% sur les emballages kraft jusqu'au 30 juin !">
+        <label for="an-body">Message</label><textarea id="an-body" rows="3" placeholder="Détaillez l'offre, l'information ou l'événement...">${ea?esc(ea.body):""}</textarea>
+        <div class="grid2">
+          <div><label for="an-cta">Bouton d'action (optionnel)</label><input id="an-cta" value="${ea?esc(ea.cta||""):""}" placeholder="Ex. Commander maintenant"></div>
+          <div><label for="an-expire">Date d'expiration (optionnel)</label><input id="an-expire" type="date" value="${ea?ea.expire||"":""}"></div>
+        </div>
+        <div class="row" style="margin-top:12px"><button class="btn" id="an-save">${ea?"Enregistrer les modifications":"Publier sur le portail"}</button>${ea?'<button class="btn ghost" id="an-cancel">Annuler</button>':""}<button class="btn ghost" id="an-preview">Aperçu</button></div>
+      </div>
+      <div class="dx-preview"><div class="dx-preview-l">Aperçu sur le portail</div><div id="an-preview-box">${dxEmpty("image","Aperçu","Cliquez sur « Aperçu » pour voir l'annonce telle que vos clients la verront.")}</div></div>
+    </div></div>
+    <div class="dx-atl ${mkAtelier==="promo"?"on":""}" data-atl="promo">
+      <div class="grid2">
+        <div><label for="pr-target">Cible</label><select id="pr-target"><option value="all">Tout le catalogue</option>
+          <optgroup label="Par famille">${FAMILIES.map(f=>`<option value="fam:${esc(f)}">${esc(f)}</option>`).join("")}</optgroup>
+          <optgroup label="Par produit">${S.products.map(p=>`<option value="prod:${p.id}">${esc(p.name)}</option>`).join("")}</optgroup></select></div>
+        <div><label for="pr-pct">Réduction (%)</label><input id="pr-pct" type="number" min="1" max="90" placeholder="Ex. 15"></div>
+        <div><label for="pr-label">Étiquette (optionnel)</label><input id="pr-label" placeholder="Ex. Soldes Tabaski"></div>
+        <div><label for="pr-expire">Expire le (optionnel)</label><input id="pr-expire" type="date"></div>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="btn b" id="pr-add">Activer la promotion</button><span class="muted">Le prix barré et le prix promo s'affichent sur le portail.</span></div>
     </div>
-    <div><label>Message / note</label><input id="mk-note" value="${ec?esc(ec.note||""):""}" placeholder="Accroche, offre, lien..."></div>
-    <div class="row" style="margin-top:10px"><button class="btn" id="mk-save">${ec?"Enregistrer":"Créer la campagne"}</button>${ec?'<button class="btn ghost" id="mk-cancel">Annuler</button>':""}</div>
-  </div>`:""}
-  <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Campagnes (${S.campaigns.length})</h3>
-    <div class="row"><button class="btn sm b" id="exp-marketing-xlsx">Excel</button><button class="btn sm ghost" id="exp-marketing-csv">CSV</button></div></div>
-    <div class="tablewrap"><table>
-    <tr><th>Campagne</th><th>Canal</th><th>Période</th><th class="num">Budget</th><th class="num">Touchés</th><th class="num">Conv.</th><th class="num">Taux</th><th>Statut</th>${can("marketing")?"<th></th>":""}</tr>
-    ${S.campaigns.length?[...S.campaigns].sort((a,b)=>b.id-a.id).map(c=>{
-      const taux=c.reached?Math.round((c.conversions||0)/c.reached*100):0;
-      const badge={"En cours":"delivered","Terminée":"ok","Planifiée":"pending","Annulée":"off"}[c.status]||"pending";
-      return `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.channel)}</td><td class="muted">${c.start||""}${c.end?" → "+c.end:""}</td>
-      <td class="num">${fmt(c.budget||0)}</td><td class="num">${c.reached||0}</td><td class="num">${c.conversions||0}</td><td class="num">${taux} %</td>
-      <td><span class="badge ${badge}">${esc(c.status)}</span></td>
-      ${can("marketing")?`<td class="row"><button class="btn sm ghost" data-mkedit="${c.id}">Modifier</button><button class="del" data-mkdel="${c.id}">✕</button></td>`:""}</tr>`;
-    }).join(""):`<tr><td colspan="9" class="empty">Aucune campagne. Créez votre première action marketing.</td></tr>`}
-  </table></div></div>
-  <div class="grid2">
-    <div class="panel"><h3>Clients par zone (ciblage)</h3><canvas id="mk-zone" height="160"></canvas></div>
-    <div class="panel"><h3>Idées de campagnes</h3>
-      <ul style="margin:0;padding-left:18px;line-height:1.9;color:var(--anthra)">
-        <li>WhatsApp Business : catalogue + relance des clients inactifs</li>
-        <li>Offres avant les grandes fêtes (Tabaski, Korité, Magal, Gamou)</li>
-        <li>Parrainage : un client qui en amène un autre = remise</li>
-        <li>Visites terrain dibiteries / restaurants avec échantillons</li>
-      </ul></div>
+    <div class="dx-atl ${mkAtelier==="campagne"?"on":""}" data-atl="campagne">
+      <div class="dx-obj-grid">
+        <div><label for="mk-name">Nom de la campagne</label><input id="mk-name" value="${ec?esc(ec.name):""}" placeholder="Ex. Promo Tabaski 2026"></div>
+        <div><label for="mk-channel">Canal</label><select id="mk-channel">${CHANNELS.map(c=>`<option ${ec&&ec.channel===c?"selected":""}>${c}</option>`).join("")}</select></div>
+        <div><label for="mk-target">Cible</label><input id="mk-target" value="${ec?esc(ec.target):""}" placeholder="Ex. dibiteries de Pikine"></div>
+        <div><label for="mk-budget">Budget (FCFA)</label><input id="mk-budget" type="number" min="0" value="${ec?ec.budget:""}" placeholder="50000"></div>
+        <div><label for="mk-start">Date début</label><input id="mk-start" type="date" value="${ec?ec.start:today()}"></div>
+        <div><label for="mk-end">Date fin</label><input id="mk-end" type="date" value="${ec?ec.end:""}"></div>
+        <div><label for="mk-reached">Personnes touchées</label><input id="mk-reached" type="number" min="0" value="${ec?ec.reached:""}" placeholder="ex. 300"></div>
+        <div><label for="mk-conv">Conversions (clients gagnés)</label><input id="mk-conv" type="number" min="0" value="${ec?ec.conversions:""}" placeholder="ex. 12"></div>
+        <div><label for="mk-status">Statut</label><select id="mk-status">${["Planifiée","En cours","Terminée","Annulée"].map(s=>`<option ${ec&&ec.status===s?"selected":""}>${s}</option>`).join("")}</select></div>
+      </div>
+      <label for="mk-note">Message / note</label><input id="mk-note" value="${ec?esc(ec.note||""):""}" placeholder="Accroche, offre, lien...">
+      <div class="row" style="margin-top:12px"><button class="btn" id="mk-save">${ec?"Enregistrer":"Créer la campagne"}</button>${ec?'<button class="btn ghost" id="mk-cancel">Annuler</button>':""}</div>
+    </div>
+  </section>`:""}
   </div>`;
 }
 function annTypeIcon(t){ return {promo:"",info:"",alert:"",event:""}[t]||""; }
@@ -9072,7 +9581,9 @@ function annPreviewHTML(a){
 function drawMarketingCharts(){
   if(typeof Chart==="undefined") return;
   const byZone={}; S.clients.forEach(c=>{ const z=c.zone||"Non précisé"; byZone[z]=(byZone[z]||0)+1; });
-  const ctx=el("mk-zone"); if(ctx&&Object.keys(byZone).length) new Chart(ctx,{type:"doughnut",data:{labels:Object.keys(byZone),datasets:[{data:Object.values(byZone),backgroundColor:[dsC(1),dsC(2),dsC(3),dsC(6),dsC(5),dsC(4),dsC(3),dsC(2)]}]},options:{plugins:{legend:{position:"right",labels:{font:{size:10}}}}}});
+  const zE=Object.entries(byZone).sort((a,b)=>b[1]-a[1]);
+  const ctx=el("mk-zone"); if(ctx&&zE.length) new Chart(ctx,{type:"doughnut",data:{labels:zE.map(x=>x[0]),datasets:[{data:zE.map(x=>x[1]),borderWidth:2,borderColor:"#fff",backgroundColor:["#0F2A4A","#AD4F1D","#2E6B3E","#24466A","#7F5F18","#4F5B69","#C9825A","#5B7FA6"]}]},
+    options:{maintainAspectRatio:false,cutout:"62%",plugins:{legend:{position:innerWidth<700?"bottom":"right",labels:{font:{size:12},boxWidth:12,padding:12}}}}});
 }
 
 /* ================== RESSOURCES HUMAINES ================== */
@@ -9476,6 +9987,7 @@ function bindLogin(){
 
 function bindApp(){
   bindEmployes();
+  bindEspaces();
   document.querySelectorAll("nav button").forEach(b=> b.onclick = ()=>{ exitRecord(); tab=b.dataset.tab; searchQ=""; render(); });
   const lo = el("logout"); if(lo) lo.onclick = async ()=>{ log("Déconnexion"); await save(); session=null; await saveSession();
     if(FB.ok){ try{ await firebase.auth().signOut(); }catch(e){} staffAuth={user:null,doc:null}; window.__staffSession=null; return showStaffLogin(); }
