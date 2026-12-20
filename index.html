@@ -4571,6 +4571,13 @@ function fnMsg(e){
   return (e&&e.message)||"Erreur";
 }
 const empTenant = () => (window.DISTRIVIA_TENANT || null);
+/* base DISTRIVIA historique tant que les fonctions serveur ne sont pas déployées : les changements passent par
+   l'« Accès historique » (fiche staff écrite par l'administrateur), jamais par un bouton qui échouerait */
+const serveurAbsent = () => !empTenant() && !window.__empServeur;
+function ouvrirAccesHistorique(userId){
+  closeModal(); empTab = "employes"; if(userId) editUserId = userId; render();
+  setTimeout(()=>{ const d=el("emp-legacy"); if(d){ d.open = true; d.scrollIntoView({ behavior:"smooth", block:"start" }); } const f=el("u-name"); if(f && !userId) f.focus(); }, 60);
+}
 function rolesConnus(){ return EQ.roles.length ? EQ.roles : HB().ROLES.map(r=>Object.assign({ modele:true }, r)); }
 function roleParId(id){ return rolesConnus().find(r=>r.id===id) || (HB() && HB().role(id)) || null; }
 function membreDepuisUtilisateur(u, d){
@@ -4599,6 +4606,7 @@ async function chargerEquipe(force){
       const out = [];
       for(const u of (S.users||[])){ let d=null; if(FB.ok && u.authUid && isAdmin()) d = await readStaffDoc(u.authUid); out.push(membreDepuisUtilisateur(u, d)); }
       EQ.membres = out; EQ.roles = []; EQ.invitations = [];
+      if(FB.ok && !window.__empSonde){ window.__empSonde = true; try{ await fnCall("noterConnexion", { tenant:null }); }catch(e){} }
       if(FB.ok && isAdmin()){ try{ EQ.journal = (await firebase.firestore().collection("habilitations_journal").orderBy("at","desc").limit(300).get()).docs.map(d=>d.data()); }catch(e){ EQ.journal=[]; } }
     }
     EQ.charge = true;
@@ -4726,7 +4734,8 @@ function openEmploye(uid){
   const H = HB(), m = EQ.membres.find(x=>x.uid===uid); if(!m) return;
   window.__empOuvert = uid;
   const r = roleParId(m.roleId), self = staffAuth && staffAuth.user && staffAuth.user.uid===uid;
-  const canRoles = peut("MANAGE_ROLES") && !self, canUsers = peut("MANAGE_USERS") && !self;
+  const absent = serveurAbsent();
+  const canRoles = peut("MANAGE_ROLES") && !self && !absent, canUsers = peut("MANAGE_USERS") && !self && !absent;
   const rec = new Set((r&&r.sensibles)||[]);
   const sens = Object.keys(H.SENSIBLES).map(k=>{ const on=(m.permissions||[]).includes(k), g=(m.accordees||{})[k];
     return `<tr><td><span class="emp-lock">${icoLock}</span> <b>${esc(k)}</b><div class="muted" style="font-size:12px">${esc(H.SENSIBLES[k])}</div></td>
@@ -4754,7 +4763,9 @@ function openEmploye(uid){
       ${canUsers?(m.active===false?`<button class="btn b" id="emp-reactivate">Réactiver</button>`:`<button class="btn" style="background:var(--rouge)" id="emp-deactivate">Désactiver</button>`):""}
       ${canUsers?`<button class="btn ghost" id="emp-editfiche">Modifier la fiche</button>`:""}
     </div></div>`:""}
-    ${m.historique?`<div class="infobox" style="margin-top:12px">Compte créé avant le référentiel : droits historiques traduits ci-dessous. Attribuez-lui un rôle standard (fonctions serveur) pour passer au nouveau modèle.${canRoles?` <button class="btn sm" id="emp-migrer">Attribuer un rôle</button>`:""}</div>`:""}
+    ${absent && !self && isAdmin() && m.legacyUser?`<div class="infobox" style="margin-top:12px">Le serveur des habilitations n'est pas encore déployé (plan Blaze) : le rôle, les droits et le statut de ce compte se modifient dans l'<b>Accès historique</b>.
+      <div style="margin-top:8px"><button class="btn sm b" id="emp-legacyedit">Modifier dans l'accès historique</button></div></div>`:""}
+    ${m.historique && !absent?`<div class="infobox" style="margin-top:12px">Compte créé avant le référentiel : droits historiques traduits ci-dessous. Attribuez-lui un rôle standard (fonctions serveur) pour passer au nouveau modèle.${canRoles?` <button class="btn sm" id="emp-migrer">Attribuer un rôle</button>`:""}</div>`:""}
     <h3 style="margin:18px 0 8px">Permissions sensibles</h3><div class="tablewrap"><table>${sens}</table></div>
     <h3 style="margin:18px 0 8px">Permissions détaillées <span class="muted" style="font-size:13px;font-weight:500">(${(m.permissions||[]).length})</span></h3>${matriceHTML(m.permissions, { recommandees:[...rec] })}
     <h3 style="margin:18px 0 8px">Historique des habilitations</h3><div class="tablewrap"><table><tr><th>Date</th><th>Par</th><th>Action</th><th>Employé</th><th>Détail</th></tr>
@@ -4770,6 +4781,7 @@ function openEmploye(uid){
     askMotif({ title:"Retirer « "+k+" »", message:"La permission est retirée immédiatement ; le retrait est enregistré dans l'historique.", okLabel:"Retirer" }, motif=> mod({ retirer:[k], motif }, "Permission retirée ✓")); });
   if(q("#emp-applyrole")) q("#emp-applyrole").onclick = ()=>{ const rid=q("#emp-newrole").value; if(rid===m.roleId) return toast("Rôle inchangé");
     confirmAction({ title:"Changer de rôle", message:`${esc(nomMembre(m))} : <b>${esc((r||{}).nom||"—")}</b> → <b>${esc((roleParId(rid)||{}).nom||rid)}</b>.<br>Les permissions sensibles attribuées individuellement sont conservées.`, okLabel:"Appliquer" }, ()=> mod({ roleId:rid }, "Rôle appliqué ✓")); };
+  if(q("#emp-legacyedit")) q("#emp-legacyedit").onclick = ()=> ouvrirAccesHistorique(m.legacyUser.id);
   if(q("#emp-migrer")) q("#emp-migrer").onclick = ()=>{ empTab="employes"; closeModal(); openRolePicker(m); };
   if(q("#emp-deactivate")) q("#emp-deactivate").onclick = ()=> askMotif({ title:"Désactiver "+nomMembre(m), message:"Ses sessions sont révoquées et son compte est bloqué immédiatement. Sa fiche et tout son historique sont conservés.", okLabel:"Désactiver" }, motif=> mod({ actif:false, motif }, "Employé désactivé ✓"));
   if(q("#emp-reactivate")) q("#emp-reactivate").onclick = ()=> mod({ actif:true }, "Employé réactivé ✓");
@@ -4844,7 +4856,7 @@ function openDuplication(srcId){
 function bindEmployes(){
   if(tab!=="users") return;
   QAll("[data-emptab]").forEach(b=> b.onclick = ()=>{ empTab=b.dataset.emptab; render(); });
-  const inv = el("emp-invite"); if(inv) inv.onclick = openInvitation;
+  const inv = el("emp-invite"); if(inv) inv.onclick = ()=>{ if(serveurAbsent()){ toast("Invitations disponibles après le déploiement du serveur des habilitations : créez l'accès dans « Accès historique »"); return ouvrirAccesHistorique(); } openInvitation(); };
   const rf = el("emp-refresh"); if(rf) rf.onclick = ()=> chargerEquipe(true);
   const qi = el("emp-q"); if(qi) qi.oninput = ()=>{ empQ = qi.value; const pos=qi.selectionStart; render(); const n=el("emp-q"); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } };
   [["emp-frole",v=>empFRole=v],["emp-fdept",v=>empFDept=v],["emp-fstatut",v=>empFStatut=v]].forEach(([id,f])=>{ const s=el(id); if(s) s.onchange=()=>{ f(s.value); render(); }; });
