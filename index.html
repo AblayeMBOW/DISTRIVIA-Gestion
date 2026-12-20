@@ -442,6 +442,7 @@ table tbody tr:hover, table tr:hover td { background: rgba(245,241,232,.55); }
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
+<script src="functions/habilitations.js"></script>
 <script>/* pré-production : le faux Firebase local (même origine) remplace le SDK réel, qui n'est jamais initialisé */
 if(window.DISTRIVIA_PREPROD) document.write('<script src="tests/fakefb.js"><\/script>');</script>
 <script>
@@ -853,6 +854,40 @@ td.num, th.num{text-align:right;}
 .badge.alert,.badge.off{background:var(--ds-danger-soft); color:var(--ds-danger);}
 .badge.credit{background:var(--ds-warning-soft); color:var(--ds-warning);}
 .uzone .badge::before{display:none;}
+/* ---------- Employés et habilitations ---------- */
+.emp-kpis{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--ds-3); margin-bottom:var(--ds-4);}
+.emp-kpis .v{font-size:var(--ds-fs-2xl); font-weight:650;}
+.emp-kpis .s{font-size:var(--ds-fs-meta); color:var(--ds-text-2);}
+.emp-filters select{width:auto; min-width:170px;}
+.modal:has(.emp-wide){width:min(1100px,96vw); max-width:min(1100px,96vw);}
+.modal:has(.emp-wide) td:last-child{white-space:nowrap;}
+.emp-tabs{display:flex; max-width:100%; overflow-x:auto; scrollbar-width:none;} .emp-tabs button{flex:0 0 auto; white-space:nowrap;}
+.emp-sens{display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:var(--ds-r-full); background:var(--ds-warning-soft); color:var(--ds-warning); font-size:var(--ds-fs-2xs); font-weight:600;}
+.emp-lock{display:inline-flex; vertical-align:-1px; color:var(--ds-warning);}
+.emp-matrix table{font-size:var(--ds-fs-meta);}
+.emp-matrix th,.emp-matrix td{padding:6px 8px; white-space:nowrap;}
+.emp-c{text-align:center; color:var(--ds-text-2);}
+.emp-c.on{color:var(--ds-success); font-weight:700; background:var(--ds-success-soft);}
+.emp-c.sens.on{background:var(--ds-warning-soft); color:var(--ds-warning);}
+.emp-c.rec{color:var(--ds-warning);}
+.emp-na{text-align:center; color:var(--ds-border-strong);}
+.emp-roles{display:grid; grid-template-columns:300px minmax(0,1fr); gap:var(--ds-4); align-items:start;}
+.emp-rolelist{display:flex; flex-direction:column; gap:6px; max-height:72vh; overflow:auto; padding:10px;}
+.emp-role{display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; padding:10px 12px; border:1px solid var(--ds-border); border-radius:var(--ds-r-md); background:var(--ds-surface); cursor:pointer; font:inherit; color:inherit;}
+.emp-role .muted{font-size:var(--ds-fs-meta);}
+.emp-role.on{border-color:var(--ds-info); background:var(--ds-info-soft);}
+.emp-fiche label{margin:0; font-size:var(--ds-fs-meta); color:var(--ds-text-2);}
+.emp-fiche > div > div{font-weight:500; min-height:20px;}
+#emp-legacy summary{cursor:pointer;}
+@media(max-width:900px){ .emp-roles{grid-template-columns:1fr;} .emp-rolelist{max-height:none; flex-direction:row; overflow-x:auto;} .emp-role{min-width:220px;} .emp-kpis{grid-template-columns:repeat(2,minmax(0,1fr));} }
+@media(max-width:640px){
+  .emp-table table, .emp-table tbody{display:block;} .emp-table tr:first-child{display:none;}
+  .emp-table tr{display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; padding:12px; border-bottom:1px solid var(--ds-border);}
+  .emp-table td{padding:0; border:0;} .emp-table td[data-l="Employé"]{grid-column:1 / -1;}
+  .emp-table td[data-l]::before{content:attr(data-l); display:block; font-size:11px; color:var(--ds-text-2);}
+  .emp-table td[data-l="Employé"]::before{display:none;}
+  .emp-filters select{flex:1 1 45%; min-width:0;}
+}
 .segchip{font-family:var(--ds-font-ui); font-weight:600;}
 
 /* ---------- Encadrés ---------- */
@@ -1442,6 +1477,7 @@ const PERMS = [
   ["orders_cancel","Annuler les commandes"],
   ["orders_deliver","Livrer les commandes"],
   ["orders_pay","Encaisser les paiements"],
+  ["payments_cancel","Contrepasser un versement (annulation tracée)"],
   ["clients_manage","Ajouter / modifier les clients"],
   ["clients_edit","Modifier les clients existants"],
   ["products_manage","Gérer les produits et prix"],
@@ -1890,6 +1926,16 @@ const isAdmin = () => {
   const a = serverStaff(); if(!a) return true;
   return serverOwner() || (!!a.doc && a.doc.role === "admin" && a.doc.active !== false);
 };
+/* Référentiel des habilitations (functions/habilitations.js) : permission « module.action » ou sensible.
+   Affichage seulement — le serveur revérifie chaque opération. Fiche du référentiel : liste « permissions » ;
+   ancien compte : rôle admin / droits historiques traduits. */
+function acteurUI(){
+  const a = serverStaff(), d = a && a.doc;
+  if(d && Array.isArray(d.permissions) && !serverOwner()) return { permissions: d.permissions };
+  return { admin: isAdmin(), perms: (me()&&me().perms)||{} };
+}
+const peut = k => { try{ return !!(window.DistriviaHabilitations && me() && DistriviaHabilitations.peut(acteurUI(), k)); }catch(e){ return false; } };
+window.peut = peut;
 const can = p => {
   if(isAdmin()) return true;
   if(!me()?.perms?.[p]) return false;
@@ -3331,7 +3377,7 @@ function chrome(content){
     ["marketing","Marketing",can("marketing")],
     ["hr","Ressources humaines",can("hr")],
     ["monitoring","Monitoring",can("monitoring")],
-    ["users","Utilisateurs",isAdmin()],
+    ["users","Employés",isAdmin()||peut("utilisateurs.consulter")],
     ["settings","Paramètres",isAdmin()],
     ["backup","Sauvegarde",isAdmin()],
   ];
@@ -4467,11 +4513,10 @@ function orderFormHTML(){
   return form;
 }
 
-function vUsers(){
+function vUsersLegacy(){
   const u = editUserId ? S.users.find(x=>x.id===editUserId) : null;
   return `
-  <h2>Utilisateurs & journal</h2>
-  <div class="panel">
+  <div style="margin-top:12px">
     <h3>${u? "Modifier : "+esc(u.name) : "Ajouter un employé"}</h3>
     <div class="grid2">
       <div><label>Nom complet</label><input id="u-name" value="${u?esc(u.name):""}" placeholder="Ex. Moussa Ndiaye"></div>
@@ -4500,12 +4545,346 @@ function vUsers(){
         ${x.id!==me().id?`<button class="btn sm ${x.active===false?"b":""}" style="${x.active!==false?"background:var(--rouge)":""}" data-utoggle="${x.id}">${x.active===false?"Réactiver":"Désactiver"}</button>`:""}
       </td></tr>`).join("")}
   </table></div></div>
-  ${FB.ok?`<div class="panel"><h3>Journal d'audit sécurisé</h3><p class="muted" style="margin-top:0">Toutes les actions, horodatées par le serveur et liées au compte connecté. Ce journal ne peut être ni modifié ni effacé.</p>
+  `;
+}
+function vJournauxUsers(){
+  return `${FB.ok?`<div class="panel"><h3>Journal d'audit sécurisé</h3><p class="muted" style="margin-top:0">Toutes les actions, horodatées par le serveur et liées au compte connecté. Ce journal ne peut être ni modifié ni effacé.</p>
     <div class="row"><button class="btn sm" id="audit-load">Afficher les 200 dernières entrées</button></div><div id="audit-box" style="margin-top:10px"></div></div>`:""}
   <div class="panel"><h3>Journal d'activité (300 dernières actions)</h3><div class="tablewrap"><table>
     <tr><th>Date</th><th>Utilisateur</th><th>Action</th></tr>
     ${S.logs.length? S.logs.map(l=>`<tr><td class="muted">${l.d}</td><td><b>${esc(l.u)}</b></td><td>${esc(l.a)}</td></tr>`).join("") : `<tr><td colspan="3" class="empty">Aucune action enregistrée.</td></tr>`}
   </table></div></div>`;
+}
+
+/* ================== EMPLOYÉS ET HABILITATIONS ==================
+   Écran du référentiel standard (functions/habilitations.js). L'écran AFFICHE et DEMANDE ; chaque changement
+   (invitation, rôle, permission sensible, désactivation, rôle personnalisé) est exécuté et vérifié par les
+   fonctions serveur (functions/employes.js) et tracé dans l'historique immuable des habilitations. */
+let empTab="employes", empQ="", empFRole="", empFDept="", empFStatut="", empRoleSel="administrateur";
+let EQ = { charge:false, chargement:false, membres:[], roles:[], invitations:[], journal:[], erreur:"" };
+const HB = () => window.DistriviaHabilitations;
+function fnCall(nom, data){ return firebase.app().functions(ERP_REGION).httpsCallable(nom, { timeout:60000 })(data).then(r=>{ window.__empServeur = true; return r.data; }); }
+function fnMsg(e){
+  const c = String((e&&e.code)||"").replace(/^functions\//,"");
+  if(["not-found","internal","unavailable","deadline-exceeded"].includes(c) && !/refus|introuvable|inconnu/i.test((e&&e.message)||""))
+    return "Serveur des habilitations indisponible (fonctions non déployées ou hors connexion). Rien n'a été modifié.";
+  return (e&&e.message)||"Erreur";
+}
+const empTenant = () => (window.DISTRIVIA_TENANT || null);
+function rolesConnus(){ return EQ.roles.length ? EQ.roles : HB().ROLES.map(r=>Object.assign({ modele:true }, r)); }
+function roleParId(id){ return rolesConnus().find(r=>r.id===id) || (HB() && HB().role(id)) || null; }
+function membreDepuisUtilisateur(u, d){
+  d = d || {};
+  const H = HB();
+  const permissions = Array.isArray(d.permissions) ? d.permissions : (u.role==="admin" ? H.role("administrateur").permissions : H.depuisAnciens(u.perms));
+  const off = u.active===false || d.active===false;
+  return { uid:u.authUid||("local-"+u.id), userId:u.id, name:u.name, prenom:d.prenom||"", nom:d.nom||"", email:d.email||u.authEmail||"", login:u.login,
+    matricule:d.matricule||"", telephone:d.telephone||"", departement:d.departement||"", fonction:d.fonction||"",
+    roleId:d.roleId||u.roleId||(u.role==="admin"?"administrateur":null), permissions, accordees:d.accordees||{}, retirees:d.retirees||[],
+    active:!off, statut:off?"desactive":"actif", creeLe:d.creeLe||null, derniereConnexion:d.derniereConnexion||null, historique:!d.roleId && u.role!=="admin", legacyUser:u };
+}
+async function chargerEquipe(force){
+  if(EQ.chargement || (EQ.charge && !force)) return;
+  EQ.chargement = true; EQ.erreur = "";
+  try{
+    if(FB.ok && empTenant()){
+      const db = firebase.firestore(), t = "tenants/"+empTenant()+"/";
+      const [m, r] = await Promise.all([db.collection(t+"members").get(), db.collection(t+"roles").get()]);
+      EQ.membres = m.docs.map(d=>Object.assign({ uid:d.id }, d.data()));
+      const ordre = HB().ROLES.map(x=>x.id);
+      EQ.roles = r.docs.map(d=>Object.assign({ id:d.id }, d.data())).sort((a,b)=>(ordre.indexOf(a.id)<0?99:ordre.indexOf(a.id))-(ordre.indexOf(b.id)<0?99:ordre.indexOf(b.id)) || String(a.nom).localeCompare(b.nom));
+      try{ EQ.invitations = (await db.collection(t+"invitations").get()).docs.map(d=>Object.assign({ id:d.id }, d.data())).filter(i=>i.statut==="en_attente"); }catch(e){ EQ.invitations=[]; }
+      try{ EQ.journal = (await db.collection(t+"habilitations_journal").orderBy("at","desc").limit(300).get()).docs.map(d=>d.data()); }catch(e){ EQ.journal=[]; }
+    } else {
+      const out = [];
+      for(const u of (S.users||[])){ let d=null; if(FB.ok && u.authUid && isAdmin()) d = await readStaffDoc(u.authUid); out.push(membreDepuisUtilisateur(u, d)); }
+      EQ.membres = out; EQ.roles = []; EQ.invitations = [];
+      if(FB.ok && isAdmin()){ try{ EQ.journal = (await firebase.firestore().collection("habilitations_journal").orderBy("at","desc").limit(300).get()).docs.map(d=>d.data()); }catch(e){ EQ.journal=[]; } }
+    }
+    EQ.charge = true;
+  }catch(e){ EQ.erreur = (e&&e.code)||"erreur"; }
+  EQ.chargement = false;
+  if(tab==="users"){ render(); if(el("modal").innerHTML && window.__empOuvert) openEmploye(window.__empOuvert); }
+}
+function nomMembre(m){ return [m.prenom, m.nom].filter(Boolean).join(" ") || m.name || m.email || "—"; }
+function sensiblesDe(m){ const H=HB(); return (m.permissions||[]).filter(H.estSensible); }
+function dateFr(ms){ if(!ms) return "—"; const d=new Date(typeof ms==="number"?ms:Date.parse(ms)); return isNaN(d)?"—":frDateTime(d.toISOString().slice(0,16)); }
+const icoLock = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
+
+/** matrice modules × actions ; perms : liste détenue ; opts.editable : cases à cocher (permissions ordinaires) */
+function matriceHTML(perms, opts){
+  const H = HB(), s = new Set(perms||[]); opts = opts || {};
+  const rec = new Set(opts.recommandees||[]);
+  return `<div class="tablewrap emp-matrix"><table>
+    <tr><th>Module</th>${H.ACTIONS.map(([,l])=>`<th style="text-align:center">${l}</th>`).join("")}</tr>
+    ${H.MODULES.map(([m, lab])=>`<tr><td><b>${esc(lab)}</b></td>${H.ACTIONS.map(([a])=>{
+      const k = H.cle(m, a); if(!k) return `<td class="emp-na" title="Action inexistante pour ce module">—</td>`;
+      const sens = H.estSensible(k), on = s.has(k);
+      if(opts.editable && !sens) return `<td style="text-align:center"><input type="checkbox" data-pm="${esc(k)}" ${on?"checked":""} aria-label="${esc(H.libelle(k))}"></td>`;
+      return `<td class="emp-c ${on?"on":""} ${sens?"sens":""} ${(!on&&rec.has(k))?"rec":""}" title="${esc(H.libelle(k))}${sens?" — permission sensible":""}">${on?"✓":(rec.has(k)?"○":"·")}${sens?` <span class="emp-lock">${icoLock}</span>`:""}</td>`;
+    }).join("")}</tr>`).join("")}
+  </table></div>
+  <p class="muted" style="font-size:12px;margin:6px 0 0">✓ accordée · ○ sensible recommandée pour le rôle, à attribuer individuellement · <span class="emp-lock">${icoLock}</span> permission sensible · — action inexistante</p>`;
+}
+
+function vUsers(){
+  const H = HB();
+  if(!H) return `<h2>Employés et habilitations</h2><div class="alertbox">Référentiel des habilitations non chargé.</div>`;
+  if(!EQ.charge && !EQ.chargement) setTimeout(()=>chargerEquipe(), 0);
+  const tabs = [["employes","Employés"],["roles","Rôles et permissions"],["historique","Historique des habilitations"],["journal","Journaux"]];
+  const head = `<div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <h2 style="margin:0">Employés et habilitations</h2>
+      <div class="row" style="gap:8px">${peut("MANAGE_USERS")?`<button class="btn b" id="emp-invite">+ Inviter un employé</button>`:""}<button class="btn ghost sm" id="emp-refresh">Actualiser</button></div>
+    </div>
+    <div class="seg emp-tabs" style="margin:14px 0">${tabs.map(([k,l])=>`<button class="${empTab===k?"on":""}" data-emptab="${k}">${l}</button>`).join("")}</div>`;
+  const etat = EQ.chargement && !EQ.charge ? `<p class="muted">Chargement…</p>` : EQ.erreur ? `<div class="alertbox">Lecture impossible (${esc(EQ.erreur)}).</div>` : "";
+  let corps = "";
+  if(empTab==="roles") corps = vEmpRoles();
+  else if(empTab==="historique") corps = vEmpHistorique();
+  else if(empTab==="journal") corps = vJournauxUsers();
+  else corps = vEmpListe();
+  return head + etat + corps;
+}
+function vEmpListe(){
+  const H = HB(), M = EQ.membres;
+  const q = empQ.trim().toLowerCase();
+  const depts = [...new Set(M.map(m=>m.departement).filter(Boolean))].sort();
+  const rows = M.filter(m=>(!q || [nomMembre(m), m.email, m.matricule, m.fonction, m.telephone].join(" ").toLowerCase().includes(q))
+    && (!empFRole || (m.roleId||"historique")===empFRole) && (!empFDept || m.departement===empFDept) && (!empFStatut || (m.active!==false?"actif":"desactive")===empFStatut))
+    .sort((a,b)=>(a.active===false)-(b.active===false) || nomMembre(a).localeCompare(nomMembre(b)));
+  const actifs = M.filter(m=>m.active!==false).length;
+  const sensAttr = M.filter(m=>m.active!==false && m.roleId!=="administrateur" && sensiblesDe(m).length).length;
+  const legacyPanel = (!empTenant() && isAdmin()) ? `<details class="panel" id="emp-legacy" ${(editUserId||!window.__empServeur)?"open":""}><summary><b>Accès historique (sans serveur des habilitations)</b> <span class="muted">— création d'un accès par identifiant et mot de passe, en attendant le déploiement des fonctions serveur</span></summary>${vUsersLegacy()}</details>` : "";
+  return `<div class="emp-kpis">
+      <div class="ck"><div class="l">Employés actifs</div><div class="v">${actifs}</div></div>
+      <div class="ck"><div class="l">Désactivés</div><div class="v">${M.length-actifs}</div><div class="s">historique conservé</div></div>
+      <div class="ck"><div class="l">Invitations en attente</div><div class="v">${EQ.invitations.length}</div></div>
+      <div class="ck"><div class="l">Avec permission sensible</div><div class="v">${sensAttr}</div><div class="s">hors administrateurs</div></div>
+    </div>
+    <div class="panel">
+      <div class="row emp-filters" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <div class="c2-search" style="flex:1;min-width:220px">${mIco("search")}<input id="emp-q" placeholder="Rechercher : nom, e-mail, matricule, fonction…" value="${esc(empQ)}" autocomplete="off"></div>
+        <select id="emp-frole" aria-label="Filtrer par rôle"><option value="">Tous les rôles</option>${rolesConnus().map(r=>`<option value="${esc(r.id)}" ${empFRole===r.id?"selected":""}>${esc(r.nom)}</option>`).join("")}${M.some(m=>!m.roleId)?`<option value="historique" ${empFRole==="historique"?"selected":""}>Profil historique</option>`:""}</select>
+        <select id="emp-fdept" aria-label="Filtrer par département"><option value="">Tous les départements</option>${depts.map(d=>`<option ${empFDept===d?"selected":""}>${esc(d)}</option>`).join("")}</select>
+        <select id="emp-fstatut" aria-label="Filtrer par statut"><option value="">Tous les statuts</option><option value="actif" ${empFStatut==="actif"?"selected":""}>Actifs</option><option value="desactive" ${empFStatut==="desactive"?"selected":""}>Désactivés</option></select>
+      </div>
+      <div class="tablewrap emp-table"><table>
+        <tr><th>Employé</th><th>Matricule</th><th>Fonction · Département</th><th>Rôle</th><th>Sensibles</th><th>Statut</th><th>Dernière connexion</th><th></th></tr>
+        ${rows.length ? rows.map(m=>{ const r=roleParId(m.roleId), sn=sensiblesDe(m).length;
+          return `<tr data-empopen="${esc(m.uid)}" style="cursor:pointer">
+            <td data-l="Employé"><b>${esc(nomMembre(m))}</b><div class="muted" style="font-size:12px">${esc(m.email||m.login||"")}</div></td>
+            <td data-l="Matricule">${esc(m.matricule||"—")}</td>
+            <td data-l="Fonction">${esc(m.fonction||"—")}${m.departement?`<div class="muted" style="font-size:12px">${esc(m.departement)}</div>`:""}</td>
+            <td data-l="Rôle">${r?`<span class="badge ${r.administrateur?"admin":"emp"}">${esc(r.nom)}</span>`:`<span class="badge pending">Profil historique</span>`}${r&&r.modele===false?` <span class="muted" style="font-size:11px">personnalisé</span>`:""}</td>
+            <td data-l="Sensibles">${sn?`<span class="emp-sens">${icoLock} ${sn}</span>`:`<span class="muted">—</span>`}</td>
+            <td data-l="Statut">${m.active===false?'<span class="badge off">Désactivé</span>':'<span class="badge ok">Actif</span>'}</td>
+            <td data-l="Connexion" class="muted">${dateFr(m.derniereConnexion)}</td>
+            <td><button class="btn sm ghost" data-empopen="${esc(m.uid)}">Voir</button></td></tr>`; }).join("")
+          : `<tr><td colspan="8" class="empty">${M.length?"Aucun employé ne correspond aux filtres.":"Aucun employé."}</td></tr>`}
+      </table></div>
+      ${EQ.invitations.length?`<h3 style="margin-top:18px">Invitations en attente</h3><div class="tablewrap"><table><tr><th>E-mail</th><th>Rôle</th><th>Envoyée le</th><th>Expire le</th></tr>
+        ${EQ.invitations.map(i=>`<tr><td>${esc(i.email)}</td><td>${esc((roleParId(i.roleId)||{}).nom||i.roleId)}</td><td class="muted">${dateFr(i.cree)}</td><td class="muted">${dateFr(i.expire)}</td></tr>`).join("")}</table></div>`:""}
+    </div>${legacyPanel}`;
+}
+function vEmpRoles(){
+  const H = HB(), R = rolesConnus();
+  const sel = R.find(r=>r.id===empRoleSel) || R[0];
+  const nb = id => EQ.membres.filter(m=>m.roleId===id && m.active!==false).length;
+  return `<div class="emp-roles">
+    <div class="panel emp-rolelist">${R.map(r=>`<button class="emp-role ${sel&&sel.id===r.id?"on":""}" data-emprole="${esc(r.id)}">
+        <b>${esc(r.nom)}</b><span class="muted">${esc(r.departement||"")} · ${(r.permissions||[]).length} permissions${(r.sensibles||[]).length?` · ${(r.sensibles||[]).length} sensibles recommandées`:""}</span>
+        <span class="muted">${r.modele===false?"Rôle personnalisé":"Modèle standard"} · ${nb(r.id)} employé(s)</span></button>`).join("")}</div>
+    <div class="panel">${sel?`<div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+        <div><h3 style="margin:0">${esc(sel.nom)}</h3><p class="muted" style="margin:4px 0 0">${esc(sel.responsabilite||"")}${sel.perimetre?` — périmètre : ${esc(sel.perimetre)}`:""}</p></div>
+        ${(empTenant() && peut("MANAGE_ROLES"))?`<button class="btn sm" data-empdup="${esc(sel.id)}">Dupliquer en rôle personnalisé</button>`:""}
+      </div>
+      ${sel.modele!==false?`<div class="infobox" style="margin:10px 0">Modèle standard figé : sa personnalisation passe par la duplication, le modèle d'origine n'est jamais modifié.</div>`:""}
+      ${(sel.sensibles||[]).length?`<p style="margin:10px 0 6px"><b>Permissions sensibles recommandées</b> <span class="muted">(jamais actives d'office : attribuées une par une, avec motif)</span></p>
+        <div class="row" style="gap:6px;flex-wrap:wrap">${sel.sensibles.map(k=>`<span class="emp-sens" title="${esc(H.SENSIBLES[k])}">${icoLock} ${esc(k)}</span>`).join("")}</div>`:""}
+      <h3 style="margin:16px 0 8px">Matrice des permissions</h3>${matriceHTML(sel.permissions, { recommandees: sel.sensibles })}`:""}</div>
+  </div>`;
+}
+function libAction(a){ return { entreprise_creee:"Entreprise créée", invitation:"Invitation envoyée", invitation_acceptee:"Invitation acceptée", habilitations:"Habilitations modifiées", fiche:"Fiche modifiée", desactivation:"Employé désactivé", reactivation:"Employé réactivé", role_cree:"Rôle personnalisé créé" }[a] || a; }
+function ligneHisto(x){
+  const r = id => (roleParId(id)||{}).nom || id || "—";
+  const d = [];
+  if(x.avant && x.apres && x.avant.roleId!==x.apres.roleId) d.push("Rôle : "+r(x.avant.roleId)+" → "+r(x.apres.roleId));
+  if(!x.avant && x.apres && x.apres.roleId) d.push("Rôle : "+r(x.apres.roleId));
+  if((x.accordees||[]).length) d.push("Accordées : "+x.accordees.join(", "));
+  if(x.apres && (x.apres.sensibles||[]).length && !x.accordees) d.push("Sensibles : "+x.apres.sensibles.join(", "));
+  if((x.retirees||[]).length) d.push("Retirées : "+x.retirees.join(", "));
+  if(x.motif) d.push("Motif : "+x.motif);
+  return `<tr><td class="muted">${dateFr(x.at)}</td><td><b>${esc((x.par&&x.par.nom)||"—")}</b></td><td>${esc(libAction(x.action))}</td><td>${esc((x.cible&&(x.cible.nom||x.cible.email||x.cible.role))||"—")}</td><td class="muted">${esc(d.join(" · "))}</td></tr>`;
+}
+function vEmpHistorique(){
+  return `<div class="panel"><p class="muted" style="margin-top:0">Historique immuable : écrit par le serveur à chaque changement, il ne peut être ni modifié ni effacé.</p>
+    <div class="tablewrap"><table><tr><th>Date</th><th>Par</th><th>Action</th><th>Employé</th><th>Détail</th></tr>
+    ${EQ.journal.length ? EQ.journal.map(ligneHisto).join("") : `<tr><td colspan="5" class="empty">Aucune entrée (ou lecture réservée à « Gérer les rôles » et « Journal d'audit »).</td></tr>`}
+    </table></div></div>`;
+}
+function openEmploye(uid){
+  const H = HB(), m = EQ.membres.find(x=>x.uid===uid); if(!m) return;
+  window.__empOuvert = uid;
+  const r = roleParId(m.roleId), self = staffAuth && staffAuth.user && staffAuth.user.uid===uid;
+  const canRoles = peut("MANAGE_ROLES") && !self, canUsers = peut("MANAGE_USERS") && !self;
+  const rec = new Set((r&&r.sensibles)||[]);
+  const sens = Object.keys(H.SENSIBLES).map(k=>{ const on=(m.permissions||[]).includes(k), g=(m.accordees||{})[k];
+    return `<tr><td><span class="emp-lock">${icoLock}</span> <b>${esc(k)}</b><div class="muted" style="font-size:12px">${esc(H.SENSIBLES[k])}</div></td>
+      <td>${on?`<span class="badge ok">Active</span>${g?`<div class="muted" style="font-size:11px">${dateFr(g.le)}${g.motif?" — "+esc(g.motif):""}</div>`:(m.roleId==="administrateur"?`<div class="muted" style="font-size:11px">rôle Administrateur</div>`:"")}`:rec.has(k)?`<span class="badge pending">Recommandée</span>`:`<span class="muted">—</span>`}</td>
+      <td style="text-align:right">${canRoles&&m.active!==false&&!m.historique?(on&&g?`<button class="btn sm ghost" data-emprevoke="${esc(k)}">Retirer</button>`:(!on?`<button class="btn sm" data-empgrant="${esc(k)}">Attribuer</button>`:"")):""}</td></tr>`; }).join("");
+  const hist = EQ.journal.filter(x=>x.cible && (x.cible.uid===uid || (m.email && x.cible.email===m.email)));
+  openModal(`<span class="emp-wide" hidden></span><div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px">
+      <div><h3 style="margin:0">${esc(nomMembre(m))}</h3><div class="muted">${esc(m.fonction||"")}${m.departement?" · "+esc(m.departement):""}</div></div>
+      <button class="btn sm ghost" onclick="closeModal()">Fermer</button></div>
+    <div class="grid2 emp-fiche" style="margin-top:14px">
+      <div><label>Nom et prénom</label><div>${esc(nomMembre(m))}</div></div>
+      <div><label>Matricule</label><div>${esc(m.matricule||"—")}</div></div>
+      <div><label>E-mail professionnel</label><div>${esc(m.email||"—")}</div></div>
+      <div><label>Téléphone</label><div>${esc(m.telephone||"—")}</div></div>
+      <div><label>Département</label><div>${esc(m.departement||"—")}</div></div>
+      <div><label>Fonction</label><div>${esc(m.fonction||"—")}</div></div>
+      <div><label>Rôle</label><div>${r?esc(r.nom):"Profil historique (droits anciens)"}</div></div>
+      <div><label>Statut du compte</label><div>${m.active===false?'<span class="badge off">Désactivé</span>':'<span class="badge ok">Actif</span>'}</div></div>
+      <div><label>Date de création</label><div>${dateFr(m.creeLe)}</div></div>
+      <div><label>Dernière connexion</label><div>${dateFr(m.derniereConnexion)}</div></div>
+    </div>
+    ${self?`<div class="infobox" style="margin-top:12px">C'est votre propre compte : vos habilitations et votre statut ne peuvent être modifiés que par un autre administrateur.</div>`:""}
+    ${(canRoles||canUsers)&&!m.historique?`<div class="panel" style="margin-top:14px;padding:14px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+      ${canRoles?`<div style="flex:1;min-width:220px"><label for="emp-newrole">Changer de rôle</label><select id="emp-newrole">${rolesConnus().map(x=>`<option value="${esc(x.id)}" ${x.id===m.roleId?"selected":""}>${esc(x.nom)}</option>`).join("")}</select></div><button class="btn" id="emp-applyrole">Appliquer le rôle</button>`:""}
+      ${canUsers?(m.active===false?`<button class="btn b" id="emp-reactivate">Réactiver</button>`:`<button class="btn" style="background:var(--rouge)" id="emp-deactivate">Désactiver</button>`):""}
+      ${canUsers?`<button class="btn ghost" id="emp-editfiche">Modifier la fiche</button>`:""}
+    </div></div>`:""}
+    ${m.historique?`<div class="infobox" style="margin-top:12px">Compte créé avant le référentiel : droits historiques traduits ci-dessous. Attribuez-lui un rôle standard (fonctions serveur) pour passer au nouveau modèle.${canRoles?` <button class="btn sm" id="emp-migrer">Attribuer un rôle</button>`:""}</div>`:""}
+    <h3 style="margin:18px 0 8px">Permissions sensibles</h3><div class="tablewrap"><table>${sens}</table></div>
+    <h3 style="margin:18px 0 8px">Permissions détaillées <span class="muted" style="font-size:13px;font-weight:500">(${(m.permissions||[]).length})</span></h3>${matriceHTML(m.permissions, { recommandees:[...rec] })}
+    <h3 style="margin:18px 0 8px">Historique des habilitations</h3><div class="tablewrap"><table><tr><th>Date</th><th>Par</th><th>Action</th><th>Employé</th><th>Détail</th></tr>
+      ${hist.length?hist.map(ligneHisto).join(""):`<tr><td colspan="5" class="empty">Aucune entrée.</td></tr>`}</table></div>`);
+  const mod = async (data, ok) => {
+    try{ await fnCall("modifierEmploye", Object.assign({ tenant:empTenant(), uid }, data)); toast(ok); await chargerEquipe(true); }
+    catch(e){ toast(fnMsg(e)); }
+  };
+  const q = s => el("modal").querySelector(s);
+  el("modal").querySelectorAll("[data-empgrant]").forEach(b=> b.onclick = ()=>{ const k=b.dataset.empgrant;
+    askMotif({ title:"Attribuer « "+k+" »", message:esc(H.SENSIBLES[k])+"<br>à <b>"+esc(nomMembre(m))+"</b>. L'attribution est enregistrée dans l'historique.", okLabel:"Attribuer" }, motif=> mod({ accorder:[{ cle:k, motif }] }, "Permission attribuée ✓")); });
+  el("modal").querySelectorAll("[data-emprevoke]").forEach(b=> b.onclick = ()=>{ const k=b.dataset.emprevoke;
+    askMotif({ title:"Retirer « "+k+" »", message:"La permission est retirée immédiatement ; le retrait est enregistré dans l'historique.", okLabel:"Retirer" }, motif=> mod({ retirer:[k], motif }, "Permission retirée ✓")); });
+  if(q("#emp-applyrole")) q("#emp-applyrole").onclick = ()=>{ const rid=q("#emp-newrole").value; if(rid===m.roleId) return toast("Rôle inchangé");
+    confirmAction({ title:"Changer de rôle", message:`${esc(nomMembre(m))} : <b>${esc((r||{}).nom||"—")}</b> → <b>${esc((roleParId(rid)||{}).nom||rid)}</b>.<br>Les permissions sensibles attribuées individuellement sont conservées.`, okLabel:"Appliquer" }, ()=> mod({ roleId:rid }, "Rôle appliqué ✓")); };
+  if(q("#emp-migrer")) q("#emp-migrer").onclick = ()=>{ empTab="employes"; closeModal(); openRolePicker(m); };
+  if(q("#emp-deactivate")) q("#emp-deactivate").onclick = ()=> askMotif({ title:"Désactiver "+nomMembre(m), message:"Ses sessions sont révoquées et son compte est bloqué immédiatement. Sa fiche et tout son historique sont conservés.", okLabel:"Désactiver" }, motif=> mod({ actif:false, motif }, "Employé désactivé ✓"));
+  if(q("#emp-reactivate")) q("#emp-reactivate").onclick = ()=> mod({ actif:true }, "Employé réactivé ✓");
+  if(q("#emp-editfiche")) q("#emp-editfiche").onclick = ()=> openFicheForm(m);
+}
+function champsFiche(m){
+  const v = k => esc((m&&m[k])||"");
+  return `<div class="grid2">
+    <div><label for="ef-prenom">Prénom</label><input id="ef-prenom" value="${v("prenom")}"></div>
+    <div><label for="ef-nom">Nom</label><input id="ef-nom" value="${v("nom")}"></div>
+    <div><label for="ef-matricule">Matricule</label><input id="ef-matricule" value="${v("matricule")}"></div>
+    <div><label for="ef-telephone">Téléphone</label><input id="ef-telephone" value="${v("telephone")}" inputmode="tel"></div>
+    <div><label for="ef-departement">Département</label><input id="ef-departement" list="ef-depts" value="${v("departement")}"><datalist id="ef-depts">${HR_DEPARTMENTS.concat(["Achats","Administratif / finance"]).map(d=>`<option>${esc(d)}</option>`).join("")}</datalist></div>
+    <div><label for="ef-fonction">Fonction</label><input id="ef-fonction" value="${v("fonction")}"></div>
+  </div>`;
+}
+const lireFiche = () => ({ prenom:el("ef-prenom").value, nom:el("ef-nom").value, matricule:el("ef-matricule").value, telephone:el("ef-telephone").value, departement:el("ef-departement").value, fonction:el("ef-fonction").value });
+function openFicheForm(m){
+  openModal(`<h3>Fiche de ${esc(nomMembre(m))}</h3>${champsFiche(m)}
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn ghost" id="ef-back">Retour</button><button class="btn b" id="ef-save">Enregistrer</button></div>`);
+  el("ef-back").onclick = ()=> openEmploye(m.uid);
+  el("ef-save").onclick = async ()=>{ try{ await fnCall("modifierEmploye", { tenant:empTenant(), uid:m.uid, profil:lireFiche() }); toast("Fiche enregistrée ✓"); await chargerEquipe(true); openEmploye(m.uid); }catch(e){ toast(fnMsg(e)); } };
+}
+function openRolePicker(m){
+  openModal(`<h3>Attribuer un rôle à ${esc(nomMembre(m))}</h3><label for="rp-role">Rôle</label><select id="rp-role">${rolesConnus().map(x=>`<option value="${esc(x.id)}">${esc(x.nom)}</option>`).join("")}</select>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="rp-ok">Attribuer</button></div>`);
+  el("rp-ok").onclick = async ()=>{ try{ await fnCall("modifierEmploye", { tenant:empTenant(), uid:m.uid, roleId:el("rp-role").value }); toast("Rôle attribué ✓"); await chargerEquipe(true); openEmploye(m.uid); }catch(e){ toast(fnMsg(e)); } };
+}
+function openInvitation(){
+  const H = HB(), R = rolesConnus();
+  const sensChoix = rid => { const r=roleParId(rid)||{}; return (r.sensibles||[]).length ? `<p style="margin:12px 0 6px"><b>Permissions sensibles recommandées</b> <span class="muted">— à cocher une par une, motif obligatoire</span></p>
+    ${(r.sensibles||[]).map(k=>`<label class="row" style="gap:8px;align-items:flex-start;margin:4px 0"><input type="checkbox" data-invs="${esc(k)}" style="margin-top:3px"><span><b>${esc(k)}</b> <span class="muted">— ${esc(H.SENSIBLES[k])}</span></span></label>`).join("")}
+    <label for="inv-motif">Motif des permissions sensibles</label><input id="inv-motif" placeholder="Ex. caisse principale, délégation de la Direction…">` : `<p class="muted" style="margin-top:10px">Aucune permission sensible recommandée pour ce rôle.</p>`; };
+  openModal(`<span class="emp-wide" hidden></span><h3>Inviter un employé</h3>
+    <p class="muted" style="margin-top:0">L'employé reçoit un lien personnel valable 7 jours ; il crée lui-même son mot de passe. Aucun mot de passe n'est créé ni connu par l'administrateur.</p>
+    <div class="grid2"><div><label for="inv-email">E-mail professionnel</label><input id="inv-email" type="email" autocomplete="off" placeholder="prenom.nom@entreprise.sn"></div>
+    <div><label for="inv-role">Rôle</label><select id="inv-role">${R.map(x=>`<option value="${esc(x.id)}" ${x.id==="commercial"?"selected":""}>${esc(x.nom)}</option>`).join("")}</select></div></div>
+    ${champsFiche({})}
+    <div id="inv-sens">${sensChoix("commercial")}</div>
+    <div id="inv-out"></div>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn ghost" onclick="closeModal()">Fermer</button><button class="btn b" id="inv-ok">Créer l'invitation</button></div>`);
+  el("inv-role").onchange = ()=>{ el("inv-sens").innerHTML = sensChoix(el("inv-role").value); };
+  el("inv-ok").onclick = async ()=>{
+    const email = String(el("inv-email").value||"").trim().toLowerCase();
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast("E-mail professionnel invalide");
+    const ks = [...el("modal").querySelectorAll("[data-invs]:checked")].map(x=>x.dataset.invs), motif = el("inv-motif") ? el("inv-motif").value.trim() : "";
+    if(ks.length && motif.length<5) return toast("Motif obligatoire pour les permissions sensibles (5 caractères minimum)");
+    const btn = el("inv-ok"); btn.disabled = true;
+    try{
+      const r = await fnCall("inviterEmploye", { tenant:empTenant(), email, roleId:el("inv-role").value, profil:lireFiche(), accorder:ks.map(cle=>({ cle, motif })) });
+      const lien = location.origin + location.pathname + "#invitation=" + encodeURIComponent((empTenant()||"") + ":" + r.jeton);
+      el("inv-out").innerHTML = `<div class="infobox" style="margin-top:12px"><b>Invitation créée pour ${esc(email)}</b> — valable jusqu'au ${dateFr(r.expire)}.<br>Transmettez ce lien personnel à l'employé (une seule utilisation, réservé à cette adresse) :
+        <input id="inv-link" readonly value="${esc(lien)}" style="margin-top:8px"><button class="btn sm" id="inv-copy" style="margin-top:6px">Copier le lien</button></div>`;
+      el("inv-copy").onclick = ()=>{ try{ navigator.clipboard.writeText(lien); toast("Lien copié ✓"); }catch(e){ el("inv-link").select(); } };
+      btn.style.display = "none"; chargerEquipe(true);
+    }catch(e){ btn.disabled = false; toast(fnMsg(e)); }
+  };
+}
+function openDuplication(srcId){
+  const src = roleParId(srcId); if(!src) return;
+  openModal(`<span class="emp-wide" hidden></span><h3>Rôle personnalisé d'après « ${esc(src.nom)} »</h3>
+    <p class="muted" style="margin-top:0">Le modèle d'origine reste intact. Un rôle personnalisé ne contient que des permissions ordinaires : les permissions sensibles s'attribuent individuellement.</p>
+    <label for="dup-nom">Nom du rôle</label><input id="dup-nom" value="${esc(src.nom)} (personnalisé)">
+    <h3 style="margin:14px 0 8px">Permissions</h3>${matriceHTML((src.permissions||[]).filter(k=>!HB().estSensible(k)), { editable:true })}
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="dup-ok">Créer le rôle</button></div>`);
+  el("dup-ok").onclick = async ()=>{
+    const perms = [...el("modal").querySelectorAll("[data-pm]:checked")].map(x=>x.dataset.pm);
+    try{ const r = await fnCall("creerRole", { tenant:empTenant(), depuis:src.id, nom:el("dup-nom").value, permissions:perms }); toast("Rôle créé ✓"); empRoleSel=r.id; closeModal(); await chargerEquipe(true); }
+    catch(e){ toast(fnMsg(e)); }
+  };
+}
+function bindEmployes(){
+  if(tab!=="users") return;
+  QAll("[data-emptab]").forEach(b=> b.onclick = ()=>{ empTab=b.dataset.emptab; render(); });
+  const inv = el("emp-invite"); if(inv) inv.onclick = openInvitation;
+  const rf = el("emp-refresh"); if(rf) rf.onclick = ()=> chargerEquipe(true);
+  const qi = el("emp-q"); if(qi) qi.oninput = ()=>{ empQ = qi.value; const pos=qi.selectionStart; render(); const n=el("emp-q"); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } };
+  [["emp-frole",v=>empFRole=v],["emp-fdept",v=>empFDept=v],["emp-fstatut",v=>empFStatut=v]].forEach(([id,f])=>{ const s=el(id); if(s) s.onchange=()=>{ f(s.value); render(); }; });
+  QAll("[data-empopen]").forEach(b=> b.onclick = e=>{ e.stopPropagation(); openEmploye(b.dataset.empopen); });
+  QAll("[data-emprole]").forEach(b=> b.onclick = ()=>{ empRoleSel=b.dataset.emprole; render(); });
+  QAll("[data-empdup]").forEach(b=> b.onclick = ()=> openDuplication(b.dataset.empdup));
+}
+const QAll = s => document.querySelectorAll(s);
+/* ---------- invitation : l'employé crée SON accès (mot de passe choisi par lui) puis rejoint son entreprise ---------- */
+function invitationEnAttente(){
+  const m = String(location.hash||"").match(/^#invitation=([^&]+)/); if(!m) return null;
+  const v = decodeURIComponent(m[1]); const i = v.indexOf(":"); if(i<0) return null;
+  return { tenant: v.slice(0,i) || null, jeton: v.slice(i+1) };
+}
+function showInvitation(inv, msg){
+  el("root").innerHTML = `<div class="loginpage"><div class="login" style="max-width:420px">
+    <div class="wordmark">DISTRIVIA</div><div class="bar"></div>
+    <h2 style="margin:16px 0 4px">Rejoindre votre entreprise</h2>
+    <p class="muted" style="margin:0 0 12px">Créez votre accès avec l'adresse e-mail à laquelle l'invitation a été envoyée. Vous choisissez votre mot de passe ; personne d'autre ne le connaît.</p>
+    ${msg?`<div class="alertbox">${esc(msg)}</div>`:""}
+    <label for="ia-email">E-mail professionnel</label><input id="ia-email" type="email" autocomplete="username">
+    <label for="ia-pass">Mot de passe (10 caractères minimum)</label><input id="ia-pass" type="password" autocomplete="new-password">
+    <label for="ia-pass2">Confirmer le mot de passe</label><input id="ia-pass2" type="password" autocomplete="new-password">
+    <button class="btn b" id="ia-go" style="width:100%;margin-top:14px">Créer mon accès et rejoindre</button>
+    <p class="muted" style="font-size:12px;margin-top:10px">Vous avez déjà un compte ? Saisissez son e-mail et son mot de passe : il sera utilisé.</p>
+    <div id="ia-fb"></div></div></div>`;
+  el("ia-go").onclick = async ()=>{
+    const email = el("ia-email").value.trim().toLowerCase(), p1 = el("ia-pass").value, p2 = el("ia-pass2").value, btn = el("ia-go");
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return showInvitation(inv, "E-mail invalide.");
+    if(p1.length<10) return showInvitation(inv, "Mot de passe : 10 caractères minimum.");
+    if(p1!==p2) return showInvitation(inv, "Les deux mots de passe sont différents.");
+    btn.disabled = true; btn.textContent = "Création…";
+    try{
+      let cred; try{ cred = await firebase.auth().createUserWithEmailAndPassword(email, p1); }
+      catch(e){ if(e && e.code==="auth/email-already-in-use") cred = await firebase.auth().signInWithEmailAndPassword(email, p1); else throw e; }
+      await fnCall("accepterInvitation", { tenant:inv.tenant, jeton:inv.jeton });
+      history.replaceState(null, "", location.pathname);
+      await enterAsStaff(cred.user);
+    }catch(e){ try{ await firebase.auth().signOut(); }catch(x){} showInvitation(inv, e && e.code && /^auth\//.test(e.code) ? authErrMsg(e) : fnMsg(e)); }
+  };
 }
 
 /* ================== ONGLET PARAMÈTRES (admin) ================== */
@@ -5518,16 +5897,42 @@ function startNewOrderFor(clientId){
 window.startNewOrderFor = startNewOrderFor;
 
 /* ================== FICHES DÉTAIL (cliquables) ================== */
+function payRowHTML(o, p){
+  const rev = p.reversalOf!=null, done = !rev && isReversed(o,p);
+  const lab = rev ? `Contrepassation${p.motif?" — "+esc(p.motif):""}` : esc(p.method||"—");
+  const amt = `<td class="num" style="color:${rev?"var(--rouge)":"var(--vert)"};${done?"text-decoration:line-through":""}">${fmt(p.amount)}</td>`;
+  const btn = (!rev && !done && +p.amount>0 && peut("REVERSE_PAYMENT")) ? `<button class="del" data-cancelpay="${p.id}" title="Contrepasser ce versement (motif obligatoire)">✕</button>` : (done?`<span class="badge off">contrepassé</span>`:"");
+  return `<tr><td>${p.date}</td><td>${lab}</td><td class="muted">${esc(p.by||"")}</td>${amt}<td>${btn}</td></tr>`;
+}
 // Point 5 : annulations avec confirmation et trace
+/* Saisie d'un motif obligatoire (5 caractères minimum) avant une opération corrective */
+function askMotif(opts, cb){
+  el("confirm").innerHTML = `<div class="modalbg" id="mtbg" style="z-index:120"><div class="modal" style="max-width:440px">
+    <h3 style="color:var(--rouge);margin-bottom:8px">${esc(opts.title)}</h3>
+    <p style="line-height:1.5;margin-bottom:10px">${opts.message}</p>
+    <label for="mt-motif">Motif (obligatoire)</label><input id="mt-motif" maxlength="200" placeholder="Ex. erreur de saisie, double encaissement…">
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px">
+      <button class="btn ghost" id="mt-no">Retour</button><button class="btn" style="background:var(--rouge)" id="mt-ok">${esc(opts.okLabel||"Confirmer")}</button>
+    </div></div></div>`;
+  const close=()=>{ el("confirm").innerHTML=""; };
+  el("mt-no").onclick = close; el("mtbg").onclick = e=>{ if(e.target.id==="mtbg") close(); };
+  el("mt-ok").onclick = ()=>{ const m=String(el("mt-motif").value||"").trim(); if(m.length<5) return toast("Motif obligatoire (5 caractères minimum)"); close(); cb(m); };
+  setTimeout(()=>{ try{ el("mt-motif").focus(); }catch(e){} }, 30);
+}
+const isReversed = (o, p) => (o.payments||[]).some(x=>x.reversalOf!=null && String(x.reversalOf)===String(p.id));
+/* Annulation d'un versement = CONTREPASSATION : le versement d'origine est conservé et une opération inverse
+   datée, motivée et signée est ajoutée. Rien n'est jamais effacé (vérifié par le serveur). */
 function cancelPayment(orderId, payId){
-  if(!can("orders_pay")) return toast("Droit insuffisant");
+  if(!peut("REVERSE_PAYMENT")) return toast("Permission « Contrepasser un versement » requise");
   const o=S.orders.find(o=>o.id===orderId); if(!o) return;
   const p=(o.payments||[]).find(p=>p.id===payId); if(!p) return;
-  confirmAction({title:"Annuler ce versement", message:`Annuler le versement de <b>${fmt(p.amount)}</b> (${esc(p.method||"")}) du ${frDate(p.date)} ?<br><br>Le reste dû de la facture sera recalculé. Une trace est conservée dans le journal.`, okLabel:"Annuler le versement", danger:true}, async ()=>{
-    o.payments = o.payments.filter(x=>x.id!==payId);
+  if(p.reversalOf!=null || !(+p.amount>0)) return toast("Cette ligne est déjà une contrepassation");
+  if(isReversed(o,p)) return toast("Ce versement a déjà été contrepassé");
+  askMotif({title:"Contrepasser ce versement", message:`Versement de <b>${fmt(p.amount)}</b> (${esc(p.method||"")}) du ${frDate(p.date)}.<br>Il reste dans l'historique ; une opération inverse de <b>−${fmt(p.amount)}</b> est ajoutée et le reste dû est recalculé.`, okLabel:"Contrepasser"}, async motif=>{
+    o.payments.push({ id:nid(), date:today(), ts:now(), amount:-(+p.amount), method:p.method||"Espèces", reversalOf:p.id, motif, by:me().name });
     refreshStatus(o);
-    log("Versement ANNULÉ : "+o.num+" — "+fmt(p.amount)+" ("+(p.method||"")+")");
-    await save(); render(); if(el("modal").innerHTML) openOrderDetail(orderId); toast("Versement annulé");
+    log("Versement CONTREPASSÉ : "+o.num+" — "+fmt(p.amount)+" ("+(p.method||"")+") — motif : "+motif);
+    const ok = await save(); render(); if(el("modal").innerHTML) openOrderDetail(orderId); if(ok!==false) toast("Versement contrepassé ✓");
   });
 }
 function cancelInvoice(orderId){
@@ -5717,7 +6122,7 @@ function recOrderPage(id){
   else st={label:"À livrer", kind:"warn"};
 
   const lignes = o.lines.map(l=>`<tr><td>${esc(prodName(l.productId))}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.price)}</td><td class="num">${fmt(l.qty*l.price)}</td></tr>`).join("");
-  const pays = (o.payments||[]).length ? o.payments.map(p=>`<tr><td>${p.date}</td><td>${esc(p.method||"—")}</td><td class="muted">${esc(p.by||"")}</td><td class="num" style="color:var(--vert)">${fmt(p.amount)}</td><td>${can("orders_pay")?`<button class="del" data-cancelpay="${p.id}" title="Annuler ce versement">✕</button>`:""}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucun versement.</td></tr>`;
+  const pays = (o.payments||[]).length ? o.payments.map(p=>payRowHTML(o,p)).join("") : `<tr><td colspan="5" class="empty">Aucun versement.</td></tr>`;
 
   const infoSection = `<div class="recgrid">
     <div class="recfield"><div class="reclbl">Client</div><div class="recval"><a href="${recordHref("client",o.clientId)}" style="color:var(--bleu);font-weight:700;text-decoration:none">${esc(c.name||"—")}</a></div></div>
@@ -6169,7 +6574,7 @@ function openOrderDetail(id){
   const c = S.clients.find(c=>c.id===o.clientId)||{};
   const due = orderDue(o), paid = orderPaid(o);
   const lignes = o.lines.map(l=>`<tr><td>${esc(prodName(l.productId))}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.price)}</td><td class="num">${fmt(l.qty*l.price)}</td></tr>`).join("");
-  const pays = (o.payments||[]).length ? o.payments.map(p=>`<tr><td>${p.date}</td><td>${esc(p.method||"—")}</td><td class="muted">${esc(p.by||"")}</td><td class="num" style="color:var(--vert)">${fmt(p.amount)}</td><td>${can("orders_pay")?`<button class="del" data-cancelpay="${p.id}" title="Annuler ce versement">✕</button>`:""}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucun versement.</td></tr>`;
+  const pays = (o.payments||[]).length ? o.payments.map(p=>payRowHTML(o,p)).join("") : `<tr><td colspan="5" class="empty">Aucun versement.</td></tr>`;
   const overdue = o.payMode==="credit" && o.dueDate && due>0 && o.dueDate<today();
   openModal(`<div class="row" style="justify-content:space-between"><h3>Commande ${esc(o.num)}</h3><button class="x" onclick="closeModal()">×</button></div>
     <div class="cards" style="margin-bottom:10px">
@@ -6631,10 +7036,10 @@ function cashMovesBetween(lo, hi){
   const ins=[], outs=[];
   S.orders.forEach(o=>(o.returns||[]).forEach(r=>{ if(+r.refund>0 && inTs(r.ts, r.date)) outs.push({ kind:"refund", ts:r.ts||r.date, date:r.date, amount:+r.refund, method:r.refundMethod||"Espèces", by:r.by, label:"Remboursement "+r.num+" — "+o.num+" — "+clientName(o.clientId), oid:o.id }); }));
   S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(p.method==="Avoir client") return; if(inTs(p.ts, p.date)) ins.push({ kind:"pay", ts:p.ts||p.date, date:p.date, amount:+p.amount||0, method:p.method||"Espèces", by:p.by,
-    label:(o.channel==="comptoir"?"Vente comptoir ":"Encaissement ")+o.num+" — "+clientName(o.clientId), oid:o.id, pid:p.id }); }));
-  S.expenses.forEach(e=>{ if(inTs(e.ts, e.date)) outs.push({ kind:"expense", ts:e.ts||e.date, date:e.date, amount:+e.amount||0, method:e.method||"Espèces", by:e.by, label:e.label+" ("+e.category+")", id:e.id }); });
+    label:(p.reversalOf!=null?"Contrepassation ":(o.channel==="comptoir"?"Vente comptoir ":"Encaissement "))+o.num+" — "+clientName(o.clientId)+(p.motif?" — "+p.motif:""), oid:o.id, pid:p.id, reversal:p.reversalOf!=null }); }));
+  S.expenses.forEach(e=>{ if(inTs(e.ts, e.date)) outs.push({ kind:"expense", ts:e.ts||e.date, date:e.date, amount:+e.amount||0, method:e.method||"Espèces", by:e.by, label:(e.correctionOf!=null?"Correction — ":"")+e.label+" ("+e.category+")"+(e.motif?" — "+e.motif:""), id:e.id, correction:e.correctionOf!=null }); });
   (S.cashMoves||[]).forEach(m=>{ if(!inTs(m.ts, m.date)) return;
-    const row={ kind:m.kind, ts:m.ts||m.date, date:m.date, amount:+m.amount||0, method:m.method||"Espèces", by:m.by, label:(m.kind==="deposit"?"Versement en banque":"Apport en caisse")+(m.label?" — "+m.label:""), mid:m.id };
+    const row={ kind:m.kind, ts:m.ts||m.date, date:m.date, amount:+m.amount||0, method:m.method||"Espèces", by:m.by, label:(m.correctionOf!=null?"Correction — ":"")+(m.kind==="deposit"?"Versement en banque":"Apport en caisse")+(m.label?" — "+m.label:"")+(m.motif?" — "+m.motif:""), mid:m.id, correction:m.correctionOf!=null };
     (m.kind==="apport"?ins:outs).push(row); });
   return { ins, outs };
 }
@@ -6738,8 +7143,8 @@ function vCash(){
     ${journal.length?`<div class="c2-journal">${journal.map(m=>`<div class="c2-j ${m.in?"in":"out"}">
       <div class="c2-jt">${String(m.ts||"").length>10?String(m.ts).slice(11,16):""}<div class="muted">${frDate(m.date)}</div></div>
       <div class="c2-jl">${esc(m.label)}<div>${cashMethodTag(m.method)} <span class="muted">${esc(m.by||"")}</span></div></div>
-      <div class="c2-ja">${m.in?"+":"−"} ${fmt(m.amount)}</div>
-      <div class="c2-jx">${m.kind==="pay"?`<button class="btn sm ghost" data-preceipt="${m.oid}|${m.pid}" title="Reçu">${mIco("file")}</button>`:m.kind==="expense"?`<button class="btn sm ghost" data-ereceipt="${m.id}" title="Reçu">${mIco("file")}</button>${isAdmin()?` <button class="del" data-dele="${m.id}">✕</button>`:""}`:(isAdmin()?`<button class="del" data-delmove="${m.mid}">✕</button>`:"")}</div>
+      <div class="c2-ja">${((m.in?1:-1)*(m.amount<0?-1:1))>0?"+":"−"} ${fmt(Math.abs(m.amount))}</div>
+      <div class="c2-jx">${m.kind==="pay"?`<button class="btn sm ghost" data-preceipt="${m.oid}|${m.pid}" title="Reçu">${mIco("file")}</button>`:m.kind==="expense"?`<button class="btn sm ghost" data-ereceipt="${m.id}" title="Reçu">${mIco("file")}</button>${peut("caisse.administrer")&&!m.correction&&!S.expenses.some(x=>String(x.correctionOf)===String(m.id))?` <button class="del" data-dele="${m.id}" title="Corriger (opération inverse, motif obligatoire)">✕</button>`:""}`:(peut("caisse.administrer")&&!m.correction&&!(S.cashMoves||[]).some(x=>String(x.correctionOf)===String(m.mid))?`<button class="del" data-delmove="${m.mid}" title="Corriger (opération inverse, motif obligatoire)">✕</button>`:"")}</div>
     </div>`).join("")}</div>`:`<p class="empty">Aucun mouvement.</p>`}
   </div>
   </div>`;
@@ -8798,7 +9203,8 @@ function render(){
   const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
   const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
-  if ((tab==="users"||tab==="backup"||tab==="settings") && !isAdmin()) tab = "dash";
+  if ((tab==="backup"||tab==="settings") && !isAdmin()) tab = "dash";
+  if (tab==="users" && !(isAdmin()||peut("utilisateurs.consulter"))) tab = "dash";
   root.innerHTML = chrome(views[tab]());
   bindApp();
   if (tab==="dash") setTimeout(drawCharts, 30);
@@ -8918,7 +9324,8 @@ function mgAllowed(){
   const order=["dash","weborders","messages","quotes","orders","clients","products","suppliers","logistics","cash","accounting","control","marketing","hr","monitoring","users","settings","backup"];
   const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   return order.filter(k=>{
-    if(["users","settings","backup"].includes(k)) return isAdmin();
+    if(k==="users") return isAdmin() || peut("utilisateurs.consulter");
+    if(["settings","backup"].includes(k)) return isAdmin();
     if(guard[k]) return can(guard[k]);
     return true;
   });
@@ -8932,7 +9339,8 @@ function renderMobileG(){
   // garde de permission
   const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
-  if ((tab==="users"||tab==="backup"||tab==="settings") && !isAdmin()) tab="dash";
+  if ((tab==="backup"||tab==="settings") && !isAdmin()) tab="dash";
+  if (tab==="users" && !(isAdmin()||peut("utilisateurs.consulter"))) tab="dash";
   root.innerHTML = `
   <div class="mg-app">
     <header class="mg-top">
@@ -9055,6 +9463,7 @@ function bindLogin(){
 }
 
 function bindApp(){
+  bindEmployes();
   document.querySelectorAll("nav button").forEach(b=> b.onclick = ()=>{ exitRecord(); tab=b.dataset.tab; searchQ=""; render(); });
   const lo = el("logout"); if(lo) lo.onclick = async ()=>{ log("Déconnexion"); await save(); session=null; await saveSession();
     if(FB.ok){ try{ await firebase.auth().signOut(); }catch(e){} staffAuth={user:null,doc:null}; window.__staffSession=null; return showStaffLogin(); }
@@ -9496,13 +9905,13 @@ function bindApp(){
   };
   document.querySelectorAll("[data-dele]").forEach(b=> b.onclick = async ()=>{
     const e=S.expenses.find(x=>x.id===+b.dataset.dele); if(!e) return;
-    const ets=String(e.ts||(e.date+" 12:00")).replace("T"," ");
-    if((S.cashSessions||[]).some(cs=>cs.closedAt && String(cs.openedAt).replace("T"," ")<=ets && ets<=String(cs.closedAt).replace("T"," ")))
-      return toast("Dépense comprise dans une caisse déjà clôturée : suppression impossible (la clôture deviendrait fausse). Enregistrez une correction.");
-    if(!confirm("Supprimer la dépense « "+e.label+" » de "+fmt(e.amount)+" ?")) return;
-    S.expenses = S.expenses.filter(x=>x.id!==e.id);
-    log("Dépense supprimée : "+e.label+" — "+fmt(e.amount)+" ("+e.date+")");
-    await save(); render();
+    // la correction est datée d'aujourd'hui : une caisse déjà clôturée reste exacte
+    if(e.correctionOf!=null || S.expenses.some(x=>String(x.correctionOf)===String(e.id))) return toast("Dépense déjà corrigée");
+    askMotif({title:"Corriger cette dépense", message:`Dépense « ${esc(e.label)} » de <b>${fmt(e.amount)}</b> du ${frDate(e.date)}.<br>Elle reste dans l'historique ; une correction de <b>−${fmt(e.amount)}</b> est ajoutée.`, okLabel:"Enregistrer la correction"}, async motif=>{
+      S.expenses.push({ id:nid(), date:today(), ts:now(), label:e.label, category:e.category, method:e.method||"Espèces", amount:-(+e.amount), correctionOf:e.id, motif, by:me().name });
+      log("Dépense CORRIGÉE : "+e.label+" — "+fmt(e.amount)+" ("+e.date+") — motif : "+motif);
+      await save(); render();
+    });
   });
   // Reçu de paiement
   document.querySelectorAll("[data-preceipt]").forEach(b=> b.onclick = ()=>{
@@ -9534,8 +9943,10 @@ function bindApp(){
   document.querySelectorAll("[data-c2pay]").forEach(b=> b.onclick=()=>openPayment(+b.dataset.c2pay));
   document.querySelectorAll("[data-cscope]").forEach(b=> b.onclick=()=>{ cashScope=b.dataset.cscope; render(); });
   document.querySelectorAll("[data-delmove]").forEach(b=> b.onclick=()=>{
-    confirmAction({title:"Supprimer ce mouvement", message:"Supprimer ce versement / apport du journal de caisse ?", okLabel:"Supprimer", danger:true}, async ()=>{
-      S.cashMoves=(S.cashMoves||[]).filter(m=>m.id!==+b.dataset.delmove); log("Mouvement de caisse supprimé"); await save(); render(); }); });
+    const mv=(S.cashMoves||[]).find(m=>m.id===+b.dataset.delmove); if(!mv) return;
+    askMotif({title:"Corriger ce mouvement", message:`${mv.kind==="deposit"?"Versement en banque":"Apport en caisse"} de <b>${fmt(mv.amount)}</b>. Il reste dans l'historique ; une correction inverse est ajoutée.`, okLabel:"Enregistrer la correction"}, async motif=>{
+      S.cashMoves.push({ id:nid(), kind:mv.kind, amount:-(+mv.amount), method:mv.method||"Espèces", label:mv.label||"", date:today(), ts:now(), correctionOf:mv.id, motif, by:me().name });
+      log("Mouvement de caisse CORRIGÉ — "+fmt(mv.amount)+" — motif : "+motif); await save(); render(); }); });
   // Filtre période caisse (affichage)
   const cashApply = el("cash-apply");
   if(cashApply) cashApply.onclick = ()=>{ cashPeriod={from:el("cash-from").value, to:el("cash-to").value}; render(); };
@@ -10101,6 +10512,7 @@ async function resolveStaffEmail(id){
   return null;
 }
 function showStaffLogin(msg){
+  const inv = invitationEnAttente(); if(inv) return showInvitation(inv, msg);
   el("root").innerHTML = vStaffLogin(msg);
   const fb = t=>{ el("sl-fb").innerHTML = t; };
   const go = async ()=>{
@@ -10157,6 +10569,7 @@ async function enterAsStaff(u){
   // Phase 3 : reprise du stock existant en soldes d'ouverture (une seule fois, par un administrateur)
   try{ if(!(S.settings && S.settings.stockMovesInit) && isAdmin()){ ensureStockMoves(); log("Mouvements de stock : reprise des soldes d'ouverture"); await save(); } }catch(e){ console.warn("stockMoves:", e); }
   log("Connexion"); render();
+  if(window.DISTRIVIA_TENANT){ try{ fnCall("noterConnexion", { tenant: window.DISTRIVIA_TENANT }).catch(()=>{}); }catch(e){} }
   watchStaffAuth();
   syncAllStaffDocs();
 }

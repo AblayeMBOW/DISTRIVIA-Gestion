@@ -106,7 +106,7 @@
   function loadServer(){
     if(srvLoaded !== null) return srvLoaded;
     try{
-      ["functions/politique.js","functions/commit.js"].forEach(f=>{
+      ["functions/habilitations.js","functions/politique.js","functions/commit.js"].forEach(f=>{
         const x=new XMLHttpRequest(); x.open("GET", f, false); x.send(null);
         if(x.status!==200) throw new Error(f+" "+x.status);
         (0,eval)(x.responseText);
@@ -116,9 +116,34 @@
     return srvLoaded;
   }
   window.__fnCalls = [];
+  /* fonctions des employés (functions/employes.js) : simulées seulement si la campagne les active
+     (window.__fnEmployes) ; sinon « non déployées », comme en production aujourd'hui */
+  const EMP = { creerEntreprise:"creerEntreprise", inviterEmploye:"inviter", accepterInvitation:"accepterInvitation", modifierEmploye:"modifierEmploye", creerRole:"creerRole", noterConnexion:"noterConnexion" };
+  let empLoaded = null;
+  function loadEmp(){
+    if(empLoaded !== null) return empLoaded;
+    try{ if(!loadServer()) throw new Error("serveur"); const x=new XMLHttpRequest(); x.open("GET","functions/employes.js",false); x.send(null); if(x.status!==200) throw new Error(x.status); (0,eval)(x.responseText); empLoaded = !!window.DistriviaEmployes; }
+    catch(e){ empLoaded = false; }
+    return empLoaded;
+  }
+  function hashSync(s){ let h1=0xdeadbeef, h2=0x41c6ce57; for(let i=0;i<s.length;i++){ const c=s.charCodeAt(i); h1=Math.imul(h1^c,2654435761); h2=Math.imul(h2^c,1597334677); }
+    h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909); h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+    return (h2>>>0).toString(16).padStart(8,"0")+(h1>>>0).toString(16).padStart(8,"0"); }
+  const outilsSim = { maintenant: () => Date.now(), jeton: () => { const a=new Uint8Array(24); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }, hash: s => hashSync("distrivia-invitation-v1:"+s) };
+  window.__revoques = []; window.__bloques = {};
+  const authSim = { revoquer: async uid => { window.__revoques.push(uid); }, activer: async (uid, v) => { window.__bloques[uid] = !v; } };
   function functionsFor(app){
     return { useEmulator(){}, httpsCallable(name){
       return async data => {
+        if(EMP[name] && window.__fnEmployes && loadEmp()){
+          const u = apps["[DEFAULT]"]._auth.currentUser;
+          const ctx = u ? { uid:u.uid, email:u.email||"", provider: u.isAnonymous ? "anonymous" : "password" } : null;
+          const store = { runTransaction: fn => fs.runTransaction(t => fn({ get: p=>t.get(docByPath(p)), set:(p,d)=>{ t.set(docByPath(p), d); }, delete: p=>{ t.delete(docByPath(p)); } })) };
+          const E = window.DistriviaEmployes, d = JSON.parse(JSON.stringify(data||{}));
+          try{ const r = name==="modifierEmploye" ? await E.modifierEmploye(store, authSim, ctx, d, outilsSim) : await E[EMP[name]](store, ctx, d, outilsSim);
+               window.__fnCalls.push({ ok:true, fn:name }); return { data:r }; }
+          catch(e){ window.__fnCalls.push({ ok:false, fn:name, code:e.code, message:e.message }); const x=new Error(e.message); x.code="functions/"+(e.code||"internal"); x.details=e.details||null; throw x; }
+        }
         if(name!=="erpCommit" || !loadServer()){ const e=new Error("not-found"); e.code="functions/not-found"; throw e; }
         // simulation d'une fonction non déployée vue depuis un navigateur (404 sans en-têtes CORS → erreur réseau)
         if(window.__fnUnreachable){ window.__fnCalls.push({ ok:false, code:"internal", unreachable:true }); const e=new Error("internal"); e.code="functions/internal"; throw e; }

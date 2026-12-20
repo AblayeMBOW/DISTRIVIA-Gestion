@@ -100,7 +100,8 @@ test("cloisonnement : un administrateur d'acme ne MODIFIE rien chez beta", async
 test("cloisonnement : un administrateur d'acme ne se rattache pas à beta et ne rattache personne à beta", async () => {
   await assertFails(user("admin_acme").doc("memberships/admin_acme").update({ tenantId: "beta" }));
   await assertFails(user("admin_acme").doc("memberships/nouveau").set({ tenantId: "beta" }));
-  await assertSucceeds(user("admin_acme").doc("memberships/nouveau").set({ tenantId: "acme" }));
+  // v3.1 : le rattachement est écrit par la fonction serveur accepterInvitation, jamais par un navigateur
+  await assertFails(user("admin_acme").doc("memberships/nouveau").set({ tenantId: "acme" }));
 });
 test("cloisonnement : le propriétaire de la plateforme et le personnel DISTRIVIA n'ont aucun accès aux entreprises", async () => {
   for (const db of [owner(), user("admin1"), user("caissier")]) {

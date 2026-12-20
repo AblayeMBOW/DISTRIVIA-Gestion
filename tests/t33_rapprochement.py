@@ -64,12 +64,31 @@ async def main():
         OFF = "clearTimeout(_invPubTimer); publishPortalInvoices=function(){}; _publishPortalInvoicesNow=async function(){};"
         await ctx.add_init_script("document.addEventListener('DOMContentLoaded',()=>{ try{ " + OFF + " }catch(e){} });")
         await E("()=>{ " + OFF + " }")
-        await E("()=>{ const o=S.orders.find(x=>x.id===7101); cancelPayment(o.id, o.payments[0].id); }"); await g.wait_for_timeout(300)
-        await g.click("#cf-yes"); await g.wait_for_timeout(800)
-        # 2 bis. versement de l'historique SAIN (présent dans la sauvegarde précédente) effacé
-        n7000 = await E("()=>S.orders.find(x=>x.id===7000).num")
-        await E("()=>{ const o=S.orders.find(x=>x.id===7000); cancelPayment(o.id, o.payments[0].id); }"); await g.wait_for_timeout(300)
-        await g.click("#cf-yes"); await g.wait_for_timeout(800)
+        # L'application ne peut plus effacer un versement (refus serveur, contrepassation obligatoire) : l'effacement
+        # que faisait l'ANCIENNE version est injecté directement dans la base, avec sa ligne de journal d'époque.
+        ERASE = """(id)=>{ const f=JSON.parse(localStorage.getItem('__fakefs__'));
+          for(const k of Object.keys(f.erp_shards)){ if(!k.startsWith('orders.')) continue; const it=JSON.parse(f.erp_shards[k].items); const o=it.find(x=>x.id===id); if(!o) continue;
+            const p=o.payments.shift(); f.erp_shards[k].items=JSON.stringify(it);
+            const core=JSON.parse(f.erp.meta.core); core.logs=core.logs||[]; core.logs.unshift({ d:now(), u:'ancienne version', a:'Versement ANNULÉ : '+o.num+' — '+fmt(p.amount)+' ('+(p.method||'')+')' });
+            f.erp.meta.core=JSON.stringify(core); f.erp.meta.rev+=1; localStorage.setItem('__fakefs__',JSON.stringify(f)); return o.num; } return null; }"""
+        # Gestion est encore ouverte : on attend qu'elle n'ait plus rien à enregistrer, on injecte, on recharge,
+        # et on VÉRIFIE dans la base que l'effacement historique est bien en place (sinon un enregistrement
+        # concurrent l'a annulé : on recommence, au plus 4 fois).
+        NBPAY = "(id)=>{ const f=JSON.parse(localStorage.getItem('__fakefs__')); for(const k of Object.keys(f.erp_shards)){ if(!k.startsWith('orders.')) continue; const o=JSON.parse(f.erp_shards[k].items).find(x=>x.id===id); if(o) return o.payments.length; } return -1; }"
+        n7000 = None
+        for essai in range(4):
+            await until(lambda: E("()=>!_savingNow && !(window._invPubTimer)"), 6000); await g.wait_for_timeout(600)
+            if await E(NBPAY, 7101) > 0: await E(ERASE, 7101)
+            # 2 bis. versement de l'historique SAIN (présent dans la sauvegarde précédente) effacé par l'ancienne version
+            if await E(NBPAY, 7000) > 0: n7000 = await E(ERASE, 7000)
+            await g.reload(); await g.wait_for_timeout(2500)
+            if await E(NBPAY, 7101) == 0 and await E(NBPAY, 7000) == 0: break
+        n7000 = n7000 or await E("()=>S.orders.find(x=>x.id===7000).num")
+        # 2 ter. NOUVEAU flux : contrepassation par Gestion (motif obligatoire) — rien n'est effacé
+        await E(NEW, [7105, 2]); await E(PAY, [7105, 12000])
+        await E("()=>{ const o=S.orders.find(x=>x.id===7105); cancelPayment(o.id, o.payments[0].id); }"); await g.wait_for_timeout(300)
+        await g.fill("#mt-motif", "Double saisie"); await g.click("#mt-ok"); await g.wait_for_timeout(1200)
+        n7105 = await E("()=>S.orders.find(x=>x.id===7105).num")
         # 3. commande payée 40 000 puis réduite à 10 000 (trop-perçu 30 000)
         await E(NEW, [7102, 4]); await E(PAY, [7102, 40000])
         await E("async()=>{ const o=S.orders.find(x=>x.id===7102); o.lines=[{productId:9001,qty:1,price:10000}]; refreshStatus(o); await save(); }")
@@ -120,7 +139,11 @@ async def main():
         chk("R14 caisse ≠ rapports : 15 000 de versements exclus des rapports", has("R14", 15000))
         chk("Outil en lecture seule : base identique avant/après (anomalies)", ro1)
         n7101 = await E("()=>S.orders.find(o=>o.id===7101).num")
-        chk("R08 journal serveur : le retrait du versement de 20 000 est tracé par la fonction erpCommit", any(c["code"]=="R08" and c["montant"]==20000 and "journal serveur" in c["detail"] for c in C))
+        fsj = await E("()=>{ const f=JSON.parse(localStorage.getItem('__fakefs__')); return Object.values(f.erp_journal||{}).flatMap(j=>j.evenements||[]).filter(e=>e.type==='versement_contrepasse'); }")
+        o105 = await E("()=>{ const o=S.orders.find(x=>x.id===7105); return { n:o.payments.length, net:orderPaid(o) }; }")
+        chk("Contrepassation (nouveau flux) : versement conservé, opération inverse tracée au journal serveur, aucune anomalie R06/R08/R21 sur " + n7105,
+            o105 == {"n": 2, "net": 0} and any(e.get("commande")==n7105 and e.get("montant")==-12000 and e.get("motif")=="Double saisie" for e in fsj)
+            and not any(c["objet"]==n7105 and c["code"] in ("R06","R08","R21") for c in C), str([o105, fsj[:2]])[:300])
         chk("R20 : le client voit encore 20 000 payés sur " + n7101 + " alors que Gestion n'en a plus (versement effacé après publication)", any(c["code"]=="R20" and c["objet"]==n7101 and c["montant"]==20000 and c["gravite"]=="critique" for c in C), str([c for c in C if c["code"]=="R20"][:3]))
         r21 = [c for c in C if c["code"]=="R21"]
         chk("R21 : le versement de 20 000 de " + n7000 + ", présent dans la sauvegarde précédente, est signalé disparu", any(c["objet"]==n7000 and c["montant"]==20000 for c in r21), str(r21[:3]))

@@ -30,6 +30,8 @@ jobs:
           git show origin/main:index.html > /tmp/index-main.html
       - name: "Fonction serveur seule : contournements et cloisonnement"
         run: node --test tests/serveur/serveur.test.mjs
+      - name: "Référentiel des habilitations : 15 rôles, permissions, invitations, désactivation, caisse (serveur)"
+        run: node --test tests/serveur/employes.test.mjs
       - name: "Sauvegarde protégée : anonymisation, chiffrement, restauration sur un projet de démonstration"
         run: $FB emulators:exec --only firestore,auth --project demo-distrivia "node tests/sauvegarde/pipeline.mjs"
       - name: "AVANT — règles de main (échecs attendus)"
@@ -45,6 +47,10 @@ jobs:
         run: RULES_FILE=regles/firestore-v2.3.rules EXPECT=v2.3 $FB emulators:exec --only firestore,auth --project demo-distrivia "node tests/regles/integration.mjs"
       - name: "APRÈS — règles v3 de la branche (doivent toutes passer)"
         run: $FB emulators:exec --only firestore --project demo-distrivia "node --test tests/regles/regles.test.mjs"
+      - name: "APRÈS — règles v3.1 : fiches, rôles, invitations et historique des habilitations"
+        run: $FB emulators:exec --only firestore --project demo-distrivia "node --test tests/regles/habilitations.test.mjs"
+      - name: "APRÈS — employés de bout en bout : vrais comptes, fonctions, révocation des sessions"
+        run: $FB emulators:exec --only firestore,auth,functions --project demo-distrivia "node tests/regles/integration-employes.mjs"
       - name: "APRÈS — application, fonction serveur et règles v3 (doit passer)"
         run: EXPECT=v3 $FB emulators:exec --only firestore,auth,functions --project demo-distrivia "node tests/regles/integration.mjs"
       - name: "APRÈS — concurrence prolongée : 30 manches avec la fonction serveur"

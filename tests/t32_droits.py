@@ -36,7 +36,7 @@ async def main():
         # ATTAQUE 1 : l'employé modifie sa fiche dans la base Gestion et l'enregistre → la fonction serveur refuse
         ok = await g.evaluate("async()=>{ const u=me(); u.role='admin'; u.perms=Object.assign({},u.perms,{orders_pay:true, users:true}); return await save(); }")
         ref = await g.evaluate("()=>window.__serverRefusal && window.__serverRefusal.message || ''")
-        chk("Attaque à l'enregistrement : refusée par le serveur (rôle et droits modifiés hors administrateur)", ok is False and "administrateur" in ref, ref[:160])
+        chk("Attaque à l'enregistrement : refusée par le serveur (rôle et droits modifiés hors administrateur)", ok is False and "propres habilitations" in ref, ref[:160])
         srv = await g.evaluate("""()=>{ const f=JSON.parse(localStorage.getItem('__fakefs__')); const core=JSON.parse(f.erp.meta.core); const u=core.users.find(u=>u.login==='moussa'); return {role:u.role, pay:!!(u.perms||{}).orders_pay}; }""")
         chk("Attaque à l'enregistrement : la base serveur est intacte (toujours employé, sans droit d'encaisser)", srv["role"] == "employee" and not srv["pay"], str(srv))
         chk("Attaque à l'enregistrement : l'application est revenue à l'état serveur", await g.evaluate("()=>me().role")=="employee")

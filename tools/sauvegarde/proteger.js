@@ -21,13 +21,13 @@ const crypto = require("crypto");
 const fs = require("fs");
 const Sv = require("./distrivia-sauvegarde.js");
 
-const NAME_KEYS = ["name", "nom", "client_name", "clientName", "contact", "displayName", "by", "createdBy", "deliveredBy", "openedBy", "closedBy", "decidedBy", "user", "u", "driver", "livreur", "supplier_name", "fullName", "firstName", "lastName"];
+const NAME_KEYS = ["name", "nom", "client_name", "clientName", "contact", "displayName", "by", "createdBy", "deliveredBy", "openedBy", "closedBy", "decidedBy", "user", "u", "driver", "livreur", "supplier_name", "fullName", "firstName", "lastName", "prenom", "parNom", "invitePar"];
 const EMAIL_KEYS = ["email", "client_email", "ownerEmail", "authEmail", "supplier_email"];
 const PHONE_KEYS = ["phone", "tel", "telephone", "local", "whatsapp", "client_phone", "mobile"];
 const LOGIN_KEYS = ["login"];
 const ADDRESS_KEYS = ["address", "adresse", "street", "rue", "landmark", "gps"];
-const TEXT_KEYS = ["note", "notes", "comment", "message", "text", "reason", "cancelReason", "rejectReason", "reference", "body", "subject", "replies", "contenu"];
-const ID_KEYS = ["ninea", "rccm", "cni", "passport", "iban", "rib"];
+const TEXT_KEYS = ["note", "notes", "comment", "message", "text", "reason", "cancelReason", "rejectReason", "reference", "body", "subject", "replies", "contenu", "motif"];
+const ID_KEYS = ["ninea", "rccm", "cni", "passport", "iban", "rib", "matricule"];
 const DROP_KEYS = ["img", "image", "photo", "avatar", "proof", "signature", "salt", "hash", "pass", "password", "pin"];
 const JSON_FIELDS = { erp: ["core"], erp_shards: ["items"], distrivia: ["blob"] };
 

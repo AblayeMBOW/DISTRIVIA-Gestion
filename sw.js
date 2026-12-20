@@ -6,7 +6,7 @@ const VERSION = "2026-12-19-1";
 const PREFIX = "distrivia-gestion-";
 const CACHE = PREFIX + VERSION;
 const LEGACY = ["distrivia-ws-v1", "distrivia-ws-v2"];   // ancien cache partagé entre les 3 apps
-const SHELL = ["./", "index.html", "manifest.json"];
+const SHELL = ["./", "index.html", "manifest.json", "functions/habilitations.js"];
 
 self.addEventListener("install", e => {
   self.skipWaiting();
