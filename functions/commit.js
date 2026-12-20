@@ -52,14 +52,19 @@
       // entreprise cliente : SEULE la fiche de membre de CETTE entreprise compte (le propriétaire de la plateforme n'y a aucun droit)
       const m = await tx.get("tenants/" + tenant + "/members/" + ctx.uid);
       if (!m.exists || m.data().active === false) fail("permission-denied", "Ce compte n'appartient pas à cette entreprise");
-      const d = m.data();
-      return { uid: ctx.uid, admin: d.role === "admin", perms: d.perms || {}, userId: d.userId, name: d.name || email };
+      return profil(ctx.uid, m.data(), email);
     }
     const s = await tx.get("staff/" + ctx.uid);
     if (OWNER_EMAILS.includes(email)) return { uid: ctx.uid, admin: true, perms: {}, userId: s.exists ? s.data().userId : null, name: email };
     if (!s.exists || s.data().active === false || s.data().tenantId) fail("permission-denied", "Compte du personnel inactif ou inconnu");
-    const d = s.data();
-    return { uid: ctx.uid, admin: d.role === "admin", perms: (d.perms && typeof d.perms === "object") ? d.perms : {}, userId: d.userId, name: d.name || email };
+    return profil(ctx.uid, s.data(), email);
+  }
+  /* fiche serveur → acteur. Fiche du référentiel : « permissions » (liste effective calculée par le serveur à chaque
+     changement) ; ancienne fiche : rôle admin / droits historiques, traduits par le référentiel (habilitations.js). */
+  function profil(uid, d, email) {
+    return { uid, admin: d.role === "admin", administrateur: d.roleId === "administrateur" || (d.roleId == null && d.role === "admin"),
+      permissions: Array.isArray(d.permissions) ? d.permissions.slice() : undefined,
+      perms: (d.perms && typeof d.perms === "object") ? d.perms : {}, userId: d.userId, name: d.name || email };
   }
 
   async function erpCommit(store, ctx, data, now) {

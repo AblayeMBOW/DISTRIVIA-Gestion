@@ -64,6 +64,13 @@ function analyser(backup, precedente) {
     if (o.status !== "cancelled" && credit(o) > 0)
       add("R04", "Paiements", "élevée", o.num, credit(o), "trop-perçu : payé " + paid(o) + ", remboursé " + refunded(o) + ", total " + total(o));
     P.forEach(p => {
+      if (p.reversalOf != null) {                     // contrepassation : opération inverse d'un versement conservé
+        const orig = P.find(x => String(x.id) === String(p.reversalOf));
+        if (!orig || n(p.amount) !== -n(orig.amount) || P.filter(x => String(x.reversalOf) === String(p.reversalOf)).length > 1)
+          add("R06", "Paiements", "élevée", o.num, n(p.amount), "contrepassation invalide (origine absente, montant différent ou double)");
+        if (!String(p.motif || "").trim()) add("R06", "Paiements", "moyenne", o.num, n(p.amount), "contrepassation sans motif");
+        return;
+      }
       if (!(n(p.amount) > 0) || !Number.isInteger(n(p.amount))) add("R06", "Paiements", "élevée", o.num, n(p.amount), "versement au montant invalide (" + p.amount + ")");
       if (!p.date) add("R06", "Paiements", "moyenne", o.num, n(p.amount), "versement sans date");
     });
