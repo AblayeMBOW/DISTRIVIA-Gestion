@@ -1310,6 +1310,44 @@ html[data-theme="dark"] .rp-pages{border-bottom:2px solid #333B47}
 html[data-theme="dark"] .rp-pages button{color:#C8C8C4}
 html[data-theme="dark"] .rp-pages button.on{color:#8DB4E2}
 html[data-theme="dark"] .rp-kpi{background:#1B2129;border:1px solid #333B47}
+/* ---------- Contrôle de gestion : bloc KPI financiers ---------- */
+.mny{display:inline-flex; align-items:baseline; flex-wrap:wrap; column-gap:.35em; font-variant-numeric:tabular-nums; font-feature-settings:"tnum" 1;}
+.mny-v{white-space:nowrap;} .mny-c{font-size:.5em; font-weight:600; letter-spacing:.04em; color:#4F5B69; white-space:nowrap;}
+.kp-wrap{--kp-brand:#0F2A4A; --kp-pos:#2E6B3E; --kp-neg:#A33B3B; --kp-text:#17202B; --kp-text2:#4F5B69; --kp-surface:#FFFFFF; --kp-border:#E6E1D6;
+  container-type:inline-size; margin-bottom:var(--ds-5,20px); font-family:'Inter','Segoe UI',system-ui,sans-serif;}
+.kp-period{font-size:13px; color:var(--kp-text2); margin:0 0 10px;} .kp-period b{color:var(--kp-text); font-weight:600;}
+.kp-empty{font-size:13px; color:var(--kp-text2); background:var(--kp-surface); border:1px dashed var(--kp-border); border-radius:10px; padding:10px 14px; margin:0 0 10px;}
+.kp-grid{display:grid; grid-template-columns:1fr; gap:12px;}
+@container (min-width:420px){ .kp-grid{grid-template-columns:repeat(2,minmax(0,1fr));} }
+@container (min-width:900px){ .kp-grid{grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px;} .kp-primary,.kp-activity{grid-column:span 2;} }
+.kp-card{--tone:var(--kp-text2); --tint:rgba(79,91,105,.08); position:relative; background:var(--kp-surface); border:1px solid var(--kp-border); border-radius:12px;
+  box-shadow:0 1px 2px rgba(15,42,74,.05); padding:16px 16px 14px; display:flex; flex-direction:column; gap:10px; min-width:0; container-type:inline-size; transition:box-shadow .15s ease, border-color .15s ease;}
+@media (hover:hover){ .kp-card:hover{box-shadow:0 4px 14px rgba(15,42,74,.08); border-color:#D8D1C2;} }
+.kp-card[data-tone=brand]{--tone:var(--kp-brand); --tint:rgba(15,42,74,.08);}
+.kp-card[data-tone=pos],.kp-card[data-tone=cash]{--tone:var(--kp-pos); --tint:rgba(46,107,62,.10);}
+.kp-card[data-tone=neg],.kp-card[data-tone=cost]{--tone:var(--kp-neg); --tint:rgba(163,59,59,.09);}
+.kp-card[data-tone=zero],.kp-card[data-tone=neutral]{--tone:var(--kp-text2); --tint:rgba(79,91,105,.08);}
+.kp-primary{padding:18px 20px 16px; border-top:3px solid var(--tone);}
+.kp-head{display:flex; align-items:center; gap:10px; min-width:0;}
+.kp-ico{flex:0 0 auto; width:34px; height:34px; border-radius:9px; background:var(--tint); color:var(--tone); display:inline-flex; align-items:center; justify-content:center;}
+.kp-primary .kp-ico{width:38px; height:38px;}
+.kp-lab{flex:1 1 auto; min-width:0; font-size:13px; font-weight:600; color:var(--kp-text2); line-height:1.3;}
+.kp-primary .kp-lab{font-size:14px; color:var(--kp-text);}
+.kp-amount{font-weight:700; letter-spacing:-.02em; line-height:1.1; color:var(--kp-text); font-size:clamp(18px, 10.5cqi, 26px); min-width:0;}
+.kp-primary .kp-amount{font-size:clamp(24px, 9cqi, 36px);}
+.kp-activity .kp-amount{font-size:clamp(18px, 7cqi, 26px);}
+.kp-card[data-tone=neg] .kp-amount, .kp-card[data-tone=pos] .kp-amount{color:var(--tone);}
+.kp-card[data-kpi=ca] .kp-amount{color:var(--kp-brand);}
+.kp-foot{margin-top:auto; display:flex; flex-direction:column; gap:6px;}
+.kp-cmp{display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:11.5px; color:var(--kp-text2);}
+.kp-sub{font-size:12.5px; color:var(--kp-text2); line-height:1.4;} .kp-sub b{color:var(--kp-text); font-weight:600;}
+.kp-card[data-tone=pos] .kp-sub b, .kp-card[data-tone=neg] .kp-sub b{color:var(--tone);}
+.kp-delta{flex:0 0 auto; display:inline-flex; align-items:center; gap:3px; font-size:12px; font-weight:600; padding:3px 7px; border-radius:999px; white-space:nowrap; font-variant-numeric:tabular-nums;}
+.kp-delta.good{background:rgba(46,107,62,.10); color:#2E6B3E;} .kp-delta.bad{background:rgba(163,59,59,.09); color:#A33B3B;} .kp-delta.flat{background:rgba(79,91,105,.09); color:#4F5B69;}
+html[data-theme="dark"] .kp-wrap{--kp-brand:#8FB3DE; --kp-pos:#7CC08E; --kp-neg:#E58C8C; --kp-text:#E8ECF1; --kp-text2:#A9B4C2; --kp-surface:#1B2129; --kp-border:#333B47;}
+html[data-theme="dark"] .kp-wrap .mny-c{color:#A9B4C2;}
+html[data-theme="dark"] .kp-delta.good{background:rgba(124,192,142,.14); color:#7CC08E;} html[data-theme="dark"] .kp-delta.bad{background:rgba(229,140,140,.14); color:#E58C8C;} html[data-theme="dark"] .kp-delta.flat{color:#A9B4C2;}
+
 html[data-theme="dark"] .rp-kl{color:#C8C8C4}
 html[data-theme="dark"] .rp-kv{color:#8DB4E2}
 html[data-theme="dark"] .rp-ks{color:#C8C8C4}
@@ -1639,6 +1677,12 @@ const acctFrom = () => acctPeriod.from; const acctTo = () => acctPeriod.to;
 const ctrlFrom = () => ctrlPeriod.from; const ctrlTo = () => ctrlPeriod.to;
 
 const fmt = n => (Math.round(n)||0).toLocaleString("fr-FR") + " F";
+/* Montants — formatage centralisé (bloc KPI et futurs écrans) : milliers séparés par une espace fine insécable
+   (U+202F), signe moins typographique, devise FCFA séparée du nombre par une espace insécable. */
+const NNBSP = "\u202f";
+function numText(n){ const v = Math.round(+n||0); return (v<0?"−":"") + Math.abs(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, NNBSP); }
+function moneyText(n){ return numText(n) + "\u00a0FCFA"; }
+function moneyHTML(n){ return `<span class="mny"><span class="mny-v">${numText(n)}</span><span class="mny-c">FCFA</span></span>`; }
 const today = () => new Date().toISOString().slice(0,10);
 const now = () => new Date().toISOString().slice(0,16).replace("T"," ");
 const monthKey = d => (d||today()).slice(0,7);
@@ -8601,8 +8645,12 @@ function varCell(actual, target){
   const col = pct>=100?"var(--vert)":pct>=80?"var(--terra)":"var(--rouge)";
   return `<td class="num">${fmt(actual)}</td><td class="num" style="color:${col}">${gap>=0?"+":""}${fmt(gap)}</td><td class="num"><b style="color:${col}">${pct} %</b></td>`;
 }
-function vControl(){
-  const f=ctrlFrom(), t=ctrlTo();
+/* ================== CONTRÔLE DE GESTION — BLOC KPI FINANCIERS ==================
+   Calculs : controlKpis() reprend À L'IDENTIQUE les formules d'origine de vControl (prouvé par la campagne t37).
+   Affichage : grille de pilotage (2 indicateurs principaux, 4 flux financiers, 2 indicateurs d'activité),
+   montants formatés par moneyHTML(), couleur décidée par la valeur réelle, variations seulement avec une
+   période de comparaison réelle (même durée, juste avant, mêmes formules). */
+function controlKpis(f, t){
   const inR=d=>(!f||d>=f)&&(!t||d<=t);
   const live=S.orders.filter(o=>o.status!=="cancelled" && o.delivered && inR(o.date));
   const ca=live.reduce((a,o)=>a+orderTotal(o),0);
@@ -8614,6 +8662,94 @@ function vControl(){
   const panier=nbCmd?ca/nbCmd:0;
   const achats=S.purchases.filter(p=>inR(p.date)).reduce((a,p)=>a+p.amount,0);
   let encaisse=0; S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(inR(p.date)) encaisse+=p.amount; }));
+  return { live, ca, cost, marge, charges, resultat, nbCmd, panier, achats, encaisse };
+}
+/** période précédente de même durée (jours inclus), uniquement si la période est complète (du … au …) */
+function periodePrecedente(f, t){
+  if(!f || !t || t < f) return null;
+  const D = s => new Date(s+"T00:00:00Z"), iso = d => d.toISOString().slice(0,10);
+  const jours = Math.round((D(t)-D(f))/864e5) + 1;
+  // mois civils complets (du 1er au dernier jour) : comparaison avec le même nombre de mois civils précédents
+  const fin = new Date(D(t).getTime() + 864e5);
+  if(f.slice(8)==="01" && fin.getUTCDate()===1){
+    const nbMois = (fin.getUTCFullYear()-D(f).getUTCFullYear())*12 + fin.getUTCMonth()-D(f).getUTCMonth();
+    const debut = new Date(Date.UTC(D(f).getUTCFullYear(), D(f).getUTCMonth()-nbMois, 1));
+    const finP = new Date(D(f).getTime() - 864e5);
+    return { from: iso(debut), to: iso(finP), jours: Math.round((finP-debut)/864e5)+1, mois: nbMois };
+  }
+  const pt = new Date(D(f).getTime() - 864e5), pf = new Date(pt.getTime() - (jours-1)*864e5);
+  return { from: iso(pf), to: iso(pt), jours };
+}
+const KP_ICO = {
+  ca:'<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+  resultat:'<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
+  marge:'<line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+  charges:'<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
+  achats:'<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+  encaisse:'<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+  nbCmd:'<path d="m16 16 2 2 4-4"/><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" x2="12" y1="22" y2="12"/>',
+  panier:'<path d="m15 11-1 9"/><path d="m19 11-4-7"/><path d="M2 11h20"/><path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4"/><path d="M4.5 15.5h15"/><path d="m5 11 4-7"/><path d="m9 11 1 9"/>',
+  up:'<path d="M7 17 17 7"/><path d="M7 7h10v10"/>', down:'<path d="m7 7 10 10"/><path d="M17 7v10H7"/>', flat:'<path d="M5 12h14"/>'
+};
+const kpIco = (k, s) => `<svg viewBox="0 0 24 24" width="${s||18}" height="${s||18}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KP_ICO[k]||""}</svg>`;
+/** badge de variation : seulement si la période précédente a une valeur non nulle */
+function kpDelta(cur, prev, sens, enMontant){
+  if(prev == null) return "";
+  if(enMontant){
+    const d = Math.round(cur - prev); if(!prev && !cur) return "";
+    const etat = d === 0 ? "flat" : ((d > 0) === (sens >= 0) ? "good" : "bad");
+    return `<span class="kp-delta ${sens===0?"flat":etat}" title="Écart avec la période précédente">${kpIco(d>0?"up":d<0?"down":"flat",13)}${d>0?"+":""}${d<0?"−":""}${numText(Math.abs(d))}\u00a0FCFA</span>`;
+  }
+  if(!prev) return "";
+  const p = Math.round((cur - prev) / Math.abs(prev) * 100);
+  const etat = p === 0 ? "flat" : ((p > 0) === (sens >= 0) ? "good" : "bad");
+  return `<span class="kp-delta ${sens===0?"flat":etat}" title="Évolution par rapport à la période précédente">${kpIco(p>0?"up":p<0?"down":"flat",13)}${p>0?"+":p<0?"−":""}${Math.abs(p)}\u00a0%</span>`;
+}
+function vControlKpis(K, f, t){
+  const prevP = periodePrecedente(f, t);
+  const P = prevP ? controlKpis(prevP.from, prevP.to) : null;
+  const pv = k => P ? P[k] : null;
+  const signe = v => Math.round(v) > 0 ? "pos" : Math.round(v) < 0 ? "neg" : "zero";
+  const taux = K.ca ? Math.round(K.marge / K.ca * 100) : null;
+  const poids = K.ca ? Math.round(K.charges / K.ca * 100) : null;
+  const nature = { pos:"Bénéfice d'exploitation", neg:"Perte d'exploitation", zero:"Résultat à l'équilibre" }[signe(K.resultat)];
+  const cards = [
+    { k:"ca", lab:"Chiffre d'affaires", tone:"brand", rank:"primary", val:moneyHTML(K.ca), raw:K.ca,
+      sub:`Ventes livrées · ${numText(K.nbCmd)} commande${K.nbCmd>1?"s":""}`, delta:kpDelta(K.ca, pv("ca"), 1) },
+    { k:"resultat", lab:"Résultat d'exploitation", tone:signe(K.resultat), rank:"primary", val:moneyHTML(K.resultat), raw:K.resultat,
+      sub:`<b>${nature}</b> · marge brute − charges`, delta:kpDelta(K.resultat, pv("resultat"), 1, true) },
+    { k:"marge", lab:"Marge brute", tone:signe(K.marge), val:moneyHTML(K.marge), raw:K.marge,
+      sub: taux==null ? "Taux de marge : —" : `Taux de marge <b>${taux}\u00a0%</b>`, delta:kpDelta(K.marge, pv("marge"), 1, true) },
+    { k:"charges", lab:"Charges (dépenses)", tone:"cost", val:moneyHTML(K.charges), raw:K.charges,
+      sub: poids==null ? "Dépenses de la période" : `<b>${poids}\u00a0%</b> du chiffre d'affaires`, delta:kpDelta(K.charges, pv("charges"), -1) },
+    { k:"achats", lab:"Achats fournisseurs", tone:"cost", val:moneyHTML(K.achats), raw:K.achats,
+      sub:"Commandes fournisseurs de la période", delta:kpDelta(K.achats, pv("achats"), 0) },
+    { k:"encaisse", lab:"Encaissements", tone:"cash", val:moneyHTML(K.encaisse), raw:K.encaisse,
+      sub: K.ca ? `Taux de recouvrement <b>${Math.round(K.encaisse/K.ca*100)}\u00a0%</b> du chiffre d'affaires` : "Versements reçus, contrepassations déduites", delta:kpDelta(K.encaisse, pv("encaisse"), 1) },
+    { k:"nbCmd", lab:"Commandes livrées", tone:"neutral", rank:"activity", val:`<span class="mny"><span class="mny-v">${numText(K.nbCmd)}</span></span>`, raw:K.nbCmd,
+      sub:"Hors commandes annulées ou non livrées", delta:kpDelta(K.nbCmd, pv("nbCmd"), 1) },
+    { k:"panier", lab:"Panier moyen / commande", tone:"neutral", rank:"activity", val:moneyHTML(K.panier), raw:K.panier,
+      sub:"Chiffre d'affaires ÷ commandes livrées", delta:kpDelta(K.panier, pv("panier"), 1) }
+  ];
+  const periode = f && t ? `Du <b>${frDate(f)}</b> au <b>${frDate(t)}</b> · comparé au ${frDate(prevP.from)} – ${frDate(prevP.to)} (${prevP.mois ? prevP.mois+" mois" : prevP.jours+" j"})`
+    : f ? `Depuis le <b>${frDate(f)}</b> · choisissez aussi une date de fin pour comparer`
+    : t ? `Jusqu'au <b>${frDate(t)}</b> · choisissez aussi une date de début pour comparer`
+    : `Depuis le début de l'activité · choisissez une période pour comparer`;
+  const vide = K.nbCmd === 0 ? `<div class="kp-empty" role="status">${K.charges||K.achats||K.encaisse ? "Aucune vente livrée sur la période : chiffre d'affaires, marge et panier moyen sont à zéro." : "Aucune vente livrée, dépense ni achat sur la période."}</div>` : "";
+  return `<section class="kp-wrap" aria-label="Indicateurs financiers">
+    <div class="kp-period">${periode}</div>${vide}
+    <div class="kp-grid">${cards.map(c=>`<article class="kp-card kp-${c.rank||"secondary"}" data-kpi="${c.k}" data-tone="${c.tone}" data-value="${c.raw}">
+      <div class="kp-head"><span class="kp-ico">${kpIco(c.k, c.rank==="primary"?20:18)}</span><span class="kp-lab">${c.lab}</span></div>
+      <div class="kp-amount">${c.val}</div>
+      <div class="kp-foot"><div class="kp-sub">${c.sub}</div>${c.delta?`<div class="kp-cmp">${c.delta}<span>vs période préc.</span></div>`:""}</div>
+    </article>`).join("")}</div>
+  </section>`;
+}
+
+function vControl(){
+  const f=ctrlFrom(), t=ctrlTo();
+  const K = controlKpis(f, t);
+  const { live, ca, cost, marge, charges, resultat, encaisse } = K;
   // marge par famille
   const fam={}; live.forEach(o=>netLines(o).forEach(l=>{const p=S.products.find(p=>p.id===l.productId);const f2=p?p.family:"Autre";const m=(fam[f2]=fam[f2]||{ca:0,marge:0});m.ca+=l.qty*l.price;m.marge+=l.qty*(l.price-(p?p.cost:0));}));
   // Objectifs : mois de la période + cumul
@@ -8635,18 +8771,9 @@ function vControl(){
     <div><label>Du</label><input type="date" id="ct-from" value="${f||""}"></div>
     <div><label>Au</label><input type="date" id="ct-to" value="${t||""}"></div>
     <button class="btn ghost sm" id="ct-apply">Appliquer la période</button>
-    <span class="muted">Sans période : 6 derniers mois.</span>
+    <span class="muted">Sans période : indicateurs depuis le début de l'activité ; objectifs sur les 6 derniers mois.</span>
   </div></div>
-  <div class="cards">
-    <div class="card"><div class="v">${fmt(ca)}</div><div class="l">Chiffre d'affaires</div></div>
-    <div class="card g"><div class="v">${fmt(marge)}</div><div class="l">Marge brute (${ca?Math.round(marge/ca*100):0} %)</div></div>
-    <div class="card"><div class="v">${fmt(encaisse)}</div><div class="l">Encaissements</div></div>
-    <div class="card r"><div class="v">${fmt(charges)}</div><div class="l">Charges (dépenses)</div></div>
-    <div class="card ${resultat<0?'r':'g'}"><div class="v">${fmt(resultat)}</div><div class="l">Résultat d'exploitation</div></div>
-    <div class="card"><div class="v">${fmt(panier)}</div><div class="l">Panier moyen / commande</div></div>
-    <div class="card t"><div class="v">${fmt(achats)}</div><div class="l">Achats fournisseurs</div></div>
-    <div class="card"><div class="v">${nbCmd}</div><div class="l">Commandes livrées</div></div>
-  </div>
+  ${vControlKpis(K, f, t)}
 
   ${can("control")?`<div class="panel"><h3>Fixer les objectifs du mois (${curMonth})</h3>
     <div class="grid2">
