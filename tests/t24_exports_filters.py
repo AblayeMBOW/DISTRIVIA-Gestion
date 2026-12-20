@@ -88,9 +88,17 @@ async def main():
             chk("Suppression d'un achat déjà réceptionné bloquée", await g.evaluate("()=>S.purchases.length") == npu, await g.inner_text("#toast"))
         await g.evaluate("""async()=>{ const s=S.cashSessions[0]; s.closedAt=now(); s.closedBy='Ablaye'; await save(); tab='cash'; render(); }"""); await g.wait_for_timeout(300)
         nex = await g.evaluate("()=>S.expenses.length")
-        r = await g.evaluate("""()=>{ const b=document.querySelector('[data-dele]'); if(!b) return 'absent'; b.click(); return document.getElementById('toast').innerText; }""")
-        await g.wait_for_timeout(400)
-        chk("Suppression d'une dépense d'une caisse clôturée bloquée", await g.evaluate("()=>S.expenses.length") == nex and r != 'absent', str(r))
+        e0 = await g.evaluate("()=>{ const b=document.querySelector('[data-dele]'); if(!b) return null; const id=+b.dataset.dele; b.click(); return id; }")
+        await g.wait_for_timeout(300)
+        if e0 is not None and await g.locator("#mt-ok").count():
+            await g.click("#mt-ok"); await g.wait_for_timeout(300)      # sans motif : refusé
+            sans = await g.evaluate("()=>S.expenses.length")
+            await g.wait_for_timeout(1300)                                  # anti double-clic de l'application (1,2 s)
+            await g.fill("#mt-motif", "Erreur de saisie"); await g.click("#mt-ok"); await g.wait_for_timeout(900)
+        else: sans = -1
+        st = await g.evaluate("(id)=>({ n:S.expenses.length, orig:!!S.expenses.find(x=>x.id===id), corr:S.expenses.find(x=>String(x.correctionOf)===String(id)), refus:(window.__serverRefusal||{}).message||'', toast:(document.getElementById('toast')||{}).innerText||'' })", e0)
+        chk("Dépense d'une caisse clôturée : jamais supprimée ; correction inverse motivée ajoutée (motif obligatoire)",
+            e0 is not None and sans == nex and st["n"] == nex + 1 and st["orig"] and st["corr"] and st["corr"]["motif"] == "Erreur de saisie", str(st)[:200])
         await g.evaluate("()=>{ tab='clients'; render(); }"); await g.wait_for_timeout(300)
         ncl = await g.evaluate("()=>S.clients.length")
         r = await g.evaluate("""()=>{ const b=document.querySelector('[data-delc]'); if(!b) return 'absent'; b.click(); return document.getElementById('toast').innerText; }""")

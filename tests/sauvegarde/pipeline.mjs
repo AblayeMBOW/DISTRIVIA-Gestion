@@ -129,14 +129,20 @@ chk("Base source jamais modifiée par toute la chaîne", srcAfter === before);
 
 /* ---------- 6. SaaS : création d'une entreprise par le script serveur (émulateur Auth requis) ---------- */
 if (process.env.FIREBASE_AUTH_EMULATOR_HOST) {
-  const { creerEntreprise } = require(path.join(ROOT, "tools/saas/creer-entreprise.js"));
-  const c1 = await creerEntreprise(admin.app("source"), { id: "gamma", nom: "Gamma Distribution", email: "admin@gamma.sn" });
-  const m = await src.doc("tenants/gamma/members/" + c1.uid).get(), ms = await src.doc("memberships/" + c1.uid).get();
-  chk("SaaS : entreprise créée par le script serveur (fiche, administrateur, rattachement)", (await src.doc("tenants/gamma").get()).exists && m.data().role === "admin" && ms.data().tenantId === "gamma");
-  let e1 = ""; try { await creerEntreprise(admin.app("source"), { id: "gamma", nom: "Autre", email: "autre@x.sn" }); } catch (e) { e1 = e.message; }
+  const { creerEntreprise, declarerPlateforme } = require(path.join(ROOT, "tools/saas/creer-entreprise.js"));
+  const ops = await admin.app("source").auth().createUser({ email: "ops@distrivia.test", password: "Mdp-" + Date.now() });
+  await declarerPlateforme(admin.app("source"), "ops@distrivia.test");
+  const nbComptes = (await admin.app("source").auth().listUsers()).users.length;
+  const c1 = await creerEntreprise(admin.app("source"), { id: "gamma", nom: "Gamma Distribution", email: "admin@gamma.sn", plateformeUid: ops.uid });
+  const roles = await src.collection("tenants/gamma/roles").get(), inv = await src.collection("tenants/gamma/invitations").get();
+  chk("SaaS : entreprise créée par le profil plateforme : fiche, 15 rôles modèles, invitation du 1er administrateur",
+    (await src.doc("tenants/gamma").get()).exists && roles.size === 15 && roles.docs.every(d => d.data().modele === true) && inv.size === 1 && inv.docs[0].data().email === "admin@gamma.sn" && /#invitation=gamma%3A/.test(c1.invitation.lien));
+  chk("SaaS : aucun compte ni mot de passe créé ; jeton d'invitation jamais stocké en clair",
+    (await admin.app("source").auth().listUsers()).users.length === nbComptes && !JSON.stringify(inv.docs[0].data()).includes(decodeURIComponent(c1.invitation.lien.split("gamma%3A")[1])));
+  let e1 = ""; try { await creerEntreprise(admin.app("source"), { id: "gamma", nom: "Autre", email: "autre@x.sn", plateformeUid: ops.uid }); } catch (e) { e1 = e.message; }
   chk("SaaS : refus de recréer une entreprise existante", /existe déjà/.test(e1), e1);
-  let e2 = ""; try { await creerEntreprise(admin.app("source"), { id: "delta", nom: "Delta", email: "admin@gamma.sn" }); } catch (e) { e2 = e.message; }
-  chk("SaaS : refus de rattacher un compte déjà membre d'une autre entreprise", /appartient déjà/.test(e2), e2);
+  let e2 = ""; try { await creerEntreprise(admin.app("source"), { id: "delta", nom: "Delta", email: "a@delta.sn", plateformeUid: "pas-un-profil-plateforme" }); } catch (e) { e2 = e.message; }
+  chk("SaaS : refus sans profil technique de la plateforme", /plateforme/.test(e2), e2);
 }
 const bad = R.filter(([, ok]) => !ok);
 console.log(`\n${R.length - bad.length}/${R.length} réussis`);

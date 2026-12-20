@@ -113,7 +113,7 @@ async def main():
         chk("Avoir utilisé : disponible 0, reste dû de la 2e commande 15 000, aucune entrée d'argent en caisse", r==[0,15000] and ins1==ins0, str(r)+" caisse "+str(ins0)+"→"+str(ins1))
         # 8. Annulation d'une commande livrée : retour en stock
         s0 = await E(f"()=>{P}.stock")
-        await E(f"""async()=>{{ const o=S.orders.find(o=>o.id=={o2}); o.payments=[]; await save(); cancelOrderWithReason({o2}); }}"""); await g.wait_for_timeout(300)
+        await E(f"""async()=>{{ const o=S.orders.find(o=>o.id=={o2}); o.payments.filter(p=>p.reversalOf==null&&!isReversed(o,p)).forEach(p=>o.payments.push({{ id:nid(), date:today(), ts:now(), amount:-p.amount, method:p.method, reversalOf:p.id, motif:'annulation de la commande', by:'test' }})); refreshStatus(o); await save(); cancelOrderWithReason({o2}); }}"""); await g.wait_for_timeout(300)
         if await g.locator("#co-reason").count():
             await g.select_option("#co-reason", "Annulation client")
             btn = g.locator("#co-ok")

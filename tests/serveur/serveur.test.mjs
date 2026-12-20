@@ -82,10 +82,15 @@ test("accord : le caissier encaisse ; révision +1 fixée par le serveur ; journ
   assert.equal(DB.get("erp_journal/0000000008").uid, "caissier");
   assert.deepEqual(DB.get("erp_journal/0000000008").evenements.map(e => [e.type, e.montant]), [["versement_ajoute", 2000]]);
 });
-test("journal serveur : un retrait de versement par l'administrateur est tracé avec son montant", async () => {
-  const r = await save(ctx("admin1"), st => { order(st).payments = []; });
+test("conservation : même l'administrateur ne peut ni retirer ni modifier un versement", async () => {
+  await refuse(save(ctx("admin1"), st => { order(st).payments = []; }), /interdit pour tous les rôles/);
+  await refuse(save(ctx("admin1"), st => { order(st).payments[0].amount = 500; }), /interdit pour tous les rôles/);
+});
+test("contrepassation : l'administrateur annule un versement par une opération inverse motivée, tracée au journal", async () => {
+  const r = await save(ctx("admin1"), st => order(st).payments.push({ id: 309, amount: -1000, reversalOf: 301, motif: "Erreur de saisie", method: "Espèces", date: "2026-12-19" }));
   const e = DB.get("erp_journal/" + String(r.rev).padStart(10, "0")).evenements;
-  assert.deepEqual(e.map(x => [x.type, x.commande, x.montant]), [["versement_retire", "CMD-0001", 1000]]);
+  assert.deepEqual(e.map(x => [x.type, x.commande, x.montant, x.origine]), [["versement_contrepasse", "CMD-0001", -1000, 301]]);
+  assert.equal(order(load().st).payments.length, 2);
 });
 test("accord : le vendeur crée une commande ; le livreur livre avec la sortie de stock", async () => {
   await save(ctx("vendeur"), st => st.orders.push({ id: 310, num: "CMD-0002", clientId: 200, lines: [{ productId: 100, qty: 2, price: 1000 }], status: "pending", delivered: false, payments: [] }));
@@ -113,10 +118,10 @@ test("contournement : versement ajouté sur une commande annulée", async () => 
 /* ---------- contournements : commandes ---------- */
 test("contournement : le caissier annule une commande, change ses lignes ou la supprime", async () => {
   await refuse(save(ctx("caissier"), st => { order(st).status = "cancelled"; }), /Annuler/);
-  await refuse(save(ctx("caissier"), st => { order(st).lines[0].price = 1; }), /Modifier les commandes/);
+  await refuse(save(ctx("caissier"), st => { order(st).lines[0].price = 1; }), /Modifier — Commandes/);
   await refuse(save(ctx("caissier"), st => { st.orders = []; }), /Suppression de la commande/);
 });
-test("contournement : le caissier marque une commande livrée", () => refuse(save(ctx("caissier"), st => { order(st).delivered = true; }), /Livrer/));
+test("contournement : le caissier marque une commande livrée", () => refuse(save(ctx("caissier"), st => { order(st).delivered = true; }), /Valider une livraison/));
 /* ---------- contournements : stock ---------- */
 test("contournement : stock modifié sans mouvement (même par un administrateur)", () => refuse(save(ctx("admin1"), st => { st.products[0].stock = 999; }), /sans les mouvements/));
 test("contournement : stock négatif", () => refuse(save(ctx("admin1"), st => { st.products[0].stock = -2; st.stockMoves.push({ id: 502, productId: 100, qty: -12, type: "ajustement" }); }), /négatif/));
@@ -133,12 +138,13 @@ test("double livraison : seconde sortie de stock pour une commande déjà livré
 /* ---------- contournements : caisse, droits, paramètres ---------- */
 test("contournement : session de caisse clôturée réécrite par le caissier", () => refuse(save(ctx("caissier"), st => { st.cashSessions[0].totalIn = 0; }), /clôturée/));
 test("contournement : le caissier se donne le rôle administrateur ou des droits", async () => {
-  await refuse(save(ctx("caissier"), st => { st.users[1].role = "admin"; }), /administrateur/);
-  await refuse(save(ctx("caissier"), st => { st.users[1].perms.orders_cancel = true; }), /administrateur/);
+  await refuse(save(ctx("caissier"), st => { st.users[1].role = "admin"; }), /propres habilitations/);
+  await refuse(save(ctx("caissier"), st => { st.users[1].perms.orders_cancel = true; }), /propres habilitations/);
+  await refuse(save(ctx("caissier"), st => { st.users[2].perms.orders_pay = true; }), /Gérer les rôles/);
 });
 test("contournement : le caissier change la TVA ou les conditions financières d'un client", async () => {
   await refuse(save(ctx("caissier"), st => { st.settings.tvaRate = 0; }), /tvaRate/);
-  await refuse(save(ctx("caissier"), st => { st.clients[0].creditLimit = 9999999; }), /financières/);
+  await refuse(save(ctx("caissier"), st => { st.clients[0].creditLimit = 9999999; }), /Conditions de crédit/);
 });
 test("contournement : compte désactivé, compte inconnu, sans connexion, connexion anonyme", async () => {
   await refuse(save(ctx("ancien"), st => order(st).payments.push(pay(302, 1000))));

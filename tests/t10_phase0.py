@@ -67,12 +67,13 @@ async def main():
         lg = await g1.evaluate("()=>S.logs.slice(0,3).map(l=>l.a).join(' | ')")
         chk("A-05 rejet tracé dans le journal", "REJETÉ" in lg)
         # paiement partiel des deux côtés (légitime) : 15 000 + 15 000 sur 40 000 → les deux gardés
-        await g1.evaluate("async()=>{ const o=S.orders.find(o=>o.num==='CMD-0006'); o.payments=[]; refreshStatus(o); await save(); }")
+        # remise à zéro par CONTREPASSATION (un versement n'est jamais effacé, même par un administrateur)
+        await g1.evaluate("async()=>{ const o=S.orders.find(o=>o.num==='CMD-0006'); o.payments.filter(p=>p.reversalOf==null&&!isReversed(o,p)).forEach(p=>o.payments.push({ id:nid(), date:today(), ts:now(), amount:-p.amount, method:p.method, reversalOf:p.id, motif:'remise à zéro du scénario', by:'test' })); refreshStatus(o); await save(); }")
         await g2.reload(); await g2.wait_for_timeout(1500); await g1.reload(); await g1.wait_for_timeout(1500)
         P2 = "(by)=>{ const o=S.orders.find(o=>o.num==='CMD-0006'); o.payments.push({ id:nid(), date:today(), amount:15000, method:'Wave', by, ts:now() }); refreshStatus(o); }"
         await g1.evaluate(P2,"C1"); await g2.evaluate(P2,"C2"); await g2.evaluate("()=>save()"); await g1.evaluate("()=>save()"); await g1.wait_for_timeout(800)
         o = [x for x in (await blob(g1))["orders"] if x["num"]=="CMD-0006"][0]
-        chk("A-05 deux acomptes légitimes simultanés → les deux conservés", sorted(p["amount"] for p in o["payments"])==[15000,15000])
+        chk("A-05 deux acomptes légitimes simultanés → les deux conservés", sorted(p["amount"] for p in o["payments"] if p.get("method")=="Wave")==[15000,15000], str([(p["amount"], p.get("reversalOf")) for p in o["payments"]]))
         await b.close()
     print(f"\n{sum(ok for _,ok in R)}/{len(R)} réussis")
 asyncio.run(main())

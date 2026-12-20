@@ -35,6 +35,7 @@ SUITE = [
     ("t32_droits", "Lot 0 : rôle et droits fixés par la fiche serveur (un employé ne peut pas se faire administrateur)"),
     ("t33_rapprochement", "Lot 0 : rapprochement historique en lecture seule, anomalies retrouvées et chiffrées"),
     ("t34_deploiement", "Mise en service progressive : Gestion avant la fonction serveur, sans perte ni contournement"),
+    ("t35_employes", "Employés et habilitations : invitation, rôles, permissions sensibles, désactivation, ordinateur/tablette/mobile"),
 ]
 # Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots
 # correctifs ne sont pas faits ; elle n'est donc pas dans la suite bloquante. Lancer : python3 tests/t30_audit_probe.py
