@@ -40,6 +40,7 @@ SUITE = [
     ("t37_kpi_controle", "Bloc KPI du Contrôle de gestion : calculs inchangés, formatage, hiérarchie, couleurs, 390/768/1024/1440 px"),
     ("t38_espaces", "Rapports, Monitoring, Contrôle, Marketing : compositions distinctes, aucun débordement, identifiants conservés, base intacte, 390/768/1024/1440 px"),
     ("t39_panier", "Panier client du Portail : quantités, calculs, stock, erreurs, envoi sans doublon, cloisonnement, 390/768/1024/1440 px"),
+    ("t40_workspace_prive", "Workspace : messages privés par requêtes ciblées, brouillons invisibles, sondages, aucune auto-approbation"),
 ]
 # Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots
 # correctifs ne sont pas faits ; elle n'est donc pas dans la suite bloquante. Lancer : python3 tests/t30_audit_probe.py

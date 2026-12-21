@@ -21,7 +21,7 @@
     };
   }
   function query(coll,filters,lim){
-    const run=()=>{ const all=load()[coll]||{}; let rows=Object.entries(all).filter(([id,d])=>filters.every(([f,op,v])=> op==="=="? d[f]===v : true)); if(lim) rows=rows.slice(0,lim);
+    const run=()=>{ const all=load()[coll]||{}; let rows=Object.entries(all).filter(([id,d])=>filters.every(([f,op,v])=> op==="=="? d[f]===v : op==="array-contains"? (Array.isArray(d[f]) && d[f].includes(v)) : op==="in"? (Array.isArray(v) && v.includes(d[f])) : true)); if(lim) rows=rows.slice(0,lim);
       const docs=rows.map(([id,d])=>docSnap(coll,id,d)); return { docs, empty:!docs.length, size:docs.length, forEach:fn=>docs.forEach(fn), metadata:{hasPendingWrites:false}, docChanges:()=>docs.map(d=>({type:"added",doc:d})) }; };
     return {
       where(f,op,v){ return query(coll,filters.concat([[f,op,v]]),lim); },

@@ -45,6 +45,8 @@ jobs:
           cp /tmp/index-branche.html index.html
       - name: "PHASE A (production après déploiement) — Gestion de la branche, règles v2.3, AUCUNE fonction serveur"
         run: RULES_FILE=regles/firestore-v2.3.rules EXPECT=v2.3 $FB emulators:exec --only firestore,auth --project demo-distrivia "node tests/regles/integration.mjs"
+      - name: "Règles v2.4 (Workspace) — messages privés, auto-approbation, requêtes du Workspace"
+        run: RULES_FILE=regles/firestore-v2.4.rules $FB emulators:exec --only firestore --project demo-distrivia "node --test tests/regles/workspace.test.mjs"
       - name: "PHASE A — concurrence prolongée : 40 manches, règles v2.3, SANS fonction serveur (configuration de production)"
         run: RULES_FILE=regles/firestore-v2.3.rules EXPECT=v2.3 MANCHES=40 $FB emulators:exec --only firestore,auth --project demo-distrivia "node tests/regles/integration.mjs"
       - name: "APRÈS — règles v3 de la branche (doivent toutes passer)"
