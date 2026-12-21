@@ -91,7 +91,9 @@ async def main():
         n7105 = await E("()=>S.orders.find(x=>x.id===7105).num")
         # 3. commande payée 40 000 puis réduite à 10 000 (trop-perçu 30 000)
         await E(NEW, [7102, 4]); await E(PAY, [7102, 40000])
-        await E("async()=>{ const o=S.orders.find(x=>x.id===7102); o.lines=[{productId:9001,qty:1,price:10000}]; refreshStatus(o); await save(); }")
+        # depuis le lot 2, une commande payée ne se modifie plus sans motif tracé (le serveur refuse) : on la réduit avec motif
+        await E("async()=>{ const o=S.orders.find(x=>x.id===7102); o.lines=[{productId:9001,qty:1,price:10000}]; o.edits=[{at:now(),by:me().name,motif:'Client a réduit sa commande',before:{total:40000},after:{total:10000}}]; refreshStatus(o); await save(); }")
+        chk("Application actuelle : réduction d'une commande payée acceptée avec motif tracé", await E("()=>(S.orders.find(x=>x.id===7102).lines[0].qty===1)"))
         # 4. livraison simultanée sur deux postes (double sortie de 5)
         await E(NEW, [7103, 5])
         g2 = await ctx.new_page(); await g2.goto(url("gestion")); await g2.wait_for_timeout(2500)
@@ -115,6 +117,10 @@ async def main():
         stock = await E("()=>S.products.find(p=>p.id===9001).stock")
         h = stock // 2 + 1
         await E("async([id,h])=>{ S.orders.push({id,num:'CMD-'+String(S.orderSeq++).padStart(4,'0'),date:today(),clientId:9101,payMode:'comptant',lines:[{productId:9001,qty:h,price:10000},{productId:9001,qty:h,price:10000}],status:'pending',delivered:false,payments:[],createdBy:'test'}); await save(); await deliverOrder(id); }", [7104, h])
+        chk("Application actuelle : livraison au-delà du stock refusée (A11, cumul des lignes)", not await E("()=>S.orders.find(x=>x.id===7104).delivered"))
+        # … puis ce que faisait l'ancien code : chaque ligne sortie séparément, la seconde tronquée en silence
+        await E("""async()=>{ const o=S.orders.find(x=>x.id===7104); o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); stockOut(p,l.qty,'vente',o.num); });
+          o.delivered=true; o.deliveredDate=today(); refreshStatus(o); await save(); }""")
         print("   stock avant la livraison 7104 :", stock, "— 2 lignes de", h)
         # 6. session de caisse clôturée, puis un versement de la session effacé après clôture
         await E("""async()=>{ S.cashSessions=S.cashSessions||[]; const o=S.orders.find(x=>x.id===7000);

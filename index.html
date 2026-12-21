@@ -1971,6 +1971,8 @@ function stockMove(p, qty, type, ref, note, wh){
   const applied = after - before;
   p.stock = after;
   if(applied!==0) S.stockMoves.push({ id:nid(), date:today(), ts:now(), productId:p.id, qty:applied, type, ref:ref||"", note:note||"", wh:wh||"principal", by:(me()&&me().name)||"" });
+  // lot 2 (A11) : le stock ne devient jamais négatif ; si un mouvement a dû être tronqué, c'est tracé et signalé
+  if(applied !== (+qty||0)){ try{ log("ANOMALIE stock : "+p.name+" — mouvement "+(+qty||0)+" ramené à "+applied+" (stock "+before+") — "+(ref||type)); }catch(e){} try{ toast("Attention : stock insuffisant pour "+p.name+" — mouvement limité au stock disponible"); }catch(e){} }
   return applied;
 }
 /* Sortie de stock répartie sur les entrepôts : d'abord l'entrepôt principal, puis les autres qui ont du stock
@@ -2068,7 +2070,7 @@ function distriviaAlerts(st, todayStr){
   const products = st.products||[], clients = st.clients||[];
   const P = new Map(products.map(p=>[p.id,p])), C = new Map(clients.map(c=>[c.id,c]));
   const total = o => (o.lines||[]).reduce((a,l)=>a+(+l.qty||0)*(+l.price||0),0);
-  const paid = o => (o.payments||[]).reduce((a,p)=>a+(+p.amount||0),0);
+  const paid = o => payEvents(o).reduce((a,p)=>a+(+p.amount||0),0);
   const cname = id => (C.get(id)||{}).name || "Client";
   const out = [];
   const add = (lvl, cat, title, detail, go) => out.push({ lvl, cat, title, detail, go });
@@ -2086,6 +2088,15 @@ function distriviaAlerts(st, todayStr){
     else if(stock<=0 && (vel>0 || alert>0)) add("crit","Stock","Rupture : "+p.name, vel>0 ? "Vendu "+Math.round(vel*30)+" sur 30 jours." : "Seuil d'alerte "+alert+".", {type:"product", id:p.id});
     else if(stock<=alert && alert>0) add("warn","Stock","Stock bas : "+p.name, stock+" en stock, seuil "+alert+".", {type:"product", id:p.id});
     else if(vel>0 && stock/vel<7) add("warn","Stock","Couverture courte : "+p.name, "≈ "+Math.max(0,Math.floor(stock/vel))+" jours au rythme de "+(Math.round(vel*10)/10)+"/jour.", {type:"product", id:p.id});
+  });
+  // --- Argent : commandes annulées payées sans avoir ni remboursement (lot 2) ---
+  (st.orders||[]).filter(o=>o && o.status==="cancelled" && !o.cancelSettle).forEach(o=>{
+    const np=paid(o)-(o.returns||[]).reduce((a,r)=>a+(+r.refund||0),0);
+    if(np>0) add("crit","Encaissement","Annulée mais payée : "+o.num, fmtF(np)+" encaissés pour "+cname(o.clientId)+", ni avoir ni remboursement. À régulariser.", {type:"order", id:o.id});
+  });
+  // --- Versements en attente de confirmation depuis plus de 2 jours (lot 2) ---
+  (st.orders||[]).filter(o=>o && o.status!=="cancelled").forEach(o=>{
+    payPending(o).filter(p=>p.date && day(p.date)>2).forEach(p=> add("warn","Encaissement","Versement à confirmer : "+o.num, fmtF(+p.amount||0)+" ("+(p.method||"")+") du "+p.date+", toujours non confirmé.", {type:"order", id:o.id}));
   });
   // --- Livraisons en retard ---
   const late = orders.filter(o=>!o.delivered && o.date && day(o.date)>3).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
@@ -2395,37 +2406,97 @@ var DistriviaMerge = (function(){
     merged = JSON.parse(JSON.stringify(merged));
     if((+merged.seq||0) < ctx.next) merged.seq = ctx.next;
     const renum = renumber(base, rm.local, merged);
-    const rejected = guardOverpayments(remote, merged);
+    const rejected = guardDoubleDelivery(base, rm.local, remote, merged).concat(guardOverpayments(remote, merged, rm.local));
+    const LOGTXT = { dup:r=>"Justificatif déjà encaissé sur un autre poste : second encaissement non enregistré — "+r.num+" — "+r.amount+" F ["+r.method+"]",
+                     rej:r=>"Versement REJETÉ (double encaissement) : "+r.num+" — "+r.amount+" F ["+r.method+"], la commande était déjà réglée sur un autre poste",
+                     deliv:r=>"Livraison faite sur deux postes : stock sorti une seule fois — "+r.num };
     if(Array.isArray(merged.logs)){
-      rejected.forEach(r=> merged.logs.unshift({ d:r.d, u:r.by||"—", a:"Versement REJETÉ (double encaissement) : "+r.num+" — "+r.amount+" F ["+r.method+"], la commande était déjà réglée sur un autre poste" }));
+      rejected.forEach(r=> merged.logs.unshift({ d:r.d, u:r.by||"—", a:(LOGTXT[r.kind]||LOGTXT.rej)(r) }));
       merged.logs.sort((a,b)=> String(b&&b.d||"").localeCompare(String(a&&a.d||"")));
       if(merged.logs.length>300) merged.logs.length=300;
     }
     return { state:merged, conflicts:ctx.conflicts, remapped:rm.remapped, renumbered:renum, rejectedPayments:rejected };
   }
-  /* ===== Anti double encaissement (phase 0, A-05) =====
-     La version du SERVEUR (remote) a été enregistrée en premier : ses versements font foi.
-     Un versement venu de cet appareil qui ferait dépasser le total de la commande est retiré
-     (du plus récent au plus ancien), et signalé à l'utilisateur. Le serveur ne perd jamais un versement. */
-  function guardOverpayments(remote, merged){
+  /* ===== Argent et stock lors de la fusion entre postes (lot 2, 21/12/2026) =====
+     Règle de la Direction : on n'efface JAMAIS un versement réellement reçu.
+     - Même justificatif client encaissé sur deux postes (même proofId) : c'est UN seul paiement → le second,
+       saisi sur ce poste, n'est pas enregistré (clé d'idempotence, A09).
+     - Versement qui dépasse le montant net de la commande (brut − retours) : il est CONSERVÉ ; le surplus devient
+       un avoir client à rembourser ou à affecter, et l'équipe est prévenue (A06, A07).
+     - Commande livrée en même temps sur deux postes : le stock n'est sorti qu'une fois (A03). */
+  const _num = v => +v||0;
+  const _gross = o => (o.lines||[]).reduce((a,l)=>a+Math.round(_num(l.qty)*_num(l.price)),0);
+  const _ret = o => (o.returns||[]).reduce((a,r)=>a+_num(r.amount),0);
+  const _refd = o => (o.returns||[]).reduce((a,r)=>a+_num(r.refund),0);
+  const _res = (o,p,k) => (o.payments||[]).some(x=>x && x[k]!=null && String(x[k])===String(p.id));
+  const _paid = o => (o.payments||[]).filter(p=>p && p.confirmOf==null && p.failOf==null && (p.status!=="pending" || _res(o,p,"confirmOf"))).reduce((a,p)=>a+_num(p.amount),0);
+  function guardOverpayments(remote, merged, local){
     const out=[];
+    const Lo=new Map(((local&&local.orders)||[]).map(o=>[String(o.id),o]));
     const R=new Map(((remote&&remote.orders)||[]).map(o=>[String(o.id),o]));
     ((merged&&merged.orders)||[]).forEach(o=>{
       if(!o || !Array.isArray(o.payments) || !Array.isArray(o.lines)) return;
-      const total=o.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.price||0),0);
       const ro=R.get(String(o.id));
       const remoteIds=new Set(((ro&&ro.payments)||[]).map(p=>String(p&&p.id)));
-      const remotePaid=((ro&&ro.payments)||[]).reduce((a,p)=>a+(+(p&&p.amount)||0),0);
-      let paid=o.payments.reduce((a,p)=>a+(+(p&&p.amount)||0),0);
-      const ceiling=Math.max(total, remotePaid);
-      if(paid<=ceiling) return;
-      const mine=o.payments.filter(p=>p && !remoteIds.has(String(p.id))).sort((a,b)=>String(b.ts||b.date||"").localeCompare(String(a.ts||a.date||"")));
-      for(const p of mine){
-        if(paid<=ceiling) break;
-        o.payments=o.payments.filter(x=>x!==p); paid-= +p.amount||0;
-        out.push({ num:o.num, amount:+p.amount||0, method:p.method||"", by:p.by||"", d:(p.ts||p.date||"") });
+      // 1) même justificatif encaissé deux fois : on garde celui du serveur (ou le premier)
+      const seenProof=new Map();
+      o.payments.filter(p=>p && p.proofId!=null).sort((a,b)=>(remoteIds.has(String(b.id))?1:0)-(remoteIds.has(String(a.id))?1:0)).forEach(p=>{
+        const k=String(p.proofId);
+        if(!seenProof.has(k)){ seenProof.set(k,p); return; }
+        o.payments=o.payments.filter(x=>x!==p);
+        out.push({ kind:"dup", num:o.num, amount:_num(p.amount), method:p.method||"", by:p.by||"", d:(p.ts||p.date||"") });
+      });
+      // 2) double encaissement (règle Phase 0, A-05, validée) : la commande est déjà réglée sur un autre poste →
+      //    le versement de CE poste, jamais enregistré sur le serveur, est refusé ; rien de ce qui est enregistré n'est retiré.
+      //    Un versement « en attente » non tranché compte ici : il réserve le montant.
+      const claim = x => (x && x.confirmOf==null && x.failOf==null && !_res(o,x,"failOf")) ? _num(x.amount) : 0;
+      const total=_gross(o)-_ret(o);
+      let net=o.payments.reduce((a,x)=>a+claim(x),0)-_refd(o);
+      const remoteNet=ro ? ((ro.payments||[]).reduce((a,x)=>a+(x && x.confirmOf==null && x.failOf==null && !_res(ro,x,"failOf") ? _num(x.amount) : 0),0)-_refd(ro)) : 0;
+      const ceiling=Math.max(total, remoteNet);
+      // seulement s'il y a eu encaissement concurrent : l'autre poste a enregistré un versement que ce poste ne connaissait pas
+      const lo=Lo.get(String(o.id)), localIds=new Set(((lo&&lo.payments)||[]).map(x=>String(x&&x.id)));
+      const concurrent=((ro&&ro.payments)||[]).some(x=>x && _num(x.amount)>0 && !localIds.has(String(x.id)));
+      if(o.status!=="cancelled" && concurrent && net>ceiling){
+        const mine=o.payments.filter(x=>x && !remoteIds.has(String(x.id)) && _num(x.amount)>0 && x.confirmOf==null && x.failOf==null).sort((a,b)=>String(b.ts||b.date||"").localeCompare(String(a.ts||a.date||"")));
+        for(const x of mine){
+          if(net<=ceiling) break;
+          o.payments=o.payments.filter(y=>y!==x); net-=_num(x.amount);
+          out.push({ kind:"rej", num:o.num, amount:_num(x.amount), method:x.method||"", by:x.by||"", d:(x.ts||x.date||"") });
+        }
       }
-      if(o.status!=="cancelled") o.status = !o.delivered ? "pending" : (paid>=total ? "paid" : "delivered");
+      const eff=_paid(o)-_refd(o);
+      if(o.status!=="cancelled") o.status = !o.delivered ? "pending" : (eff>=total ? "paid" : "delivered");
+    });
+    return out;
+  }
+  function guardDoubleDelivery(base, local, remote, merged){
+    const out=[];
+    const idx=st=>new Map(((st&&st.orders)||[]).map(o=>[String(o.id),o]));
+    const B=idx(base), L=idx(local), Rm=idx(remote);
+    const moves=Array.isArray(merged.stockMoves)?merged.stockMoves:null; if(!moves) return out;
+    const remoteMoveIds=new Set(((remote&&remote.stockMoves)||[]).map(m=>String(m&&m.id)));
+    const baseMoveIds=new Set(((base&&base.stockMoves)||[]).map(m=>String(m&&m.id)));
+    L.forEach((lo,k)=>{
+      const bo=B.get(k), ro=Rm.get(k);
+      if(!lo || !ro || !lo.delivered || !ro.delivered || (bo && bo.delivered)) return;
+      // livrée ici ET sur l'autre poste depuis la même base : on retire les sorties « vente » faites ici
+      const removed=new Map();
+      merged.stockMoves=merged.stockMoves.filter(m=>{
+        if(!m || remoteMoveIds.has(String(m.id)) || baseMoveIds.has(String(m.id))) return true;
+        if(m.type==="vente" && (m.ref===lo.num || m.ref===ro.num)){ removed.set(m.productId,(removed.get(m.productId)||0)+_num(m.qty)); return false; }
+        return true;
+      });
+      if(!removed.size) return;
+      const Pb=new Map(((base&&base.products)||[]).map(p=>[p.id,p])), Pl=new Map(((local&&local.products)||[]).map(p=>[p.id,p])), Pr=new Map(((remote&&remote.products)||[]).map(p=>[p.id,p]));
+      (merged.products||[]).forEach(p=>{
+        if(!removed.has(p.id)) return;
+        const r=Pr.get(p.id), l=Pl.get(p.id), b=Pb.get(p.id);
+        if(!r || !l || !b) return;
+        // stock = serveur + variations faites ici, sans la sortie en double
+        p.stock = Math.max(0, _num(r.stock) + (_num(l.stock)-_num(b.stock)) - removed.get(p.id));
+      });
+      out.push({ kind:"deliv", num:ro.num||lo.num, amount:0, method:"", by:"", d:new Date().toISOString() });
     });
     return out;
   }
@@ -3029,7 +3100,7 @@ function clientInvoicesPayload(cli){
   // Plus de factures : le client voit ses commandes livrées ou réglées, avec leurs paiements (versements)
   const invoices = mine.filter(o=>o.status!=="cancelled" && (o.delivered || orderPaid(o)>0)).map(o=>{
     const ttc = orderTotal(o), paid = orderPaid(o), due = orderDue(o);
-    return { num:o.num, ref:o.num, date:o.date, payments:(o.payments||[]).map(p=>({ date:p.date, amount:+p.amount||0, method:p.method||"" })), ttc, paid, due, st: due<=0?"paid":(paid>0?"partial":"unpaid"),
+    return { num:o.num, ref:o.num, date:o.date, payments:payEvents(o).map(p=>({ date:p.date, amount:+p.amount||0, method:p.method||"" })), ttc, paid, due, st: due<=0?"paid":(paid>0?"partial":"unpaid"),
       lines: (o.lines||[]).map(l=>({ name:lineName(l), qty:+l.qty||0, price:+l.price||0 })),
       payMode:o.payMode||"", dueDate:o.dueDate||null,
       gross:orderGross(o), returned:orderReturned(o), refunded:orderRefunded(o),
@@ -3193,11 +3264,12 @@ let _lastDbLevel = "ok";
 /* Phase 0 (A-05) : prévient l'utilisateur qu'un de ses versements a été rejeté (commande déjà réglée ailleurs) */
 function notifyRejectedPayments(rej){
   if(!Array.isArray(rej) || !rej.length) return false;
-  const lines = rej.map(r=>`<li><b>${esc(r.num)}</b> — ${fmt(r.amount)} (${esc(r.method)})</li>`).join("");
-  setTimeout(()=>openModal(`<h3 style="color:var(--rouge)">Encaissement annulé : commande déjà réglée</h3>
-    <p>Un autre poste a encaissé ${rej.length>1?"ces commandes":"cette commande"} avant vous. Votre versement n'a <b>pas</b> été enregistré :</p>
-    <ul style="margin:8px 0 8px 18px">${lines}</ul>
-    <p class="muted">Si vous avez reçu l'argent, rendez-le au client ou enregistrez-le comme avance après vérification.</p>
+  const T = { dup:["Justificatif déjà encaissé", r=>`<b>${esc(r.num)}</b> — ${fmt(r.amount)} (${esc(r.method)}) : ce justificatif avait déjà été encaissé sur un autre poste. Votre second encaissement n'a <b>pas</b> été enregistré.`],
+              rej:["Encaissement annulé : commande déjà réglée", r=>`<b>${esc(r.num)}</b> — ${fmt(r.amount)} (${esc(r.method)}) : un autre poste a encaissé avant vous. Votre versement n'a <b>pas</b> été enregistré. Si vous avez reçu l'argent, rendez-le au client ou enregistrez-le comme avance après vérification.`],
+              deliv:["Livraison faite sur deux postes", r=>`<b>${esc(r.num)}</b> a été livrée en même temps sur un autre poste. Le stock n'a été sorti <b>qu'une fois</b>.`] };
+  const groups = {}; rej.forEach(r=>{ const k=T[r.kind]?r.kind:"rej"; (groups[k]=groups[k]||[]).push(r); });
+  setTimeout(()=>openModal(`<h3 style="color:var(--terra)">Synchronisation : à savoir</h3>
+    ${Object.entries(groups).map(([k,list])=>`<p style="margin:10px 0 4px;font-weight:700">${T[k][0]}</p><ul style="margin:0 0 6px 18px">${list.map(r=>`<li style="margin:3px 0">${T[k][1](r)}</li>`).join("")}</ul>`).join("")}
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" onclick="closeModal()">J'ai compris</button></div>`), 60);
   return true;
 }
@@ -3457,13 +3529,41 @@ const orderGross    = o => (o.lines||[]).reduce((a,l)=>a+lineAmt(l),0);
 const orderReturned = o => (o.returns||[]).reduce((a,r)=>a+(+r.amount||0),0);
 const orderRefunded = o => (o.returns||[]).reduce((a,r)=>a+(+r.refund||0),0);
 const orderTotal = o => orderGross(o) - orderReturned(o);
-const orderPaid  = o => (o.payments||[]).reduce((a,p)=>a+(+p.amount||0),0);
+/* ===== Versements réellement encaissés (lot 2, A08) — UNE seule règle pour tous les écrans =====
+   - versement normal (sans statut) : compte à sa date ;
+   - versement « en attente » (Wave, Orange Money… pas encore vu sur le compte) : ne compte pas tant qu'il n'est pas
+     confirmé ; une fois confirmé, il compte à la date de la confirmation ;
+   - versement déclaré en échec : ne compte jamais ;
+   - les confirmations et échecs sont des écritures à part (confirmOf / failOf, montant 0) : rien n'est modifié ni effacé ;
+   - contrepassations : comptent (montant négatif). */
+function payResolution(o, p){
+  const L=(o&&o.payments)||[];
+  const c=L.find(x=>x && x.confirmOf!=null && String(x.confirmOf)===String(p.id)); if(c) return { state:"confirmed", ev:c };
+  const f=L.find(x=>x && x.failOf!=null && String(x.failOf)===String(p.id)); if(f) return { state:"failed", ev:f };
+  return { state: p.status==="pending" ? "pending" : "ok", ev:null };
+}
+function payEvents(o){
+  const out=[];
+  ((o&&o.payments)||[]).forEach(p=>{
+    if(!p || p.confirmOf!=null || p.failOf!=null) return;
+    if(p.status!=="pending"){ out.push(p); return; }
+    const r=payResolution(o,p); if(r.state!=="confirmed") return;
+    out.push(Object.assign({}, p, { date:r.ev.date||p.date, ts:r.ev.ts||p.ts, confirmedBy:r.ev.by, by:p.by }));
+  });
+  return out;
+}
+const payPending = o => ((o&&o.payments)||[]).filter(p=>p && p.status==="pending" && payResolution(o,p).state==="pending");
+const orderPaid  = o => payEvents(o).reduce((a,p)=>a+(+p.amount||0),0);
 const orderDue   = o => Math.max(0, orderTotal(o) - (orderPaid(o) - orderRefunded(o)));
 const orderCredit = o => Math.max(0, (orderPaid(o) - orderRefunded(o)) - orderTotal(o));   // avoir laissé au client
+const orderNetPaid = o => orderPaid(o) - orderRefunded(o);                                   // versé − remboursé
+/* Commande annulée alors qu'elle avait été payée : l'argent est soit laissé en avoir, soit remboursé (lot 2, A01) */
+const cancelUnsettled = o => o && o.status==="cancelled" && !o.cancelSettle && orderNetPaid(o) > 0;
 const orderCost  = o => netLines(o).reduce((a,l)=>{ const p=S.products.find(p=>p.id===l.productId); return a+l.qty*(p?p.cost:0); },0);
 /* Avoir disponible d'un client = trop-perçus laissés en avoir − avoirs déjà utilisés en paiement */
 function clientCreditAvail(cid){
-  let c=0; (S.orders||[]).forEach(o=>{ if(o.clientId!==cid || o.status==="cancelled") return; c += orderCredit(o); (o.payments||[]).forEach(p=>{ if(p.method==="Avoir client") c -= (+p.amount||0); }); });
+  let c=0; (S.orders||[]).forEach(o=>{ if(o.clientId!==cid) return;
+    if(o.status==="cancelled"){ if(o.cancelSettle && o.cancelSettle.mode==="credit") c += (+o.cancelSettle.amount||0); return; } c += orderCredit(o); (o.payments||[]).forEach(p=>{ if(p.method==="Avoir client") c -= (+p.amount||0); }); });
   return Math.max(0, Math.round(c));
 }
 
@@ -3583,7 +3683,7 @@ function kpis(){
   const caMonth = delivered.filter(o=>monthKey(o.date)===m).reduce((a,o)=>a+orderTotal(o),0);
   const margeMonth = delivered.filter(o=>monthKey(o.date)===m).reduce((a,o)=>a+orderTotal(o)-orderCost(o),0);
   let encMonth=0, cashIn=0;
-  live.forEach(o=>(o.payments||[]).forEach(p=>{ cashIn+=p.amount; if(monthKey(p.date)===m) encMonth+=p.amount; }));
+  live.forEach(o=>payEvents(o).forEach(p=>{ cashIn+=p.amount; if(monthKey(p.date)===m) encMonth+=p.amount; }));
   const credit = delivered.reduce((a,o)=>a+orderDue(o),0);
   const activeClients = new Set(live.filter(o=>monthKey(o.date)===m).map(o=>o.clientId)).size;
   const alerts = S.products.filter(p=>(+p.stock||0)<=(+(p.alert??p.min)||0));
@@ -4023,7 +4123,7 @@ function bindPayProofs(){
     openModal(`<div class="row" style="justify-content:space-between"><h3>Justificatif — ${esc(x.orderNum||"")}</h3><button class="x" onclick="closeModal()">×</button></div><img src="${x.image}" alt="Justificatif de paiement" style="max-width:100%;border-radius:10px">`); });
   document.querySelectorAll("[data-proofok]").forEach(b=> b.onclick=()=>{ const x=webPayProofs.find(y=>y._id===b.dataset.proofok); if(!x) return;
     const o=proofOrder(x); if(!o) return toast("Commande introuvable pour ce client");
-    openPayment(o.id, { amount:Math.min(+x.amount||0, orderDue(o)), method: PAY_METHODS.includes(x.method)?x.method:"Virement bancaire",
+    openPayment(o.id, { amount:Math.min(+x.amount||0, orderDue(o)), method: PAY_METHODS.includes(x.method)?x.method:"Virement bancaire", proofId:x._id,
       onKept: async p=>{ const ok=await FB.updateDoc("portal_payproofs", x._id, { status:"validated", decidedAt:new Date().toISOString(), decidedBy:me().name, paidAmount:p.amount, orderNum:o.num });
         if(!ok) toast("Encaissement enregistré, mais le statut du justificatif n'a pas pu être mis à jour sur le portail (connexion ?)"); } }); });
   document.querySelectorAll("[data-proofko]").forEach(b=> b.onclick=()=>{ const x=webPayProofs.find(y=>y._id===b.dataset.proofko); if(!x) return;
@@ -4122,7 +4222,7 @@ function kpisPrevMonth(){
   const inM = delivered.filter(o=>monthKey(o.date)===m);
   const ca = inM.reduce((a,o)=>a+orderTotal(o),0);
   const marge = inM.reduce((a,o)=>a+orderTotal(o)-orderCost(o),0);
-  let enc=0; live.forEach(o=>(o.payments||[]).forEach(p=>{ if(monthKey(p.date)===m) enc+=p.amount; }));
+  let enc=0; live.forEach(o=>payEvents(o).forEach(p=>{ if(monthKey(p.date)===m) enc+=p.amount; }));
   return {ca, marge, enc};
 }
 function deltaBadge(cur, prev){
@@ -4192,7 +4292,7 @@ function drawCharts(){
   const top=Object.entries(cli).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const ctx3=el("ch-cli"); if(ctx3) new Chart(ctx3,{type:"bar",data:{labels:top.map(t=>clientName(+t[0])),datasets:[{label:"CA",data:top.map(t=>t[1]),backgroundColor:dsC(2)}]},options:{indexAxis:"y",...chartOpts()}});
   // Encaissé vs dépensé
-  const enc=months.map(m=>{let s=0; live.forEach(o=>(o.payments||[]).forEach(p=>{if(monthKey(p.date)===m)s+=p.amount;})); return s;});
+  const enc=months.map(m=>{let s=0; live.forEach(o=>payEvents(o).forEach(p=>{if(monthKey(p.date)===m)s+=p.amount;})); return s;});
   const dep=months.map(m=>S.expenses.filter(e=>monthKey(e.date)===m).reduce((a,e)=>a+e.amount,0));
   const ctx4=el("ch-cash"); if(ctx4) new Chart(ctx4,{type:"line",data:{labels:lbl,datasets:[{label:"Encaissé",data:enc,borderColor:dsC(3),backgroundColor:dsA(3,.12),fill:true,tension:.3},{label:"Dépensé",data:dep,borderColor:dsC(2),backgroundColor:dsA(2,.10),fill:true,tension:.3}]},options:chartOpts(true)});
 }
@@ -4745,7 +4845,7 @@ function orderFormHTML(){
   const maxDue = (()=>{const d=new Date(draft.date||today());d.setMonth(d.getMonth()+3);return d.toISOString().slice(0,10);})();
   form = `<div class="panel oform"><div class="oform-h"><h3 style="margin:0">${heading}</h3><button class="x" id="ord-formclose" title="Fermer">×</button></div>
       <div class="grid2">
-        <div><label>Client</label><select id="o-client">${S.clients.map(c=>`<option value="${c.id}" ${c.id==draft.clientId?"selected":""}>${esc(c.name)}</option>`).join("")}</select>
+        <div><label>Client</label><select id="o-client" ${draft.paidLock?'disabled title="Commande déjà payée : le client ne peut plus être changé"':""}>${S.clients.map(c=>`<option value="${c.id}" ${c.id==draft.clientId?"selected":""}>${esc(c.name)}</option>`).join("")}</select>${draft.paidLock?`<div class="muted" style="font-size:12px;margin-top:4px">Déjà payée (${fmt(orderNetPaid(editOrder))}) : client verrouillé, motif demandé à l'enregistrement.</div>`:""}
           ${(()=>{ const cl=clientById(draft.clientId); if(!cl) return ""; const nbn=cl.customPrices?Object.keys(cl.customPrices).length:0; return `<div class="muted" style="margin-top:4px">Tarif : <b style="color:var(--terra)">${esc(clientTariffLabel(cl))}</b>${nbn?` · ${nbn} prix négocié(s)`:""}</div>`; })()}
         </div>
         <div><label>Date</label><input id="o-date" type="date" value="${draft.date}"></div>
@@ -5242,7 +5342,7 @@ function rpData(from, to){
   const orders = S.orders.filter(o=>o.status!=="cancelled" && inR(o.date));
   const cancelled = S.orders.filter(o=>o.status==="cancelled" && inR(o.date));
   const ca = orders.reduce((a,o)=>a+orderTotal(o),0), cost = orders.reduce((a,o)=>a+orderCost(o),0);
-  const pays=[]; S.orders.forEach(o=>{ if(o.status==="cancelled") return; (o.payments||[]).forEach(p=>{ if(inR(p.date)) pays.push({ o, p }); }); });
+  const pays=[]; S.orders.forEach(o=>{ if(o.status==="cancelled") return; payEvents(o).forEach(p=>{ if(inR(p.date)) pays.push({ o, p }); }); });
   const enc = pays.reduce((a,x)=>a+(+x.p.amount||0),0);
   const encByMethod={}; pays.forEach(x=>{ const m=x.p.method||"Espèces"; encByMethod[m]=(encByMethod[m]||0)+(+x.p.amount||0); });
   const exps = (S.expenses||[]).filter(e=>inR(e.date));
@@ -5703,7 +5803,7 @@ function repBody(){
 function repSales(){
   const os=S.orders.filter(o=>o.status!=="cancelled" && inRep(o.date));
   const ca=os.reduce((a,o)=>a+orderTotal(o),0), cost=os.reduce((a,o)=>a+orderCost(o),0);
-  let enc=0; S.orders.forEach(o=>{ if(o.status!=="cancelled") (o.payments||[]).forEach(p=>{ if(inRep(p.date)) enc+=p.amount; }); });
+  let enc=0; S.orders.forEach(o=>{ if(o.status!=="cancelled") payEvents(o).forEach(p=>{ if(inRep(p.date)) enc+=p.amount; }); });
   const byDay={}; os.forEach(o=>{ (byDay[o.date]=byDay[o.date]||{n:0,ca:0}); byDay[o.date].n++; byDay[o.date].ca+=orderTotal(o); });
   const byMode={}; os.forEach(o=>{ const m=o.payMode||"—"; byMode[m]=(byMode[m]||0)+orderTotal(o); });
   return `<div class="cards">
@@ -5817,7 +5917,7 @@ function repPurchases(){
 }
 function repCash(){
   let byMethod={}, byCat={}, tin=0, tout=0;
-  S.orders.forEach(o=>{ if(o.status!=="cancelled") (o.payments||[]).forEach(p=>{ if(inRep(p.date)){ tin+=p.amount; const m=p.method||"Espèces"; byMethod[m]=(byMethod[m]||0)+p.amount; } }); });
+  S.orders.forEach(o=>{ if(o.status!=="cancelled") payEvents(o).forEach(p=>{ if(inRep(p.date)){ tin+=p.amount; const m=p.method||"Espèces"; byMethod[m]=(byMethod[m]||0)+p.amount; } }); });
   (S.expenses||[]).forEach(e=>{ if(inRep(e.date)){ tout+=e.amount; const c=e.category||"—"; byCat[c]=(byCat[c]||0)+e.amount; } });
   return `<div class="cards">
     <div class="card g"><div class="v">${fmt(tin)}</div><div class="l">Encaissements</div></div>
@@ -6120,9 +6220,10 @@ async function deliverOrder(id){
   if(!can("orders_deliver")) return toast("Droit insuffisant");
   const o=S.orders.find(o=>o.id===id); if(!o) return;
   if(o.delivered) return toast("Commande déjà livrée");
-  // Point 6 : on ne peut pas livrer plus que le stock disponible
-  for(const l of o.lines){ const p=S.products.find(p=>p.id===l.productId);
-    if(p && p.stock<l.qty){ return toast("Stock insuffisant : "+p.name+" ("+p.stock+" en stock, "+l.qty+" demandés). Réapprovisionnez d'abord."); } }
+  // Lot 2 (A11) : on ne peut pas livrer plus que le stock — contrôle du CUMUL d'un même produit sur toutes les lignes
+  const need={}; o.lines.forEach(l=>{ need[l.productId]=(need[l.productId]||0)+(+l.qty||0); });
+  for(const pid in need){ const p=S.products.find(p=>String(p.id)===String(pid));
+    if(p && (+p.stock||0)<need[pid]){ return toast("Stock insuffisant : "+p.name+" ("+(+p.stock||0)+" en stock, "+need[pid]+" demandés au total). Réapprovisionnez d'abord."); } }
   o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockOut(p, l.qty, "vente", o.num); });
   o.delivered=true; o.deliveredDate=today(); o.deliveredBy=me().name;
   refreshStatus(o);
@@ -6159,7 +6260,8 @@ function startEditOrder(id){
   if(!can("orders_edit")) return toast("Droit insuffisant");
   const o=S.orders.find(o=>o.id===id); if(!o) return;
   if((o.returns||[]).length) return toast("Cette commande a un retour (avoir) : elle ne peut plus être modifiée. Faites un nouveau retour ou une nouvelle commande.");
-  orderFormOpen = true; editOrder = o; draft = { clientId:o.clientId, date:o.date, payMode:o.payMode, dueDate:o.dueDate||"", lines:o.lines.map(l=>({...l})), tvaApplicable:o.tvaApplicable!==false };
+  orderFormOpen = true; editOrder = o; draft = { clientId:o.clientId, date:o.date, payMode:o.payMode, dueDate:o.dueDate||"", lines:o.lines.map(l=>({...l})), tvaApplicable:o.tvaApplicable!==false,
+    paidLock: orderNetPaid(o) > 0 };      // lot 2 (A10) : une commande déjà payée garde son client ; toute modification est motivée
   tab="orders"; render(); window.scrollTo(0,0);
 }
 function startNewOrderFor(clientId){
@@ -6173,6 +6275,18 @@ window.startNewOrderFor = startNewOrderFor;
 
 /* ================== FICHES DÉTAIL (cliquables) ================== */
 function payRowHTML(o, p){
+  if(p.confirmOf!=null || p.failOf!=null){   // écriture de confirmation / d'échec : ligne de trace
+    return `<tr class="muted" style="font-size:12px"><td>${p.date||""}</td><td colspan="2">${p.confirmOf!=null?"Réception confirmée":"Échec déclaré"+(p.motif?" — "+esc(p.motif):"")} · ${esc(p.by||"")}</td><td class="num">—</td><td></td></tr>`;
+  }
+  if(p.status==="pending"){
+    const r=payResolution(o,p);
+    const badge = r.state==="confirmed" ? `<span class="badge paid">confirmé</span>` : r.state==="failed" ? `<span class="badge off">échec</span>` : `<span class="badge alert">en attente</span>`;
+    const act = r.state==="pending" && can("orders_pay") && o.status!=="cancelled"
+      ? `<button class="btn sm v" data-payok="${p.id}" title="L'argent est bien arrivé sur le compte">Confirmer</button> <button class="btn sm r" data-payko="${p.id}" title="Paiement non reçu (motif obligatoire)">Échec</button>`
+      : ((r.state==="confirmed" && !isReversed(o,p) && peut("REVERSE_PAYMENT")) ? `<button class="del" data-cancelpay="${p.id}" title="Contrepasser ce versement (motif obligatoire)">✕</button>` : "");
+    const strike = r.state==="failed" ? "text-decoration:line-through;" : "";
+    return `<tr><td>${p.date}</td><td>${esc(p.method||"—")} ${badge}</td><td class="muted">${esc(p.by||"")}</td><td class="num" style="${strike}color:${r.state==="pending"?"var(--terra)":r.state==="failed"?"var(--gris,#777)":"var(--vert)"}">${fmt(p.amount)}</td><td>${act}</td></tr>`;
+  }
   const rev = p.reversalOf!=null, done = !rev && isReversed(o,p);
   const lab = rev ? `Contrepassation${p.motif?" — "+esc(p.motif):""}` : esc(p.method||"—");
   const amt = `<td class="num" style="color:${rev?"var(--rouge)":"var(--vert)"};${done?"text-decoration:line-through":""}">${fmt(p.amount)}</td>`;
@@ -6197,12 +6311,31 @@ function askMotif(opts, cb){
 const isReversed = (o, p) => (o.payments||[]).some(x=>x.reversalOf!=null && String(x.reversalOf)===String(p.id));
 /* Annulation d'un versement = CONTREPASSATION : le versement d'origine est conservé et une opération inverse
    datée, motivée et signée est ajoutée. Rien n'est jamais effacé (vérifié par le serveur). */
+/* Versement en attente : confirmation de réception ou échec — écritures à part, rien n'est modifié (lot 2, A08) */
+async function resolvePayment(orderId, payId, ok){
+  if(!can("orders_pay")) return toast("Droit insuffisant");
+  const o=S.orders.find(o=>o.id===orderId); if(!o) return;
+  const p=(o.payments||[]).find(p=>p.id===payId); if(!p || p.status!=="pending") return;
+  if(payResolution(o,p).state!=="pending") return toast("Ce versement a déjà été confirmé ou déclaré en échec");
+  const done = async motif=>{
+    const ev={ id:nid(), date:today(), ts:now(), amount:0, method:p.method||"", by:me().name };
+    if(ok) ev.confirmOf=p.id; else { ev.failOf=p.id; ev.motif=motif; }
+    o.payments.push(ev); refreshStatus(o);
+    log((ok?"Versement CONFIRMÉ : ":"Versement en ÉCHEC : ")+o.num+" — "+fmt(p.amount)+" ("+(p.method||"")+")"+(motif?" — motif : "+motif:""));
+    const saved=await save(); render(); if(el("modal").innerHTML) openOrderDetail(orderId);
+    if(saved!==false) toast(ok?"Réception confirmée : "+fmt(p.amount)+" encaissés ✓":"Versement déclaré en échec — le reste dû est inchangé");
+  };
+  if(ok) return done("");
+  askMotif({ title:"Paiement non reçu", okLabel:"Déclarer l'échec", message:`Versement de <b>${fmt(p.amount)}</b> (${esc(p.method||"")}) du ${frDate(p.date)}, jamais arrivé sur le compte.<br>Il reste dans l'historique, marqué « échec » ; le reste dû n'est pas diminué.` }, done);
+}
+window.resolvePayment = resolvePayment;
 function cancelPayment(orderId, payId){
   if(!peut("REVERSE_PAYMENT")) return toast("Permission « Contrepasser un versement » requise");
   const o=S.orders.find(o=>o.id===orderId); if(!o) return;
   const p=(o.payments||[]).find(p=>p.id===payId); if(!p) return;
   if(p.reversalOf!=null || !(+p.amount>0)) return toast("Cette ligne est déjà une contrepassation");
   if(isReversed(o,p)) return toast("Ce versement a déjà été contrepassé");
+  if(p.status==="pending" && payResolution(o,p).state!=="confirmed") return toast("Versement non confirmé : utilisez « Échec » plutôt qu'une contrepassation");
   askMotif({title:"Contrepasser ce versement", message:`Versement de <b>${fmt(p.amount)}</b> (${esc(p.method||"")}) du ${frDate(p.date)}.<br>Il reste dans l'historique ; une opération inverse de <b>−${fmt(p.amount)}</b> est ajoutée et le reste dû est recalculé.`, okLabel:"Contrepasser"}, async motif=>{
     o.payments.push({ id:nid(), date:today(), ts:now(), amount:-(+p.amount), method:p.method||"Espèces", reversalOf:p.id, motif, by:me().name });
     refreshStatus(o);
@@ -6223,14 +6356,51 @@ function cancelInvoice(orderId){
 }
 window.cancelPayment = cancelPayment; window.cancelInvoice = cancelInvoice;
 // Annulation de commande avec saisie du motif (dialogue stylé)
+function settleBlockHTML(o){
+  const np=orderNetPaid(o); if(!(np>0)) return "";
+  const canRefund=can("orders_pay");
+  return `<div style="background:#FFF7EC;border:1px solid #E8D3B5;border-radius:8px;padding:10px 12px;margin-bottom:10px">
+    <div style="font-weight:700;margin-bottom:6px">Le client a déjà versé ${fmt(np)} : que devient cet argent ?</div>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;margin:4px 0"><input type="radio" name="cs-mode" value="credit" checked style="width:auto;margin-top:3px"> <span><b>Avoir client</b> — utilisable pour ses prochaines commandes (visible sur son Portail)</span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;margin:4px 0;${canRefund?"":"opacity:.5"}"><input type="radio" name="cs-mode" value="refund" ${canRefund?"":"disabled"} style="width:auto;margin-top:3px"> <span><b>Rembourser maintenant</b> — sortie de caisse tracée${canRefund?"":" (droit d'encaissement requis)"}</span></label>
+    <select id="cs-method" style="margin-top:6px;display:none">${PAY_METHODS.filter(m=>m!=="Avoir client"&&m!=="Crédit").map(m=>`<option>${esc(m)}</option>`).join("")}</select>
+  </div>`;
+}
+function bindSettleBlock(){
+  document.querySelectorAll('input[name="cs-mode"]').forEach(r=> r.onchange=()=>{ const m=el("cs-method"); if(m) m.style.display = r.value==="refund"&&r.checked ? "block" : (document.querySelector('input[name="cs-mode"]:checked').value==="refund"?"block":"none"); });
+}
+function readSettle(o, motif){
+  const np=orderNetPaid(o); if(!(np>0)) return null;
+  const mode=(document.querySelector('input[name="cs-mode"]:checked')||{}).value||"credit";
+  const cs={ mode, amount:np, date:today(), ts:now(), by:me().name, motif:motif||"" };
+  if(mode==="refund") cs.method=(el("cs-method")||{}).value||"Espèces";
+  return cs;
+}
+function settleLog(o, cs){ log((cs.mode==="refund"?"Remboursement de ":"Avoir client de ")+fmt(cs.amount)+" — annulation "+o.num+(cs.mode==="refund"?" ["+cs.method+"]":"")+(cs.motif?" — "+cs.motif:"")); }
+/* Régularisation d'une commande annulée AVANT ce contrôle (argent resté sans suite) */
+function settleCancelledOrder(orderId){
+  const o=S.orders.find(o=>o.id===orderId); if(!cancelUnsettled(o)) return;
+  if(!can("orders_cancel")) return toast("Droit insuffisant");
+  el("confirm").innerHTML = `<div class="modalbg" id="csbg" style="z-index:120"><div class="modal" style="max-width:460px">
+    <h3 style="color:var(--bleu);margin-bottom:8px">Régulariser ${esc(o.num)}</h3>
+    <p class="muted" style="margin-bottom:10px">Commande annulée${o.cancelledAt?" le "+esc(String(o.cancelledAt).slice(0,10)):""} alors que ${fmt(orderNetPaid(o))} avaient été encaissés. Choisissez ce que devient cet argent ; l'opération est tracée.</p>
+    ${settleBlockHTML(o)}
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:8px"><button class="btn ghost" id="cs-no">Retour</button><button class="btn b" id="cs-ok">Enregistrer</button></div></div></div>`;
+  bindSettleBlock();
+  const close=()=>{ el("confirm").innerHTML=""; };
+  el("cs-no").onclick=close; el("csbg").onclick=e=>{ if(e.target.id==="csbg") close(); };
+  let busy=false;
+  el("cs-ok").onclick=async ()=>{ if(busy) return; busy=true; const cs=readSettle(o, "régularisation");
+    o.cancelSettle=cs; settleLog(o, cs); close(); await save(); render(); toast(cs.mode==="refund"?"Remboursement enregistré en caisse":"Avoir client créé : "+fmt(cs.amount)); };
+}
+window.settleCancelledOrder = settleCancelledOrder;
 function cancelOrderWithReason(orderId){
   if(!can("orders_cancel")) return toast("Droit insuffisant");
   const o=S.orders.find(o=>o.id===orderId); if(!o||o.status==="cancelled") return;
-  const paidWarn = orderPaid(o)>0 ? `<div style="background:#FFF3E0;border-left:3px solid var(--terra);padding:8px;border-radius:4px;margin-bottom:10px;font-size:13px">Cette commande a reçu <b>${fmt(orderPaid(o))}</b> de versements. Ils resteront tracés dans le journal.</div>` : "";
-  el("confirm").innerHTML = `<div class="modalbg" id="cobg" style="z-index:120"><div class="modal" style="max-width:420px">
+  el("confirm").innerHTML = `<div class="modalbg" id="cobg" style="z-index:120"><div class="modal" style="max-width:460px">
     <h3 style="color:var(--rouge);margin-bottom:8px">Annuler la commande ${esc(o.num)}</h3>
-    ${paidWarn}
-    <p class="muted" style="margin-bottom:8px">Cette action est définitive. Une trace est conservée${o.delivered?" et le stock sera réintégré":""}.</p>
+    ${settleBlockHTML(o)}
+    <p class="muted" style="margin-bottom:8px">Cette action est définitive. Une trace est conservée${o.delivered?" et le stock sera réintégré":""}. Aucun versement n'est effacé.</p>
     <label>Motif de l'annulation</label>
     <select id="co-reason"><option>Erreur de saisie</option><option>Annulation client</option><option>Rupture de stock</option><option>Doublon</option><option>Litige / réclamation</option><option>Autre</option></select>
     <input id="co-reason-other" placeholder="Précisez le motif…" style="margin-top:6px;display:none">
@@ -6238,16 +6408,22 @@ function cancelOrderWithReason(orderId){
       <button class="btn ghost" id="co-cancel">Retour</button>
       <button class="btn" style="background:var(--rouge)" id="co-ok">Confirmer l'annulation</button>
     </div></div></div>`;
+  bindSettleBlock();
   const sel=el("co-reason"), other=el("co-reason-other");
   sel.onchange=()=>{ other.style.display = sel.value==="Autre"?"block":"none"; };
   el("co-cancel").onclick=()=>{ el("confirm").innerHTML=""; };
   el("cobg").onclick=e=>{ if(e.target.id==="cobg") el("confirm").innerHTML=""; };
+  let busy=false;
   el("co-ok").onclick=async ()=>{
+    if(busy) return; busy=true;
     const reason = sel.value==="Autre" ? (other.value.trim()||"Autre") : sel.value;
+    const cs = readSettle(o, reason);
     if(o.delivered){ netLines(o).forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockMove(p, +l.qty, "annulation", o.num, reason); }); }
     o.status="cancelled"; o.delivered=false; o.cancelReason=reason; o.cancelledBy=me().name; o.cancelledAt=now();
+    if(cs){ o.cancelSettle=cs; }
     log("Commande ANNULÉE : "+o.num+" — "+reason);
-    el("confirm").innerHTML=""; await save(); render(); closeModal(); toast("Commande "+o.num+" annulée");
+    if(cs) settleLog(o, cs);
+    el("confirm").innerHTML=""; await save(); render(); closeModal(); toast("Commande "+o.num+" annulée"+(cs?(cs.mode==="refund"?" — remboursement de "+fmt(cs.amount)+" en caisse":" — avoir client de "+fmt(cs.amount)):""));
   };
 }
 window.cancelOrderWithReason = cancelOrderWithReason;
@@ -6409,6 +6585,8 @@ function recOrderPage(id){
     ${isInv?`<div class="recfield"><div class="reclbl">N° de facture</div><div class="recval"><b style="color:var(--bleu)">${esc(o.invoiceNum)}</b></div></div>`:""}
     ${o.blNum?`<div class="recfield"><div class="reclbl">Bon de livraison</div><div class="recval">${esc(o.blNum)}</div></div>`:""}
     ${o.status==="cancelled"&&o.cancelReason?`<div class="recfield"><div class="reclbl">Motif d'annulation</div><div class="recval" style="color:var(--rouge)">${esc(o.cancelReason)}</div></div>`:""}
+    ${o.cancelSettle?`<div class="recfield"><div class="reclbl">Argent versé</div><div class="recval">${o.cancelSettle.mode==="refund"?"Remboursé "+fmt(o.cancelSettle.amount)+" ("+esc(o.cancelSettle.method||"")+")":"Laissé en avoir client : "+fmt(o.cancelSettle.amount)} · ${esc(o.cancelSettle.date||"")} · ${esc(o.cancelSettle.by||"")}</div></div>`:""}
+    ${cancelUnsettled(o)?`<div class="recfield" style="grid-column:1/-1"><div class="recval" style="background:#FFF3E0;border-left:3px solid var(--terra);padding:8px 10px;border-radius:4px">${fmt(orderNetPaid(o))} encaissés sur cette commande annulée sont restés sans suite. <button class="btn sm b" onclick="settleCancelledOrder(${o.id})" style="margin-left:6px">Régulariser</button></div></div>`:""}
   </div>`;
   const linesSection = `<div class="tablewrap"><table><tr><th>Produit</th><th class="num">Qté</th><th class="num">P.U.</th><th class="num">Total</th></tr>${lignes}</table></div>`;
   const paysSection = `<div class="tablewrap"><table><tr><th>Date</th><th>Moyen</th><th>Par</th><th class="num">Montant</th><th></th></tr>${pays}</table></div>${due>0&&isInv?`<p class="muted" style="margin-top:8px">L'encaissement des versements se fait depuis la Caisse.</p>`:""}`;
@@ -6480,7 +6658,7 @@ function recClientPage(id){
   const onTime = creditDone.filter(o=>{ const last=(o.payments||[]).map(p=>p.date).sort().pop(); return last && last<=o.dueDate; }).length;
   const ponct = creditDone.length ? Math.round(onTime/creditDone.length*100) : null;
   const limit = +c.creditLimit||0, dispo = limit ? limit-encours : null;
-  const pays = []; co.forEach(o=>{ (o.payments||[]).forEach(p=>pays.push({o,p,amt:+p.amount})); (o.returns||[]).forEach(r=>{ if(+r.refund>0) pays.push({o,p:{date:r.date,method:"Remboursement "+r.num+" ("+(r.refundMethod||"Espèces")+")",by:r.by},amt:-r.refund}); }); });
+  const pays = []; co.forEach(o=>{ payEvents(o).forEach(p=>pays.push({o,p,amt:+p.amount})); (o.returns||[]).forEach(r=>{ if(+r.refund>0) pays.push({o,p:{date:r.date,method:"Remboursement "+r.num+" ("+(r.refundMethod||"Espèces")+")",by:r.by},amt:-r.refund}); }); });
   pays.sort((x,y)=>String(y.p.date).localeCompare(String(x.p.date)));
   const rets = []; co.forEach(o=>(o.returns||[]).forEach(r=>rets.push({o,r}))); rets.sort((x,y)=>String(y.r.date).localeCompare(String(x.r.date)));
   const prodAgg = {}; delivered.forEach(o=>netLines(o).forEach(l=>{ if(!l.qty) return; const k=l.productId; const x=prodAgg[k]||(prodAgg[k]={qty:0,ca:0,last:""}); x.qty+=l.qty; x.ca+=lineAmt(l); if(String(o.date)>x.last) x.last=o.date; }));
@@ -6816,6 +6994,8 @@ function bindRecordPage(r){
     if(Q("[data-md-cancelinv]")) Q("[data-md-cancelinv]").onclick=()=> cancelInvoice(o.id);
     if(Q("[data-md-cancelorder]")) Q("[data-md-cancelorder]").onclick=()=> cancelOrderWithReason(o.id);
     QA("[data-cancelpay]").forEach(b=> b.onclick=()=> cancelPayment(o.id, +b.dataset.cancelpay));
+    QA("[data-payok]").forEach(b=> b.onclick=()=> resolvePayment(o.id, +b.dataset.payok, true));
+    QA("[data-payko]").forEach(b=> b.onclick=()=> resolvePayment(o.id, +b.dataset.payko, false));
   }
 
   // CLIENT
@@ -6889,6 +7069,8 @@ function openOrderDetail(id){
   if(q("[data-md-cancelinv]")) q("[data-md-cancelinv]").onclick=()=> cancelInvoice(o.id);
   if(q("[data-md-cancelorder]")) q("[data-md-cancelorder]").onclick=()=> cancelOrderWithReason(o.id);
   el("modal").querySelectorAll("[data-cancelpay]").forEach(b=> b.onclick=()=> cancelPayment(o.id, +b.dataset.cancelpay));
+  el("modal").querySelectorAll("[data-payok]").forEach(b=> b.onclick=()=> resolvePayment(o.id, +b.dataset.payok, true));
+  el("modal").querySelectorAll("[data-payko]").forEach(b=> b.onclick=()=> resolvePayment(o.id, +b.dataset.payko, false));
 }
 
 function openClientDetail(id){
@@ -7309,8 +7491,10 @@ function cashMovesBetween(lo, hi){
   const t = x => String(x||"").replace("T"," ");
   const inTs = (ts, d) => { const v = ts ? t(ts) : (d ? d+" 12:00" : ""); return v && (!lo || v>=t(lo)) && (!hi || v<=t(hi)); };
   const ins=[], outs=[];
+  S.orders.forEach(o=>{ const cs=o.cancelSettle; if(cs && cs.mode==="refund" && +cs.amount>0 && inTs(cs.ts, cs.date))
+    outs.push({ kind:"refund", ts:cs.ts||cs.date, date:cs.date, amount:+cs.amount, method:cs.method||"Espèces", by:cs.by, label:"Remboursement annulation "+o.num+" — "+clientName(o.clientId)+(cs.motif?" — "+cs.motif:""), oid:o.id }); });
   S.orders.forEach(o=>(o.returns||[]).forEach(r=>{ if(+r.refund>0 && inTs(r.ts, r.date)) outs.push({ kind:"refund", ts:r.ts||r.date, date:r.date, amount:+r.refund, method:r.refundMethod||"Espèces", by:r.by, label:"Remboursement "+r.num+" — "+o.num+" — "+clientName(o.clientId), oid:o.id }); }));
-  S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(p.method==="Avoir client") return; if(inTs(p.ts, p.date)) ins.push({ kind:"pay", ts:p.ts||p.date, date:p.date, amount:+p.amount||0, method:p.method||"Espèces", by:p.by,
+  S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(p.method==="Avoir client") return; if(inTs(p.ts, p.date)) ins.push({ kind:"pay", ts:p.ts||p.date, date:p.date, amount:+p.amount||0, method:p.method||"Espèces", by:p.by,
     label:(p.reversalOf!=null?"Contrepassation ":(o.channel==="comptoir"?"Vente comptoir ":"Encaissement "))+o.num+" — "+clientName(o.clientId)+(p.motif?" — "+p.motif:""), oid:o.id, pid:p.id, reversal:p.reversalOf!=null }); }));
   S.expenses.forEach(e=>{ if(inTs(e.ts, e.date)) outs.push({ kind:"expense", ts:e.ts||e.date, date:e.date, amount:+e.amount||0, method:e.method||"Espèces", by:e.by, label:(e.correctionOf!=null?"Correction — ":"")+e.label+" ("+e.category+")"+(e.motif?" — "+e.motif:""), id:e.id, correction:e.correctionOf!=null }); });
   (S.cashMoves||[]).forEach(m=>{ if(!inTs(m.ts, m.date)) return;
@@ -7634,7 +7818,7 @@ function printTicket(o, pay){
     <div style="border-top:1px dashed #000;margin:6px 0"></div>
     <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:900"><span>TOTAL</span><span>${fmt(orderTotal(o))}</span></div>
     ${tva>0?`<div style="display:flex;justify-content:space-between;font-size:9px"><span>dont TVA ${tvaRate()} %</span><span>${fmt(tva)}</span></div>`:""}
-    ${(o.payments||[]).map(p=>`<div style="display:flex;justify-content:space-between"><span>${esc(p.method||"Espèces")}</span><span>${fmt(p.amount)}</span></div>${p.received?`<div style="display:flex;justify-content:space-between"><span>Reçu</span><span>${fmt(p.received)}</span></div><div style="display:flex;justify-content:space-between"><b>Rendu</b><b>${fmt(p.change||0)}</b></div>`:""}`).join("")}
+    ${payEvents(o).map(p=>`<div style="display:flex;justify-content:space-between"><span>${esc(p.method||"Espèces")}</span><span>${fmt(p.amount)}</span></div>${p.received?`<div style="display:flex;justify-content:space-between"><span>Reçu</span><span>${fmt(p.received)}</span></div><div style="display:flex;justify-content:space-between"><b>Rendu</b><b>${fmt(p.change||0)}</b></div>`:""}`).join("")}
     ${orderDue(o)>0?`<div style="display:flex;justify-content:space-between;font-weight:700"><span>Reste dû</span><span>${fmt(orderDue(o))}</span></div>`:""}
     <div style="border-top:1px dashed #000;margin:6px 0"></div>
     <div style="text-align:center;font-size:9px">Merci de votre confiance !<br>Servi par ${esc(me().name)}</div></div>`);
@@ -7729,13 +7913,14 @@ function openPayment(oid, opts){
       ${opts.amount?`<p class="muted" style="margin:6px 0 0">Montant déclaré par le client : <b>${fmt(opts.amount)}</b> — vérifiez sa réception avant d'encaisser.</p>`:""}
       <input id="py-amt" type="number" min="1" max="${due}" inputmode="numeric" value="${opts.amount>0?Math.min(opts.amount,due):due}" style="font-size:20px;font-weight:800">
       <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm ghost" data-pyq="1">Tout (${fmt(due)})</button><button class="btn sm ghost" data-pyq="0.5">Moitié</button></div>
+      <label id="py-pend-l" style="display:${method!=="Espèces"&&method!=="Avoir client"?"flex":"none"};gap:8px;align-items:flex-start;font-weight:500;margin-top:10px"><input type="checkbox" id="py-pend" style="width:auto;margin-top:3px"> <span>Pas encore reçu sur le compte : <b>à confirmer</b> (le reste dû ne baisse qu'à la confirmation)</span></label>
       <div id="py-chg">${changeBlockHTML()}</div>
       <div id="py-rest" class="muted" style="margin-top:6px"></div>
       <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="py-ok">${mIco("check")} Encaisser</button></div>`);
     const amt=el("py-amt");
     const upd=()=>{ const a=Math.max(0,Math.min(due,Math.round(+amt.value||0))); el("py-rest").innerHTML = a>=due?'<span style="color:var(--vert)">La commande sera soldée.</span>':`Reste après encaissement : <b>${fmt(due-a)}</b>`; el("py-chg").style.display=method==="Espèces"?"":"none"; };
     amt.oninput=()=>{ upd(); const r=el("chg-recv"); if(r&&r.oninput) r.oninput(); }; upd();
-    bindPayMethods(m=>{ method=m; upd(); });
+    bindPayMethods(m=>{ method=m; upd(); const l=el("py-pend-l"); if(l){ l.style.display = (m!=="Espèces"&&m!=="Avoir client")?"flex":"none"; if(l.style.display==="none") el("py-pend").checked=false; } });
     bindChange(()=>Math.max(0,Math.min(due,Math.round(+amt.value||0))));
     document.querySelectorAll("[data-pyq]").forEach(b=> b.onclick=()=>{ amt.value=Math.round(due*(+b.dataset.pyq)); amt.oninput(); });
     let busy=false;
@@ -7744,9 +7929,15 @@ function openPayment(oid, opts){
       if(!(a>0)) return toast("Montant invalide");
       if(a>orderDue(o)) return toast("Montant supérieur au reste dû ("+fmt(orderDue(o))+")");
       if(method==="Avoir client" && a>clientCreditAvail(o.clientId)) return toast("Avoir insuffisant (disponible : "+fmt(clientCreditAvail(o.clientId))+")");
+      // un justificatif client ne s'encaisse qu'une fois (clé d'idempotence = identifiant du justificatif)
+      if(opts.proofId!=null && S.orders.some(x=>(x.payments||[]).some(y=>y && String(y.proofId)===String(opts.proofId))))
+        return toast("Ce justificatif a déjà été encaissé : aucun second versement n'est enregistré.");
       busy=true;
       const recv=Math.round(+((el("chg-recv")||{}).value)||0);
       const p={ id:nid(), date:today(), amount:a, method, by:me().name, ts:now() };
+      if(opts.proofId!=null) p.proofId = String(opts.proofId);
+      const pend = el("py-pend") && el("py-pend").checked && method!=="Espèces" && method!=="Avoir client";
+      if(pend) p.status = "pending";
       if(method==="Espèces" && recv>=a){ p.received=recv; p.change=recv-a; }
       o.payments.push(p); refreshStatus(o);
       log("Encaissement "+o.num+" — "+fmt(a)+" ["+method+"]"+(orderDue(o)>0?" (reste "+fmt(orderDue(o))+")":" (soldée)"));
@@ -7976,7 +8167,7 @@ function orderReceiptHTML(o){
     <td style="padding:4px 6px;text-align:right;border-bottom:1px solid #eee">${l.qty}</td>
     <td style="padding:4px 6px;text-align:right;border-bottom:1px solid #eee">${fmt(l.price)}</td>
     <td style="padding:4px 6px;text-align:right;border-bottom:1px solid #eee">${fmt(l.qty*l.price)}</td></tr>`).join("");
-  const pays = (o.payments||[]).map(p=>`<div style="font-size:12px;color:#2E6B3E">Versement du ${p.date} : ${fmt(p.amount)} (${esc(p.by||"")})</div>`).join("");
+  const pays = payEvents(o).map(p=>`<div style="font-size:12px;color:#2E6B3E">Versement du ${p.date} : ${fmt(p.amount)} (${esc(p.by||"")})</div>`).join("");
   return `<div style="max-width:420px;margin:0 auto;font-family:Arial,sans-serif;color:#1A1A1A;font-size:13px">
     ${receiptHeader()}
     <div style="display:flex;justify-content:space-between"><b>Bon de commande</b><b style="color:#0F2A4A">${esc(o.num)}</b></div>
@@ -8428,7 +8619,7 @@ function buildEntries(from, to){
         E.push({date:r.date, journal:acc==="571"?"CA":"BQ", num:r.num+"/R", label:"Remboursement "+clientName(o.clientId), lines:[{account:"411",label:"Client "+clientName(o.clientId),debit:+r.refund,credit:0},{account:acc,label:"Remboursement",debit:0,credit:+r.refund}]}); }
     });
     // Encaissements : 521/571 D / 411 C  (un avoir utilisé n'est pas un encaissement)
-    (o.payments||[]).forEach(p=>{ if(p.method==="Avoir client") return; if(inRange(p.date)){
+    payEvents(o).forEach(p=>{ if(p.method==="Avoir client") return; if(inRange(p.date)){
       const acc = (p.method==="Espèces")?"571":"521";
       E.push({date:p.date, journal:acc==="571"?"CA":"BQ", num:o.num+"/P"+p.id, label:"Encaissement "+clientName(o.clientId)+" ("+(p.method||"")+")",
         lines:[{account:acc,label:p.method||"Règlement",debit:p.amount,credit:0},{account:"411",label:"Client "+clientName(o.clientId),debit:0,credit:p.amount}]});
@@ -8729,7 +8920,7 @@ function closingData(from, to){
   const ca=live.reduce((a,o)=>a+orderTotal(o),0);
   const cogs=live.reduce((a,o)=>a+(typeof orderCost==="function"?orderCost(o):0),0);
   const ventesHT=live.reduce((a,o)=>a+(orderTotal(o)-orderTVA(o)),0);
-  let encaisse=0; S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(inR(p.date)) encaisse+=p.amount; }));
+  let encaisse=0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(inR(p.date)) encaisse+=p.amount; }));
   const depenses=S.expenses.filter(e=>inR(e.date)).reduce((a,e)=>a+e.amount,0);
   // charges par catégorie
   const chargesByCat={}; S.expenses.filter(e=>inR(e.date)).forEach(e=>{ chargesByCat[e.category||"Autre"]=(chargesByCat[e.category||"Autre"]||0)+e.amount; });
@@ -8839,7 +9030,7 @@ function monthActuals(mk){
   const ca = live.reduce((a,o)=>a+orderTotal(o),0);
   const marge = live.reduce((a,o)=>a+orderTotal(o)-orderCost(o),0);
   const orders = live.length;
-  let encaissement = 0; S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(inM(p.date)) encaissement+=p.amount; }));
+  let encaissement = 0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(inM(p.date)) encaissement+=p.amount; }));
   const newClients = S.clients.filter(c=>c.created && inM(c.created)).length;
   return { ca, marge, orders, encaissement, newClients };
 }
@@ -8880,7 +9071,7 @@ function controlKpis(f, t){
   const nbCmd=live.length;
   const panier=nbCmd?ca/nbCmd:0;
   const achats=S.purchases.filter(p=>inR(p.date)).reduce((a,p)=>a+p.amount,0);
-  let encaisse=0; S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(inR(p.date)) encaisse+=p.amount; }));
+  let encaisse=0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(inR(p.date)) encaisse+=p.amount; }));
   return { live, ca, cost, marge, charges, resultat, nbCmd, panier, achats, encaisse };
 }
 /** période précédente de même durée (jours inclus), uniquement si la période est complète (du … au …) */
@@ -9312,7 +9503,7 @@ function monitorStats(f, t){
     if(o.status==="cancelled") return;
     if(o.createdBy && inR(o.date)){ const s=ensure(o.createdBy); s.created++; s.createdAmount+=orderTotal(o); }
     if(o.delivered && o.deliveredBy && inR(o.deliveredDate||o.date)){ const s=ensure(o.deliveredBy); s.delivered++; s.deliveredAmount+=orderTotal(o); }
-    (o.payments||[]).forEach(p=>{ if(p.by && inR(p.date)){ const s=ensure(p.by); s.collected+=p.amount; } });
+    payEvents(o).forEach(p=>{ if(p.by && inR(p.date)){ const s=ensure(p.by); s.collected+=p.amount; } });
   });
   return stats;
 }
@@ -9341,7 +9532,7 @@ function vMonitoring(){
     const cn = clientName(o.clientId);
     if(o.createdBy && inR(o.date)) ev.push({ date:o.date, k:1, kind:"cree", ico:"file", who:o.createdBy, title:`Commande <b>${esc(o.num)}</b> créée · ${esc(cn)}`, amount:orderTotal(o) });
     if(o.delivered && o.deliveredBy && inR(o.deliveredDate||o.date)) ev.push({ date:o.deliveredDate||o.date, k:2, kind:"livre", ico:"achats", who:o.deliveredBy, title:`Commande <b>${esc(o.num)}</b> livrée · ${esc(cn)}`, amount:null });
-    (o.payments||[]).forEach(p=>{ if(inR(p.date)) ev.push({ date:String(p.ts||p.date), k:3, kind:p.reversalOf!=null?"contre":"enc", ico:p.reversalOf!=null?"warn":"encaisse", who:p.by||"", title:p.reversalOf!=null?`Contrepassation sur <b>${esc(o.num)}</b>${p.motif?" · "+esc(p.motif):""}`:`Encaissement <b>${esc(o.num)}</b> · ${esc(p.method||"")}`, amount:+p.amount||0 }); });
+    payEvents(o).forEach(p=>{ if(inR(p.date)) ev.push({ date:String(p.ts||p.date), k:3, kind:p.reversalOf!=null?"contre":"enc", ico:p.reversalOf!=null?"warn":"encaisse", who:p.by||"", title:p.reversalOf!=null?`Contrepassation sur <b>${esc(o.num)}</b>${p.motif?" · "+esc(p.motif):""}`:`Encaissement <b>${esc(o.num)}</b> · ${esc(p.method||"")}`, amount:+p.amount||0 }); });
   });
   ev.sort((a,b)=>String(b.date).localeCompare(String(a.date)) || b.k-a.k);
   const leader = names.map((n,i)=>{
@@ -9903,7 +10094,7 @@ function vMobileHomeG(){
   // mini-stats rapides
   const orders=(S.orders||[]).filter(o=>o.status!=="cancelled");
   const ca=orders.reduce((a,o)=>a+(o.lines||[]).reduce((x,l)=>x+(l.qty||0)*(l.price||0),0),0);
-  const impaye=orders.reduce((a,o)=>{ const t=(o.lines||[]).reduce((x,l)=>x+(l.qty||0)*(l.price||0),0); const p=(o.payments||[]).reduce((x,y)=>x+(y.amount||0),0); return a+Math.max(0,t-p); },0);
+  const impaye=orders.reduce((a,o)=>{ const t=(o.lines||[]).reduce((x,l)=>x+(l.qty||0)*(l.price||0),0); const p=payEvents(o).reduce((x,y)=>x+(y.amount||0),0); return a+Math.max(0,t-p); },0);
   const stockBas=(S.products||[]).filter(p=>(p.stock||0)<=(p.alert||0)).length;
   const fmt=n=>Math.round(n).toLocaleString("fr-FR").replace(/[\s\u202f\u00a0]/g,"\u00a0");
   const tiles=mgAllowed().filter(k=>k!=="dash");
@@ -10280,6 +10471,26 @@ function bindApp(){
       }
       if(editOrder){
         const o = S.orders.find(o=>o.id===editOrder.id);
+        // Lot 2 (A10) : commande déjà payée → client verrouillé, motif obligatoire, trace avant/après ;
+        // si le nouveau montant passe sous le déjà-versé, le surplus reste en avoir client (jamais perdu).
+        const np = orderNetPaid(o);
+        if(np>0 && draft.clientId!==o.clientId) return toast("Commande déjà payée : le client ne peut plus être changé. Annulez-la (avoir ou remboursement) puis recréez-la.");
+        if(np>0 && !draft._motif){
+          const newTot = draft.lines.reduce((a,l)=>a+lineAmt(l),0) - orderReturned(o);
+          return askMotif({ title:"Modifier une commande déjà payée", okLabel:"Enregistrer la modification",
+            message:`${esc(o.num)} a déjà reçu <b>${fmt(np)}</b>. Montant actuel ${fmt(orderTotal(o))} → nouveau montant <b>${fmt(newTot)}</b>.`+(newTot<np?`<br><b style="color:var(--terra)">${fmt(np-newTot)}</b> resteront en avoir client (trop-perçu à rembourser ou à affecter).`:"") },
+            m=>{ draft._motif=m; const b=el("o-save"); if(b && typeof b.onclick==="function") b.onclick(); });   // appel direct : la garde anti double-clic (1,2 s) ne doit pas l'avaler
+        }
+        // Livrée : le nouveau besoin doit tenir dans le stock + ce que l'ancienne version avait sorti
+        if(o.delivered){
+          const need={}, back={};
+          draft.lines.forEach(l=>{ need[l.productId]=(need[l.productId]||0)+(+l.qty||0); });
+          o.lines.forEach(l=>{ back[l.productId]=(back[l.productId]||0)+(+l.qty||0); });
+          for(const pid in need){ const p=S.products.find(p=>p.id===+pid); if(!p) continue;
+            const avail=(+p.stock||0)+(back[pid]||0);
+            if(need[pid]>avail) return toast(p.name+" : "+avail+" disponible(s) pour "+need[pid]+" demandé(s). Réapprovisionnez d'abord."); }
+        }
+        const before = { total:orderTotal(o), lines:o.lines.map(l=>l.qty+"× "+lineName(l)).join(", ") };
         // Si déjà livrée : réajuster le stock (remettre l'ancien, retirer le nouveau)
         if(o.delivered){
           o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockMove(p, +l.qty, "correction", o.num, "annulation des anciennes lignes"); });
@@ -10288,7 +10499,11 @@ function bindApp(){
         o.clientId=draft.clientId; o.date=draft.date; o.payMode=draft.payMode; o.lines=draft.lines; o.dueDate=dueDate;
         o.tvaApplicable = draft.tvaApplicable!==false;
         refreshStatus(o);
-        log("Commande modifiée : "+o.num);
+        if(draft._motif || np>0){
+          if(!Array.isArray(o.edits)) o.edits=[];
+          o.edits.push({ at:now(), by:me().name, motif:draft._motif||"", before, after:{ total:orderTotal(o), lines:o.lines.map(l=>l.qty+"× "+lineName(l)).join(", ") } });
+          log("Commande PAYÉE modifiée : "+o.num+" — "+fmt(before.total)+" → "+fmt(orderTotal(o))+" — motif : "+(draft._motif||"")+(orderCredit(o)>0?" — avoir client "+fmt(orderCredit(o)):""));
+        } else log("Commande modifiée : "+o.num);
         editOrder=null; draft=null; orderFormOpen=false; await save(); render(); toast("Commande "+o.num+" modifiée ✓");
       } else {
         const num = "CMD-" + String(S.orderSeq++).padStart(4,"0");

@@ -51,6 +51,15 @@
   const mapOf = list => { const m = new Map(); (Array.isArray(list) ? list : []).forEach(it => m.set(keyOf(it), it)); return m; };
   const n = v => +v || 0;
   const motifOk = m => String(m || "").trim().length >= 5;
+  /* Montant réellement encaissé d'une commande (lot 2) : un versement « en attente » ne compte qu'une fois confirmé ;
+     un versement déclaré en échec ne compte jamais ; contrepassations et remboursements déduits. Même règle que Gestion. */
+  const payResolved = (o, id, key) => (o.payments || []).some(x => x && x[key] != null && String(x[key]) === String(id));
+  const payCounts = (o, x) => {
+    if (!x || x.confirmOf != null || x.failOf != null) return 0;
+    if (x.status === "pending" && !payResolved(o, x.id, "confirmOf")) return 0;
+    return n(x.amount);
+  };
+  const netPaid = o => (o.payments || []).reduce((a, x) => a + payCounts(o, x), 0) - (o.returns || []).reduce((a, r) => a + n(r.refund), 0);
 
   /** actor : { admin, administrateur, permissions?:[…], perms?:{ancien}, userId, name }
       avant / apres : { core:{…} | null, sections:{ nom:[…] } } (sections touchées seulement)
@@ -101,6 +110,23 @@
         // annulation / réouverture
         if (o.status === "cancelled" && p.status !== "cancelled") { if (!P("CANCEL_ORDER")) deny("cancel", "Annulation de " + num + " sans la permission " + lib("CANCEL_ORDER")); ev("commande_annulee", { commande: num, motif: o.cancelReason || "" }); }
         if (p.status === "cancelled" && o.status !== "cancelled" && !isAdm) deny("reopen", "Réouverture de la commande annulée " + num + " : administrateur");
+        // argent d'une commande payée annulée : avoir ou remboursement, définitif, montant exact (lot 2)
+        if (p.cancelSettle && !same(p.cancelSettle, o.cancelSettle)) deny("settle_change", "Règlement de l'annulation de " + num + " modifié ou retiré : interdit");
+        else if (!p.cancelSettle && o.cancelSettle) {
+          const cs = o.cancelSettle;
+          if (o.status !== "cancelled") deny("settle_state", "Règlement d'annulation sur la commande non annulée " + num);
+          if (cs.mode !== "credit" && cs.mode !== "refund") deny("settle_mode", "Règlement d'annulation de " + num + " : avoir ou remboursement attendu");
+          if (!P("CANCEL_ORDER")) deny("settle", "Règlement de l'annulation de " + num + " sans la permission " + lib("CANCEL_ORDER"));
+          if (cs.mode === "refund" && !P("AUTHORIZE_REFUND")) deny("refund", "Remboursement de " + n(cs.amount) + " F (annulation " + num + ") sans la permission " + lib("AUTHORIZE_REFUND"));
+          if (n(cs.amount) !== netPaid(o) || !(n(cs.amount) > 0)) deny("settle_amount", "Règlement de l'annulation de " + num + " : " + n(cs.amount) + " F déclarés pour " + netPaid(o) + " F réellement encaissés");
+          ev(cs.mode === "refund" ? "remboursement_annulation" : "avoir_annulation", { commande: num, montant: n(cs.amount), moyen: cs.method || "", motif: String(cs.motif || "").slice(0, 200) });
+        }
+        // commande déjà payée : client verrouillé ; toute modification porte un motif tracé avant/après (lot 2)
+        if (netPaid(p) > 0 && ORDER_EDIT.some(f => !same(p[f], o[f]))) {
+          if (!same(p.clientId, o.clientId)) deny("paid_client", "Commande payée " + num + " : le client ne peut plus être changé");
+          const eOld = (p.edits || []).length, eNew = o.edits || [];
+          if (!(eNew.length > eOld && motifOk((eNew[eNew.length - 1] || {}).motif))) deny("paid_edit_motif", "Commande payée " + num + " modifiée sans motif tracé");
+        }
         // livraison
         if (!p.delivered && o.delivered) { if (!(P("VALIDATE_DELIVERY") || (o.channel === "comptoir" && P("ENCASH")))) deny("deliver", "Livraison de " + num + " sans la permission " + lib("VALIDATE_DELIVERY")); ev("commande_livree", { commande: num }); }
         if (p.delivered && !o.delivered && !(isAdm || (o.status === "cancelled" && P("CANCEL_ORDER")))) deny("undeliver", "Livraison de " + num + " annulée hors annulation de commande");
@@ -124,13 +150,27 @@
     function checkPayments(o, pOld, num, cancelled) {
       const all = mapOf(o.payments);
       const dejaContre = new Set(); for (const [, x] of pOld) if (x && x.reversalOf != null) dejaContre.add(String(x.reversalOf));
+      const dejaTranche = new Set(); for (const [, x] of pOld) { if (x && x.confirmOf != null) dejaTranche.add(String(x.confirmOf)); if (x && x.failOf != null) dejaTranche.add(String(x.failOf)); }
       (o.payments || []).forEach(pay => {
         if (pOld.has(keyOf(pay))) return;
         const a = +pay.amount;
+        if (pay && (pay.confirmOf != null || pay.failOf != null)) {   // versement en attente : confirmé ou déclaré en échec
+          const tid = String(pay.confirmOf != null ? pay.confirmOf : pay.failOf), orig = all.get("id:" + tid);
+          if (!P("ENCASH")) deny("pay_resolve", "Confirmation d'un versement sur " + num + " sans la permission " + lib("ENCASH"));
+          if (cancelled) deny("pay_cancelled", "Confirmation de versement sur la commande annulée " + num);
+          if (!orig || orig.status !== "pending") deny("pay_resolve_target", "Versement en attente introuvable sur " + num);
+          if (dejaTranche.has(tid)) deny("pay_resolve_twice", "Versement déjà confirmé ou déclaré en échec sur " + num);
+          dejaTranche.add(tid);
+          if (a !== 0) deny("pay_resolve_amount", "Confirmation de versement sur " + num + " : montant nul attendu (le versement d'origine porte le montant)");
+          if (pay.failOf != null && !motifOk(pay.motif)) deny("pay_fail_motif", "Échec de versement sur " + num + " : motif obligatoire");
+          ev(pay.confirmOf != null ? "versement_confirme" : "versement_echoue", { commande: num, origine: tid, montant: orig ? n(orig.amount) : 0, motif: String(pay.motif || "").slice(0, 200), id: pay.id });
+          return;
+        }
         if (pay && pay.reversalOf != null) {                      // contrepassation
           const orig = all.get("id:" + String(pay.reversalOf));
           if (!P("REVERSE_PAYMENT")) deny("reverse", "Contrepassation sur " + num + " sans la permission " + lib("REVERSE_PAYMENT"));
           if (!orig || orig.reversalOf != null || !(n(orig.amount) > 0)) deny("reverse_target", "Contrepassation sur " + num + " : versement d'origine introuvable");
+          else if (orig.status === "pending" && !payResolved(o, orig.id, "confirmOf")) deny("reverse_pending", "Contrepassation sur " + num + " : un versement non confirmé ne se contrepasse pas (le déclarer en échec)");
           else if (a !== -n(orig.amount)) deny("reverse_amount", "Contrepassation sur " + num + " : le montant doit être exactement l'inverse du versement d'origine");
           if (dejaContre.has(String(pay.reversalOf))) deny("reverse_twice", "Versement déjà contrepassé sur " + num);
           dejaContre.add(String(pay.reversalOf));
@@ -141,7 +181,8 @@
         if (!P("ENCASH")) deny("pay_add", "Versement de " + n(pay.amount) + " F sur " + num + " sans la permission " + lib("ENCASH"));
         if (cancelled) deny("pay_cancelled", "Versement ajouté sur la commande annulée " + num);
         if (!(a > 0) || !Number.isInteger(a)) deny("pay_amount", "Versement invalide (" + pay.amount + ") sur " + num);
-        ev("versement_ajoute", { commande: num, montant: n(pay.amount), moyen: pay.method || "", id: pay.id });
+        if (pay.status != null && pay.status !== "pending") deny("pay_status", "Versement sur " + num + " : statut inconnu « " + pay.status + " »");
+        ev("versement_ajoute", { commande: num, montant: n(pay.amount), moyen: pay.method || "", id: pay.id, statut: pay.status || "confirme" });
       });
     }
 

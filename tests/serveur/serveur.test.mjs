@@ -170,3 +170,42 @@ test("cloisonnement : l'administrateur d'acme ne peut pas écrire chez beta", ()
 test("cloisonnement : le propriétaire de la plateforme n'a aucun droit dans une entreprise cliente", () => refuse(save(ctx("owner", OWNER), st => order(st).payments.push(pay(302, 500)), { tenant: "acme" }), /n'appartient pas/));
 test("cloisonnement : un membre d'entreprise n'écrit pas dans la base DISTRIVIA, même avec une fiche staff", () => refuse(save(ctx("membreA"), st => order(st).payments.push(pay(302, 500))), /inactif ou inconnu/));
 test("cloisonnement : le personnel DISTRIVIA n'écrit pas chez acme", () => refuse(save(ctx("caissier"), st => order(st).payments.push(pay(302, 500)), { tenant: "acme" }), /n'appartient pas/));
+
+/* ---------- lot 2 (21/12) : argent juste, appliqué par le serveur ---------- */
+const pend = (id, amount) => ({ id, amount, method: "Wave", date: "2026-12-21", status: "pending" });
+test("versement en attente : le caissier le confirme une fois (écriture séparée, montant 0)", async () => {
+  await save(ctx("caissier"), st => order(st).payments.push(pend(310, 2000)));
+  await save(ctx("caissier"), st => order(st).payments.push({ id: 311, amount: 0, method: "Wave", date: "2026-12-21", confirmOf: 310 }));
+  await refuse(save(ctx("caissier"), st => order(st).payments.push({ id: 312, amount: 0, method: "Wave", date: "2026-12-21", failOf: 310, motif: "Jamais reçu en fait" })), /déjà confirmé/);
+  await refuse(save(ctx("caissier"), st => { order(st).payments.find(p => p.id === 310).status = undefined; }), /modifié/);
+});
+test("versement en attente : échec sans motif, confirmation avec montant, cible inconnue ou sans droit → refusés", async () => {
+  await save(ctx("caissier"), st => order(st).payments.push(pend(310, 2000)));
+  await refuse(save(ctx("caissier"), st => order(st).payments.push({ id: 312, amount: 0, failOf: 310, motif: "" })), /motif/);
+  await refuse(save(ctx("caissier"), st => order(st).payments.push({ id: 312, amount: 2000, confirmOf: 310 })), /montant nul/);
+  await refuse(save(ctx("caissier"), st => order(st).payments.push({ id: 312, amount: 0, confirmOf: 301 })), /introuvable/);
+  await refuse(save(ctx("vendeur"), st => order(st).payments.push({ id: 312, amount: 0, confirmOf: 310 })), /Encaisser/);
+  await refuse(save(ctx("caissier"), st => order(st).payments.push({ ...pend(313, 500), status: "ok" })), /statut inconnu/);
+});
+test("versement en attente : on ne contrepasse pas un versement non confirmé", async () => {
+  await save(ctx("caissier"), st => order(st).payments.push(pend(310, 2000)));
+  await refuse(save(ctx("admin1"), st => order(st).payments.push({ id: 314, amount: -2000, method: "Wave", reversalOf: 310, motif: "Erreur de saisie" })), /non confirmé/);
+});
+test("annulation d'une commande payée : avoir exact accepté, puis définitif", async () => {
+  await save(ctx("admin1"), st => { const o = order(st); o.status = "cancelled"; o.cancelSettle = { mode: "credit", amount: 1000, motif: "Client a renoncé" }; });
+  await refuse(save(ctx("admin1"), st => { order(st).cancelSettle.amount = 5000; }), /modifié ou retiré/);
+  await refuse(save(ctx("admin1"), st => { delete order(st).cancelSettle; }), /modifié ou retiré/);
+});
+test("annulation d'une commande payée : montant faux, mode inconnu, remboursement sans droit → refusés", async () => {
+  DB.set("staff/chef", { role: "staff", active: true, userId: 6, perms: { orders_cancel: true } });
+  await refuse(save(ctx("admin1"), st => { const o = order(st); o.status = "cancelled"; o.cancelSettle = { mode: "credit", amount: 4000 }; }), /réellement encaissés/);
+  await refuse(save(ctx("admin1"), st => { const o = order(st); o.status = "cancelled"; o.cancelSettle = { mode: "cash", amount: 1000 }; }), /avoir ou remboursement/);
+  await refuse(save(ctx("chef"), st => { const o = order(st); o.status = "cancelled"; o.cancelSettle = { mode: "refund", amount: 1000, method: "Wave" }; }), /Autoriser un remboursement/);
+  await save(ctx("chef"), st => { const o = order(st); o.status = "cancelled"; o.cancelSettle = { mode: "credit", amount: 1000 }; });
+});
+test("commande déjà payée : client verrouillé ; modification seulement avec motif tracé", async () => {
+  DB.set("staff/editeur", { role: "staff", active: true, userId: 7, perms: { orders_edit: true, orders_create: true } });
+  await refuse(save(ctx("admin1"), st => { order(st).clientId = 999; order(st).edits = [{ motif: "Mauvais client choisi" }]; }), /client ne peut plus/);
+  await refuse(save(ctx("admin1"), st => { order(st).lines[0].qty = 3; }), /sans motif/);
+  await save(ctx("admin1"), st => { order(st).lines[0].qty = 3; order(st).edits = [{ motif: "Client a réduit sa commande", before: { total: 4000 }, after: { total: 3000 } }]; });
+});
