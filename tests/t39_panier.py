@@ -80,10 +80,12 @@ async def run_checks(p, g, ctx, log):
     async def txt(): return N(await p.inner_text(".ck"))
     # --- panier vide
     await P("()=>{ cart=[]; cartSave(); setTab('new'); }"); await p.wait_for_timeout(700)
+    chk("Panier vide : bouton « Panier » de l'en-tête masqué", await P("()=>{ const b=document.getElementById('ck-hdr-btn'); return !b || getComputedStyle(b).display==='none'; }"))
     chk("Panier vide : état dédié et accès aux produits", "Votre panier est vide" in await txt() and await p.locator("#ck-shop .ck-pill").count() >= 5)
     chk("Produit en rupture non ajoutable depuis la liste", await p.locator(".ck-pill.out[disabled]").count() == 1)
     # ajout par clic
     await p.click(".ck-pill[data-add^='Serviettes']"); await p.wait_for_timeout(400)
+    chk("Après ajout : bouton « Panier (1) » visible dans l'en-tête", await P("()=>{ const b=document.getElementById('ck-hdr-btn'); return !!b && getComputedStyle(b).display!=='none' && b.textContent.includes('(1)'); }"))
     chk("Ajout par clic : une ligne, sans doublon au second clic", await P("()=>cart.length")==1)
     await p.click(".ck-pill[data-add^='Serviettes']"); await p.wait_for_timeout(300)
     chk("Second clic : quantité 2 sur la même ligne", await P("()=>cart.length===1 && cart[0].qty===2"))
