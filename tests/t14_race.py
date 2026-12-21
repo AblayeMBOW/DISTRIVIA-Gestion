@@ -10,7 +10,10 @@ async def main():
         g = await ctx.new_page(); log.attach(g,"g1"); await g.goto(url("gestion")); await owner_login(g)
         await g.fill("#su-name","Admin"); await g.fill("#su-login","admin"); await g.fill("#su-pass","test1234"); await g.fill("#su-pass2","test1234"); await g.click("#su-go"); await g.wait_for_timeout(1200)
         await g.evaluate("async()=>{ S.products.push({id:nid(),name:'P',price:1000,cost:500,stock:0,__seed:10,alert:1}); S.clients.push({id:nid(),matricule:nextMatricule(),name:'C',tier:'detail',remise:0,customPrices:{}}); __seedStock(); await save(); }")
-        g2 = await ctx.new_page(); log.attach(g2,"g2"); await g2.goto(url("gestion")); await g2.wait_for_timeout(2500)
+        # second poste ouvert par le premier : même processus, donc le stockage partagé du faux Firebase est lu et écrit
+        # de façon atomique entre les deux postes, comme les transactions du vrai serveur (sinon : écrasements propres au simulateur)
+        async with ctx.expect_page() as pinfo: await g.evaluate("u=>{ window.open(u, '_blank'); }", url("gestion"))
+        g2 = await pinfo.value; log.attach(g2,"g2"); await g2.wait_for_load_state(); await g2.wait_for_timeout(2500)
         for i in range(N):
             gap = random.choice([0, 50, 150, 300, 700])
             await g.evaluate(NEW, f"A{i}"); await g2.evaluate(NEW, f"B{i}")

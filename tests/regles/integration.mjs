@@ -119,7 +119,7 @@ try {
   }
   await A.waitForTimeout(8000);   // laisse jouer les nouvelles tentatives automatiques éventuelles
   const ids = await A.evaluate(async () => { const s = await firebase.firestore().collection("erp_shards").get({ source: "server" }); const o = []; s.docs.forEach(d => { if (d.id.startsWith("orders.")) JSON.parse(d.data().items).forEach(x => o.push(x.id)); }); return o.sort(); });
-  if (MANCHES <= 10) rounds.forEach(r => console.log("     manche " + r.manche + " : poste A " + (r.A ? "enregistré" : "REFUSÉ") + ", poste B " + (r.C ? "enregistré" : "REFUSÉ") + (r.erreurs.length ? " — " + r.erreurs.join(" | ") : "")));
+  rounds.filter(r => MANCHES <= 10 || !(r.A && r.C)).forEach(r => console.log("     manche " + r.manche + " : poste A " + (r.A ? "enregistré" : "REFUSÉ") + ", poste B " + (r.C ? "enregistré" : "REFUSÉ") + (r.erreurs.length ? " — " + r.erreurs.join(" | ") : "")));
   const all = rounds.flatMap(r => r.ids);
   chk("Enregistrements simultanés : toutes les commandes des deux postes sont sur le serveur après les tentatives automatiques", all.every(i => ids.includes(i)) && ids.includes(5001) && ids.includes(5002), "manquantes : " + JSON.stringify(all.filter(i => !ids.includes(i))));
   chk("Enregistrements simultanés : aucun refus au premier essai (" + MANCHES + " manches)", rounds.every(r => r.A && r.C), rounds.filter(r => !(r.A && r.C)).length + " manche(s) avec un refus");

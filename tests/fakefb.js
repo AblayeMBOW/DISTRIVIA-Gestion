@@ -21,7 +21,7 @@
     };
   }
   function query(coll,filters,lim){
-    const run=()=>{ const all=load()[coll]||{}; let rows=Object.entries(all).filter(([id,d])=>filters.every(([f,op,v])=> op==="=="? d[f]===v : true)); if(lim) rows=rows.slice(0,lim);
+    const run=()=>{ const all=load()[coll]||{}; let rows=Object.entries(all).filter(([id,d])=>filters.every(([f,op,v])=> op==="=="? d[f]===v : op==="array-contains"? (Array.isArray(d[f]) && d[f].includes(v)) : op==="in"? (Array.isArray(v) && v.includes(d[f])) : true)); if(lim) rows=rows.slice(0,lim);
       const docs=rows.map(([id,d])=>docSnap(coll,id,d)); return { docs, empty:!docs.length, size:docs.length, forEach:fn=>docs.forEach(fn), metadata:{hasPendingWrites:false}, docChanges:()=>docs.map(d=>({type:"added",doc:d})) }; };
     return {
       where(f,op,v){ return query(coll,filters.concat([[f,op,v]]),lim); },
@@ -51,14 +51,19 @@
           set:(r,d,o)=>{ writes.push(["set",r,d,o]); return t; }, update:(r,d)=>{ writes.push(["update",r,d]); return t; }, delete:r=>{ writes.push(["delete",r]); return t; } };
         const out=await fn(t);
         await new Promise(res=>setTimeout(res, Math.random()*30));
-        const db=load(); db.__ver=db.__ver||{};
-        if(Object.keys(reads).some(k=>(db.__ver[k]||0)!==reads[k])){ window.__txRetries=(window.__txRetries||0)+1; continue; }
-        writes.forEach(([op,r,d,o])=>{ const k=r._coll+"/"+r.id; db[r._coll]=db[r._coll]||{};
-          if(op==="set") db[r._coll][r.id]= o&&o.merge ? Object.assign({},db[r._coll][r.id]||{},clone(d)) : clone(d);
-          else if(op==="update") Object.assign(db[r._coll][r.id],clone(d));
-          else delete db[r._coll][r.id];
-          db.__ver[k]=(db.__ver[k]||0)+1; });
-        save(db); setTimeout(notify,0);
+        // Validation + écriture atomiques ENTRE les onglets, comme le serveur Firestore : sans ce verrou, deux pages
+        // pouvaient lire la même version du stockage partagé et écrire chacune « par-dessus » (artefact du simulateur).
+        const commitPhase=()=>{ const db=load(); db.__ver=db.__ver||{};
+          if(Object.keys(reads).some(k=>(db.__ver[k]||0)!==reads[k])) return false;
+          writes.forEach(([op,r,d,o])=>{ const k=r._coll+"/"+r.id; db[r._coll]=db[r._coll]||{};
+            if(op==="set") db[r._coll][r.id]= o&&o.merge ? Object.assign({},db[r._coll][r.id]||{},clone(d)) : clone(d);
+            else if(op==="update") Object.assign(db[r._coll][r.id],clone(d));
+            else delete db[r._coll][r.id];
+            db.__ver[k]=(db.__ver[k]||0)+1; });
+          save(db); return true; };
+        const done = (navigator.locks && navigator.locks.request) ? await navigator.locks.request("__fakefb_tx__", async ()=>commitPhase()) : commitPhase();
+        if(!done){ window.__txRetries=(window.__txRetries||0)+1; continue; }
+        setTimeout(notify,0);
         window.__txCount=(window.__txCount||0)+1; window.__txWrites=(window.__txWrites||[]); window.__txWrites.push(writes.length);
         return out;
       }
