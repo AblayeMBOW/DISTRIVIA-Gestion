@@ -175,7 +175,12 @@ service cloud.firestore {
     function msgParty(d)   { return d.from == myUserId() || d.get('to', null) == myUserId()
                                     || (d.get('to', null) is list && myUserId() in d.to); }
     match /ws_messages/{id} {
-      allow read: if isStaff() && (msgPublic(resource.data) || msgParty(resource.data));
+      // Lecture : quatre autorisations séparées, une par requête du Workspace. Firestore les évalue
+      // indépendamment : sur une requête, un champ non contraint ne fait échouer que son autorisation.
+      allow read: if isStaff() && resource.data.type == 'chan';
+      allow read: if isStaff() && resource.data.from == myUserId();
+      allow read: if isStaff() && resource.data.to == myUserId();
+      allow read: if isStaff() && myUserId() in resource.data.to;
       // un brouillon n'a pas encore de destinataires (champ draftTo) : il n'est lisible que par son auteur
       function draftHidden(d) { return d.get('draft', false) != true || d.get('to', null) == null || d.to.size() == 0; }
       allow create: if isStaff() && request.resource.data.from == myUserId()
