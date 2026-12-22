@@ -1,7 +1,7 @@
 """P1-5 : fiche produit et recherche du Portail. Publication depuis Gestion (sans donnée interne), 30 recherches
 types (fautes, accents, pluriels, références, synonymes), fiche (prix, stock, quantités, lien partageable, retour),
 panier commencé sans compte, tarif client, rendu 390 / 768 / 1024 / 1440 px. Faux Firebase : aucune donnée réelle.
-Captures : python3 t46_fiche_recherche.py shots"""
+Captures : python3 t48_fiche_recherche.py shots"""
 import asyncio, sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import *

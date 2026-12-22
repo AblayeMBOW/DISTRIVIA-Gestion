@@ -40,7 +40,7 @@ SUITE = [
     ("t37_kpi_controle", "Bloc KPI du Contrôle de gestion : calculs inchangés, formatage, hiérarchie, couleurs, 390/768/1024/1440 px"),
     ("t38_espaces", "Rapports, Monitoring, Contrôle, Marketing : compositions distinctes, aucun débordement, identifiants conservés, base intacte, 390/768/1024/1440 px"),
     ("t39_panier", "Panier client du Portail : quantités, calculs, stock, erreurs, envoi sans doublon, cloisonnement, 390/768/1024/1440 px"),
-    ("t46_fiche_recherche", "P1-5 : fiche produit et recherche du Portail — publication sans donnée interne, 30 recherches types, quantités, liens, panier sans compte, tarif client, 390/768/1024/1440 px"),
+    ("t48_fiche_recherche", "P1-5 : fiche produit et recherche du Portail — publication sans donnée interne, 30 recherches types, quantités, liens, panier sans compte, tarif client, 390/768/1024/1440 px"),
     ("t40_workspace_prive", "Workspace : messages privés par requêtes ciblées, brouillons invisibles, sondages, aucune auto-approbation"),
     ("t41_argent_stock", "Lot 2 : annulation payée (avoir/remboursement), encaissements simultanés, justificatif unique, commande payée modifiée, livraison sur deux postes, stock cumulé"),
     ("t42_livraison", "P1-1 : cycle de livraison (préparée, en livraison, partielle, échec, report, livrée), livreur, Portail, annulation et modification, deux postes"),
