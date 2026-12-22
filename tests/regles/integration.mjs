@@ -116,6 +116,7 @@ try {
     const [sa, sc] = await Promise.all([saveOk(A), (async () => { if (gap) await C.waitForTimeout(gap); return saveOk(C); })()]);
     const codes = consoleLog.slice(mark).filter(l => /save:|permission|denied|FirebaseError/i.test(l)).map(l => l.slice(0, 160));
     rounds.push({ manche: k + 1, A: sa.ok, C: sc.ok, erreurs: codes, ids: [ia, ic] });
+    if (process.env.DEBUG_MANCHES && !(sa.ok && sc.ok)) console.log("     DÉTAIL manche " + (k + 1) + " :\n" + consoleLog.slice(mark).map(l => "       " + l.slice(0, 600)).join("\n"));
   }
   await A.waitForTimeout(8000);   // laisse jouer les nouvelles tentatives automatiques éventuelles
   const ids = await A.evaluate(async () => { const s = await firebase.firestore().collection("erp_shards").get({ source: "server" }); const o = []; s.docs.forEach(d => { if (d.id.startsWith("orders.")) JSON.parse(d.data().items).forEach(x => o.push(x.id)); }); return o.sort(); });
