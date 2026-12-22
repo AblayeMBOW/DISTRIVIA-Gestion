@@ -44,6 +44,7 @@ SUITE = [
     ("t41_argent_stock", "Lot 2 : annulation payée (avoir/remboursement), encaissements simultanés, justificatif unique, commande payée modifiée, livraison sur deux postes, stock cumulé"),
     ("t42_livraison", "P1-1 : cycle de livraison (préparée, en livraison, partielle, échec, report, livrée), livreur, Portail, annulation et modification, deux postes"),
     ("t43_calcul_partage", "P1-2 : un seul calcul — jeu de contrôle identique au franc près dans Gestion (tableau de bord, rapports, clôture, objectifs, contrôle, clients) et Workspace"),
+    ("t44_workspace_gestion", "P1-3 : note de frais du Workspace remboursée à la Caisse (une fois), livraisons lues dans Gestion en direct, relances reliées aux clients"),
 ]
 # Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots
 # correctifs ne sont pas faits ; elle n'est donc pas dans la suite bloquante. Lancer : python3 tests/t30_audit_probe.py
