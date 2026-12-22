@@ -2737,6 +2737,7 @@ var StoreV2 = (function(){
     return out;
   }
   async function commit(blob, base, _mergeFn, force){
+    let blind=false;   // une seule nouvelle tentative « à l'aveugle » (enregistrement concurrent pas encore visible)
     for(let attempt=0; ; attempt++){
       const seen = { rev:null };
       try{ return await commitOnce(blob, base, _mergeFn, force, seen); }
@@ -2746,7 +2747,13 @@ var StoreV2 = (function(){
         if(e && e.serveur) throw e;                                             // refus motivé du serveur : jamais relancé tel quel
         if(!(e && e.code==="permission-denied") || attempt>=4 || seen.rev===null) throw e;
         let now = null; try{ const m = await META().get({ source:"server" }); now = m.exists ? (+m.data().rev||0) : null; }catch(x){ throw e; }
-        if(now===null || now<=seen.rev) throw e;           // l'en-tête n'a pas bougé : vrai refus de droits
+        if(now===null || now<=seen.rev){
+          // L'autre poste peut avoir été accepté sans être encore visible à la relecture (course de quelques ms,
+          // observée 1 fois sur 40 en concurrence). On réessaie UNE fois après une courte pause : un vrai refus
+          // de droits sera refusé à nouveau et remontera tel quel.
+          if(blind || now===null) throw e;
+          blind=true; await new Promise(r=>setTimeout(r, 250 + Math.floor(Math.random()*250))); continue;
+        }
         await new Promise(r=>setTimeout(r, 60 + Math.floor(Math.random()*140)*attempt));
       }
     }
