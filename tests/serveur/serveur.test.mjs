@@ -209,3 +209,33 @@ test("commande déjà payée : client verrouillé ; modification seulement avec 
   await refuse(save(ctx("admin1"), st => { order(st).lines[0].qty = 3; }), /sans motif/);
   await save(ctx("admin1"), st => { order(st).lines[0].qty = 3; order(st).edits = [{ motif: "Client a réduit sa commande", before: { total: 4000 }, after: { total: 3000 } }]; });
 });
+
+/* ---------- P1-1 (22/12) : livraisons partielles et étapes logistiques ---------- */
+const ship = (id, qty, by) => ({ id, date: "2026-12-22", by: by || "Livreur", driver: "Moussa", lines: [{ productId: 100, qty }] });
+const vente = (id, qty, sid) => ({ id, productId: 100, qty: -qty, type: "vente", ref: "CMD-0001", shipId: sid });
+test("livraison partielle : le livreur remet 1 puis 3 ; la commande devient livrée au dernier envoi", async () => {
+  await save(ctx("livreur"), st => { order(st).shipments = [ship(600, 1)]; st.stockMoves.push(vente(601, 1, 600)); st.products[0].stock = 9; });
+  await save(ctx("livreur"), st => { order(st).shipments.push(ship(602, 3)); st.stockMoves.push(vente(603, 3, 602)); st.products[0].stock = 6; order(st).delivered = true; });
+});
+test("livraison partielle : jamais plus que commandé, ni par l'envoi ni par le stock", async () => {
+  await refuse(save(ctx("livreur"), st => { order(st).shipments = [ship(600, 5)]; st.stockMoves.push(vente(601, 5, 600)); st.products[0].stock = 5; }), /5 livré\(s\) pour 4/);
+  await save(ctx("livreur"), st => { order(st).shipments = [ship(600, 2)]; st.stockMoves.push(vente(601, 2, 600)); st.products[0].stock = 8; });
+  await refuse(save(ctx("livreur"), st => { st.stockMoves.push(vente(604, 3, 600)); st.products[0].stock = 5; }), /envoi inconnu ou déjà enregistré/);
+  await refuse(save(ctx("livreur"), st => { order(st).note = "x"; st.stockMoves.push(vente(604, 1)); st.products[0].stock = 7; }), /sans envoi correspondant/);
+  await refuse(save(ctx("livreur"), st => { order(st).shipments.push(ship(605, 1)); st.stockMoves.push(vente(606, 2, 605)); st.products[0].stock = 6; }), /1 remis au client mais 2 sorti/);
+});
+test("livraison partielle : un envoi ne se modifie ni ne s'efface ; il faut le droit de livrer", async () => {
+  await save(ctx("livreur"), st => { order(st).shipments = [ship(600, 2)]; st.stockMoves.push(vente(601, 2, 600)); st.products[0].stock = 8; });
+  await refuse(save(ctx("livreur"), st => { order(st).shipments[0].lines[0].qty = 1; }), /Envoi de CMD-0001 modifié/);
+  await refuse(save(ctx("admin1"), st => { order(st).shipments = []; }), /Envoi de CMD-0001 modifié ou supprimé/);
+  await refuse(save(ctx("caissier"), st => { order(st).shipments.push(ship(605, 1)); }), /Valider une livraison/);
+  await refuse(save(ctx("livreur"), st => { order(st).shipments.push(ship(605, 1)); }), /sans sortie de stock/);
+});
+test("étapes logistiques : échec et report exigent un motif ; l'historique ne se réécrit pas", async () => {
+  const h = (state, motif) => ({ ts: "2026-12-22T10:00", by: "Livreur", state, motif, driver: "Moussa" });
+  await save(ctx("livreur"), st => { order(st).dlv = { state: "expediee", driver: "Moussa", history: [h("expediee")] }; });
+  await refuse(save(ctx("livreur"), st => { const d = order(st).dlv; d.history.push(h("echouee", "")); d.state = "echouee"; }), /motif obligatoire/);
+  await save(ctx("livreur"), st => { const d = order(st).dlv; d.history.push(h("echouee", "Client absent, boutique fermée")); d.state = "echouee"; });
+  await refuse(save(ctx("livreur"), st => { order(st).dlv.history.shift(); }), /réécrit/);
+  await refuse(save(ctx("vendeur"), st => { order(st).dlv.state = "preparee"; order(st).dlv.history.push(h("preparee")); }), /Suivi de livraison/);
+});
