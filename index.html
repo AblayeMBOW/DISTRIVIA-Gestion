@@ -2069,8 +2069,9 @@ function distriviaAlerts(st, todayStr){
   const orders = (st.orders||[]).filter(o=>o && o.status!=="cancelled");
   const products = st.products||[], clients = st.clients||[];
   const P = new Map(products.map(p=>[p.id,p])), C = new Map(clients.map(c=>[c.id,c]));
-  const total = o => (o.lines||[]).reduce((a,l)=>a+(+l.qty||0)*(+l.price||0),0);
-  const paid = o => payEvents(o).reduce((a,p)=>a+(+p.amount||0),0);
+  // P1-2 : montants du module partagé (net des retours ; encaissé net des remboursements)
+  const total = o => DistriviaCalcul.orderTotal(o);
+  const paid = o => DistriviaCalcul.orderNetPaid(o);
   const cname = id => (C.get(id)||{}).name || "Client";
   const out = [];
   const add = (lvl, cat, title, detail, go) => out.push({ lvl, cat, title, detail, go });
@@ -2091,7 +2092,7 @@ function distriviaAlerts(st, todayStr){
   });
   // --- Argent : commandes annulées payées sans avoir ni remboursement (lot 2) ---
   (st.orders||[]).filter(o=>o && o.status==="cancelled" && !o.cancelSettle).forEach(o=>{
-    const np=paid(o)-(o.returns||[]).reduce((a,r)=>a+(+r.refund||0),0);
+    const np=paid(o);   // déjà net des remboursements
     if(np>0) add("crit","Encaissement","Annulée mais payée : "+o.num, fmtF(np)+" encaissés pour "+cname(o.clientId)+", ni avoir ni remboursement. À régulariser.", {type:"order", id:o.id});
   });
   // --- Versements en attente de confirmation depuis plus de 2 jours (lot 2) ---
@@ -2130,7 +2131,7 @@ function distriviaAlerts(st, todayStr){
   // --- Objectif du mois ---
   const mk=T.slice(0,7), obj=(st.objectives||{})[mk];
   if(obj && +obj.ca>0){
-    const ca=orders.filter(o=>o.delivered && String(o.deliveredDate||o.date).slice(0,7)===mk).reduce((a,o)=>a+total(o),0);
+    const ca=DistriviaCalcul.revenue(st.orders||[], mk+"-01", mk+"-31").ca;   // même chiffre que l'écran Objectifs
     const d=+T.slice(8,10), dim=new Date(+T.slice(0,4), +T.slice(5,7), 0).getDate(), pace=obj.ca*d/dim;
     if(d>=5 && ca < 0.85*pace) add("warn","Objectifs","Objectif de CA en retard", "Réalisé "+fmtF(ca)+" au "+d+"/"+dim+" pour un rythme attendu de "+fmtF(pace)+" (objectif "+fmtF(obj.ca)+").", {tab:"monitoring"});
   }
@@ -3566,41 +3567,170 @@ function phoneExists(dial, local, exceptId){
 /* ================== CALCULS ================== */
 /* ===== Calculs monétaires centralisés (FCFA : montants entiers, arrondis à la ligne) =====
    Brut = lignes commandées · Net = brut − avoirs (retours) · Reste dû = net − (versé − remboursé) */
-const lineAmt       = l => Math.round((+l.qty||0)*(+l.price||0));
-const lineReturned  = (o,i) => (o.returns||[]).reduce((a,r)=>a+(r.lines||[]).filter(x=>x.i===i).reduce((s,x)=>s+(+x.qty||0),0),0);
+/*<<DISTRIVIA-CALCUL>> ne pas modifier ici : source partage/distrivia-calcul.js */
+/* ===== DISTRIVIA — module de calcul partagé (P1-2) =====
+   SOURCE UNIQUE. Copié tel quel dans Gestion et Workspace par tools/sync-calcul.mjs (entre les balises
+   DISTRIVIA-CALCUL) ; le test t43 vérifie que les copies sont identiques et donnent les mêmes chiffres.
+   Fonctions pures : aucune variable globale, aucun accès réseau. Montants FCFA entiers, arrondis à la ligne.
+
+   Définitions validées par la Direction le 22/12/2026 :
+   - Chiffre d'affaires = marchandise LIVRÉE, nette des retours, hors commandes annulées.
+     Une commande livrée en partie compte au fil des envois, à la date de chaque envoi ;
+     un retour (avoir) se déduit à sa date. Une commande livrée avant le 22/12 (sans envois enregistrés)
+     compte en entier à la date de la commande, comme avant.
+   - Commandes prises = montant net des commandes non annulées, à la date de la commande (livrées ou non).
+   - Encaissé = versements réellement reçus (en attente : à la confirmation ; échec : jamais), contrepassations
+     et remboursements déduits, à leur date ; commandes annulées comprises (l'argent a bougé).
+   - Reste dû = net − (encaissé − remboursé), commandes non annulées.
+   - Créance = reste dû sur la marchandise LIVRÉE : commande livrée → reste dû ; livrée en partie →
+     max(0, livré net − encaissé net) ; pas encore livrée → aucune créance (un acompte n'est pas une dette du client). */
+var DistriviaCalcul = (function(){
+  "use strict";
+  const VERSION = "2026-12-22-1";
+  const num = v => (+v || 0);
+  const lineAmt       = l => Math.round(num(l.qty) * num(l.price));
+  const orderGross    = o => ((o && o.lines) || []).reduce((a, l) => a + lineAmt(l), 0);
+  const orderReturned = o => ((o && o.returns) || []).reduce((a, r) => a + num(r.amount), 0);
+  const orderRefunded = o => ((o && o.returns) || []).reduce((a, r) => a + num(r.refund), 0);
+  const orderTotal    = o => orderGross(o) - orderReturned(o);
+  const lineReturned  = (o, i) => ((o && o.returns) || []).reduce((a, r) => a + (r.lines || []).filter(x => x.i === i).reduce((s, x) => s + num(x.qty), 0), 0);
+
+  function payResolution(o, p){
+    const L = (o && o.payments) || [];
+    const c = L.find(x => x && x.confirmOf != null && String(x.confirmOf) === String(p.id)); if (c) return { state: "confirmed", ev: c };
+    const f = L.find(x => x && x.failOf != null && String(x.failOf) === String(p.id)); if (f) return { state: "failed", ev: f };
+    return { state: p.status === "pending" ? "pending" : "ok", ev: null };
+  }
+  function payEvents(o){
+    const out = [];
+    ((o && o.payments) || []).forEach(p => {
+      if (!p || p.confirmOf != null || p.failOf != null) return;
+      if (p.status !== "pending") { out.push(p); return; }
+      const r = payResolution(o, p); if (r.state !== "confirmed") return;
+      out.push(Object.assign({}, p, { date: r.ev.date || p.date, ts: r.ev.ts || p.ts, confirmedBy: r.ev.by, by: p.by }));
+    });
+    return out;
+  }
+  const orderPaid    = o => payEvents(o).reduce((a, p) => a + num(p.amount), 0);
+  const orderNetPaid = o => orderPaid(o) - orderRefunded(o);
+  const orderDue     = o => Math.max(0, orderTotal(o) - orderNetPaid(o));       // les écrans écartent les annulées
+  const orderCredit  = o => Math.max(0, orderNetPaid(o) - orderTotal(o));       // trop-perçu laissé en avoir
+
+  /* Quantités retournées par produit (les lignes de retour désignent la ligne de commande par son rang i) */
+  function returnedByProduct(o){
+    const q = {};
+    ((o && o.returns) || []).forEach(r => (r.lines || []).forEach(x => {
+      const l = (o.lines || [])[x.i]; const pid = l ? l.productId : x.productId; if (pid == null) return;
+      q[pid] = (q[pid] || 0) + num(x.qty);
+    }));
+    return q;
+  }
+
+  /* Écritures de chiffre d'affaires d'une commande : [{ date, amount, cost, kind }]
+     costOf(productId) → coût unitaire (facultatif). */
+  function revenueEvents(o, costOf){
+    if (!o || o.status === "cancelled") return [];
+    const cu = pid => (costOf ? num(costOf(pid)) : 0);
+    const lines = o.lines || [];
+    const ships = Array.isArray(o.shipments) ? o.shipments : [];
+    if (!ships.length){
+      if (!o.delivered) return [];
+      // livrée avant le 22/12 : en entier, retours compris, à la date de la commande (règle inchangée)
+      const cost = lines.reduce((a, l, i) => a + Math.max(0, num(l.qty) - lineReturned(o, i)) * cu(l.productId), 0);
+      return [{ date: o.date, amount: orderTotal(o), cost, kind: "livraison" }];
+    }
+    // au fil des envois : chaque envoi consomme les lignes du même produit dans l'ordre ; montant télescopique
+    // (arrondi(fait+q) − arrondi(fait)) pour que la somme des envois soit exactement le brut au franc près
+    const done = lines.map(() => 0), out = [];
+    ships.forEach(sh => {
+      let amount = 0, cost = 0;
+      (sh.lines || []).forEach(sl => {
+        let q = num(sl.qty);
+        for (let i = 0; i < lines.length && q > 0; i++){
+          if (String(lines[i].productId) !== String(sl.productId)) continue;
+          const room = Math.max(0, num(lines[i].qty) - done[i]); if (!room) continue;
+          const take = Math.min(room, q), p = num(lines[i].price);
+          amount += Math.round((done[i] + take) * p) - Math.round(done[i] * p);
+          cost += take * cu(lines[i].productId);
+          done[i] += take; q -= take;
+        }
+      });
+      out.push({ date: sh.date || o.date, amount, cost, kind: "envoi" });
+    });
+    (o.returns || []).forEach(r => {
+      const cost = (r.lines || []).reduce((a, x) => { const l = lines[x.i]; return a + num(x.qty) * (l ? cu(l.productId) : 0); }, 0);
+      out.push({ date: r.date || o.date, amount: -num(r.amount), cost: -cost, kind: "retour" });
+    });
+    return out;
+  }
+
+  const inRange = (d, from, to) => { const s = String(d || "").slice(0, 10); return (!from || s >= from) && (!to || s <= to); };
+
+  /* Chiffre d'affaires sur une période (bornes « AAAA-MM-JJ » incluses, vides = sans borne) */
+  function revenue(orders, from, to, costOf){
+    let ca = 0, cost = 0; const ids = new Set();
+    (orders || []).forEach(o => revenueEvents(o, costOf).forEach(e => {
+      if (!inRange(e.date, from, to)) return;
+      ca += e.amount; cost += e.cost; if (e.kind !== "retour") ids.add(o.id);
+    }));
+    return { ca, cost, marge: ca - cost, orders: ids.size };
+  }
+  /* Commandes prises sur la période (date de commande, non annulées) */
+  function ordersTaken(orders, from, to){
+    let amount = 0, n = 0;
+    (orders || []).forEach(o => { if (!o || o.status === "cancelled" || !inRange(o.date, from, to)) return; amount += orderTotal(o); n++; });
+    return { amount, orders: n };
+  }
+  /* Encaissé sur la période : versements reçus − remboursements (retours et annulations remboursées) */
+  function collected(orders, from, to){
+    let inn = 0, refunds = 0;
+    (orders || []).forEach(o => {
+      payEvents(o).forEach(p => { if (inRange(p.date, from, to)) inn += num(p.amount); });
+      (o.returns || []).forEach(r => { if (num(r.refund) && inRange(r.date || o.date, from, to)) refunds += num(r.refund); });
+      const cs = o.cancelSettle; if (cs && cs.mode === "refund" && inRange(cs.date || o.date, from, to)) refunds += num(cs.amount);
+    });
+    return { received: inn, refunds, net: inn - refunds };
+  }
+  /* Créance d'une commande (voir définition en tête) */
+  function orderReceivable(o){
+    if (!o || o.status === "cancelled") return 0;
+    if (o.delivered) return orderDue(o);
+    if (!(Array.isArray(o.shipments) && o.shipments.length)) return 0;
+    const delivered = revenueEvents(o).reduce((a, e) => a + e.amount, 0);
+    return Math.max(0, delivered - orderNetPaid(o));
+  }
+  function receivables(orders){
+    let due = 0, n = 0;
+    (orders || []).forEach(o => { const d = orderReceivable(o); if (d > 0){ due += d; n++; } });
+    return { due, orders: n };
+  }
+  /* Revenus par mois « AAAA-MM » */
+  function revenueByMonth(orders, months, costOf){
+    const m = {}; months.forEach(k => { m[k] = { ca: 0, cost: 0 }; });
+    (orders || []).forEach(o => revenueEvents(o, costOf).forEach(e => { const k = String(e.date || "").slice(0, 7); if (m[k]){ m[k].ca += e.amount; m[k].cost += e.cost; } }));
+    return months.map(k => ({ month: k, ca: m[k].ca, cost: m[k].cost, marge: m[k].ca - m[k].cost }));
+  }
+
+  return { VERSION, lineAmt, lineReturned, orderGross, orderReturned, orderRefunded, orderTotal, payResolution, payEvents,
+           orderPaid, orderNetPaid, orderDue, orderCredit, returnedByProduct, revenueEvents, revenue, ordersTaken, collected,
+           orderReceivable, receivables, revenueByMonth, inRange };
+})();
+/*<</DISTRIVIA-CALCUL>>*/
+/* Noms historiques de Gestion → module partagé (P1-2) : les écrans gardent leurs appels, le calcul est unique */
+const lineAmt       = DistriviaCalcul.lineAmt;
+const lineReturned  = DistriviaCalcul.lineReturned;
 const netLines      = o => (o.lines||[]).map((l,i)=>Object.assign({},l,{ qty:Math.max(0,(+l.qty||0)-lineReturned(o,i)) }));
-const orderGross    = o => (o.lines||[]).reduce((a,l)=>a+lineAmt(l),0);
-const orderReturned = o => (o.returns||[]).reduce((a,r)=>a+(+r.amount||0),0);
-const orderRefunded = o => (o.returns||[]).reduce((a,r)=>a+(+r.refund||0),0);
-const orderTotal = o => orderGross(o) - orderReturned(o);
-/* ===== Versements réellement encaissés (lot 2, A08) — UNE seule règle pour tous les écrans =====
-   - versement normal (sans statut) : compte à sa date ;
-   - versement « en attente » (Wave, Orange Money… pas encore vu sur le compte) : ne compte pas tant qu'il n'est pas
-     confirmé ; une fois confirmé, il compte à la date de la confirmation ;
-   - versement déclaré en échec : ne compte jamais ;
-   - les confirmations et échecs sont des écritures à part (confirmOf / failOf, montant 0) : rien n'est modifié ni effacé ;
-   - contrepassations : comptent (montant négatif). */
-function payResolution(o, p){
-  const L=(o&&o.payments)||[];
-  const c=L.find(x=>x && x.confirmOf!=null && String(x.confirmOf)===String(p.id)); if(c) return { state:"confirmed", ev:c };
-  const f=L.find(x=>x && x.failOf!=null && String(x.failOf)===String(p.id)); if(f) return { state:"failed", ev:f };
-  return { state: p.status==="pending" ? "pending" : "ok", ev:null };
-}
-function payEvents(o){
-  const out=[];
-  ((o&&o.payments)||[]).forEach(p=>{
-    if(!p || p.confirmOf!=null || p.failOf!=null) return;
-    if(p.status!=="pending"){ out.push(p); return; }
-    const r=payResolution(o,p); if(r.state!=="confirmed") return;
-    out.push(Object.assign({}, p, { date:r.ev.date||p.date, ts:r.ev.ts||p.ts, confirmedBy:r.ev.by, by:p.by }));
-  });
-  return out;
-}
+const orderGross    = DistriviaCalcul.orderGross;
+const orderReturned = DistriviaCalcul.orderReturned;
+const orderRefunded = DistriviaCalcul.orderRefunded;
+const orderTotal    = DistriviaCalcul.orderTotal;
+const payResolution = DistriviaCalcul.payResolution;
+const payEvents     = DistriviaCalcul.payEvents;
 const payPending = o => ((o&&o.payments)||[]).filter(p=>p && p.status==="pending" && payResolution(o,p).state==="pending");
-const orderPaid  = o => payEvents(o).reduce((a,p)=>a+(+p.amount||0),0);
-const orderDue   = o => Math.max(0, orderTotal(o) - (orderPaid(o) - orderRefunded(o)));
-const orderCredit = o => Math.max(0, (orderPaid(o) - orderRefunded(o)) - orderTotal(o));   // avoir laissé au client
-const orderNetPaid = o => orderPaid(o) - orderRefunded(o);                                   // versé − remboursé
+const orderPaid  = DistriviaCalcul.orderPaid;
+const orderDue   = DistriviaCalcul.orderDue;
+const orderCredit = DistriviaCalcul.orderCredit;   // avoir laissé au client
+const orderNetPaid = DistriviaCalcul.orderNetPaid;                                         // versé − remboursé
 /* Commande annulée alors qu'elle avait été payée : l'argent est soit laissé en avoir, soit remboursé (lot 2, A01) */
 const cancelUnsettled = o => o && o.status==="cancelled" && !o.cancelSettle && orderNetPaid(o) > 0;
 const orderCost  = o => netLines(o).reduce((a,l)=>{ const p=S.products.find(p=>p.id===l.productId); return a+l.qty*(p?p.cost:0); },0);
@@ -3737,7 +3867,7 @@ function remainingQty(o){ const O=orderedQty(o), Sh=shippedQty(o), r={}; Object.
 function deliveryState(o){
   if(o.status==="cancelled") return "annulee";
   if(o.delivered){
-    const ret={}; (o.returns||[]).forEach(r=>(r.lines||[]).forEach(l=>{ ret[l.productId]=(ret[l.productId]||0)+(+l.qty||0); }));
+    const ret=DistriviaCalcul.returnedByProduct(o);
     const O=orderedQty(o); const all=Object.keys(O).length && Object.keys(O).every(k=>(ret[k]||0)>=O[k]);
     return all ? "retournee" : "livree";
   }
@@ -3817,15 +3947,32 @@ function payLabel(o){
   if(orderPaid(o)>0) return '<span class="badge credit">Partiel</span>';
   return '<span class="badge pending">Impayée</span>';
 }
+/* ===== Chiffre d'affaires (P1-2, définition validée le 22/12) : marchandise LIVRÉE, nette des retours =====
+   caRows(du, au) → [{ o, ca, cost }] : pour chaque commande, ce qui tombe dans la période (envois à leur date,
+   retours à leur date ; commandes livrées avant le 22/12 en entier à la date de commande). Bornes « AAAA-MM-JJ ». */
+const costOfProduct = pid => { const p=S.products.find(p=>p.id===pid); return p ? (+p.cost||0) : 0; };
+function caRows(from, to){
+  const rows=[];
+  S.orders.forEach(o=>{ let ca=0, cost=0, hit=false;
+    DistriviaCalcul.revenueEvents(o, costOfProduct).forEach(e=>{ if(DistriviaCalcul.inRange(e.date, from, to)){ ca+=e.amount; cost+=e.cost; hit=true; } });
+    if(hit) rows.push({ o, ca, cost }); });
+  return rows;
+}
+const monthBounds = mk => [mk+"-01", mk+"-31"];
+/* Chiffre d'affaires cumulé d'un client (livré, net des retours, envois partiels compris) */
+const clientCA = cid => S.orders.filter(o=>String(o.clientId)===String(cid)).reduce((a,o)=>a+DistriviaCalcul.revenueEvents(o).reduce((x,e)=>x+e.amount,0),0);
+const sumRows = (rows, k) => rows.reduce((a,r)=>a+r[k],0);
 function kpis(){
   const m = monthKey();
   const live = S.orders.filter(o=>o.status!=="cancelled");
   const delivered = live.filter(o=>o.status!=="pending");
-  const caMonth = delivered.filter(o=>monthKey(o.date)===m).reduce((a,o)=>a+orderTotal(o),0);
-  const margeMonth = delivered.filter(o=>monthKey(o.date)===m).reduce((a,o)=>a+orderTotal(o)-orderCost(o),0);
+  const R = caRows(...monthBounds(m));
+  const caMonth = sumRows(R,"ca");
+  const margeMonth = caMonth - sumRows(R,"cost");
+  // encaissé = tous les versements reçus, comme la Caisse (A14 : ceux des commandes annulées depuis comptent aussi)
   let encMonth=0, cashIn=0;
-  live.forEach(o=>payEvents(o).forEach(p=>{ cashIn+=p.amount; if(monthKey(p.date)===m) encMonth+=p.amount; }));
-  const credit = delivered.reduce((a,o)=>a+orderDue(o),0);
+  S.orders.forEach(o=>payEvents(o).forEach(p=>{ cashIn+=p.amount; if(monthKey(p.date)===m) encMonth+=p.amount; }));
+  const credit = DistriviaCalcul.receivables(S.orders).due;   // P1-2 : dû sur la marchandise livrée (partielles comprises)
   const activeClients = new Set(live.filter(o=>monthKey(o.date)===m).map(o=>o.clientId)).size;
   const alerts = S.products.filter(p=>(+p.stock||0)<=(+(p.alert??p.min)||0));
   const stockValue = S.products.reduce((a,p)=>a+p.stock*p.cost,0);
@@ -4360,10 +4507,10 @@ function kpisPrevMonth(){
   const m = prevMonthKey();
   const live = S.orders.filter(o=>o.status!=="cancelled");
   const delivered = live.filter(o=>o.status!=="pending");
-  const inM = delivered.filter(o=>monthKey(o.date)===m);
-  const ca = inM.reduce((a,o)=>a+orderTotal(o),0);
-  const marge = inM.reduce((a,o)=>a+orderTotal(o)-orderCost(o),0);
-  let enc=0; live.forEach(o=>payEvents(o).forEach(p=>{ if(monthKey(p.date)===m) enc+=p.amount; }));
+  const R = caRows(...monthBounds(m));
+  const ca = sumRows(R,"ca");
+  const marge = ca - sumRows(R,"cost");
+  let enc=0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(monthKey(p.date)===m) enc+=p.amount; }));
   return {ca, marge, enc};
 }
 function deltaBadge(cur, prev){
@@ -4423,13 +4570,13 @@ function drawCharts(){
   const lbl=months.map(m=>{const [y,mo]=m.split("-");return ["jan","fév","mar","avr","mai","jun","jul","aoû","sep","oct","nov","déc"][+mo-1]+" "+y.slice(2);});
   const live=S.orders.filter(o=>o.status!=="cancelled");
   // CA par mois (livré)
-  const caM=months.map(m=>live.filter(o=>o.delivered&&monthKey(o.date)===m).reduce((a,o)=>a+orderTotal(o),0));
+  const caM=DistriviaCalcul.revenueByMonth(S.orders, months, costOfProduct).map(x=>x.ca);
   const ctx1=el("ch-ca"); if(ctx1) new Chart(ctx1,{type:"bar",data:{labels:lbl,datasets:[{label:"CA",data:caM,backgroundColor:dsC(1)}]},options:chartOpts()});
   // CA par famille
   const fam={}; live.filter(o=>o.delivered).forEach(o=>netLines(o).forEach(l=>{const p=S.products.find(p=>p.id===l.productId); const f=p?p.family:"Autre"; fam[f]=(fam[f]||0)+l.qty*l.price;}));
   const ctx2=el("ch-fam"); if(ctx2) new Chart(ctx2,{type:"doughnut",data:{labels:Object.keys(fam),datasets:[{data:Object.values(fam),backgroundColor:[dsC(1),dsC(2),dsC(3),dsC(6),dsC(5),dsC(4),dsC(3),dsC(2)]}]},options:{plugins:{legend:{position:"right",labels:{font:{size:10}}}}}});
   // Top clients
-  const cli={}; live.filter(o=>o.delivered).forEach(o=>{cli[o.clientId]=(cli[o.clientId]||0)+orderTotal(o);});
+  const cli={}; caRows("","").forEach(r=>{cli[r.o.clientId]=(cli[r.o.clientId]||0)+r.ca;});
   const top=Object.entries(cli).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const ctx3=el("ch-cli"); if(ctx3) new Chart(ctx3,{type:"bar",data:{labels:top.map(t=>clientName(+t[0])),datasets:[{label:"CA",data:top.map(t=>t[1]),backgroundColor:dsC(2)}]},options:{indexAxis:"y",...chartOpts()}});
   // Encaissé vs dépensé
@@ -4518,7 +4665,7 @@ function vClients(){
     <tr><th>Matricule</th><th>Client</th><th>Type</th><th>Zone</th><th>Téléphone</th><th class="num">CA total</th><th class="num">Crédit en cours</th>${ce?"<th></th>":""}</tr>
     ${S.clients.length? S.clients.map(c=>{
       const co = S.orders.filter(o=>o.clientId===c.id && o.status!=="cancelled");
-      const ca = co.filter(o=>o.status!=="pending").reduce((a,o)=>a+orderTotal(o),0);
+      const ca = clientCA(c.id);
       const cr = co.filter(o=>o.status==="delivered").reduce((a,o)=>a+orderDue(o),0);
       return `<tr><td class="muted"><b style="color:var(--bleu)">${esc(c.matricule||"—")}</b></td><td><b><a href="#" data-cdetail="${c.id}" style="color:var(--bleu);text-decoration:underline;cursor:pointer">${esc(c.name)}</a></b></td><td class="muted">${esc(c.type)}</td><td>${esc(c.zone)}</td><td>${esc(fullPhone(c))}</td>
       <td class="num">${fmt(ca)}</td><td class="num">${cr?'<span class="badge credit">'+fmt(cr)+'</span>':'—'}</td>
@@ -5480,9 +5627,16 @@ function rpBuckets(from, to){
 /* ---------- calculs ---------- */
 function rpData(from, to){
   const inR = d => d && d>=from && d<=to;
-  const orders = S.orders.filter(o=>o.status!=="cancelled" && inR(o.date));
+  // P1-2 : le chiffre d'affaires = livré, net des retours, à la date de livraison (écritures datées)
+  const ev=[], per=new Map();
+  S.orders.forEach(o=>DistriviaCalcul.revenueEvents(o, costOfProduct).forEach(e=>{ if(!inR(e.date)) return;
+    ev.push({ o, date:e.date, ca:e.amount, cost:e.cost, kind:e.kind });
+    const r=per.get(o.id)||{ o, ca:0, cost:0, first:e.date, last:e.date }; r.ca+=e.amount; r.cost+=e.cost; if(e.date<r.first) r.first=e.date; if(e.date>r.last) r.last=e.date; per.set(o.id, r); }));
+  const orders = [...per.values()].map(r=>r.o);
+  const evFirst = [...per.values()].map(r=>({ o:r.o, date:r.first, ca:r.ca, cost:r.cost }));
   const cancelled = S.orders.filter(o=>o.status==="cancelled" && inR(o.date));
-  const ca = orders.reduce((a,o)=>a+orderTotal(o),0), cost = orders.reduce((a,o)=>a+orderCost(o),0);
+  const ca = ev.reduce((a,e)=>a+e.ca,0), cost = ev.reduce((a,e)=>a+e.cost,0);
+  const taken = DistriviaCalcul.ordersTaken(S.orders, from, to);   // commandes prises (livrées ou non)
   const pays=[]; S.orders.forEach(o=>{ if(o.status==="cancelled") return; payEvents(o).forEach(p=>{ if(inR(p.date)) pays.push({ o, p }); }); });
   const enc = pays.reduce((a,x)=>a+(+x.p.amount||0),0);
   const encByMethod={}; pays.forEach(x=>{ const m=x.p.method||"Espèces"; encByMethod[m]=(encByMethod[m]||0)+(+x.p.amount||0); });
@@ -5490,31 +5644,36 @@ function rpData(from, to){
   const dep = exps.reduce((a,e)=>a+(+e.amount||0),0);
   const depByCat={}; exps.forEach(e=>{ depByCat[e.category||"Autre"]=(depByCat[e.category||"Autre"]||0)+(+e.amount||0); });
   const byProd={}, byFam={}, byCli={}, byType={}, byZone={}, byCh={ staff:{ca:0,n:0}, web:{ca:0,n:0}, comptoir:{ca:0,n:0} };
-  orders.forEach(o=>{
-    const ch=orderChannel(o); byCh[ch].ca+=orderTotal(o); byCh[ch].n++;
+  per.forEach(r=>{ const o=r.o;
+    const ch=orderChannel(o); byCh[ch].ca+=r.ca; byCh[ch].n++;
     const c=S.clients.find(x=>x.id===o.clientId)||{};
     const bc=byCli[o.clientId]=byCli[o.clientId]||{ id:o.clientId, name:c.name||"—", ca:0, n:0, margin:0, last:"" };
-    bc.ca+=orderTotal(o); bc.n++; bc.margin+=orderTotal(o)-orderCost(o); if(o.date>bc.last) bc.last=o.date;
-    const t=c.walkin?"Comptoir (non identifié)":(c.type||"Non renseigné"); byType[t]=(byType[t]||0)+orderTotal(o);
-    const z=c.walkin?"Comptoir":(c.zone||"Non renseignée"); byZone[z]=(byZone[z]||0)+orderTotal(o);
+    bc.ca+=r.ca; bc.n++; bc.margin+=r.ca-r.cost; if(r.last>bc.last) bc.last=r.last;
+    const t=c.walkin?"Comptoir (non identifié)":(c.type||"Non renseigné"); byType[t]=(byType[t]||0)+r.ca;
+    const z=c.walkin?"Comptoir":(c.zone||"Non renseignée"); byZone[z]=(byZone[z]||0)+r.ca;
+    // par produit : part de la commande tombée dans la période (1 pour une commande livrée en entier)
+    // commande entièrement dans la période : lignes telles quelles (comme avant) ; sinon au prorata du montant tombé dans la période
+    const tot=orderGross(o), f = r.ca===orderTotal(o) ? 1 : (tot ? r.ca/tot : 0);
     o.lines.forEach(l=>{
       const p=S.products.find(x=>x.id===l.productId); const k=p?p.id:"x:"+(l.name||"?");
       const bp=byProd[k]=byProd[k]||{ id:p?p.id:null, name:p?p.name:(l.name||"Article"), fam:p?(p.family||"Autres"):"Autres", qty:0, ca:0, margin:0 };
-      const lv=l.qty*l.price; bp.qty+=l.qty; bp.ca+=lv; bp.margin+=lv-(p?(+p.cost||0)*l.qty:0);
+      const q=l.qty*f, lv=q*l.price; bp.qty+=Math.round(q); bp.ca+=lv; bp.margin+=lv-(p?(+p.cost||0)*q:0);
       byFam[bp.fam]=(byFam[bp.fam]||0)+lv;
     });
   });
   const firstOrder={}; S.orders.forEach(o=>{ if(o.status==="cancelled") return; if(!firstOrder[o.clientId]||o.date<firstOrder[o.clientId]) firstOrder[o.clientId]=o.date; });
   const clientsActive=Object.keys(byCli).length;
   const newClients=Object.keys(byCli).filter(id=>firstOrder[id] && inR(firstOrder[id])).length;
-  return { from, to, orders, cancelled, ca, cost, margin:ca-cost, n:orders.length, avg:orders.length?ca/orders.length:0,
+  return { from, to, orders, ev, evFirst, taken, cancelled, ca, cost, margin:ca-cost, n:orders.length, avg:orders.length?ca/orders.length:0,
     enc, encByMethod, pays, dep, depByCat, exps, byProd, byFam, byCli, byType, byZone, byCh, clientsActive, newClients };
 }
-function rpSeries(D, B, f){ // f(o)->valeur, agrégée par tranche
-  const m={}; D.orders.forEach(o=>{ const k=B.key(o.date); m[k]=(m[k]||0)+f(o); }); return B.keys.map(k=>Math.round(m[k]||0));
+// P1-2 : séries agrégées sur des écritures datées. f(e) → valeur, e = { o, date, ca, cost }.
+// D.ev = écritures de chiffre d'affaires (envois, retours) ; D.evFirst = une par commande (pour compter les commandes).
+function rpSeries(D, B, f, list){
+  const m={}; (list||D.ev).forEach(e=>{ const k=B.key(e.date); m[k]=(m[k]||0)+f(e); }); return B.keys.map(k=>Math.round(m[k]||0));
 }
-function rpShift(D, Dp, B, Bp, f){ // série de la période précédente alignée sur l'axe courant
-  const m={}; Dp.orders.forEach(o=>{ const k=Bp.key(o.date); m[k]=(m[k]||0)+f(o); }); return Bp.keys.map(k=>Math.round(m[k]||0)).slice(0,B.keys.length);
+function rpShift(D, Dp, B, Bp, f, which){ // série de la période précédente alignée sur l'axe courant
+  const m={}; (which==="first"?Dp.evFirst:Dp.ev).forEach(e=>{ const k=Bp.key(e.date); m[k]=(m[k]||0)+f(e); }); return Bp.keys.map(k=>Math.round(m[k]||0)).slice(0,B.keys.length);
 }
 function rpCredit(){ // créances au jour : commandes livrées avec reste dû, ancienneté depuis la livraison
   const rows=S.orders.filter(o=>o.status!=="cancelled" && o.delivered && orderDue(o)>0).map(o=>{
@@ -5612,23 +5771,24 @@ function rpPage(k, X, pfx){
       ${rpKpi("Chiffre d'affaires", fmt(D.ca), D.ca, Dp.ca)}
       ${rpKpi("Marge brute", fmt(D.margin), D.margin, Dp.margin, marginPct+" % du CA")}
       ${rpKpi("Commandes", D.n, D.n, Dp.n, "panier moyen "+fmt(D.avg))}
+      ${rpKpi("Commandes prises", fmt(D.taken.amount), D.taken.amount, Dp.taken.amount, D.taken.orders+" commande(s), livrées ou non")}
       ${rpKpi("Encaissé", fmt(D.enc), D.enc, Dp.enc)}
       ${rpKpi("Clients actifs", D.clientsActive, D.clientsActive, Dp.clientsActive, D.newClients+" nouveau(x)")}
       ${rpKpi("Créances", fmt(C.total), C.total, null, C.late?`<b style="color:var(--rouge)">${fmt(C.late)} en retard</b>`:"aucune en retard", true)}
     </div>
     ${rpInsights(ins)}
     <div class="rp-grid">
-      ${rpChart(id("trend"), "Évolution du chiffre d'affaires", "par "+({day:"jour",week:"semaine",month:"mois"})[B.gran]+", comparé à la période précédente", cfgTrend(B.labels, rpSeries(D,B,o=>orderTotal(o)), rpShift(D,Dp,B,Bp,o=>orderTotal(o)), "Chiffre d'affaires"), 270, true)}
+      ${rpChart(id("trend"), "Évolution du chiffre d'affaires", "par "+({day:"jour",week:"semaine",month:"mois"})[B.gran]+", comparé à la période précédente", cfgTrend(B.labels, rpSeries(D,B,e=>e.ca), rpShift(D,Dp,B,Bp,e=>e.ca), "Chiffre d'affaires"), 270, true)}
       ${rpChart(id("fam"), "Ventes par famille", "part du chiffre d'affaires", cfgHBar(fams.map(f=>f[0]), fams.map(f=>Math.round(f[1])), RPAL[0]), 240)}
       ${rpChart(id("ch"), "Répartition par canal", "équipe, portail, comptoir", cfgDonut(["Équipe","Portail","Comptoir"], [D.byCh.staff.ca, D.byCh.web.ca, D.byCh.comptoir.ca].map(Math.round), [RP_CH_COLOR.staff, RP_CH_COLOR.web, RP_CH_COLOR.comptoir]), 240)}
     </div>`;
   }
   if(k==="sales"){
     const days=Math.max(1,B.days); const perDay=D.ca/days;
-    const best=B.keys.map((kk,i)=>({ l:B.labels[i], v:rpSeries(D,B,o=>orderTotal(o))[i] })).sort((a,b)=>b.v-a.v)[0];
-    const wd=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"], byWd=[0,0,0,0,0,0,0]; D.orders.forEach(o=>{ byWd[(new Date(o.date).getUTCDay()+6)%7]+=orderTotal(o); });
+    const best=B.keys.map((kk,i)=>({ l:B.labels[i], v:rpSeries(D,B,e=>e.ca)[i] })).sort((a,b)=>b.v-a.v)[0];
+    const wd=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"], byWd=[0,0,0,0,0,0,0]; D.ev.forEach(e=>{ byWd[(new Date(e.date).getUTCDay()+6)%7]+=e.ca; });
     const bestWd=byWd.indexOf(Math.max(...byWd));
-    const nbS=rpSeries(D,B,()=>1);
+    const nbS=rpSeries(D,B,()=>1,D.evFirst);
     const ins=[
       D.n ? `Rythme moyen : <b>${fmt(perDay)}</b> de ventes par jour, <b>${(D.n/days).toFixed(1).replace(".",",")}</b> commande(s) par jour.` : "",
       best && best.v ? `Meilleure ${({day:"journée",week:"semaine",month:"mois"})[B.gran]} : <b>${best.l}</b> avec ${fmt(best.v)}.` : "",
@@ -5645,12 +5805,12 @@ function rpPage(k, X, pfx){
     </div>
     ${rpInsights(ins)}
     <div class="rp-grid">
-      ${rpChart(id("ca"), "Chiffre d'affaires", "par "+({day:"jour",week:"semaine",month:"mois"})[B.gran], cfgVBar(B.labels, [{ label:"Chiffre d'affaires", data:rpSeries(D,B,o=>orderTotal(o)), backgroundColor:RPAL[0] }]), 260, true)}
-      ${rpChart(id("n"), "Nombre de commandes", "", cfgTrend(B.labels, nbS, rpShift(D,Dp,B,Bp,()=>1), "Commandes"), 230)}
+      ${rpChart(id("ca"), "Chiffre d'affaires", "par "+({day:"jour",week:"semaine",month:"mois"})[B.gran], cfgVBar(B.labels, [{ label:"Chiffre d'affaires", data:rpSeries(D,B,e=>e.ca), backgroundColor:RPAL[0] }]), 260, true)}
+      ${rpChart(id("n"), "Nombre de commandes", "", cfgTrend(B.labels, nbS, rpShift(D,Dp,B,Bp,()=>1,"first"), "Commandes"), 230)}
       ${rpChart(id("wd"), "Ventes par jour de la semaine", "cumul de la période", cfgVBar(wd, [{ label:"Chiffre d'affaires", data:byWd.map(Math.round), backgroundColor:RPAL[0] }]), 230)}
     </div>
     <div class="rp-grid">${rpTable("Ventes par période", "Détail par "+({day:"jour",week:"semaine",month:"mois"})[B.gran], ["Période","Commandes","Chiffre d'affaires","Marge"],
-      B.keys.map((kk,i)=>{ const os=D.orders.filter(o=>B.key(o.date)===kk); const c=os.reduce((a,o)=>a+orderTotal(o),0); return [B.labels[i], os.length, {v:Math.round(c), t:fmt(c)}, {v:Math.round(c-os.reduce((a,o)=>a+orderCost(o),0)), t:fmt(c-os.reduce((a,o)=>a+orderCost(o),0))}]; }).filter(r=>r[1]>0).reverse(),
+      B.keys.map((kk,i)=>{ const es=D.ev.filter(e=>B.key(e.date)===kk); const c=es.reduce((a,e)=>a+e.ca,0), mg=c-es.reduce((a,e)=>a+e.cost,0); return [B.labels[i], D.evFirst.filter(e=>B.key(e.date)===kk).length, {v:Math.round(c), t:fmt(c)}, {v:Math.round(mg), t:fmt(mg)}]; }).filter(r=>r[1]>0).reverse(),
       { num:[1,2,3], wide:true, max:40 })}</div>`;
   }
   if(k==="products"){
@@ -5780,7 +5940,7 @@ function rpPage(k, X, pfx){
     <div class="rp-grid">${rpTable("Stock dormant", "Stock dormant (aucune vente sur la période)", ["Produit","Stock","Valeur au coût"], sleep.map(c=>[esc(c.p.name), +c.p.stock||0, {v:Math.round(c.val), t:fmt(c.val)}]), { num:[1,2], max:20, wide:true })}</div>`;
   }
   if(k==="channels"){
-    const chS=["staff","web","comptoir"].map((c,i)=>({ label:({staff:"Équipe",web:"Portail",comptoir:"Comptoir"})[c], data:rpSeries(D,B,o=>orderChannel(o)===c?orderTotal(o):0), backgroundColor:RP_CH_COLOR[c] }));
+    const chS=["staff","web","comptoir"].map((c,i)=>({ label:({staff:"Équipe",web:"Portail",comptoir:"Comptoir"})[c], data:rpSeries(D,B,e=>orderChannel(e.o)===c?e.ca:0), backgroundColor:RP_CH_COLOR[c] }));
     const inR=d=>d&&d.slice(0,10)>=repFrom&&d.slice(0,10)<=repTo;
     const wos=(typeof webOrders!=="undefined"?webOrders:[]).filter(w=>inR(w.created));
     const accepted=wos.filter(w=>S.orders.some(o=>o.webRef===w.ref)), refused=wos.filter(w=>w.status==="cancelled"&&!S.orders.some(o=>o.webRef===w.ref)), waiting=wos.filter(w=>w.status==="new"&&!S.orders.some(o=>o.webRef===w.ref));
@@ -5942,11 +6102,11 @@ function repBody(){
   return head+(fns[repType]||repSales)();
 }
 function repSales(){
-  const os=S.orders.filter(o=>o.status!=="cancelled" && inRep(o.date));
-  const ca=os.reduce((a,o)=>a+orderTotal(o),0), cost=os.reduce((a,o)=>a+orderCost(o),0);
-  let enc=0; S.orders.forEach(o=>{ if(o.status!=="cancelled") payEvents(o).forEach(p=>{ if(inRep(p.date)) enc+=p.amount; }); });
-  const byDay={}; os.forEach(o=>{ (byDay[o.date]=byDay[o.date]||{n:0,ca:0}); byDay[o.date].n++; byDay[o.date].ca+=orderTotal(o); });
-  const byMode={}; os.forEach(o=>{ const m=o.payMode||"—"; byMode[m]=(byMode[m]||0)+orderTotal(o); });
+  const R=caRows(repFrom, repTo), os=R.map(r=>r.o);   // P1-2 : livré, net des retours
+  const ca=sumRows(R,"ca"), cost=sumRows(R,"cost");
+  let enc=0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(inRep(p.date)) enc+=p.amount; }));
+  const byDay={}; R.forEach(r=>{ const d=r.o.deliveredDate||r.o.date; (byDay[d]=byDay[d]||{n:0,ca:0}); byDay[d].n++; byDay[d].ca+=r.ca; });
+  const byMode={}; R.forEach(r=>{ const m=r.o.payMode||"—"; byMode[m]=(byMode[m]||0)+r.ca; });
   return `<div class="cards">
     <div class="card"><div class="v">${fmt(ca)}</div><div class="l">Chiffre d'affaires</div></div>
     <div class="card g"><div class="v">${fmt(ca-cost)}</div><div class="l">Marge brute (${ca?Math.round((ca-cost)/ca*100):0} %)</div></div>
@@ -5982,8 +6142,8 @@ function repProducts(){
 }
 function repClients(){
   const agg={};
-  S.orders.filter(o=>o.status!=="cancelled" && inRep(o.date)).forEach(o=>{
-    const a=(agg[o.clientId]=agg[o.clientId]||{n:0,ca:0}); a.n++; a.ca+=orderTotal(o);
+  caRows(repFrom, repTo).forEach(r=>{
+    const a=(agg[r.o.clientId]=agg[r.o.clientId]||{n:0,ca:0}); a.n++; a.ca+=r.ca;
   });
   const rows=Object.entries(agg).map(([id,a])=>{ const c=S.clients.find(x=>x.id===+id)||{};
     const due=S.orders.filter(o=>o.clientId===+id&&o.status!=="cancelled").reduce((s,o)=>s+orderDue(o),0);
@@ -6822,8 +6982,8 @@ function recClientPage(id){
   const c = S.clients.find(c=>c.id===+id); if(!c) return null;
   const co = S.orders.filter(o=>o.clientId===+id && o.status!=="cancelled").sort((a,b)=>b.id-a.id);
   const delivered = co.filter(o=>o.delivered);
-  const caTotal = delivered.reduce((a,o)=>a+orderTotal(o),0);
-  const credit = delivered.reduce((a,o)=>a+orderDue(o),0);
+  const caTotal = clientCA(id);
+  const credit = DistriviaCalcul.receivables(co).due;
   const nbCmd = co.length;
   const panier = delivered.length ? caTotal/delivered.length : 0;
   const lastDate = co[0]?co[0].date:"—";
@@ -6843,7 +7003,7 @@ function recClientPage(id){
 
   /* --- indicateurs calculés sur les opérations enregistrées --- */
   const dd = d => d ? Math.round((new Date(today())-new Date(d))/864e5) : null;
-  const marge = delivered.reduce((a,o)=>a+orderTotal(o)-orderCost(o),0);
+  const marge = S.orders.filter(o=>String(o.clientId)===String(id)).reduce((a,o)=>a+DistriviaCalcul.revenueEvents(o, costOfProduct).reduce((x,e)=>x+e.amount-e.cost,0),0);
   const margePct = caTotal ? Math.round(marge/caTotal*100) : 0;
   const encours = co.reduce((a,o)=>a+orderDue(o),0);
   const echu = overdue.reduce((a,o)=>a+orderDue(o),0);
@@ -7274,7 +7434,7 @@ function openClientDetail(id){
   if(!isMobileG()){ goRecord("client", id); return; }
   const c = S.clients.find(c=>c.id===id); if(!c) return;
   const co = S.orders.filter(o=>o.clientId===id && o.status!=="cancelled").sort((a,b)=>b.id-a.id);
-  const caTotal = co.filter(o=>o.delivered).reduce((a,o)=>a+orderTotal(o),0);
+  const caTotal = clientCA(id);
   const credit = co.filter(o=>o.delivered).reduce((a,o)=>a+orderDue(o),0);
   const nbCmd = co.length;
   const panier = nbCmd? caTotal/co.filter(o=>o.delivered).length||0 : 0;
@@ -8575,7 +8735,7 @@ function exportData(kind, format, from, to){
   } else if(kind==="clients"){
     rows = [["Nom","Type","Zone","Téléphone","CA total","Crédit en cours","Nb commandes"]];
     S.clients.forEach(c=>{ const co=S.orders.filter(o=>o.clientId===c.id&&o.status!=="cancelled");
-      const ca=co.filter(o=>o.delivered).reduce((a,o)=>a+orderTotal(o),0);
+      const ca=clientCA(c.id);
       const cr=co.filter(o=>o.delivered).reduce((a,o)=>a+orderDue(o),0);
       rows.push([c.name,c.type,c.zone,c.phone,ca,cr,co.length]); });
     name="distrivia-clients-"+today();
@@ -9115,10 +9275,11 @@ function closingData(from, to){
   const sumClass = pref => Object.keys(bal).filter(c=>c.startsWith(pref)).reduce((a,c)=>a+(bal[c].c-bal[c].d),0); // produits = crédit
   const sumClassD = pref => Object.keys(bal).filter(c=>c.startsWith(pref)).reduce((a,c)=>a+(bal[c].d-bal[c].c),0); // charges = débit
   const inR=d=>(!from||d>=from)&&(!to||d<=to);
-  const live=S.orders.filter(o=>o.status!=="cancelled"&&o.delivered&&inR(o.date));
-  const ca=live.reduce((a,o)=>a+orderTotal(o),0);
-  const cogs=live.reduce((a,o)=>a+(typeof orderCost==="function"?orderCost(o):0),0);
-  const ventesHT=live.reduce((a,o)=>a+(orderTotal(o)-orderTVA(o)),0);
+  const R=caRows(from, to), live=R.map(r=>r.o);
+  const ca=sumRows(R,"ca");
+  const cogs=sumRows(R,"cost");
+  // HT : la TVA d'une commande se répartit au prorata de ce qui tombe dans la période
+  const ventesHT=R.reduce((a,r)=>{ const t=orderTotal(r.o); return a+r.ca-(t?Math.round(orderTVA(r.o)*r.ca/t):0); },0);
   let encaisse=0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(inR(p.date)) encaisse+=p.amount; }));
   const depenses=S.expenses.filter(e=>inR(e.date)).reduce((a,e)=>a+e.amount,0);
   // charges par catégorie
@@ -9225,10 +9386,10 @@ window.downloadMonthlyClosing=downloadMonthlyClosing; window.downloadAnnualClosi
 // Agrège les réalisations d'un mois donné ("YYYY-MM")
 function monthActuals(mk){
   const inM = d => monthKey(d)===mk;
-  const live = S.orders.filter(o=>o.status!=="cancelled" && o.delivered && inM(o.date));
-  const ca = live.reduce((a,o)=>a+orderTotal(o),0);
-  const marge = live.reduce((a,o)=>a+orderTotal(o)-orderCost(o),0);
-  const orders = live.length;
+  const R = caRows(...monthBounds(mk));
+  const ca = sumRows(R,"ca");
+  const marge = ca - sumRows(R,"cost");
+  const orders = R.filter(r=>r.ca>0).length;
   let encaissement = 0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(inM(p.date)) encaissement+=p.amount; }));
   const newClients = S.clients.filter(c=>c.created && inM(c.created)).length;
   return { ca, marge, orders, encaissement, newClients };
@@ -9261,9 +9422,9 @@ function varCell(actual, target){
    période de comparaison réelle (même durée, juste avant, mêmes formules). */
 function controlKpis(f, t){
   const inR=d=>(!f||d>=f)&&(!t||d<=t);
-  const live=S.orders.filter(o=>o.status!=="cancelled" && o.delivered && inR(o.date));
-  const ca=live.reduce((a,o)=>a+orderTotal(o),0);
-  const cost=live.reduce((a,o)=>a+orderCost(o),0);
+  const R=caRows(f, t), live=R.map(r=>r.o);
+  const ca=sumRows(R,"ca");
+  const cost=sumRows(R,"cost");
   const marge=ca-cost;
   const charges=S.expenses.filter(e=>inR(e.date)).reduce((a,e)=>a+e.amount,0);
   const resultat=marge-charges;
@@ -11334,7 +11495,7 @@ function bindApp(){
       const rows = [["Matricule","Nom","Type","Zone","Téléphone","Email","Palier tarifaire","Remise %","Prospect","Créé le","CA total","Reste dû"]];
       S.clients.forEach(c=>{
         const os=S.orders.filter(o=>o.clientId===c.id && o.status!=="cancelled");
-        const ca=os.reduce((a,o)=>a+orderTotal(o),0), due=os.reduce((a,o)=>a+orderDue(o),0);
+        const ca=clientCA(c.id), due=os.reduce((a,o)=>a+orderDue(o),0);
         rows.push([c.matricule||"", c.name||"", c.type||"", c.zone||"", fullPhone(c)||"", c.email||"", c.tier||"", c.remise||0, c.prospect?"oui":"non", c.created||"", ca, due]);
       });
       const csv = rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(";")).join("\n");

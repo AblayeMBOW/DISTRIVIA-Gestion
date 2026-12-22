@@ -26,6 +26,8 @@ jobs:
           pip install playwright==1.47.0
           python -m playwright install --with-deps chromium
           cd distrivia-gestion/tests && npm install --no-audit --no-fund
+      - name: Calcul partagé (P1-2) — jeu de contrôle et copies identiques
+        run: WORKSPACE_HTML=distrivia-workspace/index.html node --test distrivia-gestion/tests/calcul/calcul.test.mjs
       - name: Suite complète
         env:
           DISTRIVIA_ROOT: ${{ github.workspace }}
