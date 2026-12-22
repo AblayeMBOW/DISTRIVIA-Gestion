@@ -2146,7 +2146,7 @@ function distriviaAlerts(st, todayStr){
 
 const ALVL = { crit:{l:"Critique", c:"var(--al-crit)", bg:"var(--al-crit-bg)"}, warn:{l:"À surveiller", c:"var(--al-warn)", bg:"var(--al-warn-bg)"}, info:{l:"Information", c:"var(--al-info)", bg:"var(--al-info-bg)"} };
 let _alertsCache = { at:0, list:[] };
-function currentAlerts(){ if(Date.now()-_alertsCache.at > 300){ _alertsCache = { at:Date.now(), list:distriviaAlerts(S, today()) }; } return _alertsCache.list; }
+function currentAlerts(){ if(Date.now()-_alertsCache.at > 300){ _alertsCache = { at:Date.now(), list:distriviaAlerts(S, today()).filter(a=>!ALERTE_CHIFFRE[a.cat] || voitChiffre(ALERTE_CHIFFRE[a.cat])) }; } return _alertsCache.list; }
 function alertItemHTML(a, i){
   const L=ALVL[a.lvl];
   return `<div class="al-item al-${a.lvl}" data-alert="${i}" tabindex="0" role="button" aria-label="${esc(L.l+" — "+a.title)}">
@@ -2157,7 +2157,7 @@ function alertItemHTML(a, i){
 }
 function alertsPanelHTML(max){
   const list=currentAlerts(); const n={crit:0,warn:0,info:0}; list.forEach(a=>n[a.lvl]++);
-  if(!list.length) return `<div class="panel"><h3>Alertes intelligentes</h3><p class="muted">Aucune alerte : stock, livraisons, encaissements, prix et caisse sont dans les normes.</p></div>`;
+  if(!list.length) return `<div class="panel"><h3>Alertes intelligentes</h3><p class="muted">Aucune alerte à traiter.</p></div>`;
   return `<div class="panel"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Alertes intelligentes</h3>
     <div class="row" style="gap:6px">${n.crit?`<span class="badge alert">${n.crit} critique${n.crit>1?"s":""}</span>`:""}${n.warn?`<span class="badge credit">${n.warn} à surveiller</span>`:""}${n.info?`<span class="badge delivered">${n.info} info</span>`:""}</div></div>
     <div class="al-list">${list.slice(0,max||6).map(alertItemHTML).join("")}</div>
@@ -2218,6 +2218,18 @@ const can = p => {
   if(!a.doc || !a.doc.perms || typeof a.doc.perms!=="object") return true;
   return !!a.doc.perms[p];
 };
+/* Chiffres du tableau de bord, de l'accueil mobile et des alertes : mêmes regroupements de droits que le Workspace
+   (WS_DROITS), sauf la marge, réservée au contrôle de gestion et à la comptabilité. Un seul droit suffit.
+   Affichage seulement : la base reste lisible par le personnel tant que les règles serveur v3.1 ne sont pas en service. */
+const DROIT_CHIFFRES = {
+  ca:       ["control","accounting","monitoring"],
+  marge:    ["control","accounting"],
+  caisse:   ["cash_view","accounting","control"],
+  creances: ["orders_create","orders_pay","clients_manage","clients_edit","cash_view","accounting","control"],
+  prix:     ["products_manage","control","accounting"]
+};
+const voitChiffre = k => (DROIT_CHIFFRES[k]||[]).some(can);
+const ALERTE_CHIFFRE = { Encaissement:"creances", Clients:"creances", Prix:"prix", Caisse:"caisse", Objectifs:"ca" };
 function log(action){
   S.logs.unshift({ d: now(), u: me()?.name || "—", a: action });
   if (S.logs.length > 300) S.logs.length = 300;
@@ -4550,30 +4562,34 @@ function vDash(){
   const toDeliver = S.orders.filter(o=>o.status!=="cancelled" && !o.delivered);
   const toCollect = S.orders.filter(o=>o.status!=="cancelled" && o.delivered && orderDue(o)>0);
   const overdue = toCollect.filter(o=>o.payMode==="credit" && o.dueDate && o.dueDate<today());
+  const vCa=voitChiffre("ca"), vMarge=voitChiffre("marge"), vCaisse=voitChiffre("caisse"), vDu=voitChiffre("creances"), vPrix=voitChiffre("prix");
+  const complet = vCa&&vMarge&&vCaisse&&vDu&&vPrix;
   return `
-  <div class="ord-head"><div><h2 style="margin:0">Tableau de bord</h2><div class="muted">${esc(new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}))} · indicateurs du mois en cours, comparés au mois précédent</div></div></div>
+  <div class="ord-head"><div><h2 style="margin:0">Tableau de bord</h2><div class="muted">${esc(new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}))}${vCa||vCaisse?" · indicateurs du mois en cours, comparés au mois précédent":""}</div></div></div>
   <div class="cards">
-    <div class="card nav-card" data-gotab="accounting"><div class="v">${fmt(k.caMonth)}</div><div class="l">CA du mois (livré) ›</div>${deltaBadge(k.caMonth, kp.ca)}</div>
-    <div class="card g nav-card" data-gotab="control"><div class="v">${fmt(k.margeMonth)}</div><div class="l">Marge brute du mois ›</div>${deltaBadge(k.margeMonth, kp.marge)}</div>
-    <div class="card nav-card" data-gotab="cash"><div class="v">${fmt(k.encMonth)}</div><div class="l">Encaissé ce mois ›</div>${deltaBadge(k.encMonth, kp.enc)}</div>
-    <div class="card t nav-card" data-gotab="orders"><div class="v">${fmt(k.credit)}</div><div class="l">Crédit client en cours ›</div></div>
-    <div class="card nav-card" data-gotab="products"><div class="v">${fmt(k.stockValue)}</div><div class="l">Valeur du stock (coût) ›</div></div>
-    <div class="card ${k.solde<0?'r':'g'} nav-card" data-gotab="cash"><div class="v">${fmt(k.solde)}</div><div class="l">Solde de caisse ›</div></div>
+    ${vCa?`<div class="card nav-card" data-gotab="accounting"><div class="v">${fmt(k.caMonth)}</div><div class="l">CA du mois (livré) ›</div>${deltaBadge(k.caMonth, kp.ca)}</div>`:""}
+    ${vMarge?`<div class="card g nav-card" data-gotab="control"><div class="v">${fmt(k.margeMonth)}</div><div class="l">Marge brute du mois ›</div>${deltaBadge(k.margeMonth, kp.marge)}</div>`:""}
+    ${vCaisse?`<div class="card nav-card" data-gotab="cash"><div class="v">${fmt(k.encMonth)}</div><div class="l">Encaissé ce mois ›</div>${deltaBadge(k.encMonth, kp.enc)}</div>`:""}
+    ${vDu?`<div class="card t nav-card" data-gotab="orders"><div class="v">${fmt(k.credit)}</div><div class="l">Crédit client en cours ›</div></div>`:""}
+    ${vPrix?`<div class="card nav-card" data-gotab="products"><div class="v">${fmt(k.stockValue)}</div><div class="l">Valeur du stock (coût) ›</div></div>`:""}
+    ${vCaisse?`<div class="card ${k.solde<0?'r':'g'} nav-card" data-gotab="cash"><div class="v">${fmt(k.solde)}</div><div class="l">Solde de caisse ›</div></div>`:""}
+    ${complet?"":`<div class="card nav-card" data-gotab="orders"><div class="v">${toDeliver.length}</div><div class="l">Commandes à livrer ›</div></div>
+    <div class="card ${k.alerts.length?'r':'g'} nav-card" data-gotab="products"><div class="v">${k.alerts.length}</div><div class="l">Produits en stock bas ›</div></div>`}
   </div>
   ${alertsPanelHTML(5)}
-  ${overdue.length?`<div class="alertbox"><b>${overdue.length} crédit(s) échu(s) :</b> ${overdue.slice(0,5).map(o=>esc(o.num)+" — "+esc(clientName(o.clientId))+" ("+fmt(orderDue(o))+", éch. "+o.dueDate+")").join(" · ")} — relancez en un clic ci-dessous.</div>`:""}
+  ${vDu&&overdue.length?`<div class="alertbox"><b>${overdue.length} crédit(s) échu(s) :</b> ${overdue.slice(0,5).map(o=>esc(o.num)+" — "+esc(clientName(o.clientId))+" ("+fmt(orderDue(o))+", éch. "+o.dueDate+")").join(" · ")} — relancez en un clic ci-dessous.</div>`:""}
   ${k.alerts.length?`<div class="alertbox"><b>Stock bas :</b> ${k.alerts.map(p=>esc(p.name)+" ("+p.stock+")").join(" · ")} — voir le réassort intelligent ci-dessous.</div>`:""}
   ${restockPanel()}
-  ${relancesPanel(toCollect)}
-  <div class="grid2">
+  ${vDu?relancesPanel(toCollect):""}
+  ${vCa?`<div class="grid2">
     <div class="panel"><h3>Chiffre d'affaires — 6 derniers mois</h3><canvas id="ch-ca" height="150"></canvas></div>
     <div class="panel"><h3>Répartition du CA par famille</h3><canvas id="ch-fam" height="150"></canvas></div>
-  </div>
-  <div class="grid2">
-    <div class="panel"><h3>Top 5 clients (CA)</h3><canvas id="ch-cli" height="150"></canvas></div>
-    <div class="panel"><h3>Encaissé vs Dépensé — 6 mois</h3><canvas id="ch-cash" height="150"></canvas></div>
-  </div>
-  ${toCollect.length?`<div class="panel"><h3>À encaisser (${toCollect.length})</h3><div class="tablewrap"><table>
+  </div>`:""}
+  ${vCa||vCaisse?`<div class="grid2">
+    ${vCa?`<div class="panel"><h3>Top 5 clients (CA)</h3><canvas id="ch-cli" height="150"></canvas></div>`:""}
+    ${vCaisse?`<div class="panel"><h3>Encaissé vs Dépensé — 6 mois</h3><canvas id="ch-cash" height="150"></canvas></div>`:""}
+  </div>`:""}
+  ${vDu&&toCollect.length?`<div class="panel"><h3>À encaisser (${toCollect.length})</h3><div class="tablewrap"><table>
     ${orderTableHead()}
     ${toCollect.map(o=>orderRow(o)).join("")}</table></div></div>`:""}
   ${toDeliver.length?`<div class="panel"><h3>À livrer (${toDeliver.length})</h3><div class="tablewrap"><table>
@@ -10521,10 +10537,10 @@ function vMobileHomeG(){
     <div class="mg-hi">${greet},</div>
     <div class="mg-name">${esc((u.name||"").split(" ")[0])}</div>
     <div class="mg-quick">
-      ${(()=>{ const k=kpis(), kp=kpisPrevMonth(); const pct=kp.ca?Math.round((k.caMonth-kp.ca)/kp.ca*100):null;
+      ${!voitChiffre("ca")?`<div class="mg-qchip" data-mggo="orders"><b>${orders.filter(o=>!o.delivered).length}</b><span>à livrer</span></div>`:(()=>{ const k=kpis(), kp=kpisPrevMonth(); const pct=kp.ca?Math.round((k.caMonth-kp.ca)/kp.ca*100):null;
         const trend = pct===null?"":(pct>0?` <i style="font-style:normal;color:#8fe3a6;font-size:10px">▲${pct}%</i>`:pct<0?` <i style="font-style:normal;color:#ffb3a7;font-size:10px">▼${pct}%</i>`:"");
         return `<div class="mg-qchip" data-mggo="control"><b>${fmt(k.caMonth)}${trend}</b><span>CA du mois (F)</span></div>`; })()}
-      <div class="mg-qchip" data-mggo="cash"><b>${fmt(impaye)}</b><span>impayés (F)</span></div>
+      ${voitChiffre("creances")?`<div class="mg-qchip" data-mggo="${can("cash_view")?"cash":"orders"}"><b>${fmt(impaye)}</b><span>impayés (F)</span></div>`:""}
       <div class="mg-qchip" data-mggo="products"><b>${stockBas}</b><span>stock bas</span></div>
     </div>
   </div>
