@@ -130,6 +130,33 @@
         // livraison
         if (!p.delivered && o.delivered) { if (!(P("VALIDATE_DELIVERY") || (o.channel === "comptoir" && P("ENCASH")))) deny("deliver", "Livraison de " + num + " sans la permission " + lib("VALIDATE_DELIVERY")); ev("commande_livree", { commande: num }); }
         if (p.delivered && !o.delivered && !(isAdm || (o.status === "cancelled" && P("CANCEL_ORDER")))) deny("undeliver", "Livraison de " + num + " annulée hors annulation de commande");
+        // envois (livraisons partielles, P1-1) : ajout contrôlé, jamais modifiés ni supprimés, jamais plus que commandé
+        const shOld = mapOf(p.shipments), shNew = mapOf(o.shipments);
+        for (const [k, sh] of shOld) if (!shNew.has(k) || !same(sh, shNew.get(k))) deny("ship_change", "Envoi de " + num + " modifié ou supprimé : interdit (faire un retour)");
+        let shAdded = false;
+        for (const [k, sh] of shNew) if (!shOld.has(k)) {
+          shAdded = true;
+          if (!P("VALIDATE_DELIVERY")) deny("ship", "Livraison (envoi) de " + num + " sans la permission " + lib("VALIDATE_DELIVERY"));
+          if (o.status === "cancelled") deny("ship_cancelled", "Envoi sur la commande annulée " + num);
+          if (!Array.isArray(sh.lines) || !sh.lines.length || sh.lines.some(l => !(Number.isInteger(+l.qty) && +l.qty > 0))) deny("ship_lines", "Envoi de " + num + " : quantités entières et positives attendues");
+          ev("envoi_livre", { commande: num, envoi: sh.id, articles: (sh.lines || []).reduce((a, l) => a + n(l.qty), 0), livreur: String(sh.driver || "") });
+        }
+        if (shAdded) {
+          const ord = {}, got = {};
+          (o.lines || []).forEach(l => { ord[l.productId] = (ord[l.productId] || 0) + n(l.qty); });
+          (o.shipments || []).forEach(sh => (sh.lines || []).forEach(l => { got[l.productId] = (got[l.productId] || 0) + n(l.qty); }));
+          for (const k of Object.keys(got)) if (got[k] > (ord[k] || 0)) deny("ship_over", "Commande " + num + " : " + got[k] + " livré(s) pour " + (ord[k] || 0) + " commandé(s)");
+        }
+        // étape logistique : livreur, préparée, en livraison, échec, report — historique jamais réécrit
+        if (!same(p.dlv, o.dlv)) {
+          if (!P("VALIDATE_DELIVERY")) deny("dlv", "Suivi de livraison de " + num + " sans la permission " + lib("VALIDATE_DELIVERY"));
+          const hOld = (p.dlv && p.dlv.history) || [], hNew = (o.dlv && o.dlv.history) || [];
+          if (hNew.length < hOld.length || hOld.some((h, i) => !same(h, hNew[i]))) deny("dlv_history", "Historique de livraison de " + num + " réécrit : interdit");
+          hNew.slice(hOld.length).forEach(h => {
+            if ((h.state === "echouee" || h.state === "reportee") && !motifOk(h.motif)) deny("dlv_motif", "Livraison de " + num + " : motif obligatoire pour un échec ou un report");
+            ev("livraison_etape", { commande: num, etape: String(h.state || ""), livreur: String(h.driver || ""), motif: String(h.motif || "").slice(0, 200) });
+          });
+        }
         // contenu, remises
         if (ORDER_EDIT.some(f => !same(p[f], o[f])) && !P("commandes.modifier")) deny("order_edit", "Modification de " + num + " sans la permission " + lib("commandes.modifier"));
         if (ORDER_DISCOUNT.some(f => !same(p[f], o[f])) && !P("APPROVE_DISCOUNTS")) deny("discount", "Remise sur " + num + " sans la permission " + lib("APPROVE_DISCOUNTS"));
@@ -189,6 +216,11 @@
     /* ---------- Stock : stock = stock précédent + mouvements ajoutés ; jamais négatif ---------- */
     const Pr = sec("products"), M = sec("stockMoves");
     const added = {}, negAutorise = {};
+    const newShips = new Map(), shipOut = {};
+    if (O.touched) for (const [k, o] of O.neu) {
+      const p = O.old.get(k), oldIds = new Set(((p && p.shipments) || []).map(sh => String(sh && sh.id)));
+      ((o && o.shipments) || []).forEach(sh => { if (sh && !oldIds.has(String(sh.id))) newShips.set(String(sh.id), { sh, num: o.num }); });
+    }
     const deliveredBefore = new Set(); for (const [, o] of O.old) if (o && o.delivered && o.num) deliveredBefore.add(String(o.num));
     if (M.touched) {
       for (const [k, m] of M.neu) {
@@ -199,13 +231,29 @@
           if (AJUSTEMENTS.includes(m.type) && !P("VALIDATE_STOCK_ADJUSTMENT")) deny("adjust", "Ajustement / inventaire de stock sans la permission " + lib("VALIDATE_STOCK_ADJUSTMENT"));
           if (n(m.qty) < 0 && (m.type === "vente" || m.type === "comptoir") && deliveredBefore.has(String(m.ref)))
             deny("double_delivery", "La commande " + m.ref + " est déjà livrée : nouvelle sortie de stock refusée (double livraison)");
+          if (n(m.qty) < 0 && m.type === "vente") {
+            // P1-1 : une sortie « vente » liée à un envoi doit correspondre à un envoi NOUVEAU de ce même enregistrement
+            if (m.shipId != null) {
+              const sid = String(m.shipId);
+              if (!newShips.has(sid)) deny("ship_move", "Sortie de stock rattachée à un envoi inconnu ou déjà enregistré (" + (m.ref || "") + ")");
+              const kk = sid + "|" + String(m.productId); shipOut[kk] = (shipOut[kk] || 0) - n(m.qty);
+            } else {
+              const ord = [...O.neu.values()].find(x => x && String(x.num) === String(m.ref));
+              if (ord && Array.isArray(ord.shipments) && ord.shipments.length) deny("ship_move", "Sortie de stock de " + m.ref + " sans envoi correspondant");
+            }
+          }
           const pid = String(m.productId); added[pid] = (added[pid] || 0) + n(m.qty);
           if (motifOk(m.autorisationNegatif)) negAutorise[pid] = String(m.autorisationNegatif);
           if (AJUSTEMENTS.includes(m.type)) ev("ajustement_stock", { produit: m.productId, quantite: n(m.qty), type: m.type });
         } else if (!same(was, m)) deny("move_change", "Mouvement de stock modifié : interdit (correction par un nouveau mouvement)");
       }
+      for (const [sid, { sh, num }] of newShips) (sh.lines || []).forEach(l => {
+        const got = shipOut[sid + "|" + String(l.productId)] || 0;
+        if (got !== n(l.qty)) deny("ship_stock", "Envoi de " + num + " : " + n(l.qty) + " remis au client mais " + got + " sorti(s) du stock");
+      });
       for (const [k] of M.old) if (!M.neu.has(k)) deny("move_remove", "Mouvement de stock supprimé : interdit (correction par un nouveau mouvement)");
     }
+    if (!M.touched) for (const [, { sh, num }] of newShips) if ((sh.lines || []).some(l => n(l.qty) > 0)) deny("ship_stock", "Envoi de " + num + " sans sortie de stock");
     const stockCtx = apres.produitsContexte || {};
     const checked = new Set();
     if (Pr.touched) {

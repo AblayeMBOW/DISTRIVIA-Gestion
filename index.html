@@ -2406,10 +2406,11 @@ var DistriviaMerge = (function(){
     merged = JSON.parse(JSON.stringify(merged));
     if((+merged.seq||0) < ctx.next) merged.seq = ctx.next;
     const renum = renumber(base, rm.local, merged);
-    const rejected = guardDoubleDelivery(base, rm.local, remote, merged).concat(guardOverpayments(remote, merged, rm.local));
+    const rejected = guardShipments(base, rm.local, remote, merged).concat(guardDoubleDelivery(base, rm.local, remote, merged)).concat(guardOverpayments(remote, merged, rm.local));
     const LOGTXT = { dup:r=>"Justificatif déjà encaissé sur un autre poste : second encaissement non enregistré — "+r.num+" — "+r.amount+" F ["+r.method+"]",
                      rej:r=>"Versement REJETÉ (double encaissement) : "+r.num+" — "+r.amount+" F ["+r.method+"], la commande était déjà réglée sur un autre poste",
-                     deliv:r=>"Livraison faite sur deux postes : stock sorti une seule fois — "+r.num };
+                     deliv:r=>"Livraison faite sur deux postes : stock sorti une seule fois — "+r.num,
+                     ship:r=>"Envoi en double refusé (livré en même temps sur un autre poste) : "+r.num+" — "+r.amount+" article(s) non sortis du stock" };
     if(Array.isArray(merged.logs)){
       rejected.forEach(r=> merged.logs.unshift({ d:r.d, u:r.by||"—", a:(LOGTXT[r.kind]||LOGTXT.rej)(r) }));
       merged.logs.sort((a,b)=> String(b&&b.d||"").localeCompare(String(a&&a.d||"")));
@@ -2467,6 +2468,41 @@ var DistriviaMerge = (function(){
       }
       const eff=_paid(o)-_refd(o);
       if(o.status!=="cancelled") o.status = !o.delivered ? "pending" : (eff>=total ? "paid" : "delivered");
+    });
+    return out;
+  }
+  /* P1-1 : livraisons partielles faites en même temps sur deux postes. Si l'union des envois dépasse la quantité
+     commandée, l'envoi de CE poste (jamais enregistré sur le serveur) est retiré, avec sa sortie de stock. */
+  function guardShipments(base, local, remote, merged){
+    const out=[];
+    const idx=st=>new Map(((st&&st.orders)||[]).map(o=>[String(o.id),o]));
+    const B=idx(base), Rm=idx(remote), L=idx(local);
+    const known=new Set(); [base,remote].forEach(st=>((st&&st.orders)||[]).forEach(o=>(o.shipments||[]).forEach(sh=>known.add(String(o.id)+":"+String(sh.id)))));
+    const remoteMoveIds=new Set(((remote&&remote.stockMoves)||[]).map(m=>String(m&&m.id)));
+    const baseMoveIds=new Set(((base&&base.stockMoves)||[]).map(m=>String(m&&m.id)));
+    ((merged&&merged.orders)||[]).forEach(o=>{
+      if(!o || !Array.isArray(o.shipments) || !o.shipments.length || !Array.isArray(o.lines)) return;
+      const ordered={}; o.lines.forEach(l=>{ ordered[l.productId]=(ordered[l.productId]||0)+_num(l.qty); });
+      const shipped=()=>{ const q={}; o.shipments.forEach(sh=>(sh.lines||[]).forEach(l=>{ q[l.productId]=(q[l.productId]||0)+_num(l.qty); })); return q; };
+      const over=()=>{ const q=shipped(); return Object.keys(q).some(k=>q[k]>(ordered[k]||0)); };
+      if(!over()) return;
+      const mine=o.shipments.filter(sh=>!known.has(String(o.id)+":"+String(sh.id))).sort((a,b)=>String(b.ts||"").localeCompare(String(a.ts||"")));
+      const dropped=[];
+      for(const sh of mine){ if(!over()) break; o.shipments=o.shipments.filter(x=>x!==sh); dropped.push(sh); }
+      if(!dropped.length) return;
+      const ids=new Set(dropped.map(sh=>String(sh.id))), removed=new Map();
+      if(Array.isArray(merged.stockMoves)) merged.stockMoves=merged.stockMoves.filter(m=>{
+        if(!m || remoteMoveIds.has(String(m.id)) || baseMoveIds.has(String(m.id))) return true;
+        if(m.shipId!=null && ids.has(String(m.shipId))){ removed.set(m.productId,(removed.get(m.productId)||0)+_num(m.qty)); return false; }
+        return true;
+      });
+      const Pb=new Map(((base&&base.products)||[]).map(p=>[p.id,p])), Pl=new Map(((local&&local.products)||[]).map(p=>[p.id,p])), Pr=new Map(((remote&&remote.products)||[]).map(p=>[p.id,p]));
+      (merged.products||[]).forEach(p=>{ if(!removed.has(p.id)) return; const r=Pr.get(p.id), l=Pl.get(p.id), b=Pb.get(p.id); if(!r||!l||!b) return;
+        p.stock=Math.max(0, _num(r.stock)+(_num(l.stock)-_num(b.stock))-removed.get(p.id)); });
+      // la commande n'est « livrée » que si les envois restants couvrent tout (ou si le serveur la disait déjà livrée)
+      const q=shipped(), full=Object.keys(ordered).every(k=>(q[k]||0)>=ordered[k]), ro=Rm.get(String(o.id));
+      if(!full && !(ro && ro.delivered)){ o.delivered=false; }
+      out.push({ kind:"ship", num:o.num, amount:dropped.reduce((a,sh)=>a+(sh.lines||[]).reduce((x,l)=>x+_num(l.qty),0),0), method:"", by:dropped[0].by||"", d:dropped[0].ts||new Date().toISOString() });
     });
     return out;
   }
@@ -3109,7 +3145,7 @@ function clientInvoicesPayload(cli){
   // Toutes les commandes du client (portail ET saisies par l'équipe), 12 derniers mois
   const since = new Date(Date.now()-365*864e5).toISOString().slice(0,10);
   const orders = mine.filter(o=>!o.date || o.date>=since).map(o=>({
-    num:o.num, webRef:o.webRef||"", channel:o.webRef?"web":"staff", date:o.date, stage:orderStage(o),
+    num:o.num, webRef:o.webRef||"", channel:o.webRef?"web":"staff", date:o.date, stage:orderStage(o), deliveryNote:deliveryNote(o),
     deliveredDate:o.deliveredDate||"", blNum:o.blNum||"", invoiceNum:"",
     deliveryMode:o.deliveryMode||"", total:orderTotal(o), paid:orderPaid(o), due:orderDue(o),
     payMode:o.payMode||"", dueDate:o.dueDate||null,
@@ -3151,7 +3187,7 @@ function portalTrackURL(o){
 }
 function trackPayload(o){
   const cli = (S.clients||[]).find(c=>c.id===o.clientId)||{};
-  return { num:o.num, webRef:o.webRef||"", status:o.status, stage:orderStage(o), date:o.date, delivered:!!o.delivered, clientName:cli.name||"",
+  return { num:o.num, webRef:o.webRef||"", status:o.status, stage:orderStage(o), date:o.date, delivered:!!o.delivered, deliveryNote:deliveryNote(o), clientName:cli.name||"",
     items:(o.lines||[]).map(l=>({ name:lineName(l), qty:+l.qty||0 })),
     total:orderTotal(o) };
 }
@@ -3168,7 +3204,7 @@ async function syncWebOrderStatuses(){
     if(!o) continue;
     const stage = orderStage(o);
     const status = stage==="cancelled" ? "cancelled" : (stage==="delivered"||stage==="paid") ? "delivered" : "confirmed";
-    const patch = { status, stage, localNum:o.num, total:orderTotal(o) };
+    const patch = { status, stage, localNum:o.num, total:orderTotal(o), deliveryNote:deliveryNote(o) };
     if(status!=="cancelled" && !wo.confirmedAt) patch.confirmedAt = o.date || today();
     if(status==="delivered" && !wo.deliveredAt) patch.deliveredAt = o.deliveredDate || today();
     const changed = Object.keys(patch).some(k=>String(wo[k]??"")!==String(patch[k]));
@@ -3266,7 +3302,8 @@ function notifyRejectedPayments(rej){
   if(!Array.isArray(rej) || !rej.length) return false;
   const T = { dup:["Justificatif déjà encaissé", r=>`<b>${esc(r.num)}</b> — ${fmt(r.amount)} (${esc(r.method)}) : ce justificatif avait déjà été encaissé sur un autre poste. Votre second encaissement n'a <b>pas</b> été enregistré.`],
               rej:["Encaissement annulé : commande déjà réglée", r=>`<b>${esc(r.num)}</b> — ${fmt(r.amount)} (${esc(r.method)}) : un autre poste a encaissé avant vous. Votre versement n'a <b>pas</b> été enregistré. Si vous avez reçu l'argent, rendez-le au client ou enregistrez-le comme avance après vérification.`],
-              deliv:["Livraison faite sur deux postes", r=>`<b>${esc(r.num)}</b> a été livrée en même temps sur un autre poste. Le stock n'a été sorti <b>qu'une fois</b>.`] };
+              deliv:["Livraison faite sur deux postes", r=>`<b>${esc(r.num)}</b> a été livrée en même temps sur un autre poste. Le stock n'a été sorti <b>qu'une fois</b>.`],
+              ship:["Envoi déjà fait sur un autre poste", r=>`<b>${esc(r.num)}</b> : un autre poste a livré en même temps. Votre envoi de ${r.amount} article(s) aurait dépassé la commande : il n'a <b>pas</b> été enregistré et le stock n'a pas bougé. Vérifiez avec le livreur.`] };
   const groups = {}; rej.forEach(r=>{ const k=T[r.kind]?r.kind:"rej"; (groups[k]=groups[k]||[]).push(r); });
   setTimeout(()=>openModal(`<h3 style="color:var(--terra)">Synchronisation : à savoir</h3>
     ${Object.entries(groups).map(([k,list])=>`<p style="margin:10px 0 4px;font-weight:700">${T[k][0]}</p><ul style="margin:0 0 6px 18px">${list.map(r=>`<li style="margin:3px 0">${T[k][1](r)}</li>`).join("")}</ul>`).join("")}
@@ -3594,7 +3631,7 @@ function orderStage(o){
   if(o.status==="cancelled") return "cancelled";
   if(o.delivered && orderDue(o)<=0 && orderTotal(o)>0) return "paid";
   if(o.delivered) return "delivered";
-  if(o.blNum) return "shipping";
+  if(o.blNum || (o.shipments||[]).length || ["expediee","partielle","reportee","echouee"].includes(deliveryState(o))) return "shipping";
   return "confirmed";
 }
 /* Correspondance article du portail → produit Gestion : identifiant d'abord, puis nom (sans casse ni accents) */
@@ -3665,9 +3702,106 @@ function refreshStatus(o){
   if (!o.delivered) o.status = "pending";
   else o.status = orderDue(o) <= 0 ? "paid" : "delivered";
 }
+/* ================== CYCLE DE LIVRAISON (P1-1 : A12, A13) ==================
+   - o.delivered garde son sens : la commande est ENTIÈREMENT livrée (Portail, rapports, serveur inchangés).
+   - o.shipments : livraisons réellement remises au client, partielles ou complètes, {id, date, ts, by, driver, lines:[{productId, qty}]}.
+     Le stock sort à la remise au client, comme avant ; un envoi n'est jamais modifié ni effacé.
+   - o.dlv : étape logistique { state, driver, planned, history:[{ts, by, state, motif, planned, driver}] }
+     états : preparee, expediee, echouee (motif), reportee (date + motif). « partielle », « livree », « retournee » sont déduits.
+   - Paiement et livraison sont deux suivis séparés : deliveryState(o) et payState(o). */
+const DLV_STATES = {
+  a_preparer:{ label:"À préparer",  badge:"pending" },
+  preparee:  { label:"Préparée",    badge:"credit" },
+  expediee:  { label:"En livraison",badge:"delivered" },
+  partielle: { label:"Livrée en partie", badge:"alert" },
+  echouee:   { label:"Livraison échouée", badge:"alert" },
+  reportee:  { label:"Reportée",    badge:"credit" },
+  livree:    { label:"Livrée",      badge:"delivered" },
+  retournee: { label:"Retournée",   badge:"off" },
+  annulee:   { label:"Annulée",     badge:"off" }
+};
+function orderedQty(o){ const q={}; (o.lines||[]).forEach(l=>{ q[l.productId]=(q[l.productId]||0)+(+l.qty||0); }); return q; }
+function shippedQty(o){
+  const q={};
+  if(Array.isArray(o.shipments) && o.shipments.length){ o.shipments.forEach(sh=>(sh.lines||[]).forEach(l=>{ q[l.productId]=(q[l.productId]||0)+(+l.qty||0); })); return q; }
+  return o.delivered ? orderedQty(o) : q;     // commandes livrées avant le 22/12 : tout est livré
+}
+function remainingQty(o){ const O=orderedQty(o), Sh=shippedQty(o), r={}; Object.keys(O).forEach(k=>{ const v=Math.max(0,O[k]-(Sh[k]||0)); if(v>0) r[k]=v; }); return r; }
+function deliveryState(o){
+  if(o.status==="cancelled") return "annulee";
+  if(o.delivered){
+    const ret={}; (o.returns||[]).forEach(r=>(r.lines||[]).forEach(l=>{ ret[l.productId]=(ret[l.productId]||0)+(+l.qty||0); }));
+    const O=orderedQty(o); const all=Object.keys(O).length && Object.keys(O).every(k=>(ret[k]||0)>=O[k]);
+    return all ? "retournee" : "livree";
+  }
+  const st=(o.dlv&&o.dlv.state)||"a_preparer";
+  const partial=Array.isArray(o.shipments) && o.shipments.length>0;
+  if(partial && (st==="a_preparer"||st==="preparee")) return "partielle";
+  return st;
+}
+function payState(o){
+  if(o.status==="cancelled") return "annulee";
+  const t=orderTotal(o), paid=orderPaid(o);
+  if(t>0 && paid>=t) return "payee";
+  if(paid>0) return "acompte";
+  return payPending(o).length ? "a_confirmer" : "a_payer";
+}
 function deliveryLabel(o){
-  if(o.status==="cancelled") return '<span class="badge off">Annulée</span>';
-  return o.delivered ? '<span class="badge delivered">Livrée</span>' : '<span class="badge pending">Non livrée</span>';
+  const k=deliveryState(o), d=DLV_STATES[k]||DLV_STATES.a_preparer;
+  let extra="";
+  if(k==="partielle"){ const O=orderedQty(o), Sh=shippedQty(o); const a=Object.values(Sh).reduce((x,y)=>x+y,0), b=Object.values(O).reduce((x,y)=>x+y,0); extra=" "+a+"/"+b; }
+  if(k==="reportee" && o.dlv && o.dlv.planned) extra=" au "+frDate(o.dlv.planned);
+  return `<span class="badge ${d.badge}">${d.label}${extra}</span>`;
+}
+/* Texte court publié au Portail sous l'étape de la commande */
+function deliveryNote(o){
+  const k=deliveryState(o);
+  if(k==="partielle"){ const O=orderedQty(o), Sh=shippedQty(o); const a=Object.values(Sh).reduce((x,y)=>x+y,0), b=Object.values(O).reduce((x,y)=>x+y,0); return "Livrée en partie : "+a+" article(s) sur "+b+", le reste suit"; }
+  if(k==="reportee") return "Livraison reportée"+(o.dlv&&o.dlv.planned?" au "+frDate(o.dlv.planned):"");
+  if(k==="echouee") return "Livraison non aboutie : nous vous recontactons";
+  if(k==="expediee") return "En cours de livraison";
+  if(k==="preparee") return "Commande préparée, prête à partir";
+  if(k==="retournee") return "Marchandise retournée";
+  return "";
+}
+function dlvLog(o, state, extra){
+  o.dlv = o.dlv || { state:"a_preparer", history:[] };
+  if(!Array.isArray(o.dlv.history)) o.dlv.history=[];
+  const h = Object.assign({ ts:now(), by:me().name, state }, extra||{});
+  o.dlv.history.push(h); o.dlv.state = state;
+  if(extra && extra.driver!==undefined) o.dlv.driver = extra.driver;
+  if(extra && extra.planned!==undefined) o.dlv.planned = extra.planned;
+  return h;
+}
+function driverOptions(sel){
+  const names = (S.users||[]).filter(u=>u && u.active!==false).map(u=>u.name).filter(Boolean);
+  if(sel && !names.includes(sel)) names.unshift(sel);
+  return `<option value="">— Non attribué —</option>`+names.map(n=>`<option ${n===sel?"selected":""}>${esc(n)}</option>`).join("");
+}
+/* Remise au client : enregistre un envoi (partiel ou complet), sort le stock, termine la commande si tout est livré.
+   lines = {productId: qty}. Retourne l'envoi, ou null avec un message. */
+function recordShipment(o, lines, driver){
+  const rem=remainingQty(o), out=[];
+  for(const pid in lines){ const q=Math.round(+lines[pid]||0); if(q<=0) continue;
+    if(q>(rem[pid]||0)) return { err:"Quantité supérieure au reste à livrer pour "+prodName(+pid)+" ("+(rem[pid]||0)+" restant)" };
+    const p=S.products.find(p=>String(p.id)===String(pid));
+    if(p && (+p.stock||0)<q) return { err:"Stock insuffisant : "+p.name+" ("+(+p.stock||0)+" en stock, "+q+" à livrer). Réapprovisionnez d'abord." };
+    out.push({ productId: isNaN(+pid)?pid:+pid, qty:q });
+  }
+  if(!out.length) return { err:"Indiquez au moins une quantité à livrer" };
+  // commande livrée avant le 22/12 sans envois : rien à faire (déjà entièrement livrée)
+  if(!Array.isArray(o.shipments)) o.shipments=[];
+  const sh={ id:nid(), date:today(), ts:now(), by:me().name, driver:driver||((o.dlv&&o.dlv.driver)||""), lines:out };
+  const before=(S.stockMoves||[]).length;
+  out.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockOut(p, l.qty, "vente", o.num, "Livraison "+o.num); });
+  (S.stockMoves||[]).slice(before).forEach(m=>{ m.shipId=sh.id; });
+  o.shipments.push(sh);
+  const left=remainingQty(o);
+  const complete=!Object.keys(left).length;
+  if(complete){ o.delivered=true; o.deliveredDate=today(); o.deliveredBy=me().name; }
+  dlvLog(o, complete?"livree":"partielle", { driver:sh.driver, qty:out.reduce((a,l)=>a+l.qty,0) });
+  refreshStatus(o);
+  return { sh, complete };
 }
 function payLabel(o){
   if(o.status==="cancelled") return "—";
@@ -6220,14 +6354,14 @@ async function deliverOrder(id){
   if(!can("orders_deliver")) return toast("Droit insuffisant");
   const o=S.orders.find(o=>o.id===id); if(!o) return;
   if(o.delivered) return toast("Commande déjà livrée");
-  // Lot 2 (A11) : on ne peut pas livrer plus que le stock — contrôle du CUMUL d'un même produit sur toutes les lignes
-  const need={}; o.lines.forEach(l=>{ need[l.productId]=(need[l.productId]||0)+(+l.qty||0); });
+  if(o.status==="cancelled") return toast("Commande annulée");
+  // Lot 2 (A11) : contrôle du CUMUL d'un même produit ; P1-1 : on livre le RESTE (une partie a pu partir avant)
+  const need=remainingQty(o);
   for(const pid in need){ const p=S.products.find(p=>String(p.id)===String(pid));
     if(p && (+p.stock||0)<need[pid]){ return toast("Stock insuffisant : "+p.name+" ("+(+p.stock||0)+" en stock, "+need[pid]+" demandés au total). Réapprovisionnez d'abord."); } }
-  o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockOut(p, l.qty, "vente", o.num); });
-  o.delivered=true; o.deliveredDate=today(); o.deliveredBy=me().name;
-  refreshStatus(o);
-  log("Commande livrée : "+o.num);
+  const r=recordShipment(o, need, arguments[1]);
+  if(r.err) return toast(r.err);
+  log("Commande livrée : "+o.num+(o.shipments.length>1?" (dernier envoi, "+o.shipments.length+" au total)":"")+(r.sh.driver?" — livreur "+r.sh.driver:""));
   // Suivi temps réel : informer le portail client que sa commande est livrée
   // (le portail est mis à jour par syncWebOrderStatuses après l'enregistrement)
   // Programme de fidélité : créditer les points au client
@@ -6240,6 +6374,62 @@ async function deliverOrder(id){
   await save(); render();
   toast("Commande livrée ✓"+(orderDue(o)>0?" — reste "+fmt(orderDue(o))+" à encaisser à la Caisse":" — déjà payée"));
 }
+/* Fenêtre de livraison : préparer, expédier (livreur), remettre tout ou partie, échec, report — tout est tracé */
+let _dlvBusy=false;
+function openDelivery(id){
+  if(!can("orders_deliver")) return toast("Droit insuffisant");
+  const o=S.orders.find(o=>o.id===+id); if(!o) return;
+  if(o.status==="cancelled") return toast("Commande annulée");
+  if(o.delivered) return toast("Commande déjà entièrement livrée");
+  const rem=remainingQty(o), Sh=shippedQty(o), O=orderedQty(o);
+  const st=deliveryState(o), drv=(o.dlv&&o.dlv.driver)||"";
+  const rows=Object.keys(O).map(pid=>{ const p=S.products.find(p=>String(p.id)===String(pid))||{}; const r=rem[pid]||0, stk=+p.stock||0;
+    return `<tr><td>${esc(prodName(isNaN(+pid)?pid:+pid))}</td><td class="num">${O[pid]}</td><td class="num">${Sh[pid]||0}</td><td class="num"><b>${r}</b></td><td class="num" style="${stk<r?"color:var(--rouge);font-weight:700":""}">${stk}</td>
+      <td class="num"><input type="number" min="0" max="${r}" step="1" data-dq="${pid}" value="${Math.min(r,stk)}" ${r?"":"disabled"} style="width:80px;text-align:right"></td></tr>`; }).join("");
+  const hist=((o.dlv&&o.dlv.history)||[]).slice(-4).reverse().map(h=>`<li>${esc(String(h.ts||"").replace("T"," ").slice(0,16))} — ${esc((DLV_STATES[h.state]||{}).label||h.state)}${h.driver?" · "+esc(h.driver):""}${h.planned?" · prévue le "+frDate(h.planned):""}${h.motif?" — "+esc(h.motif):""} <span class="muted">(${esc(h.by||"")})</span></li>`).join("");
+  openModal(`<h3>Livraison ${esc(o.num)} — ${esc(clientName(o.clientId))}</h3>
+    <p style="margin:4px 0 10px">${deliveryLabel(o)} ${o.dlv&&o.dlv.planned&&st!=="reportee"?`<span class="muted">prévue le ${frDate(o.dlv.planned)}</span>`:""}</p>
+    <div class="row" style="gap:10px;flex-wrap:wrap"><label style="flex:1;min-width:180px">Livreur<select id="dl-driver">${driverOptions(drv)}</select></label>
+      <label style="flex:1;min-width:160px">Date prévue<input type="date" id="dl-planned" value="${esc((o.dlv&&o.dlv.planned)||"")}"></label></div>
+    <div class="tablewrap" style="margin-top:10px"><table><tr><th>Produit</th><th class="num">Commandé</th><th class="num">Déjà livré</th><th class="num">Reste</th><th class="num">Stock</th><th class="num">Remis maintenant</th></tr>${rows}</table></div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Le stock sort au moment de la remise au client. Une livraison partielle laisse la commande ouverte pour le reste.</p>
+    ${hist?`<details style="margin-top:8px"><summary class="muted">Historique de livraison</summary><ul style="margin:6px 0 0 18px;font-size:12px">${hist}</ul></details>`:""}
+    <div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:14px">
+      <button class="btn ghost" onclick="closeModal()">Fermer</button>
+      ${st!=="preparee"?`<button class="btn ghost" id="dl-prep">Préparée</button>`:""}
+      ${st!=="expediee"?`<button class="btn ghost" id="dl-ship">Partie en livraison</button>`:""}
+      <button class="btn ghost" id="dl-fail" style="color:var(--rouge)">Échec</button>
+      <button class="btn ghost" id="dl-later">Reporter</button>
+      <button class="btn b" id="dl-ok">Remettre au client</button></div>`);
+  const qtys=()=>{ const q={}; document.querySelectorAll("[data-dq]").forEach(i=>{ const v=Math.round(+i.value||0); if(v>0) q[i.dataset.dq]=v; }); return q; };
+  const drvNow=()=>el("dl-driver").value, plNow=()=>el("dl-planned").value;
+  const step=async (state, extra, msg)=>{
+    if(_dlvBusy) return; _dlvBusy=true;
+    try{ dlvLog(o, state, Object.assign({ driver:drvNow(), planned:plNow()||((o.dlv&&o.dlv.planned)||"") }, extra||{}));
+      log("Livraison "+o.num+" : "+DLV_STATES[state].label+(drvNow()?" — livreur "+drvNow():"")+(extra&&extra.motif?" — "+extra.motif:""));
+      closeModal(); await save(); render(); toast(msg); }
+    finally{ _dlvBusy=false; }
+  };
+  if(el("dl-prep")) el("dl-prep").onclick=()=>step("preparee", null, "Commande marquée préparée ✓");
+  if(el("dl-ship")) el("dl-ship").onclick=()=>step("expediee", null, "Commande partie en livraison ✓");
+  el("dl-fail").onclick=()=>{ const d=drvNow(), pl=plNow(); askMotif({ title:"Livraison échouée", okLabel:"Enregistrer l'échec", message:`${esc(o.num)} : client absent, adresse introuvable, refus… Aucun stock ne sort, la commande reste à livrer.` }, m=>{ el("modal").innerHTML=""; dlvLog(o,"echouee",{ motif:m, driver:d, planned:pl }); log("Livraison "+o.num+" : ÉCHEC — "+m); save().then(()=>{ render(); toast("Échec enregistré : la commande reste à livrer"); }); }); };
+  el("dl-later").onclick=()=>{ const d=drvNow(), pl=plNow(); if(!pl || pl<today()) return toast("Choisissez la nouvelle date prévue (aujourd'hui ou plus tard)");
+    askMotif({ title:"Reporter la livraison au "+frDate(pl), okLabel:"Reporter", message:`Pourquoi ${esc(o.num)} est-elle reportée ?` }, m=>{ el("modal").innerHTML=""; dlvLog(o,"reportee",{ motif:m, driver:d, planned:pl }); log("Livraison "+o.num+" : REPORTÉE au "+pl+" — "+m); save().then(()=>{ render(); toast("Livraison reportée au "+frDate(pl)+" ✓"); }); }); };
+  el("dl-ok").onclick=async ()=>{
+    if(_dlvBusy) return; const q=qtys(); _dlvBusy=true;
+    try{
+      const r=recordShipment(o, q, drvNow()); if(r.err) return toast(r.err);
+      const n=r.sh.lines.reduce((a,l)=>a+l.qty,0);
+      log((r.complete?"Commande livrée : ":"Livraison PARTIELLE : ")+o.num+" — "+n+" article(s)"+(r.sh.driver?" — livreur "+r.sh.driver:""));
+      if(r.complete && S.settings && S.settings.loyaltyEnabled && !o.pointsAwarded){
+        const per=S.settings.loyaltyPer||1000, rate=S.settings.loyaltyRate||1, pts=Math.floor(orderTotal(o)/per)*rate;
+        if(pts>0){ const c=S.clients.find(c=>c.id===o.clientId); if(c){ c.points=(c.points||0)+pts; o.pointsAwarded=pts; log("Fidélité : +"+pts+" pts à "+c.name); } } }
+      closeModal(); await save(); render();
+      toast(r.complete ? "Commande entièrement livrée ✓"+(orderDue(o)>0?" — reste "+fmt(orderDue(o))+" à encaisser à la Caisse":"") : "Livraison partielle enregistrée ✓ — reste à livrer : "+Object.values(remainingQty(o)).reduce((a,b)=>a+b,0)+" article(s)");
+    } finally{ _dlvBusy=false; }
+  };
+}
+window.openDelivery = openDelivery;
 async function quickPay(id){ return goPayAtCash(id); }
 async function quickPayOld(id){
   if(!can("orders_pay")) return toast("Droit insuffisant");
@@ -6419,6 +6609,8 @@ function cancelOrderWithReason(orderId){
     const reason = sel.value==="Autre" ? (other.value.trim()||"Autre") : sel.value;
     const cs = readSettle(o, reason);
     if(o.delivered){ netLines(o).forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockMove(p, +l.qty, "annulation", o.num, reason); }); }
+    else if((o.shipments||[]).length){   // livrée en partie : ce qui était parti revient en stock (P1-1)
+      const sh=shippedQty(o); for(const pid in sh){ const p=S.products.find(p=>String(p.id)===String(pid)); if(p && sh[pid]>0) stockMove(p, +sh[pid], "annulation", o.num, reason+" (livraison partielle reprise)"); } }
     o.status="cancelled"; o.delivered=false; o.cancelReason=reason; o.cancelledBy=me().name; o.cancelledAt=now();
     if(cs){ o.cancelSettle=cs; }
     log("Commande ANNULÉE : "+o.num+" — "+reason);
@@ -6570,7 +6762,7 @@ function recOrderPage(id){
   else if(isInv && paid>0) st={label:"Partielle", kind:"warn"};
   else if(isInv) st={label:"Impayée", kind:"bad"};
   else if(o.delivered) st={label:"Livrée", kind:"info"};
-  else st={label:"À livrer", kind:"warn"};
+  else st={label:(DLV_STATES[deliveryState(o)]||{}).label||"À livrer", kind:"warn"};
 
   const lignes = o.lines.map(l=>`<tr><td>${esc(prodName(l.productId))}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.price)}</td><td class="num">${fmt(l.qty*l.price)}</td></tr>`).join("");
   const pays = (o.payments||[]).length ? o.payments.map(p=>payRowHTML(o,p)).join("") : `<tr><td colspan="5" class="empty">Aucun versement.</td></tr>`;
@@ -6581,7 +6773,7 @@ function recOrderPage(id){
     <div class="recfield"><div class="reclbl">Zone</div><div class="recval">${esc(c.zone||"—")}</div></div>
     <div class="recfield"><div class="reclbl">Date</div><div class="recval">${o.date||"—"}</div></div>
     <div class="recfield"><div class="reclbl">Paiement</div><div class="recval">${o.payMode==="credit"?("Crédit"+(o.dueDate?" · éch. "+o.dueDate:"")):"Comptant"} ${overdue?'<span class="badge alert">échue</span>':""}</div></div>
-    <div class="recfield"><div class="reclbl">Livraison</div><div class="recval">${o.delivered?("Livrée"+(o.deliveredDate?" le "+o.deliveredDate:"")+(o.deliveredBy?" · "+esc(o.deliveredBy):"")):"Non livrée"}</div></div>
+    <div class="recfield"><div class="reclbl">Livraison</div><div class="recval">${deliveryLabel(o)} ${o.delivered&&o.deliveredDate?" le "+o.deliveredDate+(o.deliveredBy?" · "+esc(o.deliveredBy):""):""}${!o.delivered&&o.dlv&&o.dlv.driver?" · livreur "+esc(o.dlv.driver):""}${(o.shipments||[]).length>1||((o.shipments||[]).length&&!o.delivered)?`<div class="muted" style="font-size:12px;margin-top:4px">${o.shipments.map(sh=>esc(sh.date)+" : "+sh.lines.map(l=>l.qty+"× "+esc(prodName(l.productId))).join(", ")+(sh.driver?" ("+esc(sh.driver)+")":"")).join("<br>")}</div>`:""}${((o.dlv&&o.dlv.history)||[]).filter(h=>h.state==="echouee"||h.state==="reportee").length?`<div class="muted" style="font-size:12px;margin-top:4px">${o.dlv.history.filter(h=>h.state==="echouee"||h.state==="reportee").map(h=>esc(String(h.ts||"").slice(0,10))+" · "+(h.state==="echouee"?"échec":"report au "+frDate(h.planned))+" — "+esc(h.motif||"")).join("<br>")}</div>`:""}</div></div>
     ${isInv?`<div class="recfield"><div class="reclbl">N° de facture</div><div class="recval"><b style="color:var(--bleu)">${esc(o.invoiceNum)}</b></div></div>`:""}
     ${o.blNum?`<div class="recfield"><div class="reclbl">Bon de livraison</div><div class="recval">${esc(o.blNum)}</div></div>`:""}
     ${o.status==="cancelled"&&o.cancelReason?`<div class="recfield"><div class="reclbl">Motif d'annulation</div><div class="recval" style="color:var(--rouge)">${esc(o.cancelReason)}</div></div>`:""}
@@ -6592,7 +6784,7 @@ function recOrderPage(id){
   const paysSection = `<div class="tablewrap"><table><tr><th>Date</th><th>Moyen</th><th>Par</th><th class="num">Montant</th><th></th></tr>${pays}</table></div>${due>0&&isInv?`<p class="muted" style="margin-top:8px">L'encaissement des versements se fait depuis la Caisse.</p>`:""}`;
 
   const A=[];
-  if(!o.delivered&&o.status!=="cancelled"&&can("orders_deliver")) A.push(`<button class="btn b" data-md-deliver="${o.id}">Livrer</button>`);
+  if(!o.delivered&&o.status!=="cancelled"&&can("orders_deliver")) A.push(`<button class="btn b" data-md-deliver="${o.id}">${(o.shipments||[]).length?"Livrer le reste":"Livraison"}</button>`);
   if(o.status!=="cancelled"&&can("orders_edit")) A.push(`<button class="btn ghost" data-md-edit="${o.id}">Modifier</button>`);
   A.push(`<button class="btn ghost" data-md-receipt="${o.id}">Reçu</button>`);
   A.push(`<button class="btn" style="background:var(--vert)" data-md-bl="${o.id}">Bon de livraison${o.blNum?" ("+esc(o.blNum)+")":""}</button>`);
@@ -6984,7 +7176,7 @@ function bindRecordPage(r){
   // COMMANDE / FACTURE
   const o = S.orders.find(x=>x.id===+r.id);
   if(o){
-    if(Q("[data-md-deliver]")) Q("[data-md-deliver]").onclick=()=>{ confirmAction({title:"Confirmer la livraison", message:`Marquer la commande <b>${esc(o.num)}</b> comme livrée à <b>${esc(clientName(o.clientId))}</b> ?<br><br>Le stock sera décrémenté. Le paiement se fera ensuite à la Caisse.`, okLabel:"Oui, livrer"}, ()=>{ deliverOrder(o.id); }); };
+    if(Q("[data-md-deliver]")) Q("[data-md-deliver]").onclick=()=> openDelivery(o.id);
     if(Q("[data-md-edit]")) Q("[data-md-edit]").onclick=()=>{ exitRecord(); startEditOrder(o.id); };
     if(Q("[data-md-receipt]")) Q("[data-md-receipt]").onclick=()=>{ printHTML(orderReceiptHTML(o)); };
     if(Q("[data-md-bl]")) Q("[data-md-bl]").onclick=async ()=>{ await issueDeliveryNote(o.id); render(); };
@@ -7039,13 +7231,13 @@ function openOrderDetail(id){
     </div>
     ${orderTVA(o)>0?`<p class="muted" style="margin-bottom:6px">HT : ${fmt(orderHT(o))} · TVA (${tvaRate()} %) : ${fmt(orderTVA(o))} · TTC : ${fmt(orderTotal(o))}</p>`:`<p class="muted" style="margin-bottom:6px">${tvaRate()&&!o.tvaApplicable?"Commande non assujettie à la TVA":""}</p>`}
     <p style="margin-bottom:4px"><b>Client :</b> ${esc(c.name||"—")} ${c.phone?"· "+esc(c.phone):""} ${c.zone?"· "+esc(c.zone):""}</p>
-    <p class="muted" style="margin-bottom:10px">Date ${o.date} · ${o.payMode==="credit"?"Crédit"+(o.dueDate?" éch. "+o.dueDate:""):"Comptant"} · Livraison : ${o.delivered?("livrée"+(o.deliveredDate?" le "+o.deliveredDate:"")+(o.deliveredBy?" par "+esc(o.deliveredBy):"")):"non livrée"} ${o.status==="cancelled"?'· <span style="color:var(--rouge)">ANNULÉE'+(o.cancelReason?" ("+esc(o.cancelReason)+")":"")+'</span>':""} ${overdue?'· <span style="color:var(--rouge)">échue</span>':""}</p>
+    <p class="muted" style="margin-bottom:10px">Date ${o.date} · ${o.payMode==="credit"?"Crédit"+(o.dueDate?" éch. "+o.dueDate:""):"Comptant"} · Livraison : ${deliveryLabel(o)}${o.delivered?((o.deliveredDate?" le "+o.deliveredDate:"")+(o.deliveredBy?" par "+esc(o.deliveredBy):"")):(o.dlv&&o.dlv.driver?" · "+esc(o.dlv.driver):"")} ${o.status==="cancelled"?'· <span style="color:var(--rouge)">ANNULÉE'+(o.cancelReason?" ("+esc(o.cancelReason)+")":"")+'</span>':""} ${overdue?'· <span style="color:var(--rouge)">échue</span>':""}</p>
     <h4 style="margin:8px 0 4px;color:var(--bleu)">Articles</h4>
     <div class="tablewrap"><table><tr><th>Produit</th><th class="num">Qté</th><th class="num">P.U.</th><th class="num">Total</th></tr>${lignes}</table></div>
     <h4 style="margin:12px 0 4px;color:var(--bleu)">Versements</h4>
     <div class="tablewrap"><table><tr><th>Date</th><th>Moyen</th><th>Par</th><th class="num">Montant</th><th></th></tr>${pays}</table></div>
     <div class="row" style="margin-top:14px;flex-wrap:wrap">
-      ${!o.delivered&&o.status!=="cancelled"&&can("orders_deliver")?`<button class="btn b" data-md-deliver="${o.id}">Livrer</button>`:""}
+      ${!o.delivered&&o.status!=="cancelled"&&can("orders_deliver")?`<button class="btn b" data-md-deliver="${o.id}">${(o.shipments||[]).length?"Livrer le reste":"Livraison"}</button>`:""}
       ${o.status!=="cancelled"&&can("orders_edit")?`<button class="btn ghost" data-md-edit="${o.id}">Modifier</button>`:""}
       <button class="btn ghost" data-md-receipt="${o.id}">Reçu / imprimer</button>
       <button class="btn" style="background:var(--vert)" data-md-bl="${o.id}">Bon de livraison${o.blNum?" ("+esc(o.blNum)+")":""}</button>
@@ -7057,9 +7249,7 @@ function openOrderDetail(id){
     </div>`);
   // handlers internes de la modale
   const q=sel=>el("modal").querySelector(sel);
-  if(q("[data-md-deliver]")) q("[data-md-deliver]").onclick=()=>{
-    confirmAction({title:"Confirmer la livraison", message:`Marquer la commande <b>${esc(o.num)}</b> comme livrée à <b>${esc(clientName(o.clientId))}</b> ?<br><br>Le stock sera décrémenté. Le paiement se fera ensuite à la Caisse.`, okLabel:"Oui, livrer"}, ()=>{ closeModal(); deliverOrder(o.id); });
-  };
+  if(q("[data-md-deliver]")) q("[data-md-deliver]").onclick=()=>{ closeModal(); openDelivery(o.id); };
   if(q("[data-md-edit]")) q("[data-md-edit]").onclick=()=>{ closeModal(); startEditOrder(o.id); };
   if(q("[data-md-receipt]")) q("[data-md-receipt]").onclick=()=>{ printHTML(orderReceiptHTML(o)); };
   if(q("[data-md-bl]")) q("[data-md-bl]").onclick=async ()=>{ await issueDeliveryNote(o.id); };
@@ -8559,6 +8749,7 @@ function vLogistics(){
   <div class="cards">
     <div class="card t"><div class="v">${toDeliver.length}</div><div class="l">Commandes à livrer</div></div>
     <div class="card"><div class="v">${doneMonth.length}</div><div class="l">Livrées ce mois</div></div>
+    <div class="card ${toDeliver.some(o=>["echouee","partielle"].includes(deliveryState(o)))?'r':''}"><div class="v">${toDeliver.filter(o=>["echouee","partielle","reportee"].includes(deliveryState(o))).length}</div><div class="l">Partielles, échouées ou reportées</div></div>
     <div class="card"><div class="v">${Object.keys(byZone).length}</div><div class="l">Zones à desservir</div></div>
     <div class="card ${stockAlerts.length?'r':'g'}"><div class="v">${stockAlerts.length}</div><div class="l">Références en stock bas</div></div>
     <div class="card"><div class="v">${inTransit.length}</div><div class="l">Approvisionnements en cours</div></div>
@@ -8566,13 +8757,14 @@ function vLogistics(){
   <div class="panel"><h3>Tournées de livraison par zone</h3>
     ${Object.keys(byZone).length?Object.entries(byZone).map(([z,os])=>`<div style="margin-bottom:12px">
       <div style="font-weight:700;color:var(--bleu);margin-bottom:4px">${esc(z)} — ${os.length} livraison(s)</div>
-      <div class="tablewrap"><table><tr><th>N°</th><th>Client</th><th>Téléphone</th><th>Adresse / livraison</th><th class="num">Total</th><th>Paiement prévu</th><th></th></tr>
+      <div class="tablewrap"><table><tr><th>N°</th><th>Client</th><th>Téléphone</th><th>Adresse / livraison</th><th>Livraison</th><th class="num">Total</th><th>Paiement prévu</th><th></th></tr>
       ${os.map(o=>{const c=S.clients.find(c=>c.id===o.clientId)||{};
         const tel = o.deliveryPhone || c.phone || "—";
         const adr = o.deliveryMode==="pickup" ? "Retrait entrepôt" : (o.deliveryAddr || c.zone || "—");
         return `<tr><td><b>${esc(o.num)}</b>${o.webRef?`<div class="muted" style="font-size:11px">${esc(o.webRef)}</div>`:""}</td><td>${esc(clientName(o.clientId))}</td><td>${esc(tel)}</td><td class="muted">${esc(adr)}</td>
+        <td>${deliveryLabel(o)}${o.dlv&&o.dlv.driver?`<div class="muted" style="font-size:11px">${esc(o.dlv.driver)}</div>`:""}${o.dlv&&o.dlv.planned&&deliveryState(o)!=="reportee"?`<div class="muted" style="font-size:11px">prévue le ${frDate(o.dlv.planned)}</div>`:""}</td>
         <td class="num">${fmt(orderTotal(o))}</td><td>${o.payMode==="credit"?"Crédit"+(o.dueDate?" (éch. "+o.dueDate+")":""):"Comptant"}</td>
-        <td>${can("orders_deliver")?`<button class="btn sm b" data-deliver="${o.id}">Marquer livrée</button>`:""}</td></tr>`;}).join("")}
+        <td>${can("orders_deliver")?`<button class="btn sm b" data-deliver="${o.id}">${(o.shipments||[]).length?"Livrer le reste":"Livraison"}</button>`:""}</td></tr>`;}).join("")}
       </table></div></div>`).join("")
     :`<p class="empty">Aucune commande en attente de livraison.</p>`}
   </div>
@@ -10490,6 +10682,11 @@ function bindApp(){
             const avail=(+p.stock||0)+(back[pid]||0);
             if(need[pid]>avail) return toast(p.name+" : "+avail+" disponible(s) pour "+need[pid]+" demandé(s). Réapprovisionnez d'abord."); }
         }
+        // Livrée en partie : on ne descend pas sous ce qui est déjà chez le client (P1-1)
+        if(!o.delivered && (o.shipments||[]).length){
+          const sh=shippedQty(o), need={}; draft.lines.forEach(l=>{ need[l.productId]=(need[l.productId]||0)+(+l.qty||0); });
+          for(const pid in sh){ if((need[pid]||0)<sh[pid]) return toast(prodName(+pid)+" : "+sh[pid]+" déjà livré(s) au client. Faites un retour plutôt que de réduire la commande."); }
+        }
         const before = { total:orderTotal(o), lines:o.lines.map(l=>l.qty+"× "+lineName(l)).join(", ") };
         // Si déjà livrée : réajuster le stock (remettre l'ancien, retirer le nouveau)
         if(o.delivered){
@@ -10600,10 +10797,7 @@ function bindApp(){
   document.querySelectorAll("[data-pdetail]").forEach(b=> b.onclick = (e)=>{ e.preventDefault(); openProductDetail(+b.dataset.pdetail); });
 
   // Livrer / Encaisser (délèguent aux fonctions réutilisables, avec confirmation)
-  document.querySelectorAll("[data-deliver]").forEach(b=> b.onclick = ()=>{
-    const o=S.orders.find(o=>o.id===+b.dataset.deliver); if(!o) return;
-    confirmAction({title:"Confirmer la livraison", message:`Marquer <b>${esc(o.num)}</b> comme livrée à <b>${esc(clientName(o.clientId))}</b> ?<br><br>Le stock sera décrémenté. Le paiement se fera ensuite à la Caisse.`, okLabel:"Oui, livrer"}, ()=> deliverOrder(o.id));
-  });
+  document.querySelectorAll("[data-deliver]").forEach(b=> b.onclick = ()=> openDelivery(+b.dataset.deliver));
   document.querySelectorAll("[data-makeinv-row]").forEach(b=> b.onclick = async ()=>{
     const o=S.orders.find(o=>o.id===+b.dataset.makeinvRow); if(!o) return;
     assignInvoiceNum(o); await save(); render(); toast("Facture "+o.invoiceNum+" générée ✓ — encaissez à la Caisse");
