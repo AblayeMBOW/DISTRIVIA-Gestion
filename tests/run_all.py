@@ -46,6 +46,8 @@ SUITE = [
     ("t42_livraison", "P1-1 : cycle de livraison (préparée, en livraison, partielle, échec, report, livrée), livreur, Portail, annulation et modification, deux postes"),
     ("t43_calcul_partage", "P1-2 : un seul calcul — jeu de contrôle identique au franc près dans Gestion (tableau de bord, rapports, clôture, objectifs, contrôle, clients) et Workspace"),
     ("t44_workspace_gestion", "P1-3 : note de frais du Workspace remboursée à la Caisse (une fois), livraisons lues dans Gestion en direct, relances reliées aux clients"),
+    ("t46_tableau_droits", "Tableau de bord, accueil mobile et alertes de Gestion : chiffres selon les droits (5 profils)"),
+    ("t45_droits_workspace", "P1-7 : droits par module dans le Workspace (7 profils), données filtrées en mémoire, retrait et ajout de droit sans reconnexion"),
 ]
 # Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots
 # correctifs ne sont pas faits ; elle n'est donc pas dans la suite bloquante. Lancer : python3 tests/t30_audit_probe.py
