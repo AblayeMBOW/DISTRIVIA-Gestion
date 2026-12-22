@@ -2,9 +2,11 @@
    Cache propre à cette application (les 3 apps partagent le même domaine github.io).
    Réseau d'abord : chaque déploiement est servi immédiatement ; le cache ne sert qu'hors connexion.
    Pour forcer une mise à jour sur tous les appareils : changer VERSION. */
-const VERSION = "2026-12-22-6";
+const VERSION = "2026-12-22-7";
 const PREFIX = "distrivia-gestion-";
 const CACHE = PREFIX + VERSION;
+// lecteur de codes-barres (1 Mo, version figée dans le chemin) : cache à part, conservé d'une mise à jour à l'autre
+const LIB = "vendor/zxing-wasm-3.1.9/", LIB_CACHE = PREFIX + "zxing-3.1.9";
 const LEGACY = ["distrivia-ws-v1", "distrivia-ws-v2"];   // ancien cache partagé entre les 3 apps
 const SHELL = ["./", "index.html", "manifest.json", "functions/habilitations.js"];
 
@@ -17,7 +19,7 @@ self.addEventListener("activate", e => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
     // on ne supprime QUE nos anciens caches (jamais ceux des deux autres apps)
-    await Promise.all(keys.filter(k => (k.startsWith(PREFIX) && k !== CACHE) || LEGACY.includes(k)).map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => (k.startsWith(PREFIX) && k !== CACHE && k !== LIB_CACHE) || LEGACY.includes(k)).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -30,6 +32,14 @@ self.addEventListener("fetch", e => {
   if (/firebaseio|googleapis|gstatic|firebaseapp|google\.com/.test(url.hostname)) return;
   // uniquement les fichiers de cette application
   if (url.origin !== self.location.origin || !url.pathname.startsWith(new URL("./", self.location).pathname)) return;
+  if (url.pathname.includes("/" + LIB)) {   // fichiers figés : cache d'abord, le scan marche ensuite sans réseau
+    e.respondWith(caches.open(LIB_CACHE).then(async c => {
+      const hit = await c.match(req.url); if (hit) return hit;
+      const res = await fetch(req); if (res && res.ok) c.put(req.url, res.clone()).catch(()=>{});
+      return res;
+    }));
+    return;
+  }
   // revalidation auprès du serveur (« no-cache ») : sans elle, le cache HTTP du navigateur (10 min sur
   // GitHub Pages) pouvait encore servir l'ancienne version juste après une mise en ligne
   const net = req.mode === "navigate" ? fetch(req.url, { cache: "no-cache", credentials: "same-origin" }) : fetch(req, { cache: "no-cache" });
