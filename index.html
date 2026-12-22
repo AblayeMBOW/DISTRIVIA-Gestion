@@ -3116,7 +3116,10 @@ function buildPublicCatalog(){
     let bestPct=0;
     promos.forEach(pr=>{ const tg=pr.target||""; const ok = tg==="all" || (tg.indexOf("fam:")===0 && tg.slice(4)===p.family) || (tg.indexOf("prod:")===0 && +tg.slice(5)===p.id); if(ok && (pr.pct||0)>bestPct) bestPct=pr.pct; });
     const promoPrice = bestPct? Math.round(p.price*(1-bestPct/100)) : null;
-    return { id:p.id, name:p.name, family:p.family, price:p.price, img:p.img||null, stock:p.stock, promoPct:bestPct||null, promoPrice };
+    const out = { id:p.id, name:p.name, family:p.family, price:p.price, img:p.img||null, stock:p.stock, promoPct:bestPct||null, promoPrice };
+    // P1-5 : fiche produit et recherche du Portail (champs remplis uniquement). Jamais le coût, le seuil ni les notes.
+    [["sku",p.sku,60],["unit",p.unit,80],["brand",p.brand,80],["barcode",p.barcode,20],["desc",p.description,1200]].forEach(([k,v,max])=>{ const x=String(v||"").trim(); if(x) out[k]=x.slice(0,max); });
+    return out;
   });
   const co = (S.settings && S.settings.company) ? Object.assign({}, S.settings.company) : {};
   if(!co.ninea) co.ninea = (S.settings&&S.settings.ninea)||"";
