@@ -16,7 +16,7 @@
      max(0, livré net − encaissé net) ; pas encore livrée → aucune créance (un acompte n'est pas une dette du client). */
 var DistriviaCalcul = (function(){
   "use strict";
-  const VERSION = "2026-12-22-1";
+  const VERSION = "2026-12-22-2";
   const num = v => (+v || 0);
   const lineAmt       = l => Math.round(num(l.qty) * num(l.price));
   const orderGross    = o => ((o && o.lines) || []).reduce((a, l) => a + lineAmt(l), 0);
@@ -94,6 +94,29 @@ var DistriviaCalcul = (function(){
     return out;
   }
 
+  /* ===== Livraison (P1-1, partagé depuis P1-3) ===== */
+  function orderedQty(o){ const q = {}; ((o && o.lines) || []).forEach(l => { q[l.productId] = (q[l.productId] || 0) + num(l.qty); }); return q; }
+  function shippedQty(o){
+    const q = {};
+    if (o && Array.isArray(o.shipments) && o.shipments.length){ o.shipments.forEach(sh => (sh.lines || []).forEach(l => { q[l.productId] = (q[l.productId] || 0) + num(l.qty); })); return q; }
+    return (o && o.delivered) ? orderedQty(o) : q;      // commandes livrées avant le 22/12 : tout est livré
+  }
+  function remainingQty(o){ const O = orderedQty(o), Sh = shippedQty(o), r = {}; Object.keys(O).forEach(k => { const v = Math.max(0, O[k] - (Sh[k] || 0)); if (v > 0) r[k] = v; }); return r; }
+  /* État de livraison : a_preparer, preparee, expediee, partielle, echouee, reportee, livree, retournee, annulee */
+  function deliveryState(o){
+    if (!o) return "a_preparer";
+    if (o.status === "cancelled") return "annulee";
+    if (o.delivered){
+      const ret = returnedByProduct(o), O = orderedQty(o);
+      const all = Object.keys(O).length && Object.keys(O).every(k => (ret[k] || 0) >= O[k]);
+      return all ? "retournee" : "livree";
+    }
+    const st = (o.dlv && o.dlv.state) || "a_preparer";
+    const partial = Array.isArray(o.shipments) && o.shipments.length > 0;
+    if (partial && (st === "a_preparer" || st === "preparee")) return "partielle";
+    return st;
+  }
+
   const inRange = (d, from, to) => { const s = String(d || "").slice(0, 10); return (!from || s >= from) && (!to || s <= to); };
 
   /* Chiffre d'affaires sur une période (bornes « AAAA-MM-JJ » incluses, vides = sans borne) */
@@ -143,6 +166,6 @@ var DistriviaCalcul = (function(){
 
   return { VERSION, lineAmt, lineReturned, orderGross, orderReturned, orderRefunded, orderTotal, payResolution, payEvents,
            orderPaid, orderNetPaid, orderDue, orderCredit, returnedByProduct, revenueEvents, revenue, ordersTaken, collected,
-           orderReceivable, receivables, revenueByMonth, inRange };
+           orderReceivable, receivables, revenueByMonth, orderedQty, shippedQty, remainingQty, deliveryState, inRange };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = DistriviaCalcul;

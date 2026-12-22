@@ -2407,10 +2407,11 @@ var DistriviaMerge = (function(){
     merged = JSON.parse(JSON.stringify(merged));
     if((+merged.seq||0) < ctx.next) merged.seq = ctx.next;
     const renum = renumber(base, rm.local, merged);
-    const rejected = guardShipments(base, rm.local, remote, merged).concat(guardDoubleDelivery(base, rm.local, remote, merged)).concat(guardOverpayments(remote, merged, rm.local));
+    const rejected = guardWsReimbursements(base, rm.local, remote, merged).concat(guardShipments(base, rm.local, remote, merged)).concat(guardDoubleDelivery(base, rm.local, remote, merged)).concat(guardOverpayments(remote, merged, rm.local));
     const LOGTXT = { dup:r=>"Justificatif déjà encaissé sur un autre poste : second encaissement non enregistré — "+r.num+" — "+r.amount+" F ["+r.method+"]",
                      rej:r=>"Versement REJETÉ (double encaissement) : "+r.num+" — "+r.amount+" F ["+r.method+"], la commande était déjà réglée sur un autre poste",
                      deliv:r=>"Livraison faite sur deux postes : stock sorti une seule fois — "+r.num,
+                     wsexp:r=>"Remboursement en double refusé (note de frais déjà remboursée sur un autre poste) : "+r.num+" — "+r.amount+" F",
                      ship:r=>"Envoi en double refusé (livré en même temps sur un autre poste) : "+r.num+" — "+r.amount+" article(s) non sortis du stock" };
     if(Array.isArray(merged.logs)){
       rejected.forEach(r=> merged.logs.unshift({ d:r.d, u:r.by||"—", a:(LOGTXT[r.kind]||LOGTXT.rej)(r) }));
@@ -2474,6 +2475,19 @@ var DistriviaMerge = (function(){
   }
   /* P1-1 : livraisons partielles faites en même temps sur deux postes. Si l'union des envois dépasse la quantité
      commandée, l'envoi de CE poste (jamais enregistré sur le serveur) est retiré, avec sa sortie de stock. */
+  /* P1-3 : une note de frais remboursée en même temps sur deux postes → le remboursement de CE poste
+     (jamais enregistré sur le serveur) est retiré : la note n'est payée qu'une fois. */
+  function guardWsReimbursements(base, local, remote, merged){
+    const out=[]; if(!merged || !Array.isArray(merged.expenses)) return out;
+    const known=new Set(); [base,remote].forEach(st=>((st&&st.expenses)||[]).forEach(e=>{ if(e) known.add(String(e.id)); }));
+    const remoteWs=new Set(((remote&&remote.expenses)||[]).filter(e=>e && e.wsId!=null).map(e=>String(e.wsId)));
+    merged.expenses=merged.expenses.filter(e=>{
+      if(!e || e.wsId==null || known.has(String(e.id)) || !remoteWs.has(String(e.wsId))) return true;
+      out.push({ kind:"wsexp", num:e.wsEmployee||"", amount:_num(e.amount), method:e.method||"", by:e.by||"", d:e.ts||"" });
+      return false;
+    });
+    return out;
+  }
   function guardShipments(base, local, remote, merged){
     const out=[];
     const idx=st=>new Map(((st&&st.orders)||[]).map(o=>[String(o.id),o]));
@@ -3311,6 +3325,7 @@ function notifyRejectedPayments(rej){
   const T = { dup:["Justificatif déjà encaissé", r=>`<b>${esc(r.num)}</b> — ${fmt(r.amount)} (${esc(r.method)}) : ce justificatif avait déjà été encaissé sur un autre poste. Votre second encaissement n'a <b>pas</b> été enregistré.`],
               rej:["Encaissement annulé : commande déjà réglée", r=>`<b>${esc(r.num)}</b> — ${fmt(r.amount)} (${esc(r.method)}) : un autre poste a encaissé avant vous. Votre versement n'a <b>pas</b> été enregistré. Si vous avez reçu l'argent, rendez-le au client ou enregistrez-le comme avance après vérification.`],
               deliv:["Livraison faite sur deux postes", r=>`<b>${esc(r.num)}</b> a été livrée en même temps sur un autre poste. Le stock n'a été sorti <b>qu'une fois</b>.`],
+              wsexp:["Note de frais déjà remboursée", r=>`La note de <b>${esc(r.num)}</b> (${fmt(r.amount)}) a été remboursée sur un autre poste au même moment. Votre remboursement n'a <b>pas</b> été enregistré : ne payez pas une seconde fois.`],
               ship:["Envoi déjà fait sur un autre poste", r=>`<b>${esc(r.num)}</b> : un autre poste a livré en même temps. Votre envoi de ${r.amount} article(s) aurait dépassé la commande : il n'a <b>pas</b> été enregistré et le stock n'a pas bougé. Vérifiez avec le livreur.`] };
   const groups = {}; rej.forEach(r=>{ const k=T[r.kind]?r.kind:"rej"; (groups[k]=groups[k]||[]).push(r); });
   setTimeout(()=>openModal(`<h3 style="color:var(--terra)">Synchronisation : à savoir</h3>
@@ -3586,7 +3601,7 @@ function phoneExists(dial, local, exceptId){
      max(0, livré net − encaissé net) ; pas encore livrée → aucune créance (un acompte n'est pas une dette du client). */
 var DistriviaCalcul = (function(){
   "use strict";
-  const VERSION = "2026-12-22-1";
+  const VERSION = "2026-12-22-2";
   const num = v => (+v || 0);
   const lineAmt       = l => Math.round(num(l.qty) * num(l.price));
   const orderGross    = o => ((o && o.lines) || []).reduce((a, l) => a + lineAmt(l), 0);
@@ -3664,6 +3679,29 @@ var DistriviaCalcul = (function(){
     return out;
   }
 
+  /* ===== Livraison (P1-1, partagé depuis P1-3) ===== */
+  function orderedQty(o){ const q = {}; ((o && o.lines) || []).forEach(l => { q[l.productId] = (q[l.productId] || 0) + num(l.qty); }); return q; }
+  function shippedQty(o){
+    const q = {};
+    if (o && Array.isArray(o.shipments) && o.shipments.length){ o.shipments.forEach(sh => (sh.lines || []).forEach(l => { q[l.productId] = (q[l.productId] || 0) + num(l.qty); })); return q; }
+    return (o && o.delivered) ? orderedQty(o) : q;      // commandes livrées avant le 22/12 : tout est livré
+  }
+  function remainingQty(o){ const O = orderedQty(o), Sh = shippedQty(o), r = {}; Object.keys(O).forEach(k => { const v = Math.max(0, O[k] - (Sh[k] || 0)); if (v > 0) r[k] = v; }); return r; }
+  /* État de livraison : a_preparer, preparee, expediee, partielle, echouee, reportee, livree, retournee, annulee */
+  function deliveryState(o){
+    if (!o) return "a_preparer";
+    if (o.status === "cancelled") return "annulee";
+    if (o.delivered){
+      const ret = returnedByProduct(o), O = orderedQty(o);
+      const all = Object.keys(O).length && Object.keys(O).every(k => (ret[k] || 0) >= O[k]);
+      return all ? "retournee" : "livree";
+    }
+    const st = (o.dlv && o.dlv.state) || "a_preparer";
+    const partial = Array.isArray(o.shipments) && o.shipments.length > 0;
+    if (partial && (st === "a_preparer" || st === "preparee")) return "partielle";
+    return st;
+  }
+
   const inRange = (d, from, to) => { const s = String(d || "").slice(0, 10); return (!from || s >= from) && (!to || s <= to); };
 
   /* Chiffre d'affaires sur une période (bornes « AAAA-MM-JJ » incluses, vides = sans borne) */
@@ -3713,7 +3751,7 @@ var DistriviaCalcul = (function(){
 
   return { VERSION, lineAmt, lineReturned, orderGross, orderReturned, orderRefunded, orderTotal, payResolution, payEvents,
            orderPaid, orderNetPaid, orderDue, orderCredit, returnedByProduct, revenueEvents, revenue, ordersTaken, collected,
-           orderReceivable, receivables, revenueByMonth, inRange };
+           orderReceivable, receivables, revenueByMonth, orderedQty, shippedQty, remainingQty, deliveryState, inRange };
 })();
 /*<</DISTRIVIA-CALCUL>>*/
 /* Noms historiques de Gestion → module partagé (P1-2) : les écrans gardent leurs appels, le calcul est unique */
@@ -3857,25 +3895,11 @@ const DLV_STATES = {
   retournee: { label:"Retournée",   badge:"off" },
   annulee:   { label:"Annulée",     badge:"off" }
 };
-function orderedQty(o){ const q={}; (o.lines||[]).forEach(l=>{ q[l.productId]=(q[l.productId]||0)+(+l.qty||0); }); return q; }
-function shippedQty(o){
-  const q={};
-  if(Array.isArray(o.shipments) && o.shipments.length){ o.shipments.forEach(sh=>(sh.lines||[]).forEach(l=>{ q[l.productId]=(q[l.productId]||0)+(+l.qty||0); })); return q; }
-  return o.delivered ? orderedQty(o) : q;     // commandes livrées avant le 22/12 : tout est livré
-}
-function remainingQty(o){ const O=orderedQty(o), Sh=shippedQty(o), r={}; Object.keys(O).forEach(k=>{ const v=Math.max(0,O[k]-(Sh[k]||0)); if(v>0) r[k]=v; }); return r; }
-function deliveryState(o){
-  if(o.status==="cancelled") return "annulee";
-  if(o.delivered){
-    const ret=DistriviaCalcul.returnedByProduct(o);
-    const O=orderedQty(o); const all=Object.keys(O).length && Object.keys(O).every(k=>(ret[k]||0)>=O[k]);
-    return all ? "retournee" : "livree";
-  }
-  const st=(o.dlv&&o.dlv.state)||"a_preparer";
-  const partial=Array.isArray(o.shipments) && o.shipments.length>0;
-  if(partial && (st==="a_preparer"||st==="preparee")) return "partielle";
-  return st;
-}
+// P1-3 : logique de livraison dans le module partagé (le Workspace lit les mêmes états)
+const orderedQty    = DistriviaCalcul.orderedQty;
+const shippedQty    = DistriviaCalcul.shippedQty;
+const remainingQty  = DistriviaCalcul.remainingQty;
+const deliveryState = DistriviaCalcul.deliveryState;
 function payState(o){
   if(o.status==="cancelled") return "annulee";
   const t=orderTotal(o), paid=orderPaid(o);
@@ -7872,6 +7896,7 @@ function cashTotals(mv, openingFloat){
 
 /* ---------- écran principal ---------- */
 function vCash(){
+  listenWsExpenses();
   if(!S.cashMoves) S.cashMoves=[];
   const sess = cashSession();
   const canPay = can("orders_pay"), canOut = can("cash_expense");
@@ -7924,6 +7949,7 @@ function vCash(){
     <div class="ck"><div class="l">Sorties</div><div class="v" style="color:var(--rouge)">${fmt(T.sorties)}</div>${T.depots?`<div class="s">+ ${fmt(T.depots)} versé en banque</div>`:""}</div>
   </div>
 
+  ${wsReimbursePanelHTML()}
   ${canPay?`<div class="panel c2-findpanel">
     <div class="c2-find">${mIco("search")}<input id="c2-q" placeholder="Encaisser une commande : n° (ex. 25), client ou téléphone…" value="${esc(cashSearch)}" autocomplete="off" enterkeyhint="go"></div>
     <div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 10px">
@@ -8329,16 +8355,43 @@ function showPaymentDone(o, p, ok){
   el("pd-close").onclick=()=>{ closeModal(); render(); };
 }
 
+/* ---------- NOTES DE FRAIS DU WORKSPACE (P1-3) ----------
+   La demande et l'approbation se font dans le Workspace (ws_expenses). Une note APPROUVÉE apparaît ici « à rembourser » ;
+   la dépense n'est écrite dans Gestion qu'au remboursement réel (sortie de caisse liée à la note : wsId), une seule fois. */
+let wsApprovedExpenses = [], _wsExpUnsub = null;
+const WS_TO_CASH_CAT = { "Transport":"Transport / carburant", "Carburant":"Transport / carburant", "Fournitures":"Fournitures", "Restauration":"Autre", "Hébergement":"Autre", "Autre":"Autre" };
+function listenWsExpenses(){
+  if(_wsExpUnsub || !window.firebase || !firebase.firestore) return;
+  try{
+    _wsExpUnsub = firebase.firestore().collection("ws_expenses").where("status","==","approved").onSnapshot(snap=>{
+      wsApprovedExpenses = snap.docs.map(d=>Object.assign({ _id:d.id }, d.data()));
+      if(tab==="cash") render();
+    }, err=>{ console.warn("notes de frais :", err && err.code); _wsExpUnsub=null; });
+  }catch(e){ console.warn("notes de frais :", e && e.message); }
+}
+const wsExpKey = e => String(e.id||e._id);
+function wsExpensesToReimburse(){
+  const done = new Set((S.expenses||[]).filter(x=>x && x.wsId!=null).map(x=>String(x.wsId)));
+  return wsApprovedExpenses.filter(e=>!done.has(wsExpKey(e))).sort((a,b)=>String(a.date||"").localeCompare(String(b.date||"")));
+}
+function wsReimbursePanelHTML(){
+  const L = wsExpensesToReimburse(); if(!L.length || !can("cash_expense")) return "";
+  return `<div class="panel" style="border-left:4px solid var(--terra)"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Notes de frais à rembourser <span class="muted" style="font-size:13px;font-weight:600">${L.length} · ${fmt(L.reduce((a,e)=>a+(+e.amount||0),0))}</span></h3><span class="muted" style="font-size:12px">Approuvées dans le Workspace</span></div>
+    <div class="tablewrap" style="margin-top:8px"><table><tr><th>Date</th><th>Employé</th><th>Catégorie</th><th>Détail</th><th class="num">Montant</th><th></th></tr>
+    ${L.map(e=>`<tr><td>${esc(e.date||"")}</td><td>${esc(e.name||"")}</td><td>${esc(e.category||"")}</td><td class="muted">${esc(e.desc||"")}</td><td class="num"><b>${fmt(+e.amount||0)}</b></td><td><button class="btn sm" data-wsreimb="${esc(wsExpKey(e))}">Rembourser</button></td></tr>`).join("")}</table></div></div>`;
+}
 /* ---------- SORTIE DE CAISSE (dépense) ---------- */
-function openCashOut(){
+function openCashOut(pre){
   if(!can("cash_expense")) return toast("Droit insuffisant");
   ensureCashSession(()=>{
-    let cat=CASH_OUT_CATS[0], method="Espèces";
-    openModal(`<div class="row" style="justify-content:space-between"><h3>Sortie de caisse</h3><button class="x" onclick="closeModal()">×</button></div>
+    const ws = pre && pre.ws;   // remboursement d'une note de frais approuvée : montant et nature fixés par la note
+    let cat=ws ? (WS_TO_CASH_CAT[ws.category]||"Autre") : CASH_OUT_CATS[0], method="Espèces";
+    openModal(`<div class="row" style="justify-content:space-between"><h3>${ws?"Remboursement de note de frais":"Sortie de caisse"}</h3><button class="x" onclick="closeModal()">×</button></div>
+      ${ws?`<p class="muted" style="margin:0 0 8px">${esc(ws.name||"")} · ${esc(ws.category||"")} du ${esc(ws.date||"")} — approuvée dans le Workspace</p>`:""}
       <label>Nature</label><div class="chips">${CASH_OUT_CATS.map(k=>`<button type="button" class="chip ${k===cat?"on":""}" data-ocat="${esc(k)}">${esc(k)}</button>`).join("")}</div>
       <div class="grid2" style="margin-top:10px">
-        <div><label>Montant (FCFA)</label><input id="ox-amt" type="number" min="1" inputmode="numeric" style="font-size:20px;font-weight:800"></div>
-        <div><label>Bénéficiaire / détail</label><input id="ox-lbl" placeholder="Ex. Gasoil livraison Pikine"></div>
+        <div><label>Montant (FCFA)</label><input id="ox-amt" type="number" min="1" inputmode="numeric" style="font-size:20px;font-weight:800" ${ws?`value="${+ws.amount||0}" readonly`:""}></div>
+        <div><label>Bénéficiaire / détail</label><input id="ox-lbl" placeholder="Ex. Gasoil livraison Pikine" value="${ws?esc("Note de frais "+(ws.name||"")+(ws.desc?" — "+ws.desc:"")):""}"></div>
       </div>
       <label style="margin-top:8px">Payé par</label>${payMethodsHTML(method,false)}
       <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn" style="background:var(--rouge)" id="ox-ok">Enregistrer la sortie</button></div>`);
@@ -8353,7 +8406,12 @@ function openCashOut(){
       if(method==="Espèces" && sess){ const T=cashTotals(sessionMovements(sess.openedAt,null), sess.openingFloat); if(amount>T.cashTheo) return toast("Espèces insuffisantes en caisse ("+fmt(T.cashTheo)+")"); }
       busy=true;
       const e={ id:nid(), label:det||cat, category:cat, amount, method, date:today(), by:me().name, ts:now() };
-      S.expenses.push(e); log("Sortie de caisse : "+e.label+" — "+fmt(amount)+" ["+method+"]");
+      if(ws){
+        if((S.expenses||[]).some(x=>x && String(x.wsId)===wsExpKey(ws))){ busy=false; closeModal(); return toast("Cette note de frais a déjà été remboursée"); }
+        if(amount!==Math.round(+ws.amount||0)){ busy=false; return toast("Le montant doit être celui de la note approuvée"); }
+        e.wsId=wsExpKey(ws); e.wsEmployee=ws.name||""; e.wsApprovedBy=ws.decidedBy==null?"":ws.decidedBy;
+      }
+      S.expenses.push(e); log((ws?"Note de frais REMBOURSÉE : ":"Sortie de caisse : ")+e.label+" — "+fmt(amount)+" ["+method+"]");
       closeModal(); render(); toast("Sortie de "+fmt(amount)+" enregistrée ✓"); await save();
     };
   });
@@ -11038,7 +11096,8 @@ function bindApp(){
   // ===== Caisse v2
   const c2=(id,fn)=>{ const b=el(id); if(b) b.onclick=fn; };
   c2("c2-open", ()=>openCashSession()); c2("c2-close", closeCashSession); c2("c2-history", showCashHistory);
-  c2("c2-pos", openPOS); c2("c2-pay", ()=>openPayment(null)); c2("c2-qclear", ()=>{ cashSearch=""; render(); }); c2("c2-out", openCashOut); c2("c2-bank", openCashTransfer);
+  c2("c2-pos", openPOS); c2("c2-pay", ()=>openPayment(null)); c2("c2-qclear", ()=>{ cashSearch=""; render(); }); c2("c2-out", ()=>openCashOut()); c2("c2-bank", openCashTransfer);
+  document.querySelectorAll("[data-wsreimb]").forEach(b=> b.onclick=()=>{ const e=wsApprovedExpenses.find(x=>wsExpKey(x)===b.dataset.wsreimb); if(e) openCashOut({ ws:e }); });
   const c2q=el("c2-q"); if(c2q) c2q.onkeydown=(e)=>{ if(e.key==="Enter"){ const f=document.querySelector("[data-c2pay]"); if(f){ e.preventDefault(); f.click(); } } };
   if(c2q) c2q.oninput=()=>{ cashSearch=c2q.value; const pos=c2q.selectionStart; render(); const n=el("c2-q"); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } };
   document.querySelectorAll("[data-c2pay]").forEach(b=> b.onclick=()=>openPayment(+b.dataset.c2pay));
