@@ -2256,7 +2256,7 @@ const can = p => {
   if(!a.doc || !a.doc.perms || typeof a.doc.perms!=="object") return true;
   return !!a.doc.perms[p];
 };
-/* Chiffres du tableau de bord, de l'accueil mobile et des alertes : mêmes regroupements de droits que le Workspace
+/* Chiffres du tableau de bord, de l'accueil mobile, des alertes et des fiches produit et client : mêmes regroupements de droits que le Workspace
    (WS_DROITS), sauf la marge, réservée au contrôle de gestion et à la comptabilité. Un seul droit suffit.
    Affichage seulement : la base reste lisible par le personnel tant que les règles serveur v3.1 ne sont pas en service. */
 const DROIT_CHIFFRES = {
@@ -2264,7 +2264,8 @@ const DROIT_CHIFFRES = {
   marge:    ["control","accounting"],
   caisse:   ["cash_view","accounting","control"],
   creances: ["orders_create","orders_pay","clients_manage","clients_edit","cash_view","accounting","control"],
-  prix:     ["products_manage","control","accounting"]
+  prix:     ["products_manage","control","accounting"],
+  cout:     ["products_manage","suppliers","control","accounting"]   // coût d'achat et marge unitaire : fiches produit, liste, négociations, achats
 };
 const voitChiffre = k => (DROIT_CHIFFRES[k]||[]).some(can);
 const ALERTE_CHIFFRE = { Encaissement:"creances", Clients:"creances", Prix:"prix", Caisse:"caisse", Objectifs:"ca" };
@@ -4164,7 +4165,7 @@ function globalSearchHTML(){
   const os = S.orders.filter(o => has(o.num, o.blNum, o.webRef, clientName(o.clientId)) || (o.returns||[]).some(r=>has(r.num))).sort((a,b)=>b.id-a.id).slice(0,6);
   const ps = S.products.filter(p => has(p.name, p.sku, p.brand, p.family) || (p.barcode && String(p.barcode).includes(qd))).slice(0,5);
   const ss = (S.suppliers||[]).filter(x => has(x.name, x.contact, x.cat, x.zone)).slice(0,4);
-  const pus = (S.purchases||[]).filter(x => has(x.num, x.ref)).slice(0,4);
+  const pus = voitChiffre("cout") ? (S.purchases||[]).filter(x => has(x.num, x.ref)).slice(0,4) : [];   // montants d'achat
   if (!cs.length && !os.length && !ps.length && !ss.length && !pus.length) return `<div class="hsr-empty">Aucun résultat pour « ${esc(searchQ)} »</div>`;
   let h = "";
   if(cs.length){ h += `<div class="hsr-cat">Clients</div>` + cs.map(c=>{
@@ -4674,9 +4675,9 @@ function chartTick(v){ if(this && this.type==="category") return this.getLabelFo
 function chartOpts(legend){ return {responsive:true,maintainAspectRatio:true,plugins:{legend:{display:!!legend}},scales:{y:{ticks:{font:{size:9},callback:chartTick}},x:{ticks:{font:{size:9},callback:chartTick}}}}; }
 
 function vProducts(){
-  const pm = can("products_manage"), sr = can("stock_receive");
+  const pm = can("products_manage"), sr = can("stock_receive"), vCout = voitChiffre("cout"), vVal = voitChiffre("prix");
   return `
-  <div class="ord-head"><div><h2 style="margin:0">Produits & Stock</h2><div class="muted">${S.products.length} référence(s) · valeur du stock ${fmt(S.products.reduce((a,p)=>a+Math.max(0,+p.stock||0)*(+p.cost||0),0))} au coût</div></div>
+  <div class="ord-head"><div><h2 style="margin:0">Produits & Stock</h2><div class="muted">${S.products.length} référence(s)${vVal?` · valeur du stock ${fmt(S.products.reduce((a,p)=>a+Math.max(0,+p.stock||0)*(+p.cost||0),0))} au coût`:""}</div></div>
     <div class="row" style="gap:8px">${pm?`<button class="btn ghost" id="p-import">Importer une liste</button><button class="btn ghost" id="p-tariff-grid">Grille tarifaire</button><button class="btn" data-addtoggle="products">${addOpen.products?"Fermer":"+ Nouveau produit"}</button>`:""}</div></div>
   ${pm&&addOpen.products?`<div class="panel oform"><h3>Ajouter un produit</h3>
     <div class="grid2">
@@ -4704,12 +4705,12 @@ function vProducts(){
   </div>`:""}
   ${scanPanelHTML()}
   <div class="panel"><div class="row" style="margin-bottom:10px">${tblFilterHTML("tbl-products","Rechercher un produit, une famille…")}</div><div class="tablewrap"><table id="tbl-products">
-    <tr><th>Photo</th><th>Produit</th><th>Famille</th><th class="num">Coût</th><th class="num">Prix</th><th class="num">Marge</th><th class="num">Stock</th><th>État</th>${sr?"<th>Réception</th>":""}${pm?"<th></th>":""}</tr>
+    <tr><th>Photo</th><th>Produit</th><th>Famille</th>${vCout?`<th class="num">Coût</th>`:""}<th class="num">Prix</th>${vCout?`<th class="num">Marge</th>`:""}<th class="num">Stock</th><th>État</th>${sr?"<th>Réception</th>":""}${pm?"<th></th>":""}</tr>
     ${S.products.length? S.products.map(p=>{
       const mg = p.price? Math.round((p.price-p.cost)/p.price*100):0;
       return `<tr><td>${p.img?`<img src="${p.img}" style="width:42px;height:42px;object-fit:cover;border-radius:8px;cursor:pointer" data-pdetail="${p.id}">`:`<div style="width:42px;height:42px;border-radius:8px;background:var(--creme);display:flex;align-items:center;justify-content:center;color:#6B6B64;font-size:18px"></div>`}</td>
       <td><b><a href="#" data-pdetail="${p.id}" style="color:var(--bleu);cursor:pointer">${esc(p.name)}</a></b></td><td class="muted">${esc(p.family)}</td>
-      <td class="num">${fmt(p.cost)}</td><td class="num">${fmt(p.price)}</td><td class="num">${mg} %</td>
+      ${vCout?`<td class="num">${fmt(p.cost)}</td>`:""}<td class="num">${fmt(p.price)}</td>${vCout?`<td class="num">${mg} %</td>`:""}
       <td class="num"><b>${p.stock}</b></td>
       <td>${reservedQty(p)?`<div class="muted" style="font-size:11.5px;white-space:nowrap">réservé ${reservedQty(p)} · dispo ${availableQty(p)}</div>`:""}${(+p.stock||0)<=0?'<span class="badge alert">RUPTURE</span>':(+p.stock||0)<=(+(p.alert??p.min)||0)?'<span class="badge pending">BAS</span>':'<span class="badge ok">OK</span>'}</td>
       ${sr?`<td><div class="row"><input type="number" min="1" style="width:64px" id="rcv-${p.id}" placeholder="qté"><button class="btn sm b" data-rcv="${p.id}">+ Stock</button></div></td>`:""}
@@ -4849,7 +4850,7 @@ function openNegoDialog(id){
       <div class="card"><div class="v">${prod?fmt(prod.price):"—"}</div><div class="l">Prix catalogue</div></div>
       <div class="card"><div class="v">${curNet!=null?fmt(curNet):"—"}</div><div class="l">Prix actuel de ce client</div></div>
       <div class="card t"><div class="v">${asked!=null?fmt(asked):"—"}</div><div class="l">Prix proposé par le client</div></div>
-      ${prod?`<div class="card ${asked!=null&&asked<prod.cost?'r':'g'}"><div class="v">${asked!=null?fmt(asked-prod.cost):"—"}</div><div class="l">Marge / carton au prix proposé${asked!=null&&asked<prod.cost?" ⚠ À PERTE":""}</div></div>`:""}
+      ${prod&&voitChiffre("cout")?`<div class="card ${asked!=null&&asked<prod.cost?'r':'g'}"><div class="v">${asked!=null?fmt(asked-prod.cost):"—"}</div><div class="l">Marge / carton au prix proposé${asked!=null&&asked<prod.cost?" ⚠ À PERTE":""}</div></div>`:""}
     </div>
     ${!prod?`<p class="muted" style="color:var(--rouge)">⚠ Produit introuvable dans le catalogue (« ${esc(it.name||"")} »). Vous pouvez seulement refuser cette demande.</p>`:""}
     ${prod&&!cli?`<label>Associer au client</label><select id="ng-client"><option value="">— Choisir le client —</option>${S.clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select><p class="muted" style="font-size:12px">Le compte portail « ${esc(d.client_name||"")} » n'a pas été trouvé automatiquement dans vos clients.</p>`:""}
@@ -4871,7 +4872,7 @@ function openNegoDialog(id){
     let client=cli;
     if(!client){ const sel=el("ng-client"); const cid=sel?+sel.value:0; client=S.clients.find(c=>c.id===cid); }
     if(!client) return toast("Choisissez le client à associer");
-    if(prod && price<prod.cost && !accept._warned){ accept._warned=true; toast("⚠ Prix sous le coût de revient ("+fmt(prod.cost)+") — cliquez à nouveau pour confirmer"); return; }
+    if(prod && price<prod.cost && !accept._warned){ accept._warned=true; toast(voitChiffre("cout") ? "⚠ Prix sous le coût de revient ("+fmt(prod.cost)+") — cliquez à nouveau pour confirmer" : "⚠ Prix trop bas : demandez l'avis d'un responsable, ou cliquez à nouveau pour confirmer"); return; }
     client.customPrices = client.customPrices||{};
     client.customPrices[prod.id]=price;
     log("Négociation "+(d.ref||"")+" acceptée : "+prod.name+" à "+fmt(price)+" pour "+client.name);
@@ -7374,7 +7375,7 @@ function applyChanges(ent, patch, what){
   return ch;
 }
 function historyHTML(ent){
-  const H=(ent.history||[]).slice().reverse();
+  const H=(ent.history||[]).map(h=>voitChiffre("cout")?h:{...h, ch:h.ch.filter(c=>c[0]!=="cost")}).filter(h=>h.ch.length).reverse();
   if(!H.length) return `<p class="empty">Aucune modification enregistrée depuis la mise en place de l'historique.</p>`;
   return `<div class="tablewrap"><table><tr><th>Date</th><th>Par</th><th>Champ</th><th>Avant</th><th>Après</th></tr>
     ${H.map(h=>h.ch.map((c,i)=>`<tr><td class="muted">${i?"":esc(frDateTime(h.ts))}</td><td>${i?"":esc(h.by)}</td><td>${esc(FIELD_LABELS[c[0]]||c[0])}</td><td class="muted">${esc(fmtVal(c[0],c[1]))}</td><td><b>${esc(fmtVal(c[0],c[2]))}</b></td></tr>`).join("")).join("")}</table></div>`;
@@ -7584,7 +7585,7 @@ function recClientPage(id){
     ${F("Délai de paiement accordé",c.payTerms?esc(c.payTerms)+" jours":"—")}${F("Remise",(+c.remise||0)+" %")}
   </div>`;
   const kpiSection = `<div class="recgrid">
-    ${F("CA livré (net des avoirs)",`<b>${fmt(caTotal)}</b>`)}${F("Marge brute",fmt(marge)+` <span class="muted">(${margePct} %)</span>`)}
+    ${F("CA livré (net des avoirs)",`<b>${fmt(caTotal)}</b>`)}${!voitChiffre("marge")?"":F("Marge brute",fmt(marge)+` <span class="muted">(${margePct} %)</span>`)}
     ${F("Commandes",String(nbCmd))}${F("Panier moyen",fmt(panier))}
     ${F("Fréquence d'achat",freq?("tous les "+freq+" jours"):"—")}${F("Dernière commande",lastDate==="—"?"—":esc(frDate(lastDate))+(lastAgo!=null?` <span class="muted">(il y a ${lastAgo} j)</span>`:""))}
     ${F("Encours (reste à payer)",fmt(encours))}${F("Dont échu",echu?`<b style="color:var(--ds-danger)">${fmt(echu)}</b>`:fmt(0))}
@@ -7716,7 +7717,7 @@ function recProductPage(id){
     netLines(o).forEach(l=>{ if(l.productId!==+id) return;
       if(o.delivered){ qtyVendue+=l.qty; caGen+=lineAmt(l); margeGen+=l.qty*(l.price-(p.cost||0)); } if(recent.length<20) recent.push({o,l}); });
   });
-  const st=productStats(p);
+  const st=productStats(p), vCout=voitChiffre("cout"), vVal=voitChiffre("prix"), vMarge=voitChiffre("marge");
   const marge = p.price-(p.cost||0);
   const margePct = p.price? Math.round(marge/p.price*100):0;
   const stockLow = (+p.stock||0)<=(+p.alert||0);
@@ -7725,15 +7726,15 @@ function recProductPage(id){
   if(stockLow) alerts.push(`Stock bas : ${p.stock} en stock pour un seuil de ${p.alert||0}.`);
   if(availableQty(p)<0) alerts.push(`Plus de réservations (${reservedQty(p)}) que de stock (${p.stock}) : des commandes ne pourront pas être livrées sans réapprovisionnement.`);
   if(st.cover!=null && st.cover<14 && !stockLow) alerts.push(`Risque de rupture : ${st.cover} jours de couverture au rythme des 90 derniers jours (${(Math.round(st.perDay*10)/10).toString().replace(".",",")} / jour).`);
-  if(st.dormant) alerts.push(`Produit dormant : ${p.stock} en stock et aucune vente ${st.last?"depuis "+st.lastAgo+" jours":"enregistrée"} (valeur immobilisée ${fmt((+p.stock||0)*(+p.cost||0))}).`);
+  if(st.dormant) alerts.push(`Produit dormant : ${p.stock} en stock et aucune vente ${st.last?"depuis "+st.lastAgo+" jours":"enregistrée"}${vVal?` (valeur immobilisée ${fmt((+p.stock||0)*(+p.cost||0))})`:""}.`);
   if(st.overstock) alerts.push(`Surstock : ${+p.maxStock>0&&p.stock>+p.maxStock?"au-dessus du stock maximum ("+p.maxStock+")":"plus de 6 mois de couverture ("+st.cover+" jours)"}.`);
-  if(p.price>0 && margePct<10) alerts.push(`Marge faible : ${margePct} % (coût ${fmt(p.cost||0)}, prix ${fmt(p.price)}).`);
+  if(vCout && p.price>0 && margePct<10) alerts.push(`Marge faible : ${margePct} % (coût ${fmt(p.cost||0)}, prix ${fmt(p.price)}).`);
   if(st.cover!=null && st.perDay>0){ const target=Math.ceil(st.perDay*45); const need=Math.max(0,target-Math.max(0,availableQty(p))); if(need>0) alerts.push(`Suggestion de réapprovisionnement : ${need} unité(s) pour couvrir 45 jours de ventes au rythme actuel.`); }
 
   const infoSection = `${p.img?`<div style="text-align:center;margin:0 0 14px"><img src="${esc(p.img)}" alt="" style="max-width:220px;max-height:220px;object-fit:contain;border-radius:12px;border:1px solid var(--ds-border)"></div>`:""}
   <div class="recgrid">
     ${F("Référence interne",esc(p.sku||"—"))}${F("Code-barres",esc(p.barcode||"—"))}${F("Famille",esc(p.family||"—"))}${F("Marque",esc(p.brand||"—"))}${F("Unité",esc(p.unit||"—"))}
-    ${F("Prix de vente (TTC)",`<b>${fmt(p.price)}</b>`)}${F("Coût d'achat (moyen pondéré)",fmt(p.cost||0))}${F("Marge unitaire",`<b style="color:${margePct<10?"var(--ds-danger)":"var(--ds-success)"}">${margePct} %</b> (${fmt(marge)})`)}
+    ${F("Prix de vente (TTC)",`<b>${fmt(p.price)}</b>`)}${!vCout?"":F("Coût d'achat (moyen pondéré)",fmt(p.cost||0))+F("Marge unitaire",`<b style="color:${margePct<10?"var(--ds-danger)":"var(--ds-success)"}">${margePct} %</b> (${fmt(marge)})`)}
     ${F("Seuil d'alerte",String(p.alert||0))}${F("Stock maximum",p.maxStock?String(p.maxStock):"—")}
   </div>${p.description?`<p style="margin-top:12px">${esc(p.description)}</p>`:""}
   ${alerts.length?`<div class="alertbox" style="margin-top:14px">${alerts.map(x=>"• "+x).join("<br>")}</div>`:""}`;
@@ -7748,28 +7749,28 @@ function recProductPage(id){
   const histSection = `<div class="tablewrap"><table><tr><th>N°</th><th>Date</th><th>Client</th><th class="num">Qté</th><th class="num">P.U.</th><th class="num">Montant</th><th>État</th></tr>${rows}</table></div>`;
   const buys=[]; S.purchases.forEach(pu=>(pu.lines||[]).forEach(l=>{ if(l.productId===p.id) buys.push({pu,l}); })); buys.sort((a,b)=>String(b.pu.date).localeCompare(String(a.pu.date)));
   const sups={}; buys.forEach(({pu,l})=>{ const k=pu.supplierId; const x=sups[k]||(sups[k]={qty:0,last:"",lastCost:0,n:0}); x.qty+=(+l.qty||0); x.n++; if(String(pu.date)>=x.last){ x.last=pu.date; x.lastCost=+l.cost||0; } });
-  const buySection = `${Object.keys(sups).length?`<h4 class="ds-subh">Fournisseurs</h4><div class="tablewrap"><table><tr><th>Fournisseur</th><th class="num">Achats</th><th class="num">Quantité</th><th class="num">Dernier coût</th><th>Dernier achat</th></tr>
-      ${Object.entries(sups).map(([sid,x])=>`<tr><td><a href="${recordHref("supplier",sid)}">${esc((S.suppliers.find(z=>z.id===+sid)||{}).name||"—")}</a></td><td class="num">${x.n}</td><td class="num">${x.qty}</td><td class="num">${fmt(x.lastCost)}</td><td>${esc(x.last)}</td></tr>`).join("")}</table></div>`:""}
-    <h4 class="ds-subh">Achats</h4>${buys.length?`<div class="tablewrap"><table><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th class="num">Qté</th><th class="num">Coût unitaire</th><th>Statut</th></tr>
-      ${buys.map(({pu,l})=>`<tr><td><b>${esc(pu.num)}</b></td><td>${esc(pu.date)}</td><td>${esc((S.suppliers.find(z=>z.id===pu.supplierId)||{}).name||"—")}</td><td class="num">${+l.qty||0}${l.rcvQty!=null&&+l.rcvQty!==+l.qty?` (reçu ${+l.rcvQty})`:""}</td><td class="num">${fmt(+l.cost||0)}</td><td>${esc(pu.status||"")}</td></tr>`).join("")}</table></div>`
+  const buySection = `${Object.keys(sups).length?`<h4 class="ds-subh">Fournisseurs</h4><div class="tablewrap"><table><tr><th>Fournisseur</th><th class="num">Achats</th><th class="num">Quantité</th>${vCout?`<th class="num">Dernier coût</th>`:""}<th>Dernier achat</th></tr>
+      ${Object.entries(sups).map(([sid,x])=>`<tr><td><a href="${recordHref("supplier",sid)}">${esc((S.suppliers.find(z=>z.id===+sid)||{}).name||"—")}</a></td><td class="num">${x.n}</td><td class="num">${x.qty}</td>${vCout?`<td class="num">${fmt(x.lastCost)}</td>`:""}<td>${esc(x.last)}</td></tr>`).join("")}</table></div>`:""}
+    <h4 class="ds-subh">Achats</h4>${buys.length?`<div class="tablewrap"><table><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th class="num">Qté</th>${vCout?`<th class="num">Coût unitaire</th>`:""}<th>Statut</th></tr>
+      ${buys.map(({pu,l})=>`<tr><td><b>${esc(pu.num)}</b></td><td>${esc(pu.date)}</td><td>${esc((S.suppliers.find(z=>z.id===pu.supplierId)||{}).name||"—")}</td><td class="num">${+l.qty||0}${l.rcvQty!=null&&+l.rcvQty!==+l.qty?` (reçu ${+l.rcvQty})`:""}</td>${vCout?`<td class="num">${fmt(+l.cost||0)}</td>`:""}<td>${esc(pu.status||"")}</td></tr>`).join("")}</table></div>`
       :`<p class="empty">Aucun achat enregistré avec ce produit.</p>`}`;
-  const priceHist=(p.history||[]).filter(h=>h.ch.some(c=>c[0]==="price"||c[0]==="cost")).slice().reverse();
-  const priceSection = priceHist.length ? `<div class="tablewrap"><table><tr><th>Date</th><th>Par</th><th>Prix de vente</th><th>Coût</th></tr>
-    ${priceHist.map(h=>{ const g=k=>{ const c=h.ch.find(c=>c[0]===k); return c?fmt(+c[1]||0)+" → <b>"+fmt(+c[2]||0)+"</b>":"—"; }; return `<tr><td class="muted">${esc(frDateTime(h.ts))}</td><td>${esc(h.by)}</td><td>${g("price")}</td><td>${g("cost")}</td></tr>`; }).join("")}</table></div>`
-    : `<p class="empty">Aucun changement de prix enregistré. Les prochains changements (fiche produit, grille tarifaire) apparaîtront ici. Le coût moyen recalculé à chaque réception est visible dans l'onglet Achats.</p>`;
+  const priceHist=(p.history||[]).filter(h=>h.ch.some(c=>c[0]==="price"||(vCout&&c[0]==="cost"))).slice().reverse();
+  const priceSection = priceHist.length ? `<div class="tablewrap"><table><tr><th>Date</th><th>Par</th><th>Prix de vente</th>${vCout?"<th>Coût</th>":""}</tr>
+    ${priceHist.map(h=>{ const g=k=>{ const c=h.ch.find(c=>c[0]===k); return c?fmt(+c[1]||0)+" → <b>"+fmt(+c[2]||0)+"</b>":"—"; }; return `<tr><td class="muted">${esc(frDateTime(h.ts))}</td><td>${esc(h.by)}</td><td>${g("price")}</td>${vCout?`<td>${g("cost")}</td>`:""}</tr>`; }).join("")}</table></div>`
+    : `<p class="empty">Aucun changement de prix enregistré. Les prochains changements (fiche produit, grille tarifaire) apparaîtront ici.${vCout?" Le coût moyen recalculé à chaque réception est visible dans l'onglet Achats.":""}</p>`;
 
   const A=[];
   if(can("products_manage")) A.push(`<button class="btn ghost" onclick="openProductEdit(${p.id})">Modifier le produit</button>`);
   A.push(`<button class="btn ghost" onclick="openLabels(${p.id})">Étiquettes</button>`);
   const byWh = stockByWh(p), resv = reservedQty(p);
   const whSection = `<div class="recgrid">${warehouses().map(w=>F(esc(w.name),`<b>${byWh[w.id]||0}</b>`)).join("")}
-    ${F("Physique (total)",`<b>${p.stock}</b>`)}${F("Réservé (commandes à livrer)",String(resv))}${F("Disponible à la vente",`<b style="color:${availableQty(p)<0?"var(--ds-danger)":"var(--ds-success)"}">${availableQty(p)}</b>`)}${F("Valeur du stock (au coût)",fmt((+p.stock||0)*(+p.cost||0)))}</div>
+    ${F("Physique (total)",`<b>${p.stock}</b>`)}${F("Réservé (commandes à livrer)",String(resv))}${F("Disponible à la vente",`<b style="color:${availableQty(p)<0?"var(--ds-danger)":"var(--ds-success)"}">${availableQty(p)}</b>`)}${!vVal?"":F("Valeur du stock (au coût)",fmt((+p.stock||0)*(+p.cost||0)))}</div>
     ${(can("products_manage")||can("stock_receive"))?`<div class="row" style="margin-top:12px;gap:8px"><button class="btn sm" onclick="openInventory(${p.id})">Inventaire / ajustement</button><button class="btn sm ghost" onclick="openTransfer(${p.id})">Transfert entre entrepôts</button></div>`:""}`;
   const movesSection = movesTableHTML((S.stockMoves||[]).filter(m=>m.productId===p.id).sort((a,b)=>String(b.ts||b.date).localeCompare(String(a.ts||a.date))).slice(0,150), false);
   const sum=[
     {k:"En stock", v:String(p.stock), cls:stockLow?"due":""}, {k:"Réservé", v:String(resv)}, {k:"Disponible", v:String(availableQty(p)), cls:availableQty(p)<0?"due":""},
-    {k:"Couverture", v:st.cover==null?"—":st.cover+" j"}, {k:"Valeur du stock", v:fmt((+p.stock||0)*(+p.cost||0))},
-    {k:"Quantité vendue", v:String(qtyVendue)}, {k:"CA généré", v:fmt(caGen), cls:"total"}, {k:"Marge générée", v:fmt(margeGen), cls:"paid"},
+    {k:"Couverture", v:st.cover==null?"—":st.cover+" j"}, ...(vVal?[{k:"Valeur du stock", v:fmt((+p.stock||0)*(+p.cost||0))}]:[]),
+    {k:"Quantité vendue", v:String(qtyVendue)}, {k:"CA généré", v:fmt(caGen), cls:"total"}, ...(vMarge?[{k:"Marge générée", v:fmt(margeGen), cls:"paid"}]:[]),
   ];
   const pstatus = stockLow ? {label:"Stock bas", kind:"bad"} : st.dormant ? {label:"Dormant", kind:"warn"} : {label:"En stock", kind:"ok"};
   return recShell({ type:"product", id:p.id, title:p.name, sub:esc([p.sku,p.family].filter(Boolean).join(" · ")), status:pstatus, actions:A,
@@ -8075,14 +8076,14 @@ function openProductDetail(id){
     <div class="cards" style="margin:10px 0">
       <div class="card ${stockLow?'t':''}"><div class="v" style="font-size:16px">${p.stock}</div><div class="l">En stock${stockLow?" ":""}</div></div>
       <div class="card"><div class="v" style="font-size:16px">${fmt(p.price)}</div><div class="l">Prix de vente</div></div>
-      <div class="card"><div class="v" style="font-size:16px">${fmt(p.cost||0)}</div><div class="l">Coût d'achat</div></div>
-      <div class="card g"><div class="v" style="font-size:16px">${margePct}%</div><div class="l">Marge unitaire</div></div>
+      ${voitChiffre("cout")?`<div class="card"><div class="v" style="font-size:16px">${fmt(p.cost||0)}</div><div class="l">Coût d'achat</div></div>`:""}
+      ${voitChiffre("cout")?`<div class="card g"><div class="v" style="font-size:16px">${margePct}%</div><div class="l">Marge unitaire</div></div>`:""}
     </div>
     <div class="cards" style="margin-bottom:6px">
       <div class="card"><div class="v" style="font-size:16px">${qtyVendue}</div><div class="l">Quantité vendue</div></div>
       <div class="card"><div class="v" style="font-size:16px">${fmt(caGen)}</div><div class="l">CA généré</div></div>
-      <div class="card g"><div class="v" style="font-size:16px">${fmt(margeGen)}</div><div class="l">Marge générée</div></div>
-      <div class="card"><div class="v" style="font-size:16px">${fmt(p.stock*(p.cost||0))}</div><div class="l">Valeur du stock</div></div>
+      ${voitChiffre("marge")?`<div class="card g"><div class="v" style="font-size:16px">${fmt(margeGen)}</div><div class="l">Marge générée</div></div>`:""}
+      ${voitChiffre("prix")?`<div class="card"><div class="v" style="font-size:16px">${fmt(p.stock*(p.cost||0))}</div><div class="l">Valeur du stock</div></div>`:""}
     </div>
     ${stockLow?`<div class="alertbox">Stock bas (seuil d'alerte : ${p.alert||0}). Pensez à réapprovisionner.</div>`:""}
     <h4 style="margin:8px 0 4px;color:var(--bleu)">Ventes récentes</h4>
@@ -9517,17 +9518,17 @@ function vLogistics(){
     ${S.products.length?S.products.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td class="muted">${esc(p.family)}</td><td class="num">${p.stock}</td><td class="num">${p.alert}</td>
       <td>${(+p.stock||0)<=(+(p.alert??p.min)||0)?'<span class="badge alert">RÉASSORT</span>':'<span class="badge ok">OK</span>'}</td></tr>`).join(""):`<tr><td colspan="5" class="empty">Aucun produit.</td></tr>`}
     </table></div></div>
-  <div class="panel"><h3>Approvisionnements en cours</h3><div class="tablewrap"><table><tr><th>N°</th><th>Fournisseur</th><th>Référence</th><th>Statut</th><th class="num">Montant</th></tr>
-    ${inTransit.length?inTransit.map(p=>{const s=S.suppliers.find(x=>x.id===p.supplierId);return `<tr><td><b>${esc(p.num)}</b></td><td>${esc(s?s.name:"—")}</td><td class="muted">${esc(p.ref)}</td><td><span class="badge delivered">${esc(p.status)}</span></td><td class="num">${fmt(p.amount)}</td></tr>`;}).join(""):`<tr><td colspan="5" class="empty">Aucun approvisionnement en cours.</td></tr>`}
+  <div class="panel"><h3>Approvisionnements en cours</h3><div class="tablewrap"><table><tr><th>N°</th><th>Fournisseur</th><th>Référence</th><th>Statut</th>${voitChiffre("cout")?`<th class="num">Montant</th>`:""}</tr>
+    ${inTransit.length?inTransit.map(p=>{const s=S.suppliers.find(x=>x.id===p.supplierId);return `<tr><td><b>${esc(p.num)}</b></td><td>${esc(s?s.name:"—")}</td><td class="muted">${esc(p.ref)}</td><td><span class="badge delivered">${esc(p.status)}</span></td>${voitChiffre("cout")?`<td class="num">${fmt(p.amount)}</td>`:""}</tr>`;}).join(""):`<tr><td colspan="5" class="empty">Aucun approvisionnement en cours.</td></tr>`}
     </table></div></div>
   ${(()=>{ const rec=S.purchases.filter(p=>p.status==="Reçu").sort((a,b)=>String(b.receivedAt||b.date).localeCompare(String(a.receivedAt||a.date))||b.id-a.id);
     return `<div class="panel"><div class="ds-section-head"><h3>Réceptions effectuées (${rec.length})</h3>${can("suppliers")?`<button class="btn sm ghost" data-gotab="suppliers">Historique complet des achats</button>`:""}</div>
-    <div class="tablewrap"><table><tr><th>Date</th><th>N°</th><th>Fournisseur</th><th>Référence</th><th>Produits reçus</th><th>Stock</th><th class="num">Montant</th></tr>
+    <div class="tablewrap"><table><tr><th>Date</th><th>N°</th><th>Fournisseur</th><th>Référence</th><th>Produits reçus</th><th>Stock</th>${voitChiffre("cout")?`<th class="num">Montant</th>`:""}</tr>
     ${rec.length?rec.map(p=>{const s=S.suppliers.find(x=>x.id===p.supplierId); const L=Array.isArray(p.lines)?p.lines:[];
       return `<tr><td>${esc(String(p.receivedAt||p.date||"").slice(0,10))}</td><td><b>${esc(p.num)}</b></td><td>${esc(s?s.name:"—")}</td><td class="muted">${esc(p.ref||"")}</td>
       <td class="muted">${L.length?L.map(l=>(+l.qty||0)+"× "+esc((S.products.find(x=>x.id==l.productId)||{}).name||"?")).join(", "):"—"}</td>
       <td>${L.length?(p.stockApplied?'<span class="badge ok">Entré en stock</span>':'<span class="badge credit">À réceptionner</span>'):'<span class="badge pending">Sans lignes</span>'}</td>
-      <td class="num">${fmt(p.amount)}</td></tr>`;}).join(""):`<tr><td colspan="7" class="empty">Aucune réception enregistrée. Passez un achat au statut « Reçu » dans Fournisseurs.</td></tr>`}
+      ${voitChiffre("cout")?`<td class="num">${fmt(p.amount)}</td>`:""}</tr>`;}).join(""):`<tr><td colspan="7" class="empty">Aucune réception enregistrée. Passez un achat au statut « Reçu » dans Fournisseurs.</td></tr>`}
     </table></div></div>`; })()}`;
 }
 

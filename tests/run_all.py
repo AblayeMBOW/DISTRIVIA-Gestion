@@ -49,6 +49,7 @@ SUITE = [
     ("t47_codes_barres", "Codes-barres : caméra (vraie image), lecteur USB/Bluetooth, réception, contrôle d'achat, inventaire, préparation, caisse, codes internes, étiquettes"),
     ("t46_tableau_droits", "Tableau de bord, accueil mobile et alertes de Gestion : chiffres selon les droits (5 profils)"),
     ("t45_droits_workspace", "P1-7 : droits par module dans le Workspace (7 profils), données filtrées en mémoire, retrait et ajout de droit sans reconnexion"),
+    ("t49_couts_marges", "Coûts, marges et valeur du stock selon les droits : produits, fiches produit et client, logistique, recherche, négociations"),
 ]
 # Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots
 # correctifs ne sont pas faits ; elle n'est donc pas dans la suite bloquante. Lancer : python3 tests/t30_audit_probe.py
