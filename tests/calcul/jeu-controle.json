@@ -1,0 +1,63 @@
+{
+  "_lisez_moi": "Jeu de contrôle P1-2 (fictif). Résultats attendus calculés à la main, voir 'attendu' et le détail dans calcul.test.mjs.",
+  "products": [
+    { "id": 1, "name": "Gobelet 25 cl", "price": 5000, "cost": 3000, "stock": 100 },
+    { "id": 2, "name": "Serviette", "price": 2500, "cost": 1000, "stock": 100 },
+    { "id": 3, "name": "Barquette", "price": 1250, "cost": 700, "stock": 100 },
+    { "id": 4, "name": "Paille", "price": 1000, "cost": 400, "stock": 100 },
+    { "id": 5, "name": "Couvercle", "price": 333.5, "cost": 200, "stock": 100 }
+  ],
+  "clients": [
+    { "id": 11, "name": "Restaurant Teranga" },
+    { "id": 12, "name": "Clinique du Plateau" }
+  ],
+  "orders": [
+    { "id": 101, "num": "CMD-A", "clientId": 11, "date": "2026-11-15", "status": "paid", "delivered": true, "deliveredDate": "2026-11-15",
+      "lines": [ { "productId": 1, "qty": 3, "price": 5000 }, { "productId": 2, "qty": 2, "price": 2500 } ],
+      "returns": [ { "id": 901, "date": "2026-11-20", "lines": [ { "i": 0, "qty": 1 } ], "amount": 5000, "refund": 0, "credit": 5000 } ],
+      "payments": [ { "id": 201, "date": "2026-11-15", "amount": 20000, "method": "Espèces" } ] },
+    { "id": 102, "num": "CMD-B", "clientId": 11, "date": "2026-11-27", "status": "delivered", "delivered": true, "deliveredDate": "2026-12-03",
+      "lines": [ { "productId": 3, "qty": 10, "price": 1250 } ],
+      "shipments": [ { "id": 301, "date": "2026-11-28", "lines": [ { "productId": 3, "qty": 3 } ] },
+                     { "id": 302, "date": "2026-12-03", "lines": [ { "productId": 3, "qty": 7 } ] } ],
+      "payments": [ { "id": 202, "date": "2026-11-28", "amount": 5000, "method": "Espèces" },
+                    { "id": 203, "date": "2026-12-01", "amount": 2000, "method": "Wave", "status": "pending" },
+                    { "id": 204, "date": "2026-12-02", "amount": 3000, "method": "Orange Money", "status": "pending" },
+                    { "id": 205, "date": "2026-12-04", "amount": 0, "confirmOf": 204 } ] },
+    { "id": 103, "num": "CMD-C", "clientId": 12, "date": "2026-12-08", "status": "pending", "delivered": false,
+      "lines": [ { "productId": 4, "qty": 10, "price": 1000 } ],
+      "shipments": [ { "id": 303, "date": "2026-12-10", "lines": [ { "productId": 4, "qty": 6 } ] } ],
+      "payments": [ { "id": 206, "date": "2026-12-10", "amount": 2000, "method": "Espèces" } ] },
+    { "id": 104, "num": "CMD-D", "clientId": 12, "date": "2026-12-11", "status": "pending", "delivered": false,
+      "lines": [ { "productId": 1, "qty": 1, "price": 5000 }, { "productId": 2, "qty": 2, "price": 1000 } ],
+      "payments": [ { "id": 207, "date": "2026-12-11", "amount": 3000, "method": "Wave" } ] },
+    { "id": 105, "num": "CMD-E", "clientId": 11, "date": "2026-12-12", "status": "cancelled", "delivered": false,
+      "lines": [ { "productId": 1, "qty": 1, "price": 4000 } ],
+      "payments": [ { "id": 208, "date": "2026-12-12", "amount": 4000, "method": "Espèces" } ],
+      "cancelSettle": { "mode": "refund", "amount": 4000, "method": "Espèces", "date": "2026-12-12", "motif": "Client a renoncé" } },
+    { "id": 106, "num": "CMD-F", "clientId": 12, "date": "2026-12-05", "status": "delivered", "delivered": true, "deliveredDate": "2026-12-05",
+      "lines": [ { "productId": 2, "qty": 1, "price": 2000 } ],
+      "payments": [ { "id": 209, "date": "2026-12-05", "amount": 1500, "method": "Wave", "status": "pending" },
+                    { "id": 210, "date": "2026-12-07", "amount": 0, "failOf": 209, "motif": "Transfert jamais reçu" } ] },
+    { "id": 107, "num": "CMD-G", "clientId": 12, "date": "2026-12-14", "status": "delivered", "delivered": true, "deliveredDate": "2026-12-16",
+      "lines": [ { "productId": 5, "qty": 3, "price": 333.5 } ],
+      "shipments": [ { "id": 304, "date": "2026-12-15", "lines": [ { "productId": 5, "qty": 1 } ] },
+                     { "id": 305, "date": "2026-12-16", "lines": [ { "productId": 5, "qty": 2 } ] } ],
+      "payments": [] }
+  ],
+  "attendu": {
+    "chiffreAffairesTotal": 36501,
+    "chiffreAffairesNovembre": 18750,
+    "chiffreAffairesDecembre": 17751,
+    "coutDecembre": 8900,
+    "coutNovembre": 10100,
+    "commandesPrises": 47501,
+    "encaisseRecu": 37000,
+    "remboursements": 4000,
+    "encaisseNet": 33000,
+    "creances": 11501,
+    "avoirClientA": 5000,
+    "resteDuParCommande": { "101": 0, "102": 4500, "103": 8000, "104": 4000, "106": 2000, "107": 1001 },
+    "creanceParCommande": { "101": 0, "102": 4500, "103": 4000, "104": 0, "105": 0, "106": 2000, "107": 1001 }
+  }
+}
