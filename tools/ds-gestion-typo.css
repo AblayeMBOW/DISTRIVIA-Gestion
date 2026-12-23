@@ -1,0 +1,46 @@
+/* ==========================================================================
+   DISTRIVIA Gestion — typographie (chargée après le Design System commun)
+   Figtree pour l'interface, Montserrat pour le logotype. Titres et montants
+   ramenés à une échelle serrée, graisses allégées. Ne redéfinit que des jetons
+   et les quelques règles qui n'en utilisaient pas.
+   La police n'est chargée que de 400 à 600 (lien Google Fonts) : toute graisse
+   700 à 900 héritée s'affiche donc en 600.
+   Source : tools/ds-gestion-typo.css, inséré par tools/apply_typo.py.
+   ========================================================================== */
+:root{
+  --ds-font-ui:"Figtree","Segoe UI",system-ui,-apple-system,sans-serif;
+  --ds-fs-page:20px;    --ds-fw-page:600;
+  --ds-fs-section:16px; --ds-fw-section:600;
+  --ds-fs-subtitle:14px;--ds-fw-subtitle:600;
+  --ds-fs-2xl:20px;     --ds-fs-xl:17px;     --ds-fs-lg:14px;
+  --ds-fs-cell:13.5px;  --ds-fs-secondary:13px; --ds-fs-sm:13px;
+  --ds-fs-th:12px;      --ds-fw-th:500;
+  --ds-fs-badge:11.5px; --ds-fw-badge:500;   --ds-fs-2xs:11.5px;
+  --ds-nav-fs:13.5px;   --ds-input-fs:13.5px;
+}
+/* Montants : chiffres alignés, jamais coupés par « … » */
+.card .v{font-size:var(--ds-fs-2xl); font-weight:600; letter-spacing:-.01em; line-height:1.3;}
+.card .delta,.al-cat{font-weight:500;}
+.al-title,td a:not(.btn),td a[style]:not(.btn){font-weight:500;}
+td b,td strong{font-weight:600;}
+td.muted{font-size:var(--ds-fs-cell);}
+.dx-table th{font-weight:var(--ds-fw-th);}
+.dx-hero label{font-size:var(--ds-fs-label);}
+.gside nav button{font-weight:400;}
+.gside nav button.active{font-weight:500;}
+.btn,.seg button{font-weight:500;}
+/* Écrans qui fixaient leurs propres tailles : commandes, caisse, rapports, pilotage */
+.pipe .pn,.ck .v,.ck-main .v{font-size:var(--ds-fs-2xl);}
+.pipe .pl{font-weight:500;}
+.dx-hero h2{font-size:22px;}
+.dx-hs-v,.dx-hs-big .dx-hs-v,.dx-stat-v{font-size:var(--ds-fs-2xl);}
+.dx-reports .rp-kv{font-size:clamp(16px,11cqi,20px);}
+.kp-amount,.kp-activity .kp-amount{font-size:clamp(17px,8cqi,20px);}
+.kp-primary .kp-amount{font-size:clamp(20px,7cqi,26px);}
+.dx-camp-m b .mny,.dx-camp-m b .mny-v{font-size:15px;}
+.mny-c{font-size:max(.5em,10px);}
+@media(max-width:760px){
+  .pipe .pn,.dx-hero h2{font-size:19px;} .mg-hero .mg-name{font-size:22px;}
+  main h2,h2{font-size:19px;} h3{font-size:16px;}
+  .card .v{font-size:18px;} .card .l{font-size:12px;}
+}

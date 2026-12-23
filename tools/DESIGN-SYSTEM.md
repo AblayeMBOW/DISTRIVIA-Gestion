@@ -49,6 +49,11 @@ Tous les textes mesurés respectent le contraste WCAG AA (tests `t19_theme`, `t2
 
 Exception documentée : le titre d'accueil du site public (Portail, bandeau) est à 36 px maximum. Sur mobile, titres de page 20 px et de section 16 px.
 
+### Gestion : typographie propre
+Gestion charge en dernier `tools/ds-gestion-typo.css` (`python3 tools/apply_typo.py index.html tools/ds-gestion-typo.css`), qui remplace les jetons ci-dessus :
+**Figtree** pour l'interface (Montserrat reste le logotype), graisse 600 au maximum.
+Titre de page 20 px, section 16, sous-titre 14, montants des cartes 20, cellules, champs et menu 13,5, secondaire 13, en-têtes de tableau 12/500, badges 11,5/500. Mobile : titre de page 19 px.
+
 ## Dimensions des composants
 | Composant | Desktop | Mobile (≤ 760 px) |
 |---|---|---|

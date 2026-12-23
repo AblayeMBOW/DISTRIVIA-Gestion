@@ -37,10 +37,12 @@ async def main():
         await g.goto(url("gestion")); await owner_login(g)
         if await g.locator("#su-name").count():
             await g.fill("#su-name","Ablaye Mbow"); await g.fill("#su-login","admin"); await g.fill("#su-pass","test1234"); await g.fill("#su-pass2","test1234"); await g.click("#su-go"); await g.wait_for_timeout(1200)
-        await g.evaluate("""async()=>{ const p={id:nid(),name:'Gobelet carton 8oz',family:'Restauration & take-away',price:5000,cost:3000,stock:9,alert:1}; S.products.push(p);
+        await g.evaluate("""async()=>{ const p={id:nid(),name:'Gobelet carton 8oz',family:'Restauration & take-away',price:5000,cost:3000,stock:0,__seed:9,alert:1}; S.products.push(p);
           const c={id:nid(),matricule:nextMatricule(),name:'Restaurant Teranga',email:'r@t.sn',tier:'detail',remise:0,customPrices:{}}; S.clients.push(c);
-          S.orders.push({id:nid(),num:'CMD-'+String(S.orderSeq++).padStart(4,'0'),date:today(),clientId:c.id,payMode:'comptant',lines:[{productId:p.id,qty:2,price:5000}],status:'done',delivered:true,deliveredDate:today(),payments:[{id:nid(),amount:10000,date:today(),method:'Espèces'}]}); await save(); }""")
+          S.orders.push({id:nid(),num:'CMD-'+String(S.orderSeq++).padStart(4,'0'),date:today(),clientId:c.id,payMode:'comptant',lines:[{productId:p.id,qty:2,price:5000}],status:'done',delivered:true,deliveredDate:today(),payments:[{id:nid(),amount:10000,date:today(),method:'Espèces'}]}); __seedStock(); await save(); }""")
         tabs = await g.evaluate("()=>[...new Set([...document.querySelectorAll('[data-tab]')].map(b=>b.dataset.tab))]")
+        # accueil mobile : ses tuiles n'ont pas de data-tab, les écrans sont donc nommés ici
+        if len(tabs) < 5: tabs = "dash reports monitoring orders quotes weborders messages clients products suppliers logistics cash accounting control marketing hr users settings backup".split()
         for t in tabs:
             try:
                 await g.evaluate(f"()=>{{ closeModal&&closeModal(); tab='{t}'; render(); }}"); await g.wait_for_timeout(250)

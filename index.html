@@ -627,11 +627,11 @@ window.DISTRIVIA_FB = {
 };
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..600&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
   /* ===== Phase 2 — charte (Montserrat + Inter) et navigation latérale groupée ===== */
-  body{font-family:'Inter','Segoe UI',system-ui,-apple-system,sans-serif;}
-  h1,h2,h3,.btn,button,.card .v,.kpi .v{font-family:'Inter','Segoe UI',system-ui,sans-serif;} .wordmark{font-family:'Montserrat','Inter',system-ui,sans-serif;}
+  body{font-family:var(--ds-font-ui);}
+  h1,h2,h3,.btn,button,.card .v,.kpi .v{font-family:var(--ds-font-ui);} .wordmark{font-family:'Montserrat','Inter',system-ui,sans-serif;}
   .gshell{display:grid; grid-template-columns:236px minmax(0,1fr); min-height:100vh;}
   .gside{background:var(--bleu); color:#C9D4E2; position:sticky; top:0; height:100vh; overflow-y:auto; display:flex; flex-direction:column; z-index:70;}
   .gside .brand{padding:18px 18px 14px; border-bottom:1px solid rgba(255,255,255,.08);}
@@ -1314,7 +1314,7 @@ html[data-theme="dark"] .rp-kpi{background:#1B2129;border:1px solid #333B47}
 .mny{display:inline-flex; align-items:baseline; flex-wrap:wrap; column-gap:.35em; font-variant-numeric:tabular-nums; font-feature-settings:"tnum" 1;}
 .mny-v{white-space:nowrap;} .mny-c{font-size:.5em; font-weight:600; letter-spacing:.04em; color:#4F5B69; white-space:nowrap;}
 .kp-wrap{--kp-brand:#0F2A4A; --kp-pos:#2E6B3E; --kp-neg:#A33B3B; --kp-text:#17202B; --kp-text2:#4F5B69; --kp-surface:#FFFFFF; --kp-border:#E6E1D6;
-  container-type:inline-size; margin-bottom:var(--ds-5,20px); font-family:'Inter','Segoe UI',system-ui,sans-serif;}
+  container-type:inline-size; margin-bottom:var(--ds-5,20px); font-family:var(--ds-font-ui);}
 .kp-period{font-size:13px; color:var(--kp-text2); margin:0 0 10px;} .kp-period b{color:var(--kp-text); font-weight:600;}
 .kp-empty{font-size:13px; color:var(--kp-text2); background:var(--kp-surface); border:1px dashed var(--kp-border); border-radius:10px; padding:10px 14px; margin:0 0 10px;}
 .kp-grid{display:grid; grid-template-columns:1fr; gap:12px;}
@@ -1714,6 +1714,54 @@ html[data-theme="dark"] [style*="color:var(--vert)"]{color:#9BD4AA!important}
 @media (max-width:760px){
   .scan-bg{padding:0; align-items:stretch;} .scan{max-width:none; max-height:none; border:0; border-radius:0;} .scan-h{padding-top:calc(12px + env(safe-area-inset-top));}
   .scan-cam{height:32vh;} .scan-q button{width:44px; height:44px;} .scan-f .btn{flex:1;}
+}
+</style>
+<style id="ds-typo">
+/* ==========================================================================
+   DISTRIVIA Gestion — typographie (chargée après le Design System commun)
+   Figtree pour l'interface, Montserrat pour le logotype. Titres et montants
+   ramenés à une échelle serrée, graisses allégées. Ne redéfinit que des jetons
+   et les quelques règles qui n'en utilisaient pas.
+   La police n'est chargée que de 400 à 600 (lien Google Fonts) : toute graisse
+   700 à 900 héritée s'affiche donc en 600.
+   Source : tools/ds-gestion-typo.css, inséré par tools/apply_typo.py.
+   ========================================================================== */
+:root{
+  --ds-font-ui:"Figtree","Segoe UI",system-ui,-apple-system,sans-serif;
+  --ds-fs-page:20px;    --ds-fw-page:600;
+  --ds-fs-section:16px; --ds-fw-section:600;
+  --ds-fs-subtitle:14px;--ds-fw-subtitle:600;
+  --ds-fs-2xl:20px;     --ds-fs-xl:17px;     --ds-fs-lg:14px;
+  --ds-fs-cell:13.5px;  --ds-fs-secondary:13px; --ds-fs-sm:13px;
+  --ds-fs-th:12px;      --ds-fw-th:500;
+  --ds-fs-badge:11.5px; --ds-fw-badge:500;   --ds-fs-2xs:11.5px;
+  --ds-nav-fs:13.5px;   --ds-input-fs:13.5px;
+}
+/* Montants : chiffres alignés, jamais coupés par « … » */
+.card .v{font-size:var(--ds-fs-2xl); font-weight:600; letter-spacing:-.01em; line-height:1.3;}
+.card .delta,.al-cat{font-weight:500;}
+.al-title,td a:not(.btn),td a[style]:not(.btn){font-weight:500;}
+td b,td strong{font-weight:600;}
+td.muted{font-size:var(--ds-fs-cell);}
+.dx-table th{font-weight:var(--ds-fw-th);}
+.dx-hero label{font-size:var(--ds-fs-label);}
+.gside nav button{font-weight:400;}
+.gside nav button.active{font-weight:500;}
+.btn,.seg button{font-weight:500;}
+/* Écrans qui fixaient leurs propres tailles : commandes, caisse, rapports, pilotage */
+.pipe .pn,.ck .v,.ck-main .v{font-size:var(--ds-fs-2xl);}
+.pipe .pl{font-weight:500;}
+.dx-hero h2{font-size:22px;}
+.dx-hs-v,.dx-hs-big .dx-hs-v,.dx-stat-v{font-size:var(--ds-fs-2xl);}
+.dx-reports .rp-kv{font-size:clamp(16px,11cqi,20px);}
+.kp-amount,.kp-activity .kp-amount{font-size:clamp(17px,8cqi,20px);}
+.kp-primary .kp-amount{font-size:clamp(20px,7cqi,26px);}
+.dx-camp-m b .mny,.dx-camp-m b .mny-v{font-size:15px;}
+.mny-c{font-size:max(.5em,10px);}
+@media(max-width:760px){
+  .pipe .pn,.dx-hero h2{font-size:19px;} .mg-hero .mg-name{font-size:22px;}
+  main h2,h2{font-size:19px;} h3{font-size:16px;}
+  .card .v{font-size:18px;} .card .l{font-size:12px;}
 }
 </style>
 </head>
@@ -6088,7 +6136,7 @@ function themeIsDark(){ const m=themeMode(); return m==="dark" || (m==="auto" &&
 function applyTheme(){
   const dark = themeIsDark();
   document.documentElement.setAttribute("data-theme", dark?"dark":"light");
-  try{ if(window.Chart && Chart.defaults){ Chart.defaults.color = dsT("--ds-text-3"); Chart.defaults.borderColor = dsT("--ds-border"); Chart.defaults.font.family = "Inter, 'Segoe UI', system-ui, sans-serif"; Chart.defaults.font.size = 11;
+  try{ if(window.Chart && Chart.defaults){ Chart.defaults.color = dsT("--ds-text-3"); Chart.defaults.borderColor = dsT("--ds-border"); Chart.defaults.font.family = dsT("--ds-font-ui"); Chart.defaults.font.size = 11;
     Chart.defaults.plugins.tooltip.backgroundColor = dsT("--ds-text"); Chart.defaults.plugins.tooltip.titleColor = dsT("--ds-surface"); Chart.defaults.plugins.tooltip.bodyColor = dsT("--ds-surface"); Chart.defaults.plugins.tooltip.cornerRadius = 8; Chart.defaults.plugins.tooltip.padding = 10;
     Chart.defaults.plugins.legend.labels.usePointStyle = true; Chart.defaults.plugins.legend.labels.boxWidth = 8; Chart.defaults.elements.bar.borderRadius = 4; Chart.defaults.elements.line.borderWidth = 2; Chart.defaults.elements.point.radius = 0; Chart.defaults.elements.point.hoverRadius = 4;
     if(typeof RPAL!=="undefined") RPAL = [1,2,3,4,5,6].map(dsC); } }catch(e){}
@@ -6103,7 +6151,7 @@ try{ if(window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventLi
 function drawRepCharts(scope){
   if(typeof Chart==="undefined") return;
   repCharts.forEach(c=>{ try{ c.destroy(); }catch(e){} }); repCharts=[];
-  Chart.defaults.font.family = "Inter, 'Segoe UI', Arial, sans-serif"; applyTheme();
+  Chart.defaults.font.family = dsT("--ds-font-ui"); applyTheme();
   repSpecs.forEach(s=>{ const cv=(scope||document).querySelector("#"+CSS.escape(s.id)); if(cv){ try{ repCharts.push(new Chart(cv, s.cfg)); }catch(e){ console.warn("chart", s.id, e); } } });
 }
 function bindReports(){
