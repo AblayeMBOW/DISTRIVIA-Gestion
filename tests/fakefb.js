@@ -6,6 +6,9 @@
   const save=db=>{ localStorage.setItem(KEY, JSON.stringify(db)); };
   const listeners=new Set();
   const clone=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
+  // mise à jour comme Firestore : chemins « a.b » et arrayUnion / arrayRemove appliqués à la valeur enregistrée
+  function applique(doc, p){ Object.keys(p).forEach(k=>{ const c=k.split("."), der=c.pop(); let o=doc; c.forEach(x=>{ if(!o[x] || typeof o[x]!=="object") o[x]={}; o=o[x]; });
+    const v=p[k]; if(v && v.__union){ const a=Array.isArray(o[der])?o[der]:[]; o[der]=a.concat(v.__union.filter(x=>!a.includes(x))); } else if(v && v.__retrait) o[der]=(Array.isArray(o[der])?o[der]:[]).filter(x=>!v.__retrait.includes(x)); else o[der]=clone(v); }); }
   window.__fsWrites=[];
   function notify(){ listeners.forEach(l=>{ try{ l(); }catch(e){ console.error(e); } }); }
   window.addEventListener("storage", e=>{ if(e.key===KEY) notify(); });
@@ -14,8 +17,8 @@
     return {
       id, _coll:coll, path: coll+"/"+id,
       async get(){ const db=load(); return docSnap(coll,id,(db[coll]||{})[id]); },
-      async set(data,opt){ const db=load(); db[coll]=db[coll]||{}; db[coll][id]= opt&&opt.merge ? Object.assign({},db[coll][id]||{},clone(data)) : clone(data); db.__ver=db.__ver||{}; db.__ver[coll+"/"+id]=(db.__ver[coll+"/"+id]||0)+1; save(db); window.__fsWrites.push(["set",coll,id]); setTimeout(notify,0); },
-      async update(p){ const db=load(); if(!db[coll]||!db[coll][id]) throw {code:"not-found"}; Object.assign(db[coll][id],clone(p)); db.__ver=db.__ver||{}; db.__ver[coll+"/"+id]=(db.__ver[coll+"/"+id]||0)+1; save(db); window.__fsWrites.push(["update",coll,id]); setTimeout(notify,0); },
+      async set(data,opt){ if(window.__fsHorsLigne) await window.__fsHorsLigne; const db=load(); db[coll]=db[coll]||{}; db[coll][id]= opt&&opt.merge ? Object.assign({},db[coll][id]||{},clone(data)) : clone(data); db.__ver=db.__ver||{}; db.__ver[coll+"/"+id]=(db.__ver[coll+"/"+id]||0)+1; save(db); window.__fsWrites.push(["set",coll,id]); setTimeout(notify,0); },
+      async update(p){ const db=load(); if(!db[coll]||!db[coll][id]) throw {code:"not-found"}; if(window.__fsRefus && window.__fsRefus(coll,id,p,db[coll][id])) throw {code:"permission-denied"}; applique(db[coll][id],p); db.__ver=db.__ver||{}; db.__ver[coll+"/"+id]=(db.__ver[coll+"/"+id]||0)+1; save(db); window.__fsWrites.push(["update",coll,id]); setTimeout(notify,0); },
       async delete(){ const db=load(); if(db[coll]) delete db[coll][id]; db.__ver=db.__ver||{}; db.__ver[coll+"/"+id]=(db.__ver[coll+"/"+id]||0)+1; save(db); setTimeout(notify,0); },
       onSnapshot(cb,err){ let last; const f=()=>{ const d=(load()[coll]||{})[id]; const s=JSON.stringify(d); if(s===last) return; last=s; cb(docSnap(coll,id,d)); }; listeners.add(f); setTimeout(f,0); return ()=>listeners.delete(f); },
     };
@@ -103,7 +106,7 @@
   apps["[DEFAULT]"]._auth=makeAuth("[DEFAULT]", true);
   const authFn=()=>apps["[DEFAULT]"]._auth; authFn.Auth={Persistence:{LOCAL:"local",NONE:"none"}};
   authFn.EmailAuthProvider={ credential:(email,pass)=>({email,pass}) };
-  const fsFn=()=>fs; fsFn.FieldValue={ serverTimestamp:()=>({ __ts:Date.now() }) };
+  const fsFn=()=>fs; fsFn.FieldValue={ serverTimestamp:()=>({ __ts:Date.now() }), arrayUnion:(...v)=>({ __union:v }), arrayRemove:(...v)=>({ __retrait:v }) };
   /* ---- Cloud Functions simulées : la VRAIE fonction serveur (functions/commit.js + politique.js) exécutée
      contre la base simulée, comme le SDK administrateur (hors règles), dans une transaction. Les campagnes
      vérifient ainsi que la politique serveur ne bloque aucune opération légitime de l'application. ---- */
