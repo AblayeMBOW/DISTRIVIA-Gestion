@@ -1,0 +1,12 @@
+{
+  // Relais « assistant Claude » de DISTRIVIA (Cloudflare Workers, offre gratuite).
+  // La clé ANTHROPIC_API_KEY n'est JAMAIS écrite ici : elle se saisit comme « secret » chez Cloudflare (voir README.md).
+  "name": "distrivia-assistant",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "vars": {
+    "PROJET_FIREBASE": "distrivia-group",
+    "ORIGINES": "https://ablayembow.github.io",
+    "PROPRIETAIRES": "mbow8383@gmail.com"      // identique à isOwner() dans firestore.rules
+  }
+}

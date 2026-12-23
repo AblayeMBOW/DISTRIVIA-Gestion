@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - uses: actions/setup-node@v4
-        with: { node-version: "20" }
+        with: { node-version: "22" }
       - name: Dépendances
         run: |
           pip install playwright==1.47.0
@@ -28,6 +28,8 @@ jobs:
           cd distrivia-gestion/tests && npm install --no-audit --no-fund
       - name: Calcul partagé (P1-2) — jeu de contrôle et copies identiques
         run: WORKSPACE_HTML=distrivia-workspace/index.html node --test distrivia-gestion/tests/calcul/calcul.test.mjs
+      - name: Relais de l'assistant Claude — accès réservé aux administrateurs, erreurs (aucun appel réel)
+        run: cd distrivia-gestion/assistant && npm ci --no-audit --no-fund && npm test
       - name: Suite complète
         env:
           DISTRIVIA_ROOT: ${{ github.workspace }}
