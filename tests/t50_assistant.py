@@ -41,6 +41,8 @@ async def page_active(r):      # même page, avec l'adresse du relais renseigné
     assert src.count('const CLAUDE_RELAIS = "') == 1
     await r.fulfill(body=re.sub(r'const CLAUDE_RELAIS = "[^"]*"', f'const CLAUDE_RELAIS = "{RELAIS}"', src), content_type="text/html; charset=utf-8")
 async def preparer(ctx):
+    # sans service worker : au deuxième chargement il servirait la vraie page (relais vide) au lieu de page_active
+    await ctx.add_init_script("if(navigator.serviceWorker) navigator.serviceWorker.register = () => new Promise(()=>{});")
     await ctx.route("**/distrivia-gestion/index.html*", page_active); await ctx.route("**/distrivia-workspace/index.html*", page_active); await ctx.route(RELAIS, relais)
 
 async def question(p, q, *reponses):
