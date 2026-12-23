@@ -53,6 +53,8 @@ async def new_ctx(pw, mobile=False):
     else:
         ctx = await b.new_context(viewport={"width": 1440, "height": 900})
     await ctx.route("**/*", route)
+    # le point du jour de l'assistant s'ouvre seul à la première visite : coupé ici, vérifié dans t51
+    await ctx.add_init_script("try{ if(!localStorage.getItem('distrivia-assistant-auto')) localStorage.setItem('distrivia-assistant-auto','non'); }catch(e){}")
     await ctx.add_init_script("window.__OWNER=" + json.dumps(OWNER) + ";")
     # Jeux de test : le stock initial d'un produit est posé par un mouvement de stock, comme dans l'application
     # (la fonction serveur refuse tout stock sans mouvement correspondant, même pour un administrateur).
