@@ -23,6 +23,9 @@
 .card .delta,.al-cat{font-weight:500;}
 .al-title,td a:not(.btn),td a[style]:not(.btn){font-weight:500;}
 td b,td strong{font-weight:600;}
+td.muted{font-size:var(--ds-fs-cell);}
+.dx-table th{font-weight:var(--ds-fw-th);}
+.dx-hero label{font-size:var(--ds-fs-label);}
 .gside nav button{font-weight:400;}
 .gside nav button.active{font-weight:500;}
 .btn,.seg button{font-weight:500;}
