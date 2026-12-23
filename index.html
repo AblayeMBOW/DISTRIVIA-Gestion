@@ -1753,6 +1753,7 @@ document.addEventListener("click", function(e){
   var b = e.target && e.target.closest ? e.target.closest("button") : null;
   if(!b || b.disabled) return;
   if(b.matches("[data-scq],[data-sc=ok],[data-sc=add]")) return;   // écran de scan : + et − se touchent vite ; la validation a son propre verrou
+  if(b.closest(".da-pan")) return;   // assistant intégré : lecture seule, aucun enregistrement à protéger
   if(b.matches(".dc-go")) return;   // assistant : Envoyer / Arrêter, un seul envoi à la fois par construction
   if(b.__cooldown){ e.stopImmediatePropagation(); e.preventDefault(); return; }
   b.__cooldown = true;
@@ -4140,6 +4141,7 @@ function chrome(content){
       <div class="hsearch-results ${searchQ.trim().length>=2?"show":""}" id="hsearch-results">${searchQ.trim().length>=2?globalSearchHTML():""}</div>
     </div>
     <div class="uzone">
+    ${assistantDispo()?`<button class="ds-ibtn" data-assistant onclick="openAssistant()" aria-label="Assistant" title="Assistant">${mgIco("assistant")}</button>`:""}
     ${claudeDispo()?`<button class="ds-ibtn" data-claude onclick="openClaude()" aria-label="Demander à Claude" title="Demander à Claude">${mgIco("claude")}</button>`:""}
     <button class="ds-ibtn" onclick="openScan('find')" aria-label="Scanner un code-barres" title="Scanner un code-barres">${mgIco("scan")}</button>
     ${(()=>{ const n=currentAlerts().filter(a=>a.lvl!=="info").length; return `<button class="ds-ibtn" onclick="openAlerts()" aria-label="Alertes intelligentes (${n})" title="Alertes intelligentes">${mgIco("bell")}${n?`<span class="navbadge">${n}</span>`:""}</button>`; })()}
@@ -10850,7 +10852,7 @@ Sac poubelle 100L (rouleau x10)	Hygiène	1800	2600	0	30"></textarea>
 }
 
 function render(){
-  claudeSync();
+  claudeSync(); assistantSync();
   const root = el("root");
   if (FB.ok && !(staffAuth && staffAuth.user)) { if(!el("sl-go")) showStaffLogin(); return; }
   if (!S.users.length) { root.innerHTML = vSetup(); bindSetup(); return; }
@@ -10958,6 +10960,26 @@ async function openClaude(){
 }
 window.openClaude = openClaude;
 
+/* ===== Assistant intégré, sans IA — administrateur seulement =====
+   Point du jour, questions en un clic, modèles de relance (partage/distrivia-assistant.js). Lecture seule, tout est calculé ici. */
+const assistantDispo = () => !!(!window.DISTRIVIA_TENANT && session && me() && isAdmin() && (!FB.ok || (staffAuth && staffAuth.user)));
+let _assistantCharge = null;
+function chargerAssistant(){
+  return _assistantCharge = _assistantCharge || new Promise((ok, ko)=>{ const s=document.createElement("script"); s.src="partage/distrivia-assistant.js"; s.onload=()=>{ DistriviaAssistant.installer({ app:"gestion", admin:assistantDispo, compte:()=>session && session.userId,
+    pret:()=>true, accueil:()=>!route && tab==="dash", aller:go=>{ if(go.alertes) openAlerts(); else goRecord(go.type, go.id); },
+    contexte:()=>({ etat:S, calcul:DistriviaCalcul, jour:today(), alertes:currentAlerts }) }); ok(); }; s.onerror=()=>{ s.remove(); ko(); }; document.head.appendChild(s); });
+}
+function assistantSync(){
+  if(window.DistriviaAssistant) DistriviaAssistant.synchroniser();
+  else if(!_assistantCharge && assistantDispo()) chargerAssistant().then(()=>DistriviaAssistant.synchroniser(), ()=>{});
+}
+async function openAssistant(){
+  if(!assistantDispo()) return;
+  try{ await chargerAssistant(); }catch(e){ _assistantCharge=null; toast("Assistant indisponible hors connexion."); return; }
+  DistriviaAssistant.basculer();
+}
+window.openAssistant = openAssistant;
+
 /* ============ INTERFACE MOBILE DÉDIÉE (vraie app) ============ */
 const _UA_MOBILE = /Android|iPhone|iPad|iPod|Windows Phone|Mobile/i.test(navigator.userAgent||"");
 function isMobileG(){
@@ -10994,6 +11016,7 @@ function mgIco(name){
     backup:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
     scan:'<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10.5 8v8M14 8v8M17 8v8"/>',
     bell:'<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>',
+    assistant:'<path d="M9 5h10a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 5 5h1"/><path d="M7.5 10l1.4 1.4L11.5 9M14 10.5h3.5M7.5 15l1.4 1.4 2.6-2.4M14 15.5h3.5"/>',
     claude:'<path d="M20 11.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v13l4-3.5h4"/><path d="M17.5 13l1.2 2.8 2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8-2.8-1.2 2.8-1.2z"/>',
     back:'<path d="M15 18l-6-6 6-6"/>', menu:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>'};
   return `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[name]||P.dash}</svg>`;
@@ -11026,7 +11049,7 @@ function renderMobileG(){
       ${onHome
         ? `<span class="mg-logo">${mgLogoSvg()}</span><div class="mg-ttl"><b>DISTRIVIA</b><i>Gestion</i></div>`
         : `<button class="mg-back" id="mg-back">${mgIco('back')}</button><div class="mg-ttl"><b>${esc(MG_LABELS[tab]||"")}</b></div>`}
-      <div class="mg-actions">${claudeDispo()?`<button class="mg-ico" data-claude onclick="openClaude()" aria-label="Demander à Claude">${mgIco("claude")}</button>`:""}<button class="mg-ico" onclick="openScan('find')" aria-label="Scanner un code-barres">${mgIco('scan')}</button>${themeBtn("mg-ico")}<button class="mg-ico" id="mg-search">${mgIco('clients')}</button></div>
+      <div class="mg-actions">${assistantDispo()?`<button class="mg-ico" data-assistant onclick="openAssistant()" aria-label="Assistant">${mgIco("assistant")}</button>`:""}${claudeDispo()?`<button class="mg-ico" data-claude onclick="openClaude()" aria-label="Demander à Claude">${mgIco("claude")}</button>`:""}<button class="mg-ico" onclick="openScan('find')" aria-label="Scanner un code-barres">${mgIco('scan')}</button>${themeBtn("mg-ico")}<button class="mg-ico" id="mg-search">${mgIco('clients')}</button></div>
     </header>
     <div class="mg-content" id="content"></div>
     <nav class="mg-tabs">
@@ -12221,7 +12244,7 @@ async function resolveStaffEmail(id){
 }
 function showStaffLogin(msg){
   const inv = invitationEnAttente(); if(inv) return showInvitation(inv, msg);
-  claudeSync();
+  claudeSync(); assistantSync();
   el("root").innerHTML = vStaffLogin(msg);
   const fb = t=>{ el("sl-fb").innerHTML = t; };
   const go = async ()=>{

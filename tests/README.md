@@ -21,4 +21,5 @@ python3 run_all.py
 | t15_tables | Tri et pagination des tableaux |
 | t16_phase3 | Mouvements de stock, entrepôts, hors ligne, carnet d'adresses, décisions |
 | t17_alerts | Alertes intelligentes et détection d'anomalies |
+| t51_assistant_integre | Assistant intégré sans IA (admin seulement) : point du jour, réponses identiques aux écrans, relances, aucune requête ni écriture |
 | t47_codes_barres | Codes-barres : caméra (vraie image, vraie bibliothèque), lecteur USB/Bluetooth, réception, contrôle d'achat, inventaire, préparation, caisse, codes internes, étiquettes |
