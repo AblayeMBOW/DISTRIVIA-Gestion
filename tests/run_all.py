@@ -51,6 +51,7 @@ SUITE = [
     ("t45_droits_workspace", "P1-7 : droits par module dans le Workspace (7 profils), données filtrées en mémoire, retrait et ajout de droit sans reconnexion"),
     ("t49_couts_marges", "Coûts, marges et valeur du stock selon les droits : produits, fiches produit et client, logistique, recherche, négociations"),
     ("t50_assistant", "Assistant Claude : administrateur seulement (Gestion, Workspace, mobile), lecture seule, chiffres identiques, aucune coordonnée transmise, erreurs"),
+    ("t51_assistant_integre", "Assistant intégré sans IA : administrateur seulement, point du jour, chiffres identiques à l'application, relances, aucune requête ni écriture, ordinateur et mobile"),
 ]
 # Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots
 # correctifs ne sont pas faits ; elle n'est donc pas dans la suite bloquante. Lancer : python3 tests/t30_audit_probe.py
