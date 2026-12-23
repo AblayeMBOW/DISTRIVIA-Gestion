@@ -1,0 +1,17 @@
+{
+  "name": "distrivia-assistant",
+  "private": true,
+  "type": "module",
+  "description": "Relais protégé entre les applications DISTRIVIA et Claude (administrateurs seulement)",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "jose": "^6.3.1"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}
