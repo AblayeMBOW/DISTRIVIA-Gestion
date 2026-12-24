@@ -11907,7 +11907,7 @@ function openMobileMenuG(){
   el("mg-sheet-x").onclick=close;
   wrap.querySelectorAll("[data-mggo2]").forEach(b=> b.onclick=()=>{ flowTab=""; tab=b.dataset.mggo2; close(); render(); });
   const pf=el("mg-profile"); if(pf) pf.onclick=()=>{ close(); const mp=document.querySelector("#myprofile"); if(typeof openProfile==="function") openProfile(); else if(mp) mp.click(); };
-  el("mg-logout").onclick=()=>{ close(); logout(); };
+  el("mg-logout").onclick=()=>{ close(); seDeconnecter(); };
 }
 let _wasMobileG=null;
 window.addEventListener("resize", ()=>{ const m=isMobileG(); if(_wasMobileG===null) _wasMobileG=m; if(m!==_wasMobileG){ _wasMobileG=m; if(session&&me()) render(); } });
@@ -11944,13 +11944,14 @@ function bindLogin(){
   el("lg-pass").onkeydown = e=>{ if(e.key==="Enter") go(); };
 }
 
+async function seDeconnecter(){ log("Déconnexion"); await save(); session=null; await saveSession();
+  if(FB.ok){ try{ await firebase.auth().signOut(); }catch(e){} staffAuth={user:null,doc:null}; window.__staffSession=null; return showStaffLogin(); }
+  render(); }
 function bindApp(){
   bindEmployes();
   bindEspaces();
-  document.querySelectorAll("nav button").forEach(b=> b.onclick = ()=>{ exitRecord(); flowTab=""; tab=b.dataset.tab; searchQ=""; render(); });
-  const lo = el("logout"); if(lo) lo.onclick = async ()=>{ log("Déconnexion"); await save(); session=null; await saveSession();
-    if(FB.ok){ try{ await firebase.auth().signOut(); }catch(e){} staffAuth={user:null,doc:null}; window.__staffSession=null; return showStaffLogin(); }
-    render(); };
+  document.querySelectorAll("nav button[data-tab]").forEach(b=> b.onclick = ()=>{ exitRecord(); tab=b.dataset.tab; searchQ=""; render(); });
+  const lo = el("logout"); if(lo) lo.onclick = seDeconnecter;
   const mp = el("myprofile"); if(mp) mp.onclick = openProfile;
   // Cartes KPI cliquables → navigation directe
   document.querySelectorAll("[data-gotab]").forEach(c=> c.onclick = ()=>{ const t=c.dataset.gotab; if(can(t)||["dash","orders","clients","products"].includes(t)){ flowTab=""; tab=t; searchQ=""; render(); } });
