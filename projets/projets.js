@@ -171,7 +171,7 @@ const PJ = (function(){
   }
   /* null : projet inconnu (la fiche affiche alors « introuvable ») */
   function fiche(id){
-    if(!pret()) return `<div class="recpage"><div class="rectoolbar"><div class="rectoolbar-l"><button class="recback" data-recback="projects">← Projets</button><div class="rectitle"><div class="rectitle-main">Projet</div></div></div></div>${attente()}</div>`;
+    if(!pret()) return `<div class="recpage"><div class="rectoolbar"><div class="rectoolbar-l"><div class="rectitle"><div class="rectitle-main">Projet</div></div></div></div>${attente()}</div>`;
     const p = parId(id); if(!p) return null;
     const b = bilan(p), g = peutGerer(p), e = enCours(p), O = commandesDe(p), vives = O.filter(o => o.status!=="cancelled"), A = [], a = (act, txt, cls, c) => A.push(`<button class="btn ${cls}" data-pj="${act}" data-id="${esc(p._id)}" ${c?`data-c="${c}"`:""}>${txt}</button>`);
     if(g){ if(e){ a("etat", "Terminer", "b", "termine"); a("etat", p.status==="pause" ? "Reprendre" : "Mettre en pause", "ghost", p.status==="pause" ? "actif" : "pause"); } else a("etat", "Rouvrir", "b", "actif"); a("modifier", "Modifier", "ghost"); }
@@ -266,6 +266,7 @@ const PJ = (function(){
     const a = document.activeElement, id = a && z.contains(a) ? a.id : "", pos = id==="pj-at" ? [a.selectionStart, a.selectionEnd] : null, plies = [...z.querySelectorAll(".reccard")].map(c => c.classList.contains("collapsed")), ouverts = [...z.querySelectorAll("details")].map(d => d.open);
     if(route && route.type==="project"){ const h = fiche(route.id); if(h==null) return render(); z.innerHTML = h; bindRecordPage(route); z.querySelectorAll(".reccard").forEach((c, i) => c.classList.toggle("collapsed", !!plies[i])); z.querySelectorAll("details").forEach((d, i) => { d.open = !!ouverts[i]; }); }
     else if(!route && tab==="projects") z.innerHTML = liste(); else return;
+    navNom.dernier = navNom();   // le nom du projet arrive parfois après la fiche : le bouton Retour de l'écran suivant le reprend
     if(id && el(id)){ el(id).focus(); if(pos) el(id).setSelectionRange(pos[0], pos[1]); }
     if(!isMobileG()) setTimeout(uiEnhance, 40);
   }
@@ -287,6 +288,6 @@ const PJ = (function(){
   document.addEventListener("change", async e => { const c = e.target, id = c.dataset && c.dataset.pjFait; if(!id) return; const t = T.find(t => t._id===id); if(!t) return; c.disabled = true; if(!(await statutTache(t, c.checked ? "done" : "todo"))) maj(); c.disabled = false; });
   document.addEventListener("input", e => { const c = e.target, k = c.dataset && c.dataset.pjBr; if(k) (brouillon[k] = brouillon[k]||{})[c.id] = c.value; });
   document.addEventListener("keydown", e => { if(e.key==="Enter" && e.target.id==="pj-at"){ e.preventDefault(); ajouter(e.target.dataset.pjBr); } });
-  return { vueListe, vueFiche, lien, ecouter, oublier, parId, taches, bilan, tous:() => P, MODELES };
+  return { vueListe, vueFiche, nom:id => { const p = parId(id); return p ? p.title : ""; }, lien, ecouter, oublier, parId, taches, bilan, tous:() => P, MODELES };
 })();
 window.PJ = PJ;

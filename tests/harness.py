@@ -75,6 +75,12 @@ async def owner_login(page, email=None, pw="proprio123"):
     await page.fill("#sl-id", email); await page.fill("#sl-pass", pw); await page.click("#sl-go")
     await page.wait_for_timeout(1800)
 
+async def remettre(page):
+    """« Remettre au client » sans signature ni photo : l'application demande alors un motif (chantier 10)."""
+    await page.click("#dl-ok"); await page.wait_for_timeout(150)
+    if await page.locator("#mt-motif").count():
+        await page.fill("#mt-motif", "Jeu de test, sans preuve"); await page.click("#mt-ok")
+
 # Adresse du propriétaire lue dans le code de Gestion (OWNER_EMAILS) : jamais écrite dans les tests.
 def _owner():
     src = open(os.path.join(ROOT, "distrivia-gestion", "index.html"), encoding="utf-8").read()
