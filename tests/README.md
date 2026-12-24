@@ -22,4 +22,5 @@ python3 run_all.py
 | t16_phase3 | Mouvements de stock, entrepôts, hors ligne, carnet d'adresses, décisions |
 | t17_alerts | Alertes intelligentes et détection d'anomalies |
 | t51_assistant_integre | Assistant intégré sans IA (admin seulement) : point du jour, réponses identiques aux écrans, relances, aucune requête ni écriture |
+| t52_messagerie | Messagerie du Workspace : dossiers et faits de Gestion, retour dans le temps, phrase → tâche, « À moi de jouer », lecture partagée entre appareils, envoi hors connexion, message programmé, droits, échanges privés, téléphone |
 | t47_codes_barres | Codes-barres : caméra (vraie image, vraie bibliothèque), lecteur USB/Bluetooth, réception, contrôle d'achat, inventaire, préparation, caisse, codes internes, étiquettes |
