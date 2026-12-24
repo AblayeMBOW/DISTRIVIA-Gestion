@@ -18,7 +18,7 @@ def ok(r):
     if k=="th": return (fs==12 and r["fw"]==(500 if g else 600) and (mob or h==40) and r["tt"]=="none", f"fs={fs} h={h} {r['tt']}")
     if k=="td": return (fs==(13.5 if g else 13) and (mob or 44<=r["rowh"]<=64), f"fs={fs} row={r['rowh']}")
     if k=="badge": return ((fs==11.5 and r["fw"]==500) if g else (fs==11 and r["fw"]==600), f"fs={fs}")
-    if k=="navitem": return (fs==(13.5 if g else 13) and (mob or h==(30 if ws else 40)), f"fs={fs} h={h}")   # menu du Workspace : 27 entrées visibles sans défiler, lignes de 30
+    if k=="navitem": return (fs==(13.5 if g else 13) and (mob or h==(27 if ws else 40)), f"fs={fs} h={h}")   # menu du Workspace : 30 entrées visibles sans défiler, lignes de 27
     if k=="h2": return (fs in(((19,22) if mob else (20,22)) if g else ((18,20,24) if mob else (24,))), f"fs={fs}")
     if k=="h3": return (fs in((14,16) if g else ((15,16,18) if mob else (18,15))), f"fs={fs}")
     if k=="surface": return (r["rad"] in(0,8,10), f"r={r['rad']}")
