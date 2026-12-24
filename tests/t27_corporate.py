@@ -1,5 +1,5 @@
 """Norme corporate : mesure des styles calculés sur toutes les vues des 3 applications (ordinateur et mobile)
-et exige ≥ 98 % de composants conformes (police Inter, boutons 32/38/44, champs 38, tableaux 40/44, titres 24/18…)
+et exige ≥ 98 % de composants conformes (Figtree pour les trois applications ; boutons 32/38/44, champs 38, tableaux 40/44, titres 24/18…)
 et aucun débordement horizontal."""
 import subprocess, sys, os, re
 D = os.path.dirname(os.path.abspath(__file__)); ok_all = True; n = 0
