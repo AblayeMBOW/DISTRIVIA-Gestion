@@ -13,7 +13,7 @@
   function notify(){ listeners.forEach(l=>{ try{ l(); }catch(e){ console.error(e); } }); }
   window.addEventListener("storage", e=>{ if(e.key===KEY) notify(); });
   // un horodatage du serveur est relu comme un Timestamp (toDate, toMillis)
-  const relire=d=>{ const c=clone(d); if(c && typeof c==="object") Object.keys(c).forEach(k=>{ const v=c[k]; if(v && v.__ts) c[k]={ __ts:v.__ts, toDate:()=>new Date(v.__ts), toMillis:()=>v.__ts }; }); return c; };
+  const relire=d=>{ const c=clone(d); if(c && typeof c==="object") Object.keys(c).forEach(k=>{ const v=c[k]; if(v && v.__ts) c[k]={ __ts:v.__ts, seconds:Math.floor(v.__ts/1000), nanoseconds:v.__ts%1000*1e6, toDate:()=>new Date(v.__ts), toMillis:()=>v.__ts }; }); return c; };
   function docSnap(coll,id,data){ return { id, exists: data!==undefined, data:()=>relire(data), metadata:{hasPendingWrites:false}, ref:docRef(coll,id) }; }
   function docRef(coll,id){
     return {
@@ -110,7 +110,7 @@
   apps["[DEFAULT]"]._auth=makeAuth("[DEFAULT]", true);
   const authFn=()=>apps["[DEFAULT]"]._auth; authFn.Auth={Persistence:{LOCAL:"local",NONE:"none"}};
   authFn.EmailAuthProvider={ credential:(email,pass)=>({email,pass}) };
-  const fsFn=()=>fs; fsFn.FieldValue={ serverTimestamp:()=>({ __ts:Date.now() }), arrayUnion:(...v)=>({ __union:v }), arrayRemove:(...v)=>({ __retrait:v }) };
+  const fsFn=()=>fs; fsFn.Timestamp={ fromMillis:ms=>({ __ts:ms }) }; fsFn.FieldValue={ serverTimestamp:()=>({ __ts:Date.now() }), arrayUnion:(...v)=>({ __union:v }), arrayRemove:(...v)=>({ __retrait:v }) };
   /* ---- Cloud Functions simulées : la VRAIE fonction serveur (functions/commit.js + politique.js) exécutée
      contre la base simulée, comme le SDK administrateur (hors règles), dans une transaction. Les campagnes
      vérifient ainsi que la politique serveur ne bloque aucune opération légitime de l'application. ---- */
