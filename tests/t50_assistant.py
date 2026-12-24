@@ -136,7 +136,8 @@ async def main():
         await w.click("[data-claude]")
         q = await question(w, "Tâches ?", sse([U("equipe", {"sujet": "taches", "en_cours": True}, "a"), U("equipe", {"sujet": "conges"}, "b"), U("resume_activite", {"du": m["du"], "au": m["au"]}, "c")], "tool_use"), sse([T("Une tâche en retard.")]))
         rr = [json.loads(x["content"]) for x in q[1][1]["messages"][-1]["content"]]
-        chk("Workspace : tâche en retard et urgente, congé sans motif ni type", rr[0]["lignes"][0]["en_retard"] and rr[0]["lignes"][0]["priorite"] == "urgente" and rr[1]["total"] == 1 and not any(x in json.dumps(q, ensure_ascii=False) for x in ["Maladie", "médical", "message privé"]), str(rr[:2]))
+        tk = [x for x in rr[0]["lignes"] if x["titre"] == "Préparer CMD-0002"]      # les tâches automatiques peuvent s'y ajouter
+        chk("Workspace : tâche en retard et urgente, congé sans motif ni type", len(tk) == 1 and tk[0]["en_retard"] and tk[0]["priorite"] == "urgente" and rr[1]["total"] == 1 and not any(x in json.dumps(q, ensure_ascii=False) for x in ["Maladie", "médical", "message privé"]), str(rr[:2]))
         chk("Workspace : même CA que Gestion", rr[2]["chiffre_affaires_livre"] == m["ca"]["ca"], str(rr[2]))
         await w.screenshot(path=os.environ.get("CAPTURES", "/tmp") + "/assistant-workspace.png")
         # droits retirés pendant une conversation
