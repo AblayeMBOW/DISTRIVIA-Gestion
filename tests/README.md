@@ -26,6 +26,9 @@ python3 run_all.py
 | t53_unites_colis | Unités et colis : pièce, paquet, carton, prix selon la quantité, commande, devis, caisse, achat, scan, livraison, retour, changement d'unité avec et sans historique, anciennes commandes identiques, Portail, téléphone |
 | t55_formats_portail | Choix du format sur le Portail : mêmes prix que Gestion, stock commun aux formats, panier, commande, devis, renouvellement, catalogue sans formats |
 | t53_taches_auto | Tâches automatiques du Workspace : retards, stock bas, client sans réponse, réclamation ; fermeture seule, aucun doublon entre appareils, droits, réglages, téléphone |
+| t57_projets_rappels | Projets, rappels et historique du Workspace : modèles, avancement en direct, phrase → rappel, répétition, rappel pour un collègue, vie privée, journal réservé à l'administrateur, droits, saisie conservée, téléphone |
+| t55_design_workspace | Design du Workspace : accueil, menu, contrastes, aucun débordement de 390 à 1440 px, navigation sur téléphone |
 | t53_portail_habillage | Portail : illustrations par type de produit, unités jamais inventées, ajout au panier sur place, rappel du panier à la connexion, contact transmis, suivi, langues, 360 à 1440 px |
 | t54_ouverture | Ouverture de Gestion quand un maillon ne répond pas (bibliothèques, session, fiche du personnel, base, page) : message et bouton Réessayer, ouverture sur la copie locale, employé non déconnecté, saisies conservées |
+| t56_ouverture_portail_workspace | Même vérification pour le Portail (4 langues, suivi, session client) et le Workspace (droits, base), service workers compris |
 | t47_codes_barres | Codes-barres : caméra (vraie image, vraie bibliothèque), lecteur USB/Bluetooth, réception, contrôle d'achat, inventaire, préparation, caisse, codes internes, étiquettes |
