@@ -56,6 +56,7 @@ SUITE = [
     ("t54_ouverture", "Ouverture de Gestion : bibliothèque, session, fiche ou base muette, service worker ; jamais d'attente sans fin, saisies conservées"),
     ("t52_messagerie", "Messagerie du Workspace : dossiers, retour dans le temps, phrase vers tâche, lecture partagée, hors connexion, programmé, droits, privé, téléphone"),
     ("t53_taches_auto", "Tâches automatiques du Workspace : retards, stock, clients, fermeture seule, aucun doublon entre appareils, base périmée, droits, réglages, téléphone"),
+    ("t55_design_workspace", "Design du Workspace : accueil, menu, contrastes, aucun débordement, navigation sur téléphone"),
 ]
 # Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots
 # correctifs ne sont pas faits ; elle n'est donc pas dans la suite bloquante. Lancer : python3 tests/t30_audit_probe.py
