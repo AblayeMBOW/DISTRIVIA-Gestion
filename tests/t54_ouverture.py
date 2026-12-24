@@ -100,7 +100,7 @@ async def erreur(pw, log):
     await b.close()
 
 async def service_worker(pw, log):
-    b, ctx = await new_ctx(pw); etat = {"page": True, "ext": True}
+    b, ctx = await new_ctx(pw, sw="allow"); etat = {"page": True, "ext": True}
     async def r(rt):
         u = rt.request.url
         if u.endswith("sw.js"): return await rt.continue_()

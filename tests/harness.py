@@ -44,14 +44,19 @@ class Log:
         page.on("pageerror", lambda e: self.items.append((tag, "pageerror", (getattr(e,"stack",None) or str(e))[:600])))
         page.on("console", lambda m: m.type in ("error","warning") and self.items.append((tag, "console."+m.type, m.text[:400])))
 
-async def new_ctx(pw, mobile=False):
+# Garde-fou : aucun nom de domaine n'est résolu pendant les tests. Si une requête échappe à la simulation (service worker,
+# nouvelle bibliothèque…), elle échoue au lieu d'atteindre le vrai Firebase.
+SANS_INTERNET = "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"
+
+async def new_ctx(pw, mobile=False, sw="block"):
+    """sw : les service workers sont bloqués, sauf dans la campagne qui les teste (ils contourneraient la simulation)."""
     exe = os.environ.get("CHROME_PATH") or ("/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None)
-    b = await pw.chromium.launch(**({"executable_path": exe} if exe else {}), args=["--no-sandbox"])
+    b = await pw.chromium.launch(**({"executable_path": exe} if exe else {}), args=["--no-sandbox", SANS_INTERNET])
     if mobile:
-        ctx = await b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
+        ctx = await b.new_context(viewport={"width": 390, "height": 844}, service_workers=sw, is_mobile=True, has_touch=True,
                                   user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148")
     else:
-        ctx = await b.new_context(viewport={"width": 1440, "height": 900})
+        ctx = await b.new_context(viewport={"width": 1440, "height": 900}, service_workers=sw)
     await ctx.route("**/*", route)
     # le point du jour de l'assistant s'ouvre seul à la première visite : coupé ici, vérifié dans t51
     await ctx.add_init_script("try{ if(!localStorage.getItem('distrivia-assistant-auto')) localStorage.setItem('distrivia-assistant-auto','non'); }catch(e){}")
