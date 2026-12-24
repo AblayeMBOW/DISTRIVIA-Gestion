@@ -26,6 +26,7 @@ python3 run_all.py
 | t53_unites_colis | Unités et colis : pièce, paquet, carton, prix selon la quantité, commande, devis, caisse, achat, scan, livraison, retour, changement d'unité avec et sans historique, anciennes commandes identiques, Portail, téléphone |
 | t58_navigation | Bouton Retour de l'application, du navigateur et du téléphone : écran précédent, position, tri et lignes affichées retrouvés, fenêtre fermée d'abord, saisie protégée, page actualisée, lien direct, fiches et recherche sur téléphone |
 | t57_promos_web | Promotions : une commande ou un devis du Portail est chiffré au prix affiché au client, à la date de la demande ; écart signalé à l'acceptation |
+| t59_paiement_partiel | Paiement partiel : le montant encaissé ne dépasse jamais le montant remis (Caisse, comptoir, téléphone), plusieurs versements, Wave, correction d'une commande soldée par erreur, mêmes restes dus sur le Portail et le Workspace |
 | t55_formats_portail | Choix du format sur le Portail : mêmes prix que Gestion, stock commun aux formats, panier, commande, devis, renouvellement, catalogue sans formats |
 | t53_taches_auto | Tâches automatiques du Workspace : retards, stock bas, client sans réponse, réclamation ; fermeture seule, aucun doublon entre appareils, droits, réglages, téléphone |
 | t57_projets_rappels | Projets, rappels et historique du Workspace : modèles, avancement en direct, phrase → rappel, répétition, rappel pour un collègue, vie privée, journal réservé à l'administrateur, droits, saisie conservée, téléphone |
