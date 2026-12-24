@@ -44,7 +44,7 @@ async def main():
         ids = await g.evaluate(SEED)
         chk("Gestion : clients, commande livrée il y a 10 jours (impayée), commande livrée en partie, commande à préparer", bool(ids.get("part")), json.dumps(ids))
 
-        await g.click("#logout"); await g.wait_for_timeout(800)
+        await deconnecter(g); await g.wait_for_timeout(800)
         # ---------- Workspace : livraisons lues dans Gestion ----------
         w = await ctx.new_page(); log.attach(w, "workspace")
         who = await ws_login(w, "moussa", "moussa2026x")

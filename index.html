@@ -1680,6 +1680,42 @@ td.muted{font-size:var(--ds-fs-cell);}
 .mg-app .vt-bar{position:fixed; left:0; right:0; bottom:calc(64px + env(safe-area-inset-bottom)); z-index:44; display:flex; align-items:center; gap:12px; padding:10px 14px; background:var(--ds-surface); border-top:1px solid var(--ds-border); box-shadow:0 -6px 18px rgba(16,24,40,.08);}
 .mg-app .vt-bar div{flex:1; line-height:1.25;} .mg-app .vt-bar b{font-size:18px; font-weight:600;} .mg-app .vt-bar small{display:block; font-size:var(--ds-fs-meta); color:var(--ds-text-2);} .mg-app .vt-bar .btn{min-height:44px;}
 </style>
+<style id="profil-css">
+/* Mon profil (jetons du Design System, clair et sombre) */
+.ds-avatar img,.mg-ava img{width:100%; height:100%; object-fit:cover; border-radius:inherit; display:block;}
+.gmain .uzone .ds-user.on{border-color:rgba(255,255,255,.5); background:rgba(255,255,255,.16);}
+.mp{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--ds-4); align-items:start; max-width:1120px;}
+.mp>.panel{margin:0;} .mp-id,.mp-large{grid-column:1/-1;} .mp h3{margin:0 0 12px;} .mp p{margin:0 0 10px;}
+.mp-id{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:16px 20px; align-items:center;}
+.mp-qui h2{margin:0 0 2px; overflow-wrap:anywhere;} .mp-qui p{margin:0;}
+.mp-photo{position:relative; padding:0; border:0; background:none; border-radius:50%; cursor:pointer;} .mp-photo:focus-visible{outline:none; box-shadow:var(--ds-focus);}
+.ds-avatar.mp-ava{width:80px; height:80px; flex-basis:80px; font-size:26px;}
+.mp-photo i{position:absolute; right:-2px; bottom:-2px; width:28px; height:28px; border-radius:50%; background:var(--ds-surface); color:var(--ds-text); border:1px solid var(--ds-border-strong); display:flex; align-items:center; justify-content:center;} .mp-photo i svg{width:15px; height:15px;}
+.mp-act{display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;}
+.mp-coord{grid-column:1/-1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 24px; border-top:1px solid var(--ds-border); padding-top:12px;}
+.mp-l{display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:6px 0; margin-bottom:8px; font-size:var(--ds-fs-sm);} .mp-coord .mp-l{flex-direction:column; gap:2px; margin:0;}
+.mp-l>span{color:var(--ds-text-2);} .mp-l b{font-weight:500; overflow-wrap:anywhere;} .mp-ok{color:var(--ds-success);} .mp-ko{color:var(--ds-danger);}
+.mp-h{display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px;} .mp .mp-h h3{margin:0;}
+.mp-kpis{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px;} .mp-kpis>div{display:flex; flex-direction:column; gap:2px; min-width:0;}
+.mp-kpis span,.mp-kpis small{font-size:var(--ds-fs-xs); color:var(--ds-text-2);} .mp-kpis b{font-size:var(--ds-fs-2xl); font-weight:600; line-height:1.3; font-variant-numeric:tabular-nums;}
+.mp-obj{border-top:1px solid var(--ds-border); margin-top:16px; padding-top:12px; font-size:var(--ds-fs-sm);} .mp-obj>div:first-child{display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;} .mp-obj b{font-weight:600;}
+.mp-bar{height:8px; border-radius:4px; background:var(--ds-sunken); overflow:hidden; margin-top:8px;} .mp-bar i{display:block; height:100%; background:var(--ds-success); border-radius:4px;}
+.mp-suivi+.mp-suivi{margin-top:16px;} .mp-suivi h4{margin:0 0 4px; font-size:var(--ds-fs-sm); font-weight:500; color:var(--ds-text-2);} .mp-suivi h4 span{color:var(--ds-text); font-weight:600;}
+.mp-suivi a{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; min-height:40px; border-bottom:1px solid var(--ds-border); color:var(--ds-text); text-decoration:none; font-size:var(--ds-fs-sm);}
+.mp-suivi a:hover{background:var(--ds-sunken);} .mp-suivi a b{font-weight:600;} .mp-suivi a span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;} .mp-suivi a em{font-style:normal; color:var(--ds-text-2);} .mp-suivi p{margin:6px 0 0;}
+.mp-log{list-style:none; margin:0; padding:0; max-height:320px; overflow:auto;} .mp-log li{padding:8px 0; border-bottom:1px solid var(--ds-border); font-size:var(--ds-fs-sm); overflow-wrap:anywhere;} .mp-log time{display:block; font-size:var(--ds-fs-xs); color:var(--ds-text-2);}
+.mp-reg{display:flex; justify-content:space-between; align-items:center; gap:10px 16px; flex-wrap:wrap; margin-bottom:12px; font-size:var(--ds-fs-sm);} .mp-reg label,.mp-reg>span{margin:0; flex:1 1 160px;} .mp-reg select{width:auto; flex:0 1 200px; min-width:0;}
+.mp-droits{margin:0 0 12px; padding-left:18px; font-size:var(--ds-fs-sm);} .mp-droits li{margin:4px 0;}
+.mp-apercu{display:flex; justify-content:center; padding:12px 0 20px;} .mp-apercu .ds-avatar.mp-ava{width:140px; height:140px; flex-basis:140px; font-size:44px;}
+.mp-voir{display:flex; align-items:center; gap:8px; margin-top:12px; min-height:40px;} .mp-voir input{width:auto; min-height:0;}
+.mp-lien{border:0; background:none; padding:8px 0; font:inherit; font-size:var(--ds-fs-xs); color:var(--ds-accent-text); text-decoration:underline; cursor:pointer; text-align:left;}
+@media(max-width:900px){ .mp{grid-template-columns:minmax(0,1fr);} .mp-kpis{grid-template-columns:repeat(2,minmax(0,1fr));} }
+@media(max-width:760px){
+  .mp-id{grid-template-columns:auto minmax(0,1fr); gap:14px;} .ds-avatar.mp-ava{width:64px; height:64px; flex-basis:64px; font-size:21px;}
+  .mp-act{grid-column:1/-1; display:grid; grid-template-columns:1fr;} .mp-act .btn,.mp section>.btn{min-height:44px; width:100%;} .mp-coord{grid-template-columns:minmax(0,1fr);} .mp-coord .mp-l{flex-direction:row;}
+  .mp-h .seg,.mp-reg .seg{display:flex; width:100%;} .mp-h .seg button,.mp-reg .seg button{flex:1; min-height:40px;} .mp-reg select{flex:1 1 100%;} .mp-suivi a{min-height:44px;}
+}
+</style>
 </head>
 <body>
 <div id="root"><div class="loginpage" data-attente><div class="login" style="text-align:center"><div class="wordmark">DISTRIVIA</div><div class="bar"></div><p class="muted" style="margin-top:16px" role="status">Chargement…</p></div></div></div>
@@ -3282,6 +3318,7 @@ function mergeBlobs(baseBlob, localBlob, remoteBlob){
 function setNetState(st, detail){
   _netState = st;
   window.__saveFail = st==="ok" ? null : { st, at:Date.now() };
+  const mn = document.getElementById("mp-net"); if(mn) mn.innerHTML = mpNetHTML();
   let b = document.getElementById("netbanner");
   if(st==="ok"){ if(b) b.style.display="none"; return; }
   if(!b){ b=document.createElement("div"); b.id="netbanner"; document.body.appendChild(b); }
@@ -4702,13 +4739,13 @@ function chrome(content){
   <aside class="gside" aria-label="Navigation principale">
     <div class="brand"><div class="wordmark">DISTRIVIA</div><div class="bar"></div><div class="sub">DISTRIBUTION GROUP</div></div>
     <nav>${navHTML}</nav>
-    <div class="gfoot"><span class="ds-avatar" aria-hidden="true">${esc(initials(u.name))}</span><span class="gf-name"><b>${esc(u.name)}</b>${u.role==="admin"?"Administrateur":"Employé"}</span><button class="gside-collapse" id="gside-collapse" title="Réduire / agrandir le menu" aria-label="Réduire ou agrandir le menu" aria-pressed="${document.body.classList.contains("gside-mini")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button></div>
+    <div class="gfoot">${avatarHTML(u)}<span class="gf-name"><b>${esc(u.name)}</b>${u.role==="admin"?"Administrateur":"Employé"}</span><button class="gside-collapse" id="gside-collapse" title="Réduire / agrandir le menu" aria-label="Réduire ou agrandir le menu" aria-pressed="${document.body.classList.contains("gside-mini")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button></div>
   </aside>
   <div class="gmain">
   <div class="topbar">
   <header>
     ${(()=>{ const rt=(typeof parseRoute==="function")?parseRoute():null; const RT={client:["Ventes","Fiche client"],order:["Ventes","Fiche commande"],invoice:["Ventes","Fiche commande"],product:["Stock & achats","Fiche produit"],supplier:["Stock & achats","Fiche fournisseur"],quote:["Ventes","Fiche devis"]};
-      const grp=rt&&RT[rt.type]?RT[rt.type][0]:(GROUPS.find(g=>g[1].includes(tab))||["DISTRIVIA"])[0]; const ttl=rt&&RT[rt.type]?RT[rt.type][1]:((T[tab]&&T[tab][1])||"Tableau de bord"); const liste=rt&&RECORD_TABS[rt.type];
+      const grp=rt&&RT[rt.type]?RT[rt.type][0]:(GROUPS.find(g=>g[1].includes(tab))||[tab==="profile"?"Mon compte":"DISTRIVIA"])[0]; const ttl=rt&&RT[rt.type]?RT[rt.type][1]:((T[tab]&&T[tab][1])||(tab==="profile"?"Mon profil":"Tableau de bord")); const liste=rt&&RECORD_TABS[rt.type];
       return `${navPeutReculer()?`<button class="nav-back" onclick="navBack()" aria-label="Retour${navCur.prev?" : "+esc(navCur.prev):""}" title="Retour${navCur.prev?" : "+esc(navCur.prev):""}">${mgIco("back")}<span>${esc(navCur.prev||(rt?RECBACK_LABEL[liste]||"Retour":"Accueil"))}</span></button>`:""}<div class="ds-crumbs" aria-label="Fil d'Ariane"><small>${esc(grp)}${liste&&T[liste]&&T[liste][2]?` › <button class="nav-liste" data-gotab="${liste}">${esc(T[liste][1])}</button>`:""}</small><b>${esc(ttl)}</b></div>`; })()}
     <div class="hsearch">
       <input id="globalsearch" aria-label="Recherche globale" placeholder="Rechercher un client, un téléphone, un n° de commande…" value="${esc(searchQ)}" autocomplete="off">
@@ -4720,9 +4757,8 @@ function chrome(content){
     <button class="ds-ibtn" onclick="openScan('find')" aria-label="Scanner un code-barres" title="Scanner un code-barres">${mgIco("scan")}</button>
     ${(()=>{ const n=currentAlerts().filter(a=>a.lvl!=="info").length; return `<button class="ds-ibtn" onclick="openAlerts()" aria-label="Alertes intelligentes (${n})" title="Alertes intelligentes">${mgIco("bell")}${n?`<span class="navbadge">${n}</span>`:""}</button>`; })()}
     ${themeBtn("ds-ibtn")}
-    <button class="ds-ibtn" id="logout" title="Déconnexion" aria-label="Déconnexion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button>
     <span class="ds-sep" aria-hidden="true"></span>
-    <button class="ds-user" id="myprofile" title="Mon profil" aria-label="Mon profil — ${esc(u.name)}"><span class="ds-avatar" aria-hidden="true">${esc(initials(u.name))}</span><span><b>${esc(u.name)}</b><small>${u.role==="admin"?"Administrateur":"Employé"}</small></span></button></div>
+    <button class="ds-user ${tab==="profile"&&!route?"on":""}" id="myprofile" title="Mon profil et déconnexion" aria-label="Mon profil et déconnexion — ${esc(u.name)}">${avatarHTML(u)}<span><b>${esc(u.name)}</b><small>${u.role==="admin"?"Administrateur":"Employé"}</small></span></button></div>
   </header>
   </div>
   <main>${content}</main>
@@ -6242,7 +6278,7 @@ function membreDepuisUtilisateur(u, d){
   const permissions = Array.isArray(d.permissions) ? d.permissions : (u.role==="admin" ? H.role("administrateur").permissions : H.depuisAnciens(u.perms));
   const off = u.active===false || d.active===false;
   return { uid:u.authUid||("local-"+u.id), userId:u.id, name:u.name, prenom:d.prenom||"", nom:d.nom||"", email:d.email||u.authEmail||"", login:u.login,
-    matricule:d.matricule||"", telephone:d.telephone||"", departement:d.departement||"", fonction:d.fonction||"",
+    matricule:d.matricule||"", telephone:u.phone||d.telephone||"", departement:d.departement||"", fonction:d.fonction||"",
     roleId:d.roleId||u.roleId||(u.role==="admin"?"administrateur":null), permissions, accordees:d.accordees||{}, retirees:d.retirees||[],
     active:!off, statut:off?"desactive":"actif", creeLe:d.creeLe||null, derniereConnexion:d.derniereConnexion||null, historique:!d.roleId && u.role!=="admin", legacyUser:u };
 }
@@ -9347,35 +9383,180 @@ function openClaimThread(id){
 }
 
 
-/* ================== MON PROFIL (changer mot de passe) ================== */
-function openProfile(){
-  const u = me();
-  openModal(`<div class="row" style="justify-content:space-between"><h3>Mon profil — ${esc(u.name)}</h3><button class="x" onclick="closeModal()">×</button></div>
-    <p class="muted">Identifiant : <b>${esc(u.login)}</b> · Rôle : ${u.role==="admin"?"Administrateur":"Employé"}</p>
-    <label>Mot de passe actuel</label><input id="pf-old" type="password" autocomplete="current-password">
-    <label>Nouveau mot de passe</label><input id="pf-new" type="password" autocomplete="new-password">
-    <label>Confirmer le nouveau mot de passe</label><input id="pf-new2" type="password" autocomplete="new-password">
-    <div class="row" style="margin-top:14px"><button class="btn" id="pf-save">Changer mon mot de passe</button><button class="btn ghost" onclick="closeModal()">Fermer</button></div>`);
-  el("pf-save").onclick = async ()=>{
-    const old=el("pf-old").value, n1=el("pf-new").value, n2=el("pf-new2").value;
-    if(FB.ok && firebase.auth().currentUser){
-      if(n1.length<8) return toast("Nouveau mot de passe : 8 caractères minimum");
-      if(n1!==n2) return toast("Les mots de passe ne correspondent pas");
-      try{
-        const cu = firebase.auth().currentUser;
-        await cu.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(cu.email, old));
-        await cu.updatePassword(n1);
-      }catch(e){ return toast(authErrMsg(e)); }
-      log("Mot de passe changé (profil)"); await save(); closeModal(); return toast("Mot de passe mis à jour ✓");
-    }
-    const h = await sha256(u.salt+old);
-    if(h!==u.hash) return toast("Mot de passe actuel incorrect");
-    if(n1.length<4) return toast("Nouveau mot de passe : 4 caractères minimum");
-    if(n1!==n2) return toast("Les mots de passe ne correspondent pas");
-    u.salt = Math.random().toString(36).slice(2,10); u.hash = await sha256(u.salt+n1);
-    log("Mot de passe changé (profil)");
-    await save(); closeModal(); toast("Mot de passe mis à jour ✓");
+/* ================== MON PROFIL ==================
+   Espace personnel de la personne connectée (onglet « profile », ouvert à tous) : identité, activité, suivi, réglages, sécurité, déconnexion.
+   Chacun ne modifie que SES coordonnées, sa photo et son écran d'ouverture (phone, contactEmail, photo, prefs de sa propre fiche).
+   Nom, identifiant, rôle et droits restent réservés à l'administrateur. Les saisies passent par openModal : un rafraîchissement ne les efface pas. */
+let mpPeriode="mois";
+const photoDe = u => u && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(u.photo||"") ? u.photo : "";
+function avatarHTML(u, cls){ const ph=photoDe(u); return `<span class="${cls||"ds-avatar"}" aria-hidden="true">${ph?`<img src="${ph}" alt="">`:esc(initials(u.name))}</span>`; }
+function openProfile(){ exitRecord(); flowTab=""; searchQ=""; tab="profile"; render(); }
+function mpFiche(){       // coordonnées saisies par la personne, sinon celles de sa fiche d'employé
+  const u=me(), d=(staffAuth&&staffAuth.doc)||{}, r=d.roleId?roleParId(d.roleId):null;
+  return { role:r?r.nom:isAdmin()?"Administrateur":"Employé", fonction:d.fonction||"", departement:d.departement||"", matricule:d.matricule||"", phone:u.phone||d.telephone||"", email:u.contactEmail||"" };
+}
+/* écran affiché à l'ouverture : choisi par la personne, valable sur tous ses appareils, ignoré si le droit a été retiré */
+function mpEcrans(){ return mgAllowed().filter(k=>k!=="dash").map(k=>[k, k==="users"?"Employés":MG_LABELS[k]]).concat(can("orders_deliver")?[["prep","Préparer et livrer"]]:[]); }
+function mpOuverture(){ const a=((me()||{}).prefs||{}).accueil; if(!a || !mpEcrans().some(([k])=>k===a)) return; tab=a==="prep"?"orders":a; flowTab=a==="prep"?"prep":""; }
+function mpDebut(p){ const d=new Date(); if(p==="mois") return today().slice(0,8)+"01"; if(p==="semaine") d.setDate(d.getDate()-6); return d.toISOString().slice(0,10); }
+/* mêmes règles de calcul que le Monitoring (monitorStats) ; « Nom (web) » = commande du Portail acceptée par la personne */
+function mpActivite(p){
+  const n=me().name, du=mpDebut(p), au=today(), st=monitorStats(du, au), z={ created:0, createdAmount:0, delivered:0, collected:0 };
+  const a=st[n]||z, w=st[n+" (web)"]||z, dans=d=>{ const x=String(d||"").slice(0,10); return x>=du && x<=au; };
+  return { commandes:a.created+w.created, web:w.created, montant:a.createdAmount+w.createdAmount, livrees:a.delivered, encaisse:a.collected,
+    devis:(S.quotes||[]).filter(q=>q.createdBy===n && dans(q.date)).length };
+}
+function mpSuivi(){
+  const n=me().name, moi=o=>o.createdBy===n || o.createdBy===n+" (web)", vivantes=S.orders.filter(o=>o.status!=="cancelled");
+  const liv=vivantes.filter(o=>!o.delivered && o.dlv && o.dlv.driver===n);
+  const dus=vivantes.filter(o=>o.delivered && moi(o) && orderDue(o)>0).sort((a,b)=>String(a.dueDate||a.date).localeCompare(String(b.dueDate||b.date)));
+  const dev=can("orders_create") ? (S.quotes||[]).filter(q=>q.createdBy===n && q.status==="en attente") : [];
+  const L=(o,t)=>({ href:recordHref("order",o.id), num:o.num, cli:clientName(o.clientId), v:t });
+  return [
+    { t:"Livraisons qui me sont confiées", n:liv.length, l:liv.slice(0,3).map(o=>L(o, flowStage(o)==="road"?"en livraison":flowStage(o)==="ready"?"prête":"à préparer")) },
+    { t:"Mes commandes livrées, pas encore payées", n:dus.length, l:dus.slice(0,3).map(o=>L(o, "reste "+fmt(orderDue(o)))) },
+    { t:"Mes devis sans réponse", n:dev.length, l:dev.slice(0,3).map(q=>({ href:recordHref("quote",q.id), num:q.num, cli:clientName(q.clientId), v:fmt(quoteTotal(q)) })) }
+  ].filter(x=>x.n);
+}
+function vProfile(){
+  const u=me(), f=mpFiche(), a=mpActivite(mpPeriode), suivi=mpSuivi(), cu=FB.ok && firebase.auth().currentUser;
+  const seg=(attr,liste,cur)=>`<div class="seg" role="group">${liste.map(([k,l])=>`<button ${attr}="${k}" class="${k===cur?"on":""}" aria-pressed="${k===cur}">${l}</button>`).join("")}</div>`;
+  const ligne=(k,v)=>`<div class="mp-l"><span>${k}</span><b>${v}</b></div>`;
+  const obj=((S.objectives&&S.objectives.team)||{})[u.name]||{}, but=+obj.collected||0, pct=but?Math.round(a.encaisse/but*100):0;
+  const actes=(S.logs||[]).filter(l=>l.u===u.name).slice(0,12);
+  const droits=isAdmin()?[]:PERMS.filter(([k])=>can(k)), admins=S.users.filter(x=>x.role==="admin"&&x.active!==false&&x.id!==u.id).map(x=>x.name);
+  const vu=cu&&cu.metadata&&cu.metadata.lastSignInTime ? new Date(cu.metadata.lastSignInTime) : null;
+  const accueil=(u.prefs||{}).accueil||"";
+  return `<div class="mp">
+  <section class="panel mp-id">
+    <button class="mp-photo" id="mp-photo" aria-label="${photoDe(u)?"Changer ma photo":"Ajouter ma photo"}" title="${photoDe(u)?"Changer ma photo":"Ajouter ma photo"}">${avatarHTML(u,"ds-avatar mp-ava")}<i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></i></button>
+    <input type="file" id="mp-file" accept="image/*" hidden>
+    <div class="mp-qui"><h2>${esc(u.name)}</h2>
+      <p>${esc([f.fonction, f.departement].filter(Boolean).join(" · ")||f.role)}</p>
+      <p class="muted">Identifiant ${esc(u.login)}${f.matricule?" · matricule "+esc(f.matricule):""}</p></div>
+    <div class="mp-act"><button class="btn ghost" id="mp-edit">Modifier mes coordonnées</button>
+      <button class="btn danger" id="logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Déconnexion</button></div>
+    <div class="mp-coord">${ligne("Téléphone", f.phone?esc(f.phone):`<span class="muted">non renseigné</span>`)}${ligne("E-mail", f.email?esc(f.email):`<span class="muted">non renseigné</span>`)}${ligne("Rôle", esc(f.role))}</div>
+  </section>
+  <section class="panel mp-large">
+    <div class="mp-h"><h3>Mon activité</h3>${seg("data-mpper",[["jour","Aujourd'hui"],["semaine","7 jours"],["mois","Ce mois"]],mpPeriode)}</div>
+    <div class="mp-kpis">
+      <div><span>Commandes créées</span><b id="mp-cmd">${a.commandes}</b><small>${fmt(a.montant)}${a.web?` · dont ${a.web} du Portail`:""}</small></div>
+      <div><span>Devis créés</span><b id="mp-dev">${a.devis}</b></div>
+      <div><span>Commandes livrées</span><b id="mp-liv">${a.livrees}</b></div>
+      <div><span>Encaissé</span><b id="mp-enc">${fmt(a.encaisse)}</b></div>
+    </div>
+    ${but&&mpPeriode==="mois"?`<div class="mp-obj"><div><span>Mon objectif d'encaissement du mois</span><b>${pct} % de ${fmt(but)}</b></div><div class="mp-bar" role="progressbar" aria-label="Objectif d'encaissement du mois" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0,Math.min(100,pct))}"><i style="width:${Math.max(0,Math.min(100,pct))}%"></i></div></div>`:""}
+  </section>
+  <section class="panel"><h3>À suivre</h3>
+    ${suivi.length?suivi.map(x=>`<div class="mp-suivi"><h4>${x.t} <span>${x.n}</span></h4>${x.l.map(r=>`<a href="${r.href}"><b>${esc(r.num)}</b><span>${esc(r.cli)}</span><em>${esc(r.v)}</em></a>`).join("")}${x.n>x.l.length?`<p class="muted">et ${x.n-x.l.length} de plus</p>`:""}</div>`).join(""):`<p class="muted">Rien en attente de votre côté : ni livraison confiée, ni commande à faire payer, ni devis sans réponse.</p>`}
+  </section>
+  <section class="panel"><h3>Mes dernières actions</h3>
+    ${actes.length?`<ol class="mp-log">${actes.map(l=>`<li><time>${esc(frDateTime(l.d))}</time><span>${esc(l.a)}</span></li>`).join("")}</ol>`:`<p class="muted">Aucune action récente.</p>`}
+  </section>
+  <section class="panel"><h3>Mes réglages</h3>
+    <div class="mp-reg"><span id="mp-lt">Thème, sur cet appareil</span>${seg("data-mptheme",[["auto","Auto"],["light","Clair"],["dark","Sombre"]],themeMode())}</div>
+    <div class="mp-reg"><label for="mp-accueil">Écran à l'ouverture, sur tous mes appareils</label><select id="mp-accueil"><option value="">Accueil</option>${mpEcrans().map(([k,l])=>`<option value="${k}" ${k===accueil?"selected":""}>${esc(l)}</option>`).join("")}</select></div>
+  </section>
+  <section class="panel"><h3>Sécurité</h3>
+    ${vu&&!isNaN(vu)?ligne("Connecté sur cet appareil depuis", esc(frDateTime(vu.toISOString()))):""}
+    <p class="muted">Changez votre mot de passe si quelqu'un a pu le voir${FB.ok?" : vos autres appareils devront alors se reconnecter":""}.</p>
+    <button class="btn ghost" id="mp-mdp">Changer mon mot de passe</button>
+  </section>
+  <section class="panel"><h3>Mes droits</h3>
+    ${isAdmin()?`<p>Vous êtes administrateur : vous avez accès à tout.</p>`:`${droits.length?`<ul class="mp-droits">${droits.map(([,l])=>`<li>${esc(l)}</li>`).join("")}</ul>`:`<p>Vous pouvez consulter, sans modifier.</p>`}
+    <p class="muted">Il vous manque un accès ? Demandez-le à ${admins.length?esc(admins.slice(0,2).join(" ou ")):"votre administrateur"}.</p>`}
+  </section>
+  <section class="panel"><h3>Cet appareil</h3>
+    ${ligne("Enregistrement", `<span id="mp-net">${mpNetHTML()}</span>`)}
+    ${ligne("Version de Gestion", `<span id="mp-version">—</span>`)}
+    <button class="btn ghost" id="mp-maj">Chercher une mise à jour</button>
+  </section></div>`;
+}
+const mpNetHTML = () => _netState==="ok" ? `<span class="mp-ok">Tout est enregistré</span>` : `<span class="mp-ko">Des saisies attendent d'être envoyées</span>`;
+async function mpEnregistrer(patch, texte){
+  const u=me(); if(!u) return false; Object.assign(u, patch); log(texte); return save();
+}
+function bindProfile(){
+  if(tab!=="profile" || route) return;
+  const q=x=>document.querySelectorAll(x);
+  q("[data-mpper]").forEach(b=> b.onclick=()=>{ mpPeriode=b.dataset.mpper; render(); });
+  q("[data-mptheme]").forEach(b=> b.onclick=()=>{ try{ localStorage.setItem("distrivia-theme", b.dataset.mptheme); }catch(e){} applyTheme(); render(); });
+  el("mp-accueil").onchange=async e=>{ const v=e.target.value, l=e.target.selectedOptions[0].textContent; await mpEnregistrer({ prefs:{ ...(me().prefs||{}), accueil:v } }, "Profil : écran d'ouverture « "+l+" »"); toast("Gestion s'ouvrira sur « "+l+" » ✓"); };
+  el("mp-edit").onclick=openMesCoordonnees; el("mp-mdp").onclick=openMotDePasse;
+  el("mp-photo").onclick=()=> photoDe(me()) ? openMaPhoto() : el("mp-file").click();
+  el("mp-file").onchange=async e=>{ const fic=e.target.files[0]; if(!fic) return; let ph; try{ ph=await photoCarree(fic); }catch(x){ return toast("Cette image n'a pas pu être lue. Essayez une photo JPEG ou PNG."); }
+    await mpEnregistrer({ photo:ph }, "Profil : photo changée"); render(); toast("Photo enregistrée ✓"); };
+  el("mp-maj").onclick=mpMiseAJour;
+  if(window.caches) caches.keys().then(k=>{ const v=k.map(x=>/^distrivia-gestion-(\d{4}-.+)$/.exec(x)).filter(Boolean).map(x=>x[1]).sort().pop(), c=el("mp-version"); if(v && c) c.textContent=v; }).catch(()=>{});
+}
+/* photo recadrée au centre, 160 × 160 : quelques Ko dans la base commune */
+async function photoCarree(fichier){
+  const src=await compressImage(fichier, 640, .9), img=new Image();
+  await new Promise((ok,ko)=>{ img.onload=ok; img.onerror=ko; img.src=src; });
+  const c=Math.min(img.width,img.height), cv=document.createElement("canvas"); cv.width=cv.height=160;
+  cv.getContext("2d").drawImage(img,(img.width-c)/2,(img.height-c)/2,c,c,0,0,160,160);
+  return cv.toDataURL("image/jpeg",.75);
+}
+function openMaPhoto(){
+  openModal(`<div class="row" style="justify-content:space-between"><h3>Ma photo</h3><button class="x" onclick="closeModal()" aria-label="Fermer">×</button></div>
+    <div class="mp-apercu">${avatarHTML(me(),"ds-avatar mp-ava")}</div>
+    <div class="row"><button class="btn" id="mp-ph-new">Choisir une autre photo</button><button class="btn ghost" id="mp-ph-del">Retirer la photo</button></div>`);
+  el("mp-ph-new").onclick=()=>{ closeModal(); const f=el("mp-file"); if(f) f.click(); };
+  el("mp-ph-del").onclick=async ()=>{ closeModal(); await mpEnregistrer({ photo:"" }, "Profil : photo retirée"); render(); toast("Photo retirée ✓"); };
+}
+function openMesCoordonnees(){
+  const f=mpFiche();
+  openModal(`<div class="row" style="justify-content:space-between"><h3>Mes coordonnées</h3><button class="x" onclick="closeModal()" aria-label="Fermer">×</button></div>
+    <p class="muted">Visibles par l'équipe dans Gestion, jamais par les clients.</p>
+    <label for="mc-tel">Téléphone</label><input id="mc-tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" value="${esc(f.phone)}" placeholder="Ex. 77 123 45 67">
+    <label for="mc-mail">E-mail</label><input id="mc-mail" type="email" autocomplete="email" maxlength="120" value="${esc(f.email)}" placeholder="Ex. moussa@exemple.sn">
+    <p class="muted" style="margin-top:10px">Cet e-mail sert à vous joindre, il ne change pas votre identifiant. Votre nom se corrige auprès de l'administrateur.</p>
+    <div class="row" style="margin-top:14px"><button class="btn" id="mc-ok">Enregistrer</button><button class="btn ghost" onclick="closeModal()">Annuler</button></div>`);
+  el("mc-ok").onclick=async ()=>{
+    const tel=el("mc-tel").value.trim(), mail=el("mc-mail").value.trim();
+    if(tel && (!/^[+\d\s().-]+$/.test(tel) || tel.replace(/\D/g,"").length<7)) return toast("Numéro de téléphone incomplet ou incorrect");
+    if(mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return toast("Adresse e-mail incorrecte");
+    const ch=[tel!==f.phone&&"téléphone", mail!==f.email&&"e-mail"].filter(Boolean); closeModal(); if(!ch.length) return;
+    await mpEnregistrer({ phone:tel, contactEmail:mail }, "Profil : "+ch.join(" et ")+" mis à jour"); render(); toast("Coordonnées enregistrées ✓");
   };
+}
+function openMotDePasse(){
+  const u=me(), cu=FB.ok && firebase.auth().currentUser, min=cu?8:4, reel=cu && !String(cu.email||"").toLowerCase().endsWith("@"+STAFF_DOMAIN);
+  openModal(`<div class="row" style="justify-content:space-between"><h3>Changer mon mot de passe</h3><button class="x" onclick="closeModal()" aria-label="Fermer">×</button></div>
+    <label for="pf-old">Mot de passe actuel</label><input id="pf-old" type="password" autocomplete="current-password">
+    ${reel?`<button class="mp-lien" id="pf-oubli">Je ne le connais plus : recevoir un lien par e-mail</button>`:cu?`<p class="muted">Vous ne le connaissez plus ? L'administrateur peut vous en donner un nouveau.</p>`:""}
+    <label for="pf-new">Nouveau mot de passe (${min} caractères minimum)</label><input id="pf-new" type="password" autocomplete="new-password">
+    <label for="pf-new2">Confirmer le nouveau mot de passe</label><input id="pf-new2" type="password" autocomplete="new-password">
+    <label class="mp-voir" data-libre><input type="checkbox" id="pf-voir"> Afficher les mots de passe</label>
+    <div class="row" style="margin-top:14px"><button class="btn" id="pf-save">Changer mon mot de passe</button><button class="btn ghost" onclick="closeModal()">Annuler</button></div>`);
+  el("pf-voir").onchange=e=>["pf-old","pf-new","pf-new2"].forEach(i=>{ el(i).type=e.target.checked?"text":"password"; });
+  if(reel) el("pf-oubli").onclick=async ()=>{ try{ await firebase.auth().sendPasswordResetEmail(cu.email); closeModal(); toast("Lien envoyé à "+cu.email+" ✓"); }catch(e){ toast(authErrMsg(e)); } };
+  el("pf-save").onclick=async ()=>{
+    const old=el("pf-old").value, n1=el("pf-new").value, n2=el("pf-new2").value;
+    if(!old) return toast("Saisissez votre mot de passe actuel");
+    if(n1.length<min) return toast("Nouveau mot de passe : "+min+" caractères minimum");
+    if(n1!==n2) return toast("Les mots de passe ne correspondent pas");
+    if(n1===old) return toast("Le nouveau mot de passe est identique à l'actuel");
+    if(cu){
+      try{ await cu.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(cu.email, old)); }
+      catch(e){ return toast(["auth/wrong-password","auth/invalid-credential","auth/invalid-login-credentials"].includes(e&&e.code) ? "Mot de passe actuel incorrect" : authErrMsg(e)); }
+      try{ await cu.updatePassword(n1); }catch(e){ return toast(authErrMsg(e)); }
+    }else{
+      if(await sha256(u.salt+old)!==u.hash) return toast("Mot de passe actuel incorrect");
+      const salt=Math.random().toString(36).slice(2,10), hash=await sha256(salt+n1); Object.assign(me(), { salt, hash });
+    }
+    log("Mot de passe changé (profil)"); await save(); closeModal(); toast("Mot de passe changé ✓");
+  };
+}
+async function mpMiseAJour(){
+  const b=el("mp-maj"); b.disabled=true; b.textContent="Recherche…";
+  let v=""; try{ const r=await delaiMax(fetch("sw.js?"+Date.now(), { cache:"no-store" }), 8000); v=r.ok ? (/const VERSION = "([^"]+)"/.exec(await r.text())||[])[1]||"" : ""; }catch(e){}
+  const c=el("mp-version"), ici=c?c.textContent:"";
+  if(el("mp-maj")){ el("mp-maj").disabled=false; el("mp-maj").textContent="Chercher une mise à jour"; }
+  if(!v) return toast("Vérification impossible. Réessayez avec une connexion internet.");
+  if(v===ici) return toast("Vous avez la dernière version ✓");
+  confirmAction({ title:"Charger la dernière version", message:"Gestion va se recharger en version "+esc(v)+". Vos données enregistrées ne changent pas.", okLabel:"Recharger" }, ()=>location.reload());
 }
 
 /* ================== REÇUS ================== */
@@ -12115,7 +12296,10 @@ function navGarde(){ const st=history.state; history.replaceState({ ...st, i:-1,
 function render(){
   if(!session || !me() || (FB.ok && !(staffAuth && staffAuth.user))){ navCur=null; return renderEcran(); }
   const st=history.state;
-  if(!navCur && st && st.nav && st.u===session.userId && !new URLSearchParams(location.search).get("fac")){ tab=st.tab in MG_LABELS ? st.tab : "dash"; flowTab=st.flow||""; }   // page actualisée : même écran
+  if(!navCur && !new URLSearchParams(location.search).get("fac")){
+    if(st && st.nav && st.u===session.userId){ tab=st.tab in MG_LABELS ? st.tab : "dash"; flowTab=st.flow||""; }   // page actualisée : même écran
+    else mpOuverture();                                                                                            // ouverture ou connexion : écran choisi dans Mon profil
+  }
   const avant=navCur, vue=avant ? navVue() : null;
   if(avant && !(navRetour && avant.i===(st&&st.i))) navVues[avant.i]=vue;
   navPlacer();
@@ -12171,7 +12355,7 @@ function renderEcran(){
   route = parseRoute();
   if (isMobileG()) { return renderMobileG(); }
   if (route) { root.innerHTML = chrome(renderRecordPage(route)); bindApp(); bindRecordPage(route); setTimeout(refreshWebBadge, 20); updateDbBanner(); setTimeout(uiEnhance, 40); return; }
-  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
+  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, profile:vProfile};
   const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
   if ((tab==="backup"||tab==="settings") && !isAdmin()) tab = "dash";
@@ -12303,7 +12487,7 @@ function isMobileG(){
 let _lastMobileModeG = isMobileG();
 window.addEventListener("resize", ()=>{ clearTimeout(window.__mrszG); window.__mrszG=setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 250); });
 window.addEventListener("orientationchange", ()=>{ setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 350); });
-const MG_LABELS = {dash:"Tableau de bord",weborders:"Portail",messages:"Messages",quotes:"Devis",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",reports:"Rapports",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde"};
+const MG_LABELS = {dash:"Tableau de bord",weborders:"Portail",messages:"Messages",quotes:"Devis",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",reports:"Rapports",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde",profile:"Mon profil"};
 function mgIco(name){
   const P={dash:'<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>',
     orders:'<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/>',
@@ -12348,7 +12532,7 @@ function mgTabLabel(k){ return {dash:"Accueil",orders:"Commandes",invoices:"Fact
 function renderMobileG(){
   const root=el("root");
   const onHome = tab==="dash" && !route;
-  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
+  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, profile:vProfile};
   // garde de permission
   const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
@@ -12434,7 +12618,7 @@ function openMobileMenuG(){
   const host=el("modal")||document.body;
   const wrap=document.createElement("div");
   wrap.innerHTML=`<div class="mg-sheet-bg" id="mg-sheet-bg"><div class="mg-sheet">
-    <div class="mg-sheet-head"><div class="mg-ava">${(u.name||"?").trim().slice(0,1).toUpperCase()}</div><div style="flex:1"><div style="font-weight:800">${esc(u.name)}</div><div style="color:#6B6B64;font-size:12px">${u.role==="admin"?"Administrateur":"Employé"}</div></div><button class="mg-x" id="mg-sheet-x">×</button></div>
+    <div class="mg-sheet-head">${avatarHTML(u,"mg-ava")}<div style="flex:1"><div style="font-weight:800">${esc(u.name)}</div><div style="color:#6B6B64;font-size:12px">${u.role==="admin"?"Administrateur":"Employé"}</div></div><button class="mg-x" id="mg-sheet-x">×</button></div>
     <div class="mg-sheet-sec">Toutes les sections</div>
     <div class="mg-sheet-list">
       ${items.map(k=>`<button class="mg-sheet-item" data-mggo2="${k}"><span class="mgsi-ic">${mgIco(k)}</span><span style="flex:1">${MG_LABELS[k]}</span></button>`).join("")}
@@ -12442,8 +12626,7 @@ function openMobileMenuG(){
     <div class="mg-sheet-list" style="margin-top:14px">
       <button class="mg-sheet-item" id="mg-alertes"><span class="mgsi-ic">${mgIco('bell')}</span><span style="flex:1">Alertes</span></button>
       <button class="mg-sheet-item" id="mg-theme"><span class="mgsi-ic">${themeIco()}</span><span style="flex:1">${THEME_LABELS[themeMode()]}</span></button>
-      <button class="mg-sheet-item" id="mg-profile"><span class="mgsi-ic">${mgIco('settings')}</span><span style="flex:1">Mon profil</span></button>
-      <button class="mg-sheet-item" id="mg-logout" style="color:#A33B3B"><span class="mgsi-ic">${mgIco('back')}</span><span style="flex:1">Déconnexion</span></button>
+      <button class="mg-sheet-item" id="mg-profile"><span class="mgsi-ic">${mgIco('menu')}</span><span style="flex:1">Mon profil et déconnexion</span></button>
     </div>
   </div></div>`;
   host.appendChild(wrap);
@@ -12453,8 +12636,7 @@ function openMobileMenuG(){
   wrap.querySelectorAll("[data-mggo2]").forEach(b=> b.onclick=()=>{ exitRecord(); flowTab=""; tab=b.dataset.mggo2; close(); render(); });
   el("mg-alertes").onclick=()=>{ close(); openAlerts(); };
   el("mg-theme").onclick=()=>{ cycleTheme(); el("mg-theme").innerHTML=`<span class="mgsi-ic">${themeIco()}</span><span style="flex:1">${THEME_LABELS[themeMode()]}</span>`; };
-  const pf=el("mg-profile"); if(pf) pf.onclick=()=>{ close(); const mp=document.querySelector("#myprofile"); if(typeof openProfile==="function") openProfile(); else if(mp) mp.click(); };
-  el("mg-logout").onclick=()=>{ close(); seDeconnecter(); };
+  el("mg-profile").onclick=()=>{ close(); openProfile(); };
 }
 let _wasMobileG=null;
 window.addEventListener("resize", ()=>{ const m=isMobileG(); if(_wasMobileG===null) _wasMobileG=m; if(m!==_wasMobileG){ _wasMobileG=m; if(session&&me()) render(); } });
@@ -12491,15 +12673,23 @@ function bindLogin(){
   el("lg-pass").onkeydown = e=>{ if(e.key==="Enter") go(); };
 }
 
-async function seDeconnecter(){ log("Déconnexion"); await save(); session=null; await saveSession();
+function demanderDeconnexion(){
+  if(_netState==="ok") return seDeconnecter();
+  confirmAction({ title:"Se déconnecter maintenant ?", message:"Des saisies ne sont pas encore arrivées au serveur. Elles restent sur cet appareil et partiront à la prochaine connexion ici.", okLabel:"Déconnexion", danger:true }, seDeconnecter);
+}
+async function seDeconnecter(){
+  const b=el("logout"); if(b){ b.disabled=true; b.lastChild.textContent="Déconnexion…"; }
+  log("Déconnexion"); await save(); session=null; await saveSession();
+  tab="dash"; flowTab=""; try{ history.replaceState(null, "", location.pathname+location.search); }catch(e){}      // la prochaine connexion ne revient pas sur Mon profil
   if(FB.ok){ try{ await firebase.auth().signOut(); }catch(e){} staffAuth={user:null,doc:null}; window.__staffSession=null; return showStaffLogin(); }
   render(); }
 function bindApp(){
   bindEmployes();
   bindEspaces();
   document.querySelectorAll("nav button[data-tab]").forEach(b=> b.onclick = ()=>{ exitRecord(); flowTab=""; tab=b.dataset.tab; searchQ=""; render(); });
-  const lo = el("logout"); if(lo) lo.onclick = seDeconnecter;
+  const lo = el("logout"); if(lo) lo.onclick = demanderDeconnexion;
   const mp = el("myprofile"); if(mp) mp.onclick = openProfile;
+  bindProfile();
   // Cartes KPI cliquables → navigation directe
   document.querySelectorAll("[data-gotab]").forEach(c=> c.onclick = ()=>{ const t=c.dataset.gotab; if(can(t)||["dash","orders","clients","products"].includes(t)||c.classList.contains("nav-liste")){ exitRecord(); flowTab=""; tab=t; searchQ=""; render(); } });
 

@@ -61,7 +61,7 @@ async def main():
         await g.evaluate(SEED)
         await verifier(g, "administrateur", "cout prix marge")
         for l, (_, vus) in PROFILS.items():
-            await g.click("#logout"); await g.wait_for_timeout(600)
+            await deconnecter(g); await g.wait_for_timeout(600)
             await g.fill("#sl-id", l); await g.fill("#sl-pass", l + "2026x"); await g.click("#sl-go"); await g.wait_for_timeout(1800)
             chk(f"{l} connecté", await g.evaluate("()=>me()&&me().login") == l)
             await verifier(g, l, vus)

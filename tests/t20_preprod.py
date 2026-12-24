@@ -20,7 +20,7 @@ async def main():
         await g.fill("#sl-id", OWNER); await g.fill("#sl-pass", "essai2026"); await g.click("#sl-go"); await g.wait_for_timeout(2000)
         if await g.locator("#su-name").count():
             await g.fill("#su-name","Admin"); await g.fill("#su-login","admin"); await g.fill("#su-pass","test1234"); await g.fill("#su-pass2","test1234"); await g.click("#su-go"); await g.wait_for_timeout(1200)
-        chk("Connexion de test créée automatiquement", await g.evaluate("()=>!!(window.staffAuth && staffAuth.user) || !!document.getElementById('logout')"))
+        chk("Connexion de test créée automatiquement", await g.evaluate("()=>!!(window.staffAuth && staffAuth.user) || !!document.getElementById('myprofile')"))
         await g.evaluate("async()=>{ S.clients.push({id:nid(),matricule:nextMatricule(),name:'Client de test',tier:'detail',remise:0,customPrices:{}}); await save(); }"); await g.wait_for_timeout(800)
         chk("Saisie enregistrée dans la base de test", await g.evaluate("()=>JSON.stringify(JSON.parse(localStorage.getItem('__fakefs__')||'{}')).includes('Client de test')"))
         chk("Copie locale séparée de la production (clé preprod)", await g.evaluate("()=>KEY==='distrivia-erp-preprod'"))

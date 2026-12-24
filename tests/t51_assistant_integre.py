@@ -100,11 +100,11 @@ async def main():
         await g.keyboard.press("Escape"); await g.evaluate("()=>{ S.orders.find(o=>o.invoiceNum==='FAC-T1').payments.pop(); exitRecord(); tab='dash'; render(); }")
         await g.wait_for_timeout(1300); await g.click("[data-assistant]"); await g.click(".da-alertes"); chk("Lien vers les alertes de l'application", not await g.evaluate(VISIBLE) and "Alertes intelligentes" in await g.inner_text("#modal")); await g.evaluate("()=>closeModal()")
         # déconnexion puis employé
-        await g.evaluate(OUI); await g.evaluate("()=>document.getElementById('logout').click()"); await g.wait_for_timeout(900)
+        await g.evaluate(OUI); await g.evaluate("()=>{ openProfile(); document.getElementById('logout').click(); }"); await g.wait_for_timeout(900)
         chk("Déconnexion : panneau retiré", await g.evaluate("()=>!document.getElementById('da-pan')"))
         await g.fill("#sl-id", "comptable"); await g.fill("#sl-pass", "comptable2026x"); await g.click("#sl-go"); await g.wait_for_timeout(1800)
         chk("Employé : ni bouton, ni ouverture, même forcée", await g.evaluate("async()=>{ const c=me()&&me().login; await openAssistant(); DistriviaAssistant.ouvrir(); return c==='comptable' && !document.querySelector('[data-assistant]') && !document.getElementById('da-pan'); }"))
-        await g.evaluate("()=>document.getElementById('logout').click()"); await g.wait_for_timeout(700)
+        await g.evaluate("()=>{ openProfile(); document.getElementById('logout').click(); }"); await g.wait_for_timeout(700)
 
         # Workspace
         w = await ctx.new_page(); log.attach(w, "workspace"); await ws_entrer(w, "comptable", "comptable2026x")

@@ -120,11 +120,11 @@ async def main():
         await question(g, "secret de direction", sse([T("ok")]))
 
         # déconnexion puis employé (même avec tous les droits financiers)
-        await g.evaluate("()=>document.getElementById('logout').click()"); await g.wait_for_timeout(900)
+        await g.evaluate("()=>{ openProfile(); document.getElementById('logout').click(); }"); await g.wait_for_timeout(900)
         chk("Déconnexion : panneau et conversation effacés", await g.evaluate("()=>!document.getElementById('dc-pan') && DistriviaClaude._test.historique().length===0"))
         await g.fill("#sl-id", "comptable"); await g.fill("#sl-pass", "comptable2026x"); await g.click("#sl-go"); await g.wait_for_timeout(1800); k = len(RECUS)
         chk("Employé : pas de bouton, ouverture forcée sans effet", await g.evaluate("async()=>{ const c=me()&&me().login; await openClaude(); DistriviaClaude.ouvrir(); return c==='comptable' && !document.querySelector('[data-claude]') && !document.getElementById('dc-pan'); }") and len(RECUS) == k)
-        await g.evaluate("()=>document.getElementById('logout').click()"); await g.wait_for_timeout(700)
+        await g.evaluate("()=>{ openProfile(); document.getElementById('logout').click(); }"); await g.wait_for_timeout(700)
 
         # Workspace
         w = await ctx.new_page(); log.attach(w, "workspace"); await ws_entrer(w, "comptable", "comptable2026x")

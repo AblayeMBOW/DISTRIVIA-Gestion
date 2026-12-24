@@ -12,7 +12,7 @@ import os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUITE = [
-    ("t1_smoke",   "Gestion : 20 onglets, ordinateur et mobile"),
+    ("t1_smoke",   "Gestion : 21 onglets, ordinateur et mobile"),
     ("t6_smoke2",  "Workspace et Portail : toutes les vues"),
     ("t10_phase0", "Phase 0 : archivage, double encaissement, devis, clé par nom"),
     ("t11_phase1", "Phase 1 : connexion sécurisée, comptes, e-mail confirmé"),
@@ -60,6 +60,7 @@ SUITE = [
     ("t51_assistant_integre", "Assistant intégré sans IA : administrateur seulement, point du jour, chiffres identiques à l'application, relances, aucune requête ni écriture, ordinateur et mobile"),
     ("t58_navigation", "Navigation de Gestion : retour à l'écran précédent (application, navigateur, téléphone), position et tri retrouvés, fenêtres fermées d'abord, saisie protégée, fiches et listes sur téléphone"),
     ("t56_ouverture_portail_workspace", "Ouverture du Portail et du Workspace : bibliothèque, session, droits, base ou serveur muet ; jamais d'attente sans fin, personne n'est déconnecté"),
+    ("t59_profil", "Mon profil : déconnexion, coordonnées, photo, activité, écran d'ouverture, mot de passe, droits, téléphone"),
     ("t54_ouverture", "Ouverture de Gestion : bibliothèque, session, fiche ou base muette, service worker ; jamais d'attente sans fin, saisies conservées"),
     ("t52_messagerie", "Messagerie du Workspace : dossiers, retour dans le temps, phrase vers tâche, lecture partagée, hors connexion, programmé, droits, privé, téléphone"),
     ("t53_taches_auto", "Tâches automatiques du Workspace : retards, stock, clients, fermeture seule, aucun doublon entre appareils, base périmée, droits, réglages, téléphone"),
