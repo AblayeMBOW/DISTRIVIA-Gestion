@@ -49,6 +49,12 @@ async def ordinateur(pw, log):
     await p.evaluate("()=>flowGo('prep')"); await ou(); await p.evaluate("()=>flowGo('road')"); await ou(); await p.click(".nav-back"); e = await ou()
     chk("Étapes de préparation : retour à l'étape précédente", e["flow"] == "prep", str(e))
     await p.click('[data-tab="orders"]'); e = await ou(); chk("Menu Commandes depuis une étape : la liste des commandes", e["tab"] == "orders" and e["flow"] == "", str(e)); await p.go_back(); await ou()
+    # saisie d'une vente : les deux boutons Retour ferment la saisie avant de quitter l'écran
+    await p.click('[data-tab="orders"]'); await ou()
+    for nom, retour in (("application", lambda: p.click(".nav-back")), ("navigateur", lambda: p.go_back())):
+        await p.evaluate("()=>{ orderFormOpen=true; render(); }"); i = (await ou())["i"]; ouvert = await p.evaluate("()=>editeurOuvert()"); await retour(); e = await ou()
+        chk(f"Nouvelle commande ouverte : Retour ({nom}) revient à la liste", ouvert and not await p.evaluate("()=>editeurOuvert()") and e["tab"] == "orders" and e["i"] == i, str(e))
+    await p.go_back(); await ou()
     # page actualisée
     await p.click('[data-tab="products"]'); await ou(); await p.reload(); await until(lambda: p.evaluate("()=>!!(typeof session!=='undefined'&&session&&navCur)")); e = await ou()
     chk("Page actualisée : on reste sur Produits, retour conservé", e["tab"] == "products" and e["prev"] == "Préparer et livrer", str(e))

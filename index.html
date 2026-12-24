@@ -1622,6 +1622,64 @@ td.muted{font-size:var(--ds-fs-cell);}
 }
 .mg-srch input{width:100%; margin:12px 0 6px;} .mg-srch .hsr-item{padding:12px 4px; min-height:44px; cursor:pointer;} .mg-srch .hsr-cat{padding:10px 4px 4px;}
 </style>
+<style id="vente-css">
+/* ===== Saisie d'une commande ou d'un devis ===== */
+.vt{padding-bottom:8px;}
+.vt-head{display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px;}
+.vt-head h2{margin:0;} .vt-head .vt-ttl{flex:1; min-width:200px;}
+.vt-grid{display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; align-items:start;}
+.vt-grid .panel{margin:0 0 16px; animation:none;}
+.vt-side{position:sticky; top:76px;}
+.vt h3{margin:0 0 12px;}
+.vt-row{position:relative;} .vt-pick .c2-search{width:100%; min-width:0; background:var(--ds-surface); border-color:var(--ds-border-strong);}
+.vt-pick .c2-search:focus-within{border-color:var(--ds-primary); box-shadow:var(--ds-focus);}
+.vt-row{display:flex; gap:8px;} .vt-row .vt-pick{flex:1; min-width:0;}
+.vt-drop{position:absolute; left:0; right:0; top:calc(100% + 6px); z-index:40; background:var(--ds-surface); color:var(--ds-text); border:1px solid var(--ds-border-strong); border-radius:var(--ds-r-lg); box-shadow:var(--ds-sh-3); max-height:min(420px,56vh); overflow:auto; padding:6px;}
+.vt-drop[hidden]{display:none;}
+.vt-opt{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; align-items:center; padding:9px 10px; border-radius:var(--ds-r-md); cursor:pointer;}
+.vt-opt:hover,.vt-opt.on{background:var(--ds-sunken);}
+.vt-opt b{font-weight:600;} .vt-opt small{display:block; font-size:var(--ds-fs-meta); color:var(--ds-text-2);}
+.vt-opt .vt-p{text-align:right; font-weight:600; white-space:nowrap;}
+.vt-fmts{grid-column:1/-1; display:flex; flex-wrap:wrap; gap:6px;}
+.vt-chip{border:1px solid var(--ds-border-strong); background:var(--ds-surface); color:var(--ds-text); border-radius:var(--ds-r-full); min-height:32px; padding:4px 12px; font:inherit; font-size:var(--ds-fs-secondary); font-weight:500; cursor:pointer;}
+.vt-chip:hover{border-color:var(--ds-primary);} .vt-chip.on{background:var(--ds-primary); border-color:var(--ds-primary); color:var(--ds-on-primary);}
+.vt-chips{display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:12px;} .vt-chips>span{font-size:var(--ds-fs-meta); color:var(--ds-text-2); margin-right:2px;}
+.vt-no{padding:14px 10px; color:var(--ds-text-2);}
+.vt-ko{color:var(--ds-danger); font-weight:500;} .vt-warn{color:var(--ds-warning);} .vt-ok{color:var(--ds-success);}
+.vt-link{background:none; border:0; padding:4px 0; font:inherit; font-size:inherit; font-weight:500; color:var(--ds-info); text-decoration:underline; cursor:pointer;}
+.vt-card{display:flex; align-items:center; gap:12px;} .vt-card>div{flex:1; min-width:0;}
+.vt-ava{flex:0 0 40px; height:40px; border-radius:50%; background:var(--ds-primary-soft); color:var(--ds-info); display:grid; place-items:center; font-weight:600;}
+.vt-tags{display:flex; flex-wrap:wrap; gap:6px; margin-top:12px;} .vt-tag{font-size:var(--ds-fs-meta); padding:4px 10px; border-radius:var(--ds-r-full); background:var(--ds-sunken); color:var(--ds-text-2);} .vt-tag.ko{background:var(--ds-danger-soft); color:var(--ds-danger);}
+.vt-new{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:12px;} .vt-new .vt-tel{display:grid; grid-template-columns:110px minmax(0,1fr); gap:6px;} .vt-new .vt-full{grid-column:1/-1; display:flex; gap:8px; flex-wrap:wrap; align-items:center;}
+.vt-ln{display:grid; grid-template-columns:minmax(0,1fr) 148px 118px 104px 32px; gap:6px 12px; align-items:center; padding:12px 0; border-top:1px solid var(--ds-border);}
+.vt-lh{font-size:var(--ds-fs-th); color:var(--ds-text-2); padding:12px 0 8px; border-top:0;} .vt-lh span:nth-child(n+3){text-align:right;} .vt-lh span:nth-child(2){text-align:center;}
+.vt-ln-p b{display:block; font-weight:600;} .vt-ln-p .ln-pack{margin-top:4px; width:auto; max-width:100%;}
+.vt-qty{display:grid; grid-template-columns:36px minmax(0,1fr) 36px; border:1px solid var(--ds-border-strong); border-radius:var(--ds-input-r); overflow:hidden; background:var(--ds-surface);}
+.vt-qty button{border:0; background:var(--ds-surface-2); color:var(--ds-text); font-size:17px; cursor:pointer; min-height:36px; transform:none!important;} .vt-qty button:hover{background:var(--ds-sunken);}
+.vt .vt-qty input{border:0; border-radius:0; margin:0; text-align:center; padding:0 2px; min-width:0; width:100%; background:transparent; -moz-appearance:textfield; appearance:textfield;} .vt-qty input::-webkit-inner-spin-button{display:none;}
+.vt-qty:focus-within{border-color:var(--ds-primary); box-shadow:var(--ds-focus);} .vt-qty.ko{border-color:var(--ds-danger);}
+.vt .vt-ln input[data-lprice]{text-align:right; margin:0; width:100%;}
+.vt-amt{text-align:right; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums;}
+.vt-note{grid-column:1/-1; font-size:var(--ds-fs-meta); display:flex; flex-wrap:wrap; gap:2px 14px; align-items:center;} .vt-note:empty{display:none;} .vt-note .ln-hint{color:var(--ds-success);}
+.vt-empty{text-align:center; padding:28px 12px; color:var(--ds-text-2);} .vt-empty .btn{margin-top:12px; white-space:normal; height:auto; min-height:var(--ds-h-md); padding-top:8px; padding-bottom:8px;}
+.vt-sum div{display:flex; justify-content:space-between; gap:12px; padding:3px 0; color:var(--ds-text-2);} .vt-sum .tot{border-top:1px solid var(--ds-border); margin-top:8px; padding-top:12px; color:var(--ds-text); align-items:baseline;} .vt-sum .tot b{font-size:22px; font-weight:600;} .vt-sum b{font-variant-numeric:tabular-nums;}
+.vt-cond{display:grid; gap:12px; margin:16px 0;} .vt-cond .seg{display:flex;} .vt-cond .seg button{flex:1;} .vt-cond .vt-chips{margin-top:8px;}
+.vt-side .btn.vt-go{width:100%; justify-content:center; min-height:44px;} .vt-side .vt-foot{margin-top:8px; font-size:var(--ds-fs-meta); color:var(--ds-text-2);}
+.vt-msg{border-radius:var(--ds-r-md); padding:10px 12px; font-size:var(--ds-fs-secondary); background:var(--ds-danger-soft); color:var(--ds-danger);} .vt-msg.info{background:var(--ds-info-soft); color:var(--ds-info);}
+.vt-bar{display:none;}
+.vt-done{display:flex; align-items:center; gap:12px; flex-wrap:wrap; border-left:4px solid var(--ds-success);} .vt-done>div:first-child{flex:1; min-width:220px;} .vt-done.wait{border-left-color:var(--ds-accent);}
+@media(max-width:1180px){ .vt-grid{grid-template-columns:minmax(0,1fr);} .vt-side{position:static;} }
+@media(max-width:640px){
+  .vt-ln{grid-template-columns:132px minmax(0,1fr) 32px; gap:8px 10px;} .vt-lh{display:none;}
+  .vt-ln-p{grid-column:1/3; grid-row:1;} .vt-ln .del{grid-column:3; grid-row:1; align-self:start;} .vt-ln .vt-amt{grid-column:2/-1; grid-row:3; font-size:15px;} .vt-qty{grid-column:1; grid-row:2;} .vt-ln .vt-pu{grid-column:2/-1; grid-row:2;} .vt-note{grid-row:4;}
+  .vt-ln .vt-u{display:block; grid-column:1; grid-row:3; font-size:var(--ds-fs-meta); color:var(--ds-text-2);}
+  .vt-qty button{min-height:44px;} .vt-chip{min-height:40px;} .vt-new{grid-template-columns:1fr;} .vt-head .seg{width:100%;} .vt-head .seg button{flex:1;}
+}
+@media(min-width:641px){ .vt-ln .vt-u{display:none;} }
+.mg-app .vt{padding-bottom:84px;} .mg-app .vt-head #ord-formclose{display:none;} .mg-app #vt-usual .vt-chips{flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none;} .mg-app #vt-usual .vt-chips>*{flex:0 0 auto;} .mg-app .vt-side .vt-go{display:none;}
+.mg-app .vt-bar{position:fixed; left:0; right:0; bottom:calc(64px + env(safe-area-inset-bottom)); z-index:44; display:flex; align-items:center; gap:12px; padding:10px 14px; background:var(--ds-surface); border-top:1px solid var(--ds-border); box-shadow:0 -6px 18px rgba(16,24,40,.08);}
+.mg-app .vt-bar div{flex:1; line-height:1.25;} .mg-app .vt-bar b{font-size:18px; font-weight:600;} .mg-app .vt-bar small{display:block; font-size:var(--ds-fs-meta); color:var(--ds-text-2);} .mg-app .vt-bar .btn{min-height:44px;}
+</style>
 </head>
 <body>
 <div id="root"><div class="loginpage" data-attente><div class="login" style="text-align:center"><div class="wordmark">DISTRIVIA</div><div class="bar"></div><p class="muted" style="margin-top:16px" role="status">Chargement…</p></div></div></div>
@@ -1910,6 +1968,7 @@ document.addEventListener("click", function(e){
   if(!b || b.disabled) return;
   if(b.matches("[data-scq],[data-sc=ok],[data-sc=add],[data-gd]")) return;   // écran de scan : + et − se touchent vite ; la validation a son propre verrou
   if(b.matches("[data-tab],[data-mgtab],[data-rectab],.nav-back,.nav-liste,.mg-back,.mg-ico,.mg-x,.pg-more button")) return;   // navigation et affichage : rien n'est enregistré
+  if(b.matches("[data-vt-step],[data-vt-add],[data-lrm]")) return;   // saisie d'une vente : ajouter vite, l'enregistrement garde son verrou
   if(b.closest(".da-pan")) return;   // assistant intégré : lecture seule, aucun enregistrement à protéger
   if(b.matches(".dc-go")) return;   // assistant : Envoyer / Arrêter, un seul envoi à la fois par construction
   if(b.__cooldown){ e.stopImmediatePropagation(); e.preventDefault(); return; }
@@ -4397,7 +4456,7 @@ function splitUnit(pid, v){
     l.pack = l.pack ? {...l.pack, size:l.pack.size*k} : packSnap(pack); };
   (S.quotes||[]).filter(q=>q.status!=="converti" && !q.orderNum).forEach(q=>(q.lines||[]).forEach(conv));
   (S.purchases||[]).filter(u=>!u.stockApplied).forEach(u=>(u.lines||[]).forEach(conv));
-  [editOrder?null:draft, quoteDraft, purchaseDraft].forEach(d=>{ if(d) (d.lines||[]).forEach(conv); });
+  [editOrder?null:draft, editQuote?null:quoteDraft, purchaseDraft].forEach(d=>{ if(d) (d.lines||[]).forEach(conv); });
   (S.clients||[]).forEach(c=>{ const cp=c.customPrices; if(!cp) return; Object.keys(cp).forEach(key=>{ const [id,kid]=key.split(":"); if(id!==String(pid)) return; const val=cp[key]; if(kid && !hist) return; delete cp[key]; cp[np.id+":"+(kid||pack.id)]=val; }); });
   np.history=(np.history||[]).concat([{ ts:now(), by:(me()&&me().name)||"", ch:[["unit", v.name, v.unit+" ("+note+")"],["price", oldPrice, np.price]] }]).slice(-150);
   log("Unité changée : "+oldName+" → "+np.name+" — "+note+(hist?" (nouvelle fiche, l'ancienne garde son histoire)":""));
@@ -4434,8 +4493,6 @@ function clientTariffLabel(c){
   const t = clientTier(c);
   return t.name + (d>0 ? " −"+d+" %" : " (prix catalogue)");
 }
-// Recalcule les prix de toutes les lignes d'un brouillon pour le client courant
-function repriceDraftLines(d){ if(!d) return; const c=clientById(d.clientId); (d.lines||[]).forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) setLineUP(l, priceFor(p,c,l.pack,l.qty/lineSize(l),l.promo).price); }); }
 // Lecture des champs du tableau des catégories (Paramètres) sans perdre les saisies en cours
 function captureTierInputs(){
   const tiers=priceTiers().slice();
@@ -5427,40 +5484,7 @@ function webDevisPanel(){
 `;
 }
 function vQuotes(){
-  const oc = can("orders_create");
-  let form="";
-  if(oc){
-    if(!S.products.length || !S.clients.length){
-      form = `<div class="panel"><p class="empty">Créez d'abord au moins un produit et un client.</p></div>`;
-    } else {
-      if(!quoteDraft) quoteDraft = { clientId:S.clients[0].id, date:today(), validity:(()=>{const d=new Date();d.setDate(d.getDate()+30);return d.toISOString().slice(0,10);})(), lines:[], tvaApplicable:true };
-      const total = quoteTotal(quoteDraft);
-      form = `<div class="panel"><h3>Nouveau devis — N° ${"DEV-"+String(S.quoteSeq).padStart(4,"0")}</h3>
-      <div class="grid2">
-        <div><label>Client</label><select id="q-client">${S.clients.map(c=>`<option value="${c.id}" ${c.id==quoteDraft.clientId?"selected":""}>${esc(c.name)}</option>`).join("")}</select>
-          ${(()=>{ const cl=clientById(quoteDraft.clientId); if(!cl) return ""; const nbn=cl.customPrices?Object.keys(cl.customPrices).length:0; return `
-<div class="muted" style="margin-top:4px">Tarif : <b style="color:var(--terra)">${esc(clientTariffLabel(cl))}</b>${nbn?` · ${nbn} prix négocié(s)`:""}</div>`; })()}
-        </div>
-        <div><label>Date</label><input id="q-date" type="date" value="${quoteDraft.date}"></div>
-        <div><label>Valable jusqu'au</label><input id="q-valid" type="date" value="${quoteDraft.validity}"></div>
-        ${tvaRate()?`<div><label>TVA (${tvaRate()} %)</label><select id="q-tva"><option value="1" ${quoteDraft.tvaApplicable!==false?"selected":""}>Soumis à la TVA (prix TTC)</option><option value="0" ${quoteDraft.tvaApplicable===false?"selected":""}>Non soumis à la TVA</option></select></div>`:""}
-      </div>
-      <h3>Lignes</h3>
-      <div class="lines">
-        ${quoteDraft.lines.map((l,i)=>`<div class="ln">
-          <div class="ln-p"><select data-qlprod="${i}" aria-label="Produit">${S.products.filter(p=>p.active!==false||p.id==l.productId).map(p=>`<option value="${p.id}" ${p.id==l.productId?"selected":""}>${esc(p.name)}</option>`).join("")}</select>${packSelect(l,`data-qlpack="${i}"`)}</div>
-          <input type="number" min="1" value="${lineN(l)}" data-qlqty="${i}" aria-label="Quantité">
-          <input type="number" min="0" step="any" value="${lineUP(l)}" data-qlprice="${i}" aria-label="Prix unitaire">
-          <button class="del" data-qlrm="${i}">✕</button>
-          ${priceHint(l, clientById(quoteDraft.clientId))}
-        </div>`).join("")}
-      </div>
-      <div class="row"><button class="btn ghost" id="q-addline">+ Ajouter une ligne</button></div>
-      <div class="total">Total : ${fmt(total)}</div>
-      <div class="row" style="margin-top:8px"><button class="btn" id="q-save" ${quoteDraft.lines.length?"":"disabled"}>Enregistrer le devis</button>
-      <span class="muted">Un devis n'impacte pas le stock. Convertis-le en commande une fois accepté.</span></div></div>`;
-    }
-  }
+  if(quoteFormOpen && vtAllowed("quote")) return vtHTML("quote");
   let quoteFilter = window._quoteFilter||"all";
   const badge = s => s==="converti"?'<span class="badge ok">Converti</span>':s==="accepté"?'<span class="badge delivered">Accepté</span>':s==="refusé"?'<span class="badge" style="background:#f0d9d9;color:#A33B3B">Refusé</span>':'<span class="badge pending">En attente</span>';
   const all = [...S.quotes].sort((a,b)=>b.id-a.id);
@@ -5468,10 +5492,11 @@ function vQuotes(){
   all.forEach(q=>{ const s=q.status||"en attente"; if(counts[s]!=null) counts[s]++; });
   const list = all.filter(q=> quoteFilter==="all" || (q.status||"en attente")===quoteFilter);
   const chips = [["all","Tous"],["en attente","En attente"],["accepté","Acceptés"],["converti","Convertis"],["refusé","Refusés"]];
-  return `<h2>Devis</h2>
+  return `<div class="ord-head"><div><h2 style="margin:0">Devis</h2><div class="muted">Un devis ne touche pas au stock. Une fois accepté, il se convertit en commande.</div></div>
+    ${can("orders_create")?`<div class="row" style="gap:8px"><button class="btn" id="quo-new">+ Nouveau devis</button></div>`:""}</div>
+  ${vtDoneHTML("quote")}${vtResumeHTML("quote")}
   ${negoPanel()}
   ${webDevisPanel()}
-  ${form}
   <div class="panel"><h3 style="margin:0 0 8px">Devis émis (${S.quotes.length})</h3>
   <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">
     ${chips.map(([k,l])=>`<button class="btn sm ${quoteFilter===k?'':'ghost'}" data-qf="${k}">${l}${counts[k]?` (${counts[k]})`:k==="all"?"":""}</button>`).join("")}
@@ -5486,8 +5511,9 @@ function vQuotes(){
         <button class="btn sm ghost" data-qpdf="${q.id}" title="Télécharger le PDF">PDF</button>
         ${q.status==="en attente"?`<button class="btn sm ghost" data-qaccept="${q.id}" title="Le client a accepté ce devis">Marquer accepté</button>`:""}
         ${q.status!=="converti"?`<button class="btn sm b" data-qconv="${q.id}" title="Créer la commande à partir de ce devis">Convertir en commande</button>`:`<span class="muted" style="font-size:11px">→ ${esc(q.orderNum||"Commande créée")}</span>`}
+        ${q.status!=="converti"?`<button class="btn sm ghost" data-qedit="${q.id}">Modifier</button>`:""}<button class="btn sm ghost" data-qredo="${q.id}" title="Nouveau devis avec les mêmes articles, aux prix du jour">Refaire</button>
         ${q.status!=="converti"?`<button class="del" data-qdel="${q.id}" title="Supprimer ce devis">✕</button>`:""}
-      </td></tr>`).join("") : `<tr><td colspan="7" class="empty">${quoteFilter==="all"?"Aucun devis. Créez-en un ci-dessus.":"Aucun devis dans cette catégorie."}</td></tr>`}
+      </td></tr>`).join("") : `<tr><td colspan="7" class="empty">${quoteFilter==="all"?"Aucun devis. Créez-en un avec « Nouveau devis ».":"Aucun devis dans cette catégorie."}</td></tr>`}
   </table></div></div>`;
 }
 /* Désignation sur un document : le format vendu reste toujours lisible, même si le nom est long */
@@ -5621,7 +5647,7 @@ let ordStage = "active";     // active | validate | deliver | invoice | collect 
 let ordChannel = "all";      // all | web | staff | comptoir
 let ordQ = "";
 let ordLimit = 60;
-let orderFormOpen = false;
+let orderFormOpen = false, quoteFormOpen = false;
 const ORD_STAGES = {
   validate:{ label:"À valider", color:"#AD4F1D" },
   deliver: { label:"À livrer",  color:"#C9962B" },
@@ -5655,6 +5681,7 @@ function orderEntries(){
 }
 function vOrders(){
   if(flowTab && can("orders_deliver")) return vFlow();
+  if((orderFormOpen || editOrder) && vtAllowed("order")) return vtHTML("order");
   const all = orderEntries();
   const inCh = e => ordChannel==="all" || e.ch===ordChannel;
   const base = all.filter(inCh);
@@ -5678,7 +5705,7 @@ function vOrders(){
       <details class="omenu"><summary class="btn ghost">Exporter</summary><div><button id="exp-orders-xlsx">Excel</button><button id="exp-orders-csv">CSV</button><button id="exp-orders-pdf">PDF</button></div></details>
     </div>
   </div>
-  ${(orderFormOpen || editOrder) ? orderFormHTML() : ""}
+  ${vtDoneHTML("order")}${vtResumeHTML("order")}
   <div class="pipes">
     ${tile("active","En cours",activeN,"",  "#0F2A4A")}
     ${tile("validate","À valider",cnt("validate"), cnt("validate")?"portail":"", ORD_STAGES.validate.color)}
@@ -5734,54 +5761,413 @@ function orderEntryHTML(e){
         <button data-oinvpdf="${o.id}">Bon de commande PDF</button>
         <button data-oreceipt="${o.id}">Imprimer le reçu</button>
         ${c.local?`<a href="https://wa.me/${esc(((c.dial||"+221")+c.local).replace(/[^\d]/g,""))}" target="_blank" rel="noopener">WhatsApp client</a>`:""}
+        ${can("orders_create")?`<button data-oredo="${o.id}">Refaire cette commande</button>`:""}
         ${o.status!=="cancelled"&&can("orders_cancel")?`<button data-ocancel="${o.id}" style="color:var(--rouge)">Annuler la commande</button>`:""}
       </div></details>
     </div>
   </div>`;
 }
 
-function orderFormHTML(){
-  const oc = can("orders_create");
-  const isEdit = !!editOrder;
-  let form = "";
-  if(!(oc || isEdit)) return "";
-  if(!S.products.length || !S.clients.length) return `<div class="panel"><p class="empty">Créez d'abord au moins un produit et un client.</p></div>`;
-  if(!draft) draft = { clientId:S.clients.filter(c=>!c.walkin)[0]?.id||S.clients[0].id, date:today(), payMode:"comptant", dueDate:"", lines:[], tvaApplicable:true };
-  const total = draft.lines.reduce((a,l)=>a+lineAmt(l),0);
-  const heading = isEdit ? "Modifier la commande "+esc(editOrder.num) : "Nouvelle commande — N° "+("CMD-"+String(S.orderSeq).padStart(4,"0"));
-  const maxDue = (()=>{const d=new Date(draft.date||today());d.setMonth(d.getMonth()+3);return d.toISOString().slice(0,10);})();
-  form = `<div class="panel oform"><div class="oform-h"><h3 style="margin:0">${heading}</h3><button class="x" id="ord-formclose" title="Fermer">×</button></div>
-      <div class="grid2">
-        <div><label>Client</label><select id="o-client" ${draft.paidLock?'disabled title="Commande déjà payée : le client ne peut plus être changé"':""}>${S.clients.map(c=>`<option value="${c.id}" ${c.id==draft.clientId?"selected":""}>${esc(c.name)}</option>`).join("")}</select>${draft.paidLock?`<div class="muted" style="font-size:12px;margin-top:4px">Déjà payée (${fmt(orderNetPaid(editOrder))}) : client verrouillé, motif demandé à l'enregistrement.</div>`:""}
-          ${(()=>{ const cl=clientById(draft.clientId); if(!cl) return ""; const nbn=cl.customPrices?Object.keys(cl.customPrices).length:0; return `<div class="muted" style="margin-top:4px">Tarif : <b style="color:var(--terra)">${esc(clientTariffLabel(cl))}</b>${nbn?` · ${nbn} prix négocié(s)`:""}</div>`; })()}
-        </div>
-        <div><label>Date</label><input id="o-date" type="date" value="${draft.date}"></div>
-        <div><label>Paiement</label><select id="o-pay"><option value="comptant" ${draft.payMode==="comptant"?"selected":""}>Comptant</option><option value="credit" ${draft.payMode==="credit"?"selected":""}>Crédit (max 3 mois)</option></select></div>
-        <div id="o-due-wrap" style="${draft.payMode==="credit"?"":"display:none"}"><label>Échéance de paiement (max 3 mois)</label><input id="o-due" type="date" value="${draft.dueDate||""}" max="${maxDue}" min="${draft.date}"></div>
-        ${tvaRate()?`<div><label>TVA (${tvaRate()} %)</label><select id="o-tva"><option value="1" ${draft.tvaApplicable!==false?"selected":""}>Soumise à la TVA (prix TTC)</option><option value="0" ${draft.tvaApplicable===false?"selected":""}>Non soumise à la TVA</option></select></div>`:""}
-      </div>
-      <h3>Lignes</h3>
-      ${draft.lines.length?`<div class="ln ln-h"><span>Produit</span><span>Qté</span><span>Prix unitaire</span><span></span></div>`:`<p class="muted" style="margin:4px 0 8px">Ajoutez les produits avec la recherche ci-dessous.</p>`}
-      <div class="lines">
-        ${draft.lines.map((l,i)=>{
-          const prod = S.products.find(p=>p.id==l.productId);
-          const over = prod && l.qty>prod.stock;
-          return `<div class="ln">
-          <div class="ln-p"><select data-lprod="${i}" aria-label="Produit">${S.products.filter(p=>p.active!==false||p.id==l.productId).map(p=>`<option value="${p.id}" ${p.id==l.productId?"selected":""}>${esc(p.name)} (stock ${packsOf(p).length?esc(packSplit(p,p.stock)):p.stock})</option>`).join("")}</select>${packSelect(l,`data-lpack="${i}"`)}</div>
-          <input type="number" min="1" value="${lineN(l)}" data-lqty="${i}" aria-label="Quantité" style="${over?'border:2px solid var(--rouge);background:#fce8e8':''}">
-          <input type="number" min="0" step="any" value="${lineUP(l)}" data-lprice="${i}" aria-label="Prix unitaire">
-          <button class="del" data-lrm="${i}">✕</button>
-          ${over?`<div style="grid-column:1/-1;color:var(--rouge);font-size:12px;font-weight:600">Stock insuffisant : ${packsOf(prod).length?esc(packSplit(prod,prod.stock)):prod.stock} disponible(s) seulement</div>`:""}
-          ${priceHint(l, clientById(draft.clientId))}
-        </div>`;}).join("")}
-      </div>
-      <div class="row" style="gap:8px;flex-wrap:wrap"><div class="c2-search" style="flex:1;min-width:240px">${mIco("search")}<input id="o-addsearch" list="o-prodlist" placeholder="Ajouter un produit : tapez son nom…" autocomplete="off"></div><datalist id="o-prodlist">${S.products.filter(p=>p.active!==false).map(p=>`${[null,...packsOf(p)].map(k=>`<option value="${esc(fmtName(p,k))}">${fmt(priceFor(p, clientById(draft.clientId), k||(packsOf(p).length?defPackOf(p):null), 1).price)} · stock ${packsOf(p).length?esc(packSplit(p,p.stock)):p.stock}</option>`).join("")}`).join("")}</datalist><button class="btn ghost" id="o-scan" onclick="openScan('order')">Scanner</button><button class="btn ghost" id="o-addline">+ Ligne vide</button></div>
-      <div class="total">Total : ${fmt(total)}</div>
-      <div class="row" style="margin-top:8px"><button class="btn" id="o-save" ${draft.lines.length?"":"disabled"}>${isEdit?"Enregistrer les modifications":"Enregistrer la commande"}</button>
-      ${isEdit?'<button class="btn ghost" id="o-canceledit">Annuler la modification</button>':'<span class="muted">Livraison et paiement sont indépendants : on peut livrer sans encaisser, et inversement.</span>'}</div>
-      ${isEdit&&editOrder.delivered?'<div class="alertbox" style="margin-top:10px">Cette commande est déjà livrée. La modification ajuste le stock en conséquence.</div>':''}</div>`;
-  return form;
+/* ================== SAISIE D'UNE COMMANDE OU D'UN DEVIS ==================
+   Un seul écran pour les deux : draft (commande) et quoteDraft (devis) ont la même forme.
+   Les frappes ne redessinent que ce qui change (lignes, total) : le curseur n'est jamais perdu.
+   Une saisie nouvelle est gardée sur l'appareil, par personne, jusqu'à l'enregistrement. */
+let editQuote = null;           // devis en cours de modification
+let VT = null;                  // état de l'écran : recherches, liste ouverte, client en cours de création
+let vtDone = null;              // dernière vente enregistrée : { kind, id }
+const VT_MEM = {};              // copie en mémoire si le stockage de l'appareil est refusé
+function vtReset(){ VT = { q:"", cq:"", open:"", on:0, pick:false, neu:null, note:"" }; vtDone=null; }
+vtReset();
+const vtKind = () => (tab==="orders" && (orderFormOpen||editOrder)) ? "order" : (tab==="quotes" && quoteFormOpen) ? "quote" : "";
+const vtD = () => { const k=vtKind(); return k==="order" ? draft : k==="quote" ? quoteDraft : null; };
+const vtSet = (k, d) => { if(k==="order") draft=d; else quoteDraft=d; };
+const vtEdit = k => k==="order" ? editOrder : editQuote;
+const vtAllowed = k => can("orders_create") || (k==="order" && !!editOrder);
+const vtPlus = n => { const d=new Date(); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); };
+function vtFresh(k, clientId){
+  const d={ clientId:clientId||null, date:today(), lines:[], tvaApplicable:true };
+  return k==="order" ? Object.assign(d, { payMode:"comptant", dueDate:"" }) : Object.assign(d, { validity:vtPlus(30) });
 }
+/* ----- brouillon gardé sur l'appareil ----- */
+function vtKey(k){ return "distrivia-vente-"+k+"-"+(window.DISTRIVIA_TENANT||"")+(window.DISTRIVIA_PREPROD?"pre":"")+"-"+((me()&&me().id)||""); }
+function vtForget(k){ delete VT_MEM[vtKey(k)]; try{ localStorage.removeItem(vtKey(k)); }catch(e){} }
+function vtKeep(){
+  const k=vtKind(), d=vtD(); if(!d || vtEdit(k)) return;
+  if(!d.lines.length) return vtForget(k);
+  // l'unité de chaque produit est gardée : si elle change entre-temps, la quantité n'aurait plus le même sens
+  const v=JSON.stringify({ at:now(), d, units:d.lines.map(l=>unitOf(lineProd(l))) });
+  VT_MEM[vtKey(k)]=v; try{ localStorage.setItem(vtKey(k), v); }catch(e){}
+}
+function vtSaved(k){
+  let x=null; try{ x=JSON.parse(localStorage.getItem(vtKey(k))||"null"); }catch(e){}
+  if(!x) try{ x=JSON.parse(VT_MEM[vtKey(k)]||"null"); }catch(e){}
+  if(!x || !x.d || !Array.isArray(x.d.lines)) return null;
+  const n=x.d.lines.length;
+  x.d.lines=x.d.lines.filter((l,i)=>{ const p=l && lineProd(l); return p && p.active!==false && unitOf(p)===x.units[i] && (!l.pack || (packOf(p,l.pack.id)||{}).size===l.pack.size) && +l.qty>0; });
+  if(!x.d.lines.length) return null;
+  if(!clientById(x.d.clientId)) x.d.clientId=null;
+  x.lost=n-x.d.lines.length; return x;
+}
+/* ----- ouvrir, fermer ----- */
+function vtShow(k, d){
+  vtReset(); vtSet(k, d); if(k==="order"){ editOrder=null; orderFormOpen=true; flowTab=""; tab="orders"; } else { quoteFormOpen=true; tab="quotes"; }
+  render(); window.scrollTo(0,0); if(!isMobileG()) setTimeout(()=>{ if(SCAN||modalContent) return; const f=el("o-clientq")||el("o-addsearch"); if(f) f.focus({ preventScroll:true }); }, 30);
+}
+/* saisie préparée (depuis une fiche, « Refaire ») : ne remplace jamais un brouillon sans le demander */
+function vtStart(k, d, after){
+  const x=vtSaved(k), go=()=>{ if(k==="quote") editQuote=null; if(d.lines.length||x) vtForget(k); vtShow(k, d); if(after) after(); };
+  closeModal(); if(route) exitRecord();
+  if(!x) return go();
+  tab = k==="order"?"orders":"quotes"; render();
+  confirmAction({ title:"Remplacer le brouillon ?", okLabel:"Remplacer", message:`${k==="order"?"Une commande":"Un devis"} en cours n'est pas enregistré${k==="order"?"e":""} : <b>${esc(vtWho(x.d))}</b>, ${x.d.lines.length} article(s), ${fmt(quoteTotal(x.d))}. Il sera effacé.` }, go);
+}
+function vtNew(k){
+  if(k==="quote") editQuote=null;
+  const x=vtSaved(k); vtShow(k, x ? x.d : vtFresh(k));
+  if(x){ VT.note="Brouillon du "+frDateTime(x.at)+" repris."+(x.lost?" "+x.lost+" article(s) retiré(s) : produit fermé ou unité changée.":""); vtRefresh(); }
+}
+function vtClose(){
+  const k=vtKind(), go=()=>{ vtSet(k,null); if(k==="order"){ editOrder=null; orderFormOpen=false; } else { editQuote=null; quoteFormOpen=false; } vtReset(); render(); window.scrollTo(0,0); };
+  if(vtEdit(k) && vtChanged()) return confirmAction({ title:"Abandonner la modification ?", message:"Les changements faits sur cette page ne seront pas enregistrés.", okLabel:"Abandonner", danger:true }, go);
+  vtKeep(); go();
+}
+window.editeurOuvert = () => !!vtD();        // pour les boutons retour de l'application
+window.fermerEditeur = () => vtClose();
+function vtChanged(){ const k=vtKind(), o=vtEdit(k), d=vtD(); if(!o) return false;
+  const f=x=>JSON.stringify([x.clientId, x.date, x.lines, x.tvaApplicable!==false, k==="order"?[x.payMode, x.dueDate||""]:x.validity]); return f(o)!==f(d); }
+const vtWho = d => { const c=clientById(d.clientId); return c?c.name:"client à choisir"; };
+/* mêmes articles, aux prix du jour ; ce qui ne se vend plus est annoncé */
+function vtCopyLines(lines, c){
+  const out=[]; let lost=0;
+  (lines||[]).forEach(l=>{ const p=lineProd(l), k=p&&l.pack?packOf(p,l.pack.id):null;
+    if(!p || p.active===false || !(+l.qty>0) || (l.pack && (!k || +k.size!==+l.pack.size))) return lost++;
+    addToLines(out, p, c, k, +l.qty/(k?+k.size:1)); });
+  return { lines:out, lost };
+}
+function vtRedo(k, src){
+  if(!can("orders_create")) return toast("Droit insuffisant"); if(!src) return;
+  const c=clientById(src.clientId), r=vtCopyLines(src.lines, c); if(!r.lines.length) return toast("Ces articles ne sont plus en vente.");
+  vtStart(k, Object.assign(vtFresh(k, c&&c.id), { lines:r.lines, tvaApplicable:src.tvaApplicable!==false }),
+    ()=>{ VT.note="Articles de "+src.num+" repris aux prix du jour."+(r.lost?" "+r.lost+" article(s) ne sont plus en vente sous ce format.":""); vtRefresh(); });
+}
+function startEditQuote(id){
+  if(!can("orders_create")) return toast("Droit insuffisant");
+  const q=S.quotes.find(x=>x.id===id); if(!q) return;
+  if(q.status==="converti" || quoteAlreadyConverted(q)) return toast("Ce devis est déjà devenu une commande : modifiez la commande.");
+  const w=vtQuoteWeb(q); if(w && w.status==="accepted") return toast("Le client a déjà commandé à partir de ce devis : validez sa commande dans Portail.");
+  closeModal(); if(route) exitRecord(); editQuote=q;
+  vtShow("quote", { clientId:q.clientId, date:q.date, validity:q.validity||"", lines:q.lines.map(l=>({...l})), tvaApplicable:q.tvaApplicable!==false });
+}
+const vtQuoteWeb = q => webDevis.find(d=>d.kind!=="nego" && d.localQuoteNum===q.num) || null;
+/* commande ↔ devis : la même saisie change de nature */
+function vtSwitch(to){
+  const k=vtKind(); if(k===to || vtEdit(k)) return; const d=vtD(), n=vtFresh(to, d.clientId), old=vtSaved(to);
+  const go=()=>{ Object.assign(n, { lines:d.lines, tvaApplicable:d.tvaApplicable }); vtForget(k); vtSet(k,null); if(k==="order") orderFormOpen=false; else quoteFormOpen=false; vtShow(to, n); };
+  if(!d.lines.length && old){ vtSet(k,null); if(k==="order") orderFormOpen=false; else quoteFormOpen=false; return vtNew(to); }
+  if(old) return confirmAction({ title:"Remplacer le brouillon ?", okLabel:"Remplacer", message:`${to==="order"?"Une commande":"Un devis"} en cours existe déjà (${esc(vtWho(old.d))}, ${fmt(quoteTotal(old.d))}). Il sera remplacé par cette saisie.` }, go);
+  go();
+}
+/* ----- client ----- */
+function vtSetClient(id){
+  const d=vtD(), c0=clientById(d.clientId), c=clientById(id); if(!c || (vtKind()==="order" && d.paidLock)) return;
+  let kept=0, moved=0;
+  d.lines.forEach(l=>{ const p=lineProd(l); if(!p) return; if(!vtAuto(l,c0)){ kept++; return; }
+    const u=l.price; setLineUP(l, priceFor(p,c,l.pack,l.qty/lineSize(l),l.promo).price); if(Math.abs(u-l.price)>1e-6) moved++; });
+  d.clientId=c.id; Object.assign(VT, { pick:false, cq:"", open:"", neu:null });
+  vtRefresh(); if(!isMobileG()){ const f=el("o-addsearch"); if(f) f.focus({ preventScroll:true }); }
+  if(moved||kept) toast((moved?"Prix recalculés — "+clientTariffLabel(c):"Client changé")+(kept?" · "+kept+" prix saisi(s) à la main gardé(s)":""));
+}
+/* le prix de la ligne est-il celui du tarif, ou a-t-il été saisi à la main ? */
+function vtAuto(l, c){ const p=lineProd(l); return !p || Math.abs(l.price*lineSize(l)-priceFor(p,c,l.pack,l.qty/lineSize(l),l.promo).price)<.005; }
+const vtOrdersOf = id => S.orders.filter(o=>o.clientId===id && o.status!=="cancelled").sort((a,b)=>String(b.date).localeCompare(String(a.date))||b.id-a.id);
+function vtClients(){
+  const q=normName(VT.cq), dg=VT.cq.replace(/[^\d]/g,""), last={};
+  S.orders.forEach(o=>{ if(o.status!=="cancelled" && String(o.date)>(last[o.clientId]||"")) last[o.clientId]=String(o.date); });
+  return S.clients.filter(c=> !q || q.split(" ").every(w=>normName([c.name,c.matricule,c.zone,c.email].join(" ")).includes(w)) || (dg.length>=3 && (String(c.dial||"")+(c.local||c.phone||"")).replace(/[^\d]/g,"").includes(dg)))
+    .sort((a,b)=>(a.walkin?1:0)-(b.walkin?1:0) || (q?(normName(b.name).startsWith(q)?1:0)-(normName(a.name).startsWith(q)?1:0):0) || (last[b.id]||"").localeCompare(last[a.id]||"") || String(a.name).localeCompare(String(b.name),"fr")).slice(0,30);
+}
+const vtCanClient = () => can("clients_manage") || peut("clients.creer");
+function vtClientDrop(){
+  const L=vtClients();
+  return (L.length ? L.map((c,i)=>{ const due=c.walkin?0:clientOpenDue(c); return `<div class="vt-opt ${i===VT.on?"on":""}" role="option" aria-selected="${i===VT.on}" data-vt-cli="${c.id}"><div><b>${esc(c.name)}</b><small>${esc([fullPhone(c),c.zone].filter(Boolean).join(" · "))}</small></div>${due>0?`<small class="vt-p">doit ${fmt(due)}</small>`:""}</div>`; }).join("")
+    : `<div class="vt-no">Aucun client ne correspond à « ${esc(VT.cq)} ».</div>`)
+    + (vtCanClient()?`<div class="vt-opt" data-vt-neu><b>+ Nouveau client${VT.cq.trim()?` « ${esc(VT.cq.trim())} »`:""}</b></div>`:"");
+}
+function vtClientHTML(){
+  const k=vtKind(), d=vtD(), c=clientById(d.clientId), lock=k==="order" && d.paidLock;
+  if(VT.neu){ const n=VT.neu; return `<h3>Nouveau client</h3><div class="vt-new">
+      <div><label for="vn-name">Nom</label><input id="vn-name" value="${esc(n.name)}" placeholder="Ex. Restaurant Teranga" autocomplete="off"></div>
+      <div><label for="vn-local">Téléphone</label><div class="vt-tel"><select id="vn-dial" aria-label="Code pays">${COUNTRY_CODES.map(([v,t])=>`<option value="${v}" ${v===n.dial?"selected":""}>${esc(v)} ${esc(t)}</option>`).join("")}</select><input id="vn-local" type="tel" inputmode="tel" value="${esc(n.local)}" placeholder="77 123 45 67" autocomplete="off"></div></div>
+      <div><label for="vn-type">Type</label><select id="vn-type">${CLIENT_TYPES.map(t=>`<option ${t===n.type?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
+      <div><label for="vn-zone">Zone / quartier</label><input id="vn-zone" value="${esc(n.zone)}" placeholder="Ex. Pikine" autocomplete="off"></div>
+      <div class="vt-full"><button class="btn" id="vn-ok">Ajouter ce client</button><button class="btn ghost" id="vn-no">Annuler</button><span id="vn-dup" class="vt-warn"></span></div></div>`; }
+  if(!c || VT.pick) return `<h3>Client</h3><div class="vt-row"><div class="vt-pick"><div class="c2-search">${mIco("search")}<input id="o-clientq" role="combobox" aria-expanded="${VT.open==="cli"}" aria-controls="vt-cdrop" aria-label="Chercher un client" placeholder="Nom, téléphone ou quartier…" value="${esc(VT.cq)}" autocomplete="off"></div><div class="vt-drop" id="vt-cdrop" role="listbox" ${VT.open==="cli"?"":"hidden"}>${VT.open==="cli"?vtClientDrop():""}</div></div>
+      ${c?`<button class="btn ghost" id="vt-cback">Garder ${esc(c.name)}</button>`:vtCanClient()?`<button class="btn ghost" data-vt-neu>+ Nouveau</button>`:""}</div>`;
+  const due=c.walkin?0:clientOpenDue(c, k==="order"&&editOrder?editOrder.id:null), od=clientOverdue(c), lim=+c.creditLimit||0, nb=c.customPrices?Object.keys(c.customPrices).length:0;
+  return `<div class="vt-card"><span class="vt-ava" aria-hidden="true">${esc((c.name||"?").trim().charAt(0).toUpperCase())}</span><div><h3 style="margin:0">${esc(c.name)}</h3><span class="muted">${esc([fullPhone(c),c.zone].filter(Boolean).join(" · ")||"Aucune coordonnée")}</span></div>
+      <button class="btn ghost" id="o-client" ${lock?'disabled title="Commande déjà payée : le client ne peut plus être changé"':""}>Changer</button></div>
+    <div class="vt-tags"><span class="vt-tag">${esc(clientTariffLabel(c))}</span>${nb?`<span class="vt-tag">${nb} prix négocié(s)</span>`:""}${due>0?`<span class="vt-tag">Doit ${fmt(due)}</span>`:""}${od.length?`<span class="vt-tag ko">${od.length} impayé(s) en retard</span>`:""}${lim?`<span class="vt-tag ${due>=lim?"ko":""}">Limite de crédit ${fmt(lim)}</span>`:""}</div>
+    ${lock?`<p class="muted" style="margin:8px 0 0">Déjà payée (${fmt(orderNetPaid(editOrder))}) : client verrouillé, motif demandé à l'enregistrement.</p>`:""}`;
+}
+async function vtCreateClient(){
+  const n=VT.neu, name=n.name.trim(), local=normPhone(n.dial, n.local);
+  if(!name) return toast("Nom du client requis"); if(!local) return toast("Le numéro de téléphone est obligatoire");
+  if(phoneExists(n.dial, local, null)) return vtDup();
+  const c={ id:nid(), matricule:nextMatricule(), name, type:n.type, zone:n.zone.trim(), dial:n.dial, local, phone:n.dial+" "+local, points:0, created:today(), tier:"detail", remise:0, customPrices:{} };
+  S.clients.push(c); log("Client créé : "+name+" (pendant une vente)"); vtSetClient(c.id); await save(); toast("Client ajouté ✓");
+}
+function vtDup(){ const n=VT.neu, box=el("vn-dup"); if(!n || !box) return; const l=normPhone(n.dial,n.local);
+  const c=l.length>=6 ? S.clients.find(c=>c.dial===n.dial && normPhone(c.dial,c.local)===l) : null;
+  box.innerHTML = c ? `Ce numéro est celui de <b>${esc(c.name)}</b>. <button class="vt-link" data-vt-cli="${c.id}">Choisir ce client</button>` : ""; }
+/* ----- produits ----- */
+function vtNeed(pid, but){ return vtD().lines.reduce((a,l)=>a+(l.productId===pid && l!==but ? +l.qty||0 : 0),0); }
+/* disponible pour cette vente : stock moins ce que les autres commandes à livrer réservent */
+function vtAvail(p){ const o=vtKind()==="order" && editOrder; let a=availableQty(p);
+  if(o){ const mine=o.lines.reduce((x,l)=>x+(l.productId===p.id?+l.qty||0:0),0); a = o.delivered ? (+p.stock||0)+mine : a+mine; } return Math.max(0,a); }
+const vtStockTxt = (p, q) => packsOf(p).length ? packSplit(p,q) : qn(q)+(p.unit?" "+plur(q,p.unit):"");
+/* habitudes du client (nombre de commandes contenant le produit), sinon celles de tous les clients */
+function vtUsual(n){
+  const d=vtD(), mine=d.clientId?vtOrdersOf(d.clientId):[], src=mine.length?mine.slice(0,20):S.orders.slice(-150).filter(o=>o.status!=="cancelled"), m={};
+  src.forEach(o=>new Set(o.lines.map(l=>l.productId)).forEach(id=>m[id]=(m[id]||0)+1));
+  return { own:mine.length>0, list:sellable().filter(p=>m[p.id]).sort((a,b)=>m[b.id]-m[a.id]||String(a.name).localeCompare(String(b.name),"fr")).slice(0,n) };
+}
+/* « 3x gobelet » : la quantité se tape avec le nom */
+function vtParse(v){ const m=/^\s*(\d{1,5})\s*[x×*]\s*(.+)$/i.exec(v); return m ? { n:Math.max(1,+m[1]), q:m[2] } : { n:1, q:v }; }
+function vtProducts(){
+  const q=normName(vtParse(VT.q).q), w=q.split(" ").filter(Boolean);
+  if(!w.length){ const u=vtUsual(8).list; return u.concat(sellable().filter(p=>!u.includes(p)).sort((a,b)=>String(a.name).localeCompare(String(b.name),"fr"))).slice(0,80); }
+  const hay=p=>normName([p.name,p.sku,p.brand,p.family,p.barcode].concat(packsOf(p).map(k=>k.name+" "+(k.barcode||""))).join(" "));
+  const exact=formatByLabel(q), sc=p=>{ const n=normName(p.name); return exact&&exact.p===p?3:n.startsWith(q)?2:n.includes(q)?1:0; };
+  return sellable().filter(p=>(exact&&exact.p===p) || (h=>w.every(x=>h.includes(x)))(hay(p))).sort((a,b)=>sc(b)-sc(a)||String(a.name).localeCompare(String(b.name),"fr")).slice(0,40);
+}
+function vtProdDrop(){
+  const L=vtProducts(), c=clientById(vtD().clientId), n=vtParse(VT.q).n;
+  if(!L.length) return `<div class="vt-no">Aucun produit ne correspond à « ${esc(VT.q)} ».</div>`;
+  return L.map((p,i)=>{ const K=packsOf(p), k=defPackOf(p), av=Math.max(0,vtAvail(p)-vtNeed(p.id)), inn=vtD().lines.filter(l=>l.productId===p.id).map(lineSold0).join(" + ");
+    return `<div class="vt-opt ${i===VT.on?"on":""}" role="option" aria-selected="${i===VT.on}" data-vt-prod="${p.id}"><div><b>${esc(p.name)}</b><small>${av>0?`${esc(vtStockTxt(p,av))} disponible(s)`:`<span class="vt-ko">Rien de disponible</span>`}${p.sku?" · "+esc(p.sku):""}${inn?` · <span class="vt-ok">déjà ajouté : ${esc(inn)}</span>`:""}</small></div>
+      <div class="vt-p">${fmt(priceFor(p,c,k,n).price)}${K.length?`<small>${esc(k?k.name:unitOf(p))}</small>`:""}</div>
+      ${K.length?`<div class="vt-fmts">${[null,...K].map(x=>`<button class="vt-chip" data-vt-add="${p.id}|${x?esc(x.id):""}">${esc(x?x.name:unitOf(p))} · ${fmtU(priceFor(p,c,x,n).price)}</button>`).join("")}</div>`:""}</div>`; }).join("");
+}
+const lineSold0 = l => lineSold(l) || qn(lineN(l));
+function vtAdd(p, pack, n){ const d=vtD(); if(!p) return; const l=addToLines(d.lines, p, clientById(d.clientId), pack, n); return l; }
+/* ----- lignes ----- */
+function vtLineNote(l){
+  const d=vtD(), p=lineProd(l), c=clientById(d.clientId), out=[]; if(!p) return `<span class="vt-ko">Produit introuvable : retirez cette ligne.</span>`;
+  const av=vtAvail(p), s=lineSize(l), room=av-vtNeed(p.id,l), fit=Math.floor(room/s), i=d.lines.indexOf(l);
+  if(vtNeed(p.id)>av) out.push(vtKind()==="order"
+    ? `<span class="vt-ko">Stock insuffisant : ${esc(vtStockTxt(p,av))} disponible(s)${reservedQty(p)>0?", le reste est réservé à d'autres commandes":""}.</span>${fit>0?`<button class="vt-link" data-vt-fit="${i}|${fit}">Mettre ${qn(fit)}</button>`:""}`
+    : `<span class="vt-warn">À réapprovisionner : ${esc(vtStockTxt(p,av))} disponible(s) aujourd'hui.</span>`);
+  if(!vtAuto(l,c)) out.push(`<span>Prix saisi à la main.</span><button class="vt-link" data-vt-tarif="${i}">Remettre ${fmtU(priceFor(p,c,l.pack,l.qty/s,l.promo).price)}</button>`);
+  if(voitChiffre("cout") && +p.cost>0 && +l.price<+p.cost) out.push(`<span class="vt-warn">Sous le coût d'achat (${fmtU(p.cost*s)}).</span>`);
+  const h=priceHint(l,c); if(h) out.push(h); else if(linePk(l)) out.push(`<span class="muted">${qn(l.qty)} ${esc(plur(l.qty,unitOf(p)))}</span>`);
+  return out.join("");
+}
+function vtLinesHTML(){
+  const d=vtD(), k=vtKind();
+  if(!d.lines.length){ const o=d.clientId?vtOrdersOf(d.clientId)[0]:null;
+    return `<div class="vt-empty">Cherchez un produit, touchez un article habituel ou scannez un code-barres.${o?`<br><button class="btn ghost" id="vt-again">Reprendre sa dernière commande (${esc(o.num)}, ${frDate(o.date)}, ${fmt(orderTotal(o))})</button>`:""}</div>`; }
+  return `<div class="vt-ln vt-lh"><span>Produit</span><span>Quantité</span><span>Prix unitaire</span><span>Montant</span><span></span></div>`+d.lines.map((l,i)=>{ const p=lineProd(l), ko=p && k==="order" && vtNeed(p.id)>vtAvail(p);
+    return `<div class="vt-ln" data-vt-line="${i}"><div class="vt-ln-p"><b>${esc(lineName(l))}</b>${packSelect(l,`data-lpack="${i}" data-k="k${i}"`)}</div>
+      <div class="vt-qty ${ko?"ko":""}"><button data-vt-step="${i}|-1" data-k="m${i}" aria-label="Un de moins">−</button><input type="number" inputmode="numeric" min="1" value="${lineN(l)}" data-lqty="${i}" data-k="q${i}" aria-label="Quantité de ${esc(lineName(l))}"><button data-vt-step="${i}|1" data-k="p${i}" aria-label="Un de plus">+</button></div>
+      <div class="vt-pu"><input type="number" inputmode="decimal" min="0" step="any" value="${lineUP(l)}" data-lprice="${i}" data-k="u${i}" aria-label="Prix unitaire de ${esc(lineName(l))}"></div>
+      <span class="vt-u">Montant</span><div class="vt-amt">${fmt(lineAmt(l))}</div>
+      <button class="del" data-lrm="${i}" data-k="x${i}" aria-label="Retirer ${esc(lineName(l))}">✕</button><div class="vt-note">${vtLineNote(l)}</div></div>`; }).join("");
+}
+function vtUsualHTML(){ const u=vtUsual(6); return u.list.length ? `<div class="vt-chips"><span>${u.own?"Ses habitudes":"Les plus commandés"}</span>${u.list.map(p=>`<button class="vt-chip" data-vt-add="${p.id}">+ ${esc(p.name)}</button>`).join("")}</div>` : ""; }
+/* ----- total et conditions ----- */
+function vtSumHTML(){
+  const d=vtD(), t=quoteTotal(d), tva=quoteTVA(d);
+  return `<div class="vt-sum"><div><span>Articles</span><b>${d.lines.length}</b></div>${tva>0?`<div><span>Total HT</span><b>${fmt(t-tva)}</b></div><div><span>TVA (${tvaRate()} %)</span><b>${fmt(tva)}</b></div>`:""}<div class="tot"><span>Total${tva>0?" TTC":""}</span><b>${fmt(t)}</b></div></div>`;
+}
+/* ce qui empêchera d'enregistrer, dit avant d'appuyer */
+function vtBlockHTML(){
+  const k=vtKind(), d=vtD(), c=clientById(d.clientId), out=[];
+  if(k==="order" && d.payMode==="credit" && c){ const m=creditCheck(c, quoteTotal(d), editOrder?editOrder.id:null); if(m) out.push(`<div class="vt-msg">${esc(m)}${isAdmin()?" Votre accord sera demandé.":""}</div>`); }
+  if(k==="quote" && editQuote && editQuote.status!=="en attente") out.push(`<div class="vt-msg info">Ce devis était « ${esc(editQuote.status||"")} ». Une fois modifié, il repassera en attente de l'accord du client.</div>`);
+  return out.join("");
+}
+function vtCondHTML(){
+  const k=vtKind(), d=vtD(), max=(()=>{ const x=new Date(d.date||today()); x.setMonth(x.getMonth()+3); return x.toISOString().slice(0,10); })();
+  const days=(L,cur,attr)=>`<div class="vt-chips">${L.map(n=>`<button class="vt-chip ${cur===vtPlus(n)?"on":""}" ${attr}="${n}">${n} jours</button>`).join("")}</div>`;
+  return (k==="order"
+    ? `<div><label>Paiement</label><div class="seg" role="group" aria-label="Paiement"><button class="${d.payMode!=="credit"?"on":""}" aria-pressed="${d.payMode!=="credit"}" data-vt-pay="comptant">Comptant</button><button class="${d.payMode==="credit"?"on":""}" aria-pressed="${d.payMode==="credit"}" data-vt-pay="credit">Crédit</button></div></div>
+       ${d.payMode==="credit"?`<div><label for="o-due">Échéance (3 mois au plus)</label><input id="o-due" type="date" value="${esc(d.dueDate||"")}" min="${esc(d.date)}" max="${max}">${days([15,30,60],d.dueDate,"data-vt-due")}</div>`:""}`
+    : `<div><label for="q-valid">Valable jusqu'au</label><input id="q-valid" type="date" value="${esc(d.validity||"")}">${days([15,30,60],d.validity,"data-vt-valid")}</div>`)
+    + `<div><label for="o-date">Date ${k==="order"?"de la commande":"du devis"}</label><input id="o-date" type="date" value="${esc(d.date)}"></div>`
+    + (tvaRate()?`<div><label for="o-tva">TVA (${tvaRate()} %)</label><select id="o-tva"><option value="1" ${d.tvaApplicable!==false?"selected":""}>Comprise dans les prix (TTC)</option><option value="0" ${d.tvaApplicable===false?"selected":""}>Non soumis à la TVA</option></select></div>`:"");
+}
+/* ----- écran ----- */
+function vtHTML(k){
+  if(!vtD()) vtSet(k, vtFresh(k)); const d=vtD(), ed=vtEdit(k), o=k==="order";
+  if(!sellable().length && !d.lines.length) return `<div class="panel"><p class="empty">Créez d'abord au moins un produit.</p><div class="row"><button class="btn ghost" id="ord-formclose">Retour</button></div></div>`;
+  const num = ed ? ed.num : o ? "CMD-"+String(S.orderSeq||1).padStart(4,"0") : "DEV-"+String(S.quoteSeq||1).padStart(4,"0");
+  const go = ed ? "Enregistrer les modifications" : o ? "Enregistrer la commande" : "Enregistrer le devis", id=o?"o-save":"q-save";
+  return `<div class="vt" data-vt="${k}">
+  <div class="vt-head"><button class="btn ghost" id="ord-formclose">← ${o?"Commandes":"Devis"}</button>
+    <div class="vt-ttl"><h2>${ed?"Modifier "+esc(num):o?"Nouvelle commande":"Nouveau devis"}</h2><span class="muted">${ed?(o&&ed.delivered?"Déjà livrée : la modification ajuste le stock.":"Rien ne change tant que vous n'enregistrez pas."):esc(num)+" · brouillon gardé sur cet appareil"}</span></div>
+    ${ed || (d.webDevisId!=null) || !can("orders_create") ? "" : `<div class="seg" role="group" aria-label="Type de document"><button class="${o?"on":""}" aria-pressed="${o}" data-vt-to="order">Commande</button><button class="${o?"":"on"}" aria-pressed="${!o}" data-vt-to="quote">Devis</button></div>`}
+  </div>
+  <div id="vt-info">${vtInfoHTML()}</div>
+  <div class="vt-grid"><div>
+    <div class="panel" id="vt-cli">${vtClientHTML()}</div>
+    <div class="panel oform"><h3>Articles</h3>
+      <div class="vt-row"><div class="vt-pick"><div class="c2-search">${mIco("search")}<input id="o-addsearch" role="combobox" aria-expanded="false" aria-controls="vt-pdrop" aria-label="Ajouter un produit" placeholder="Ajouter un produit : nom, référence, ou 3x gobelet…" value="${esc(VT.q)}" autocomplete="off"></div><div class="vt-drop" id="vt-pdrop" role="listbox" hidden></div></div><button class="btn ghost" id="o-scan" onclick="openScan('order')">Scanner</button></div>
+      <div id="vt-usual">${vtUsualHTML()}</div>
+      <div class="lines" id="vt-lines">${vtLinesHTML()}</div></div>
+  </div>
+  <aside class="panel vt-side"><h3>Total</h3><div id="vt-sum">${vtSumHTML()}</div><div class="vt-cond" id="vt-cond">${vtCondHTML()}</div><div id="vt-block">${vtBlockHTML()}</div>
+    <button class="btn vt-go" id="${id}" ${d.lines.length?"":"disabled"} style="margin-top:12px">${go}</button>
+    <p class="vt-foot">${o?"Livraison et paiement se font ensuite, séparément.":"Un devis ne réserve pas le stock."}</p></aside></div>
+  <div class="vt-bar"><div id="vt-bar">${vtBarHTML()}</div><button class="btn" id="vt-go2" ${d.lines.length?"":"disabled"}>${ed?"Enregistrer":o?"Commander":"Enregistrer"}</button></div>
+  </div>`;
+}
+const vtBarHTML = () => { const d=vtD(); return `<b>${fmt(quoteTotal(d))}</b><small>${d.lines.length} article(s)</small>`; };
+const vtInfoHTML = () => VT.note ? `<div class="vt-msg info" style="margin-bottom:16px">${esc(VT.note)}${vtEdit(vtKind())?"":` <button class="vt-link" id="vt-zero">Repartir de zéro</button>`}</div>` : "";
+/* ce qui dépend des quantités et des prix */
+function vtTotals(){
+  if(!el("vt-sum")) return; const d=vtD();
+  el("vt-sum").innerHTML=vtSumHTML(); el("vt-bar").innerHTML=vtBarHTML(); el("vt-block").innerHTML=vtBlockHTML();
+  [el("o-save"),el("q-save"),el("vt-go2")].forEach(b=>{ if(b) b.disabled=!d.lines.length; }); vtKeep();
+}
+function vtDrawLines(){
+  const box=el("vt-lines"); if(!box || !vtD()) return; const a=document.activeElement, key=a && box.contains(a) && a.dataset.k;
+  box.innerHTML=vtLinesHTML(); vtTotals();
+  if(key){ const n=box.querySelector(`[data-k="${key}"]`); if(n) n.focus({ preventScroll:true }); }
+}
+/* pendant la frappe : tout se met à jour sauf le champ où l'on écrit */
+function vtTyping(){
+  const d=vtD(), a=document.activeElement;
+  document.querySelectorAll("#vt-lines [data-vt-line]").forEach(r=>{ const l=d.lines[+r.dataset.vtLine]; if(!l) return; const p=lineProd(l);
+    r.querySelector(".vt-amt").textContent=fmt(lineAmt(l)); const n=r.querySelector(".vt-note"), h=vtLineNote(l); if(n._h!==h){ n.innerHTML=h; n._h=h; }
+    const u=r.querySelector("[data-lprice]"); if(u!==a) u.value=lineUP(l);
+    r.querySelector(".vt-qty").classList.toggle("ko", !!(p && vtKind()==="order" && vtNeed(p.id)>vtAvail(p))); });
+  vtTotals();
+}
+function vtRefresh(){
+  if(!el("vt-lines")) return; el("vt-info").innerHTML=vtInfoHTML(); el("vt-cli").innerHTML=vtClientHTML(); el("vt-usual").innerHTML=vtUsualHTML(); el("vt-cond").innerHTML=vtCondHTML(); vtDrawLines(); vtDrop("prod");
+}
+function vtDrop(which, open){
+  const box=el(which==="cli"?"vt-cdrop":"vt-pdrop"), inp=el(which==="cli"?"o-clientq":"o-addsearch"); if(!box || !inp) return;
+  if(open!=null){ if(open && VT.open!==which) VT.on=0; VT.open=open?which:""; }
+  const on=VT.open===which; box.hidden=!on; inp.setAttribute("aria-expanded", String(on)); const y=box.scrollTop;
+  box.innerHTML = on ? (which==="cli"?vtClientDrop():vtProdDrop()) : ""; box.scrollTop=y;
+}
+function vtNeedClient(){ toast("Choisissez d'abord le client"); VT.pick=true; el("vt-cli").innerHTML=vtClientHTML(); const f=el("o-clientq"); if(f){ f.focus(); el("vt-cli").scrollIntoView({ block:"center" }); } }
+function vtBind(){
+  document.querySelectorAll("[data-oredo]").forEach(b=> b.onclick=()=>vtRedo("order", S.orders.find(o=>o.id===+b.dataset.oredo)));
+  document.querySelectorAll("[data-qredo]").forEach(b=> b.onclick=()=>vtRedo("quote", S.quotes.find(q=>q.id===+b.dataset.qredo)));
+  document.querySelectorAll("[data-qedit]").forEach(b=> b.onclick=()=>startEditQuote(+b.dataset.qedit));
+  document.querySelectorAll("[data-vt-resume]").forEach(b=> b.onclick=()=>vtNew(b.dataset.vtResume));
+  document.querySelectorAll("[data-vt-drop]").forEach(b=> b.onclick=()=>{ vtForget(b.dataset.vtDrop); render(); toast("Brouillon effacé"); });
+  const dx=el("vt-donex"); if(dx) dx.onclick=()=>{ vtDone=null; render(); };
+  const dp=el("vt-donepdf"); if(dp && vtDone) dp.onclick=()=>{ const x=(vtDone.kind==="order"?S.orders:S.quotes).find(y=>y.id===vtDone.id); if(x) (vtDone.kind==="order"?downloadInvoicePDF:downloadQuotePDF)(x); };
+  const root=document.querySelector(".vt"); if(!root) return;
+  const D=()=>vtD(), cli=()=>clientById(D().clientId), num=v=>parseFloat(String(v).replace(",","."));
+  const pick=(which,i)=>{ if(which==="cli"){ const L=vtClients(); if(L[i]) vtSetClient(L[i].id); else if(!L.length && vtCanClient()) newCli(); return; }
+    const p=vtParse(VT.q), f=formatByLabel(p.q), x=f?{ p:f.p, pack:f.pack }:{ p:vtProducts()[i] }; if(!x.p) return; vtAdd(x.p, x.pack, p.n); VT.q=""; el("o-addsearch").value=""; vtDrop("prod",false); vtDrawLines(); };
+  const newCli=()=>{ const v=VT.cq.trim(), tel=/^[\d\s+().-]{6,}$/.test(v); VT.neu={ name:tel?"":v, dial:"+221", local:tel?v.replace(/^\+?221/,"").trim():"", type:CLIENT_TYPES[0], zone:"" }; VT.open=""; el("vt-cli").innerHTML=vtClientHTML(); const f=el(tel?"vn-name":v?"vn-local":"vn-name"); if(f) f.focus(); };
+  root.onclick=async e=>{
+    const t=e.target.closest("button,[data-vt-cli],[data-vt-prod],[data-vt-neu]"), k=vtKind(); if(!t || !D()) return; const s=t.dataset;
+    if(t.id==="ord-formclose") return vtClose();
+    if(t.id==="vt-go2"){ const b=el(k==="order"?"o-save":"q-save"); return b && b.onclick(); }
+    if(t.id==="vt-zero"){ vtForget(k); return vtShow(k, vtFresh(k)); }
+    if(s.vtTo) return vtSwitch(s.vtTo);
+    if(t.id==="o-client"){ VT.pick=true; VT.cq=""; el("vt-cli").innerHTML=vtClientHTML(); el("o-clientq").focus(); return; }
+    if(t.id==="vt-cback"){ VT.pick=false; VT.open=""; el("vt-cli").innerHTML=vtClientHTML(); return; }
+    if(s.vtCli!=null) return vtSetClient(+s.vtCli);
+    if(s.vtNeu!=null) return newCli();
+    if(t.id==="vn-ok") return vtCreateClient();
+    if(t.id==="vn-no"){ VT.neu=null; el("vt-cli").innerHTML=vtClientHTML(); return; }
+    if(s.vtAdd!=null){ const [id,kid]=s.vtAdd.split("|"), p=S.products.find(x=>x.id===+id); if(!p) return; vtAdd(p, kid===undefined?undefined:packOf(p,kid), t.closest(".vt-drop")?vtParse(VT.q).n:1); vtDrop("prod"); return vtDrawLines(); }
+    if(s.vtProd!=null){ vtAdd(S.products.find(x=>x.id===+s.vtProd), undefined, vtParse(VT.q).n); vtDrop("prod"); return vtDrawLines(); }
+    if(s.vtStep){ const [i,x]=s.vtStep.split("|").map(Number), l=D().lines[i]; if(l){ setLineN(l, Math.max(1,lineN(l)+x), cli()); vtDrawLines(); } return; }
+    if(s.vtFit){ const [i,x]=s.vtFit.split("|").map(Number), l=D().lines[i]; if(l){ setLineN(l, x, cli()); vtDrawLines(); } return; }
+    if(s.vtTarif!=null){ const l=D().lines[+s.vtTarif]; if(l){ setLineUP(l, priceFor(lineProd(l),cli(),l.pack,l.qty/lineSize(l),l.promo).price); vtDrawLines(); } return; }
+    if(s.lrm!=null){ D().lines.splice(+s.lrm,1); return vtDrawLines(); }
+    if(t.id==="vt-again"){ const o=vtOrdersOf(D().clientId)[0]; if(!o) return; const r=vtCopyLines(o.lines, cli()); D().lines=r.lines; vtDrawLines(); toast(r.lines.length?"Articles repris aux prix du jour"+(r.lost?" · "+r.lost+" ne se vend(ent) plus":""):"Ces articles ne sont plus en vente."); return; }
+    if(s.vtPay){ D().payMode=s.vtPay; if(s.vtPay==="credit" && !D().dueDate){ const c=cli(); D().dueDate=vtPlus(Math.min(90, c&&+c.payTerms>0?+c.payTerms:30)); } }
+    else if(s.vtDue) D().dueDate=vtPlus(+s.vtDue); else if(s.vtValid) D().validity=vtPlus(+s.vtValid); else return;
+    el("vt-cond").innerHTML=vtCondHTML(); vtTotals();
+  };
+  root.oninput=e=>{ const t=e.target, s=t.dataset; if(!D()) return;
+    if(t.id==="o-addsearch"){ VT.q=t.value; VT.on=0; return vtDrop("prod", true); }
+    if(t.id==="o-clientq"){ VT.cq=t.value; VT.on=0; return vtDrop("cli", true); }
+    if(VT.neu && t.id.startsWith("vn-")){ VT.neu[t.id.slice(3)]=t.value; if(t.id==="vn-local"||t.id==="vn-dial") vtDup(); return; }
+    const v=num(t.value);
+    if(s.lqty!=null && v>=1){ setLineN(D().lines[+s.lqty], v, cli()); return vtTyping(); }
+    if(s.lprice!=null && v>=0){ setLineUP(D().lines[+s.lprice], v); return vtTyping(); }
+  };
+  root.onchange=e=>{ const t=e.target, s=t.dataset, d=D(); if(!d) return;
+    if(s.lpack!=null) setLinePack(d.lines[+s.lpack], t.value, cli());
+    else if(s.lprice!=null && t.value==="") setLineUP(d.lines[+s.lprice], 0);
+    else if(t.id==="o-date") d.date=t.value||today(); else if(t.id==="o-due"){ d.dueDate=t.value; } else if(t.id==="q-valid") d.validity=t.value;
+    else if(t.id==="o-tva") d.tvaApplicable=t.value==="1";
+    else if(s.lqty==null && s.lprice==null) return;
+    if(["o-date","o-due","q-valid","o-tva"].includes(t.id)) return vtTotals();
+    // une ligne n'est jamais redessinée en quittant un champ : l'appui en cours sur un bouton serait perdu
+    if(s.lpack!=null) return vtDrawLines();
+    const l=d.lines[+(s.lqty??s.lprice)]; if(l) t.value = s.lqty!=null ? lineN(l) : lineUP(l); vtTyping();
+  };
+  root.addEventListener("focusin", e=>{ const t=e.target;
+    if(t.id==="o-clientq") vtDrop("cli", true); else if(t.id==="o-addsearch"){ if(VT.q) vtDrop("prod", true); }
+    else if(VT.open && !t.closest(".vt-pick")){ vtDrop(VT.open, false); }
+    if(t.matches("[data-lqty],[data-lprice]")) t.select(); });
+  root.addEventListener("click", e=>{ if(e.target.id==="o-addsearch" && VT.open!=="prod") vtDrop("prod", true); });
+  root.onkeydown=e=>{ const t=e.target, w=t.id==="o-addsearch"?"prod":t.id==="o-clientq"?"cli":"";
+    if(e.key==="Enter" && (e.ctrlKey||e.metaKey)){ e.preventDefault(); const b=el(vtKind()==="order"?"o-save":"q-save"); if(b && !b.disabled) b.click(); return; }
+    if(w){
+      if(e.key==="ArrowDown"||e.key==="ArrowUp"){ e.preventDefault(); if(VT.open!==w) return vtDrop(w,true); const n=(w==="cli"?vtClients():vtProducts()).length; VT.on=n?(VT.on+(e.key==="ArrowDown"?1:n-1))%n:0; vtDrop(w); const o=document.querySelector(".vt-opt.on"); if(o) o.scrollIntoView({ block:"nearest" }); }
+      else if(e.key==="Enter"){ e.preventDefault(); if(w==="cli" ? VT.open==="cli" : VT.q.trim()||VT.open==="prod") pick(w, VT.on); }
+      else if(e.key==="Escape" && VT.open){ e.preventDefault(); e.stopPropagation(); vtDrop(w,false); }
+    } else if(e.key==="Enter" && t.id.startsWith("vn-") && t.tagName==="INPUT"){ e.preventDefault(); vtCreateClient(); }
+    else if(e.key==="Enter" && t.matches("[data-lqty]")){ e.preventDefault(); const f=el("o-addsearch"); if(f) f.focus(); } };
+  vtKeep();
+}
+/* toucher ailleurs ferme la liste ouverte */
+document.addEventListener("pointerdown", e=>{ if(VT.open && el("vt-lines") && !(e.target.closest && e.target.closest(".vt-pick,#scanlayer"))) vtDrop(VT.open, false); });
+/* ----- devis : enregistrer ----- */
+async function vtSaveQuote(){
+  const d=quoteDraft; if(!d || !d.lines.length) return; if(!clientById(d.clientId)) return vtNeedClient();
+  for(const l of d.lines){ if(!lineProd(l)) return toast("Un produit n'existe plus : retirez sa ligne."); if(!(Number.isInteger(+l.qty) && +l.qty>0)) return toast("Quantité invalide : nombre entier positif attendu."); if(!(+l.price>=0)) return toast("Prix invalide."); }
+  if(d.validity && d.validity<d.date) return toast("La date de validité est avant la date du devis.");
+  const v={ date:d.date, validity:d.validity, clientId:d.clientId, lines:d.lines.map(l=>({...l})), tvaApplicable:d.tvaApplicable!==false }; let q, webId=d.webDevisId;
+  if(editQuote){
+    q=S.quotes.find(x=>x.id===editQuote.id); if(!q || q.status==="converti") return toast("Ce devis n'est plus modifiable.");
+    const w=vtQuoteWeb(q); if(w){ if(w.status==="accepted") return toast("Le client a déjà commandé à partir de ce devis."); webId=w._id; }
+    const t0=quoteTotal(q); Object.assign(q, v, { status:"en attente" }); log("Devis modifié : "+q.num+" — "+fmt(t0)+" → "+fmt(quoteTotal(q)));
+  } else {
+    q=Object.assign({ id:nid(), num:"DEV-"+String(S.quoteSeq++).padStart(4,"0") }, v, { status:"en attente", createdBy:me().name });
+    S.quotes.push(q); log("Devis créé : "+q.num+" — "+clientName(q.clientId)+" ("+fmt(quoteTotal(q))+")"); vtForget("quote");
+  }
+  const was=!!editQuote; editQuote=null; quoteDraft=null; quoteFormOpen=false; vtReset(); vtDone={ kind:"quote", id:q.id }; await save(); render(); window.scrollTo(0,0); toast("Devis "+q.num+(was?" modifié ✓":" enregistré ✓"));
+  // données complètes pour le PDF côté client
+  if(webId && FB.updateDoc){
+    try{ await FB.updateDoc("portal_devis", webId, { localQuoteNum:q.num, status:"processed", processedAt:Date.now(), quoteDate:q.date, quoteValidity:q.validity, quoteTva:q.tvaApplicable,
+      quoteLines:q.lines.map(l=>{ const x=publicLine(l); return { name:x.name, qty:x.qty, price:x.price }; }), quoteTotal:quoteTotal(q), quoteTvaAmt:quoteTVA(q), quoteClientName:(clientById(q.clientId)||{}).name||"" });
+      toast("Devis "+q.num+" transmis au client ✓");
+    }catch(e){ console.warn("devis portail:", e); toast("Devis enregistré, mais pas encore transmis au Portail : ouvrez-le avec Modifier puis enregistrez à nouveau."); }
+  }
+}
+function waQuoteURL(q){
+  const c=clientById(q.clientId); if(!c || waDigits(c).length<9) return null;
+  return "https://wa.me/"+waDigits(c)+"?text="+encodeURIComponent("Bonjour "+(c.name||"")+",\n\nVoici votre devis DISTRIVIA "+q.num+" du "+frDate(q.date)+" :\n"+q.lines.map(l=>"• "+lineTxt(l)+" : "+fmt(lineAmt(l))).join("\n")+"\n\nTotal : "+fmt(quoteTotal(q))+(q.validity?"\nValable jusqu'au "+frDate(q.validity):"")+"\n\nRépondez à ce message pour confirmer.\nDISTRIVIA Distribution Group — Dakar");
+}
+function waOrderURL(o){
+  const c=clientById(o.clientId); if(!c || waDigits(c).length<9) return null;
+  return "https://wa.me/"+waDigits(c)+"?text="+encodeURIComponent("Bonjour "+(c.name||"")+",\n\nVotre commande "+o.num+" du "+frDate(o.date)+" est bien enregistrée :\n"+o.lines.map(l=>"• "+lineTxt(l)+" : "+fmt(lineAmt(l))).join("\n")+"\n\nTotal : "+fmt(orderTotal(o))+"\n\nDISTRIVIA Distribution Group — Dakar");
+}
+/* après l'enregistrement : la suite, sans fenêtre à fermer */
+function vtDoneHTML(k){
+  if(!vtDone || vtDone.kind!==k) return ""; const o=k==="order", x=(o?S.orders:S.quotes).find(y=>y.id===vtDone.id); if(!x) return ""; const wa=o?waOrderURL(x):waQuoteURL(x);
+  return `<div class="panel vt-done" role="status"><div><b>${o?"Commande":"Devis"} ${esc(x.num)} enregistré${o?"e":""}</b><div class="muted">${esc(clientName(x.clientId))} · ${fmt(quoteTotal(x))}</div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn ghost" href="${recordHref(k,x.id)}">Voir la fiche</a><button class="btn ghost" id="vt-donepdf">PDF</button>${wa?`<a class="btn ghost" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp au client</a>`:""}<button class="x" id="vt-donex" aria-label="Fermer ce message">×</button></div></div>`;
+}
+function vtResumeHTML(k){
+  if(!can("orders_create")) return ""; const x=vtSaved(k); if(!x) return "";
+  return `<div class="panel vt-done wait"><div><b>${k==="order"?"Commande":"Devis"} en cours de saisie</b><div class="muted">${esc(vtWho(x.d))} · ${x.d.lines.length} article(s) · ${fmt(quoteTotal(x.d))}</div></div>
+    <div class="row" style="gap:8px"><button class="btn" data-vt-resume="${k}">Reprendre</button><button class="btn ghost" data-vt-drop="${k}">Effacer</button></div></div>`;
+}
+
 
 function vUsersLegacy(){
   const u = editUserId ? S.users.find(x=>x.id===editUserId) : null;
@@ -7113,10 +7499,10 @@ const SCAN_MODES = {
     body(){ return scanSimpleList(posState?posState.lines.map(l=>({ l, n:posN(l), price:posLineUP(l), amt:posAmt(l) })):[]); },
     foot:()=>`<button class="btn b" data-sc="close">Terminer</button>` },
   order:{ title:"Commande : scanner les articles", hint:"Chaque scan ajoute 1 article à la commande.",
-    ready:()=>!!(draft && el("o-addsearch")),
-    add(p,v,pack){ const l=addToLines(draft.lines, p, clientById(draft.clientId), pack);
-      render(); return { ok:true, msg:fmtName(p,l.pack)+" × "+lineN(l), sub:l.qty>(+p.stock||0)?"Attention : "+(+p.stock||0)+" en stock":fmtU(lineUP(l)) }; },
-    body(){ return scanSimpleList(draft?draft.lines.map(l=>({ l, n:lineN(l), price:lineUP(l), amt:lineAmt(l) })):[]); },
+    ready:()=>!!(vtD() && el("o-addsearch")),
+    add(p,v,pack){ const d=vtD(), l=addToLines(d.lines, p, clientById(d.clientId), pack);
+      vtRefresh(); return { ok:true, msg:fmtName(p,l.pack)+" × "+lineN(l), sub:l.qty>(+p.stock||0)?"Attention : "+(+p.stock||0)+" en stock":fmtU(lineUP(l)) }; },
+    body(){ return scanSimpleList(vtD()?vtD().lines.map(l=>({ l, n:lineN(l), price:lineUP(l), amt:lineAmt(l) })):[]); },
     foot:()=>`<button class="btn b" data-sc="close">Terminer</button>` },
   recv:{ title:"Réception par scan", hint:"Scannez chaque carton reçu, ou scannez une fois puis tapez la quantité.", list:true, draft:true,
     allowed:canCount,
@@ -7530,7 +7916,7 @@ document.addEventListener("keydown", e=>{
 function scanWedge(code){
   if(SCAN) return scanHandle(code);
   if(el("confirm").innerHTML) return;
-  const mode = el("pos-root")&&posState ? "pos" : el("dl-ok")&&_dlvOpen ? "prep" : el("modal").innerHTML ? "" : draft&&el("o-addsearch") ? "order" : "find";
+  const mode = el("pos-root")&&posState ? "pos" : el("dl-ok")&&_dlvOpen ? "prep" : el("modal").innerHTML ? "" : vtD()&&el("o-addsearch") ? "order" : "find";
   if(!mode){ scanBeep(false); return toast("Fermez d'abord la fenêtre ouverte"); }
   const h=codeHit(code);
   if(h && (mode==="pos"||mode==="order")){ const r=SCAN_MODES[mode].add(h.p,true,h.pack); scanBeep(r.ok); return toast(r.msg+(r.sub?" — "+r.sub:"")); }
@@ -7987,16 +8373,14 @@ function startEditOrder(id){
   if(!can("orders_edit")) return toast("Droit insuffisant");
   const o=S.orders.find(o=>o.id===id); if(!o) return;
   if((o.returns||[]).length) return toast("Cette commande a un retour (avoir) : elle ne peut plus être modifiée. Faites un nouveau retour ou une nouvelle commande.");
-  orderFormOpen = true; editOrder = o; draft = { clientId:o.clientId, date:o.date, payMode:o.payMode, dueDate:o.dueDate||"", lines:o.lines.map(l=>({...l})), tvaApplicable:o.tvaApplicable!==false,
+  vtReset(); orderFormOpen = true; flowTab = ""; editOrder = o; draft = { clientId:o.clientId, date:o.date, payMode:o.payMode, dueDate:o.dueDate||"", lines:o.lines.map(l=>({...l})), tvaApplicable:o.tvaApplicable!==false,
     paidLock: orderNetPaid(o) > 0 };      // lot 2 (A10) : une commande déjà payée garde son client ; toute modification est motivée
   tab="orders"; render(); window.scrollTo(0,0);
 }
 function startNewOrderFor(clientId){
   if(!can("orders_create")) return toast("Droit insuffisant");
   if(!S.products.length) return toast("Créez d'abord au moins un produit");
-  editOrder = null;
-  draft = { clientId: clientId, date:today(), payMode:"comptant", dueDate:"", lines:[], tvaApplicable:true };
-  closeModal(); orderFormOpen=true; tab="orders"; render(); window.scrollTo(0,0);
+  vtStart("order", vtFresh("order", clientId));
 }
 window.startNewOrderFor = startNewOrderFor;
 
@@ -8673,6 +9057,7 @@ function recQuotePage(id){
 
   const A=[];
   A.push(`<button class="btn ghost" data-q-pdf="${q.id}">PDF</button>`);
+  if(can("orders_create")){ if(q.status!=="converti") A.push(`<button class="btn ghost" data-qedit="${q.id}">Modifier</button>`); A.push(`<button class="btn ghost" data-qredo="${q.id}">Refaire</button>`); }
   if(q.status!=="converti") A.push(`<button class="btn b" data-q-conv="${q.id}">→ Convertir en commande</button>`);
   if(q.status!=="converti"&&q.status!=="accepté") A.push(`<button class="btn" style="background:var(--vert)" data-q-accept="${q.id}">✓ Marquer accepté</button>`);
 
@@ -11744,6 +12129,7 @@ function render(){
 }
 /* Bouton Retour de l'application */
 function navBack(){
+  if(!route && window.editeurOuvert && window.editeurOuvert()) return window.fermerEditeur();      // saisie d'une vente : le brouillon est gardé, on revient à la liste
   if(navCur && navCur.prev) return history.back();
   const parent = route ? RECORD_TABS[route.type]||"dash" : tab==="orders"&&flowTab ? "orders" : "dash";      // ouvert directement (lien, nouvel onglet) : écran parent
   if(route) history.replaceState(null, "", location.pathname+location.search);
@@ -11762,7 +12148,6 @@ function navOuvert(clavier){
   if(repPresent && tab==="reports") return ()=>{ const b=el("rp-present"); if(b) b.click(); };
   const a=document.querySelector(".da-pan:not([hidden])"); if(a && window.DistriviaAssistant && isMobileG()) return ()=>DistriviaAssistant.fermer();
   if(!route && window.editeurOuvert && window.editeurOuvert()) return window.fermerEditeur;
-  if(!route && !window.editeurOuvert && tab==="orders" && !flowTab && (orderFormOpen||editOrder)) return ()=>{ editOrder=null; orderFormOpen=false; render(); };
   return null;
 }
 try{ history.scrollRestoration="manual"; }catch(e){}
@@ -12219,6 +12604,7 @@ function bindApp(){
     const lines = (dv.items||[]).map(it=>{ const prod=matchWebItem(it); if(!prod) return null; const l=webItemLine(it, prod, cli, dv.created); delete l.name; return l; }).filter(Boolean);
     const matched=lines.length, asked=(dv.items||[]).length;
     quoteDraft = { clientId:cli.id, date:today(), validity:(()=>{const d=new Date();d.setDate(d.getDate()+30);return d.toISOString().slice(0,10);})(), lines, tvaApplicable:true, webDevisRef:dv.ref, webDevisId:dv._id };
+    vtReset(); editQuote=null; quoteFormOpen=true;
     log("Devis préparé depuis demande portail : "+dv.ref);
     await save();
     // NE PAS marquer processed ici — ce sera fait à l'enregistrement du devis avec les données complètes
@@ -12364,23 +12750,10 @@ function bindApp(){
   });
 
   // Commande — brouillon
-  if(el("o-client")){
-    el("o-client").onchange = e=>{ draft.clientId=+e.target.value; repriceDraftLines(draft); render(); const cl=clientById(draft.clientId); if(cl&&draft.lines.length) toast("Prix recalculés — "+clientTariffLabel(cl)); };
-    el("o-date").onchange = e=>{ draft.date=e.target.value; };
-    el("o-pay").onchange = e=>{ draft.payMode=e.target.value; const w=el("o-due-wrap"); if(w) w.style.display = e.target.value==="credit"?"":"none"; };
-    const oDue = el("o-due"); if(oDue) oDue.onchange = e=>{ draft.dueDate=e.target.value; };
-    const oTva = el("o-tva"); if(oTva) oTva.onchange = e=>{ draft.tvaApplicable = e.target.value==="1"; };
-    el("o-addline").onclick = ()=>{ draft.lines.push(newLine(sellable()[0]||S.products[0], clientById(draft.clientId))); render(); };
-    document.querySelectorAll("[data-lprod]").forEach(s=> s.onchange = e=>{
-      const i=+s.dataset.lprod, pid=+e.target.value, p=S.products.find(p=>p.id===pid);
-      draft.lines[i]=newLine(p, clientById(draft.clientId), undefined, lineN(draft.lines[i])); render();
-    });
-    document.querySelectorAll("[data-lqty]").forEach(inp=> inp.onchange = ()=>{ setLineN(draft.lines[+inp.dataset.lqty], inp.value, clientById(draft.clientId)); render(); });
-    document.querySelectorAll("[data-lpack]").forEach(s=> s.onchange = ()=>{ setLinePack(draft.lines[+s.dataset.lpack], s.value, clientById(draft.clientId)); render(); });
-    document.querySelectorAll("[data-lprice]").forEach(inp=> inp.onchange = ()=>{ setLineUP(draft.lines[+inp.dataset.lprice], Math.max(0,+inp.value||0)); render(); });
-    document.querySelectorAll("[data-lrm]").forEach(b=> b.onclick = ()=>{ draft.lines.splice(+b.dataset.lrm,1); render(); });
+  if(el("o-save")){
     el("o-save").onclick = async ()=>{
-      if(!draft.lines.length) return;
+      if(!draft || !draft.lines.length) return;
+      if(!clientById(draft.clientId)) return vtNeedClient();
       // Point 6 : empêcher de commander plus que le stock (sauf édition d'une commande déjà livrée)
       const editingDelivered = editOrder && editOrder.delivered;
       if(!editingDelivered){
@@ -12446,16 +12819,17 @@ function bindApp(){
           o.edits.push({ at:now(), by:me().name, motif:draft._motif||"", before, after:{ total:orderTotal(o), lines:o.lines.map(lineTxt).join(", ") } });
           log("Commande PAYÉE modifiée : "+o.num+" — "+fmt(before.total)+" → "+fmt(orderTotal(o))+" — motif : "+(draft._motif||"")+(orderCredit(o)>0?" — avoir client "+fmt(orderCredit(o)):""));
         } else log("Commande modifiée : "+o.num);
-        editOrder=null; draft=null; orderFormOpen=false; await save(); render(); toast("Commande "+o.num+" modifiée ✓");
+        editOrder=null; draft=null; orderFormOpen=false; vtReset(); await save(); render(); toast("Commande "+o.num+" modifiée ✓");
       } else {
         const num = "CMD-" + String(S.orderSeq++).padStart(4,"0");
-        S.orders.push({ id:nid(), num, date:draft.date, clientId:draft.clientId, payMode:draft.payMode, dueDate, lines:draft.lines, status:"pending", delivered:false, payments:[], createdBy:me().name, tvaApplicable: draft.tvaApplicable!==false });
+        const newId=nid();
+        S.orders.push({ id:newId, num, date:draft.date, clientId:draft.clientId, payMode:draft.payMode, dueDate, lines:draft.lines, status:"pending", delivered:false, payments:[], createdBy:me().name, tvaApplicable: draft.tvaApplicable!==false });
         log("Commande créée : "+num+" — "+clientName(draft.clientId)+" ("+fmt(draft.lines.reduce((a,l)=>a+lineAmt(l),0))+")");
-        draft=null; orderFormOpen=false; ordStage="deliver"; await save(); render(); toast("Commande "+num+" enregistrée ✓ — elle est dans « À livrer »");
+        draft=null; orderFormOpen=false; ordStage="deliver"; vtForget("order"); vtReset(); vtDone={ kind:"order", id:newId }; await save(); render(); window.scrollTo(0,0); toast("Commande "+num+" enregistrée ✓ — elle est dans « À livrer »");
       }
     };
   }
-  const oCancelEdit = el("o-canceledit"); if(oCancelEdit) oCancelEdit.onclick = ()=>{ editOrder=null; draft=null; orderFormOpen=false; render(); };
+  vtBind();
   // ===== Formulaires à la demande + recherche instantanée dans les listes
   document.querySelectorAll("[data-addtoggle]").forEach(b=> b.onclick=()=>{ const k=b.dataset.addtoggle; addOpen[k]=!addOpen[k]; render(); if(addOpen[k]) setTimeout(()=>{ const f=document.querySelector(".oform input"); if(f) f.focus(); },30); });
   document.querySelectorAll("[data-tblfilter]").forEach(inp=>{ const tid=inp.dataset.tblfilter; inp.oninput=()=>{ tblFilterState[tid]=inp.value; applyTblFilter(tid); }; applyTblFilter(tid); });
@@ -12465,8 +12839,8 @@ function bindApp(){
   document.querySelectorAll("[data-gopay]").forEach(b=> b.onclick=()=>goPayAtCash(+b.dataset.gopay));
   const ob=(id,fn)=>{ const b=el(id); if(b) b.onclick=fn; };
   document.querySelectorAll("[data-goto-orders]").forEach(x=> x.onclick=(e)=>{ e.preventDefault(); tab="orders"; ordStage="validate"; render(); });
-  ob("ord-new", ()=>{ editOrder=null; draft=null; orderFormOpen=true; render(); window.scrollTo({top:0,behavior:"smooth"}); });
-  ob("ord-formclose", ()=>{ editOrder=null; draft=null; orderFormOpen=false; render(); });
+  ob("ord-new", ()=>vtNew("order"));
+  ob("quo-new", ()=>vtNew("quote"));
   ob("ord-more", ()=>{ ordLimit+=60; render(); });
   const oq=el("ord-q"); if(oq) oq.oninput=()=>{ ordQ=oq.value; ordLimit=60; const pos=oq.selectionStart; render(); const n=el("ord-q"); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } };
   document.querySelectorAll("[data-ostage]").forEach(b=> b.onclick=()=>{ ordStage=b.dataset.ostage; ordLimit=60; render(); });
@@ -12475,48 +12849,8 @@ function bindApp(){
   document.querySelectorAll("[data-oinvpdf]").forEach(b=> b.onclick=()=>{ const o=S.orders.find(x=>x.id===+b.dataset.oinvpdf); if(o) downloadInvoicePDF(o); });
   document.querySelectorAll("[data-oopen]").forEach(r=> r.onclick=(e)=>{ if(e.target.closest("button,a,details,summary,input")) return; openOrderDetail(+r.dataset.oopen); });
   document.querySelectorAll("[data-oweb]").forEach(r=> r.onclick=(e)=>{ if(e.target.closest("button,a,details,summary,input")) return; const b=r.querySelector("[data-webaccept],[data-webrestore]"); if(b) b.click(); });
-  const oas=el("o-addsearch"); if(oas){ const add=()=>{ const v=normName(oas.value); if(!v) return; const f=formatByLabel(v); if(!f) return; oas.value="";
-      addToLines(draft.lines, f.p, clientById(draft.clientId), f.pack);
-      render(); setTimeout(()=>{ const n=el("o-addsearch"); if(n) n.focus(); }, 0); };
-    oas.onchange=add; oas.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); add(); } }; }
-
   /* ===== Devis ===== */
-  if(el("q-save") || el("q-addline")){
-    const qc=el("q-client"); if(qc) qc.onchange=e=>{ quoteDraft.clientId=+e.target.value; repriceDraftLines(quoteDraft); render(); const cl=clientById(quoteDraft.clientId); if(cl&&quoteDraft.lines.length) toast("Prix recalculés — "+clientTariffLabel(cl)); };
-    const qd=el("q-date"); if(qd) qd.onchange=e=>{ quoteDraft.date=e.target.value; };
-    const qv=el("q-valid"); if(qv) qv.onchange=e=>{ quoteDraft.validity=e.target.value; };
-    const qt=el("q-tva"); if(qt) qt.onchange=e=>{ quoteDraft.tvaApplicable = e.target.value==="1"; };
-    const qa=el("q-addline"); if(qa) qa.onclick=()=>{ quoteDraft.lines.push(newLine(sellable()[0]||S.products[0], clientById(quoteDraft.clientId))); render(); };
-    document.querySelectorAll("[data-qlprod]").forEach(s=> s.onchange=e=>{ const i=+s.dataset.qlprod, p=S.products.find(p=>p.id===+e.target.value); quoteDraft.lines[i]=newLine(p, clientById(quoteDraft.clientId), undefined, lineN(quoteDraft.lines[i])); render(); });
-    document.querySelectorAll("[data-qlpack]").forEach(s=> s.onchange=()=>{ setLinePack(quoteDraft.lines[+s.dataset.qlpack], s.value, clientById(quoteDraft.clientId)); render(); });
-    document.querySelectorAll("[data-qlqty]").forEach(inp=> inp.onchange=()=>{ setLineN(quoteDraft.lines[+inp.dataset.qlqty], inp.value, clientById(quoteDraft.clientId)); render(); });
-    document.querySelectorAll("[data-qlprice]").forEach(inp=> inp.onchange=()=>{ setLineUP(quoteDraft.lines[+inp.dataset.qlprice], Math.max(0,+inp.value||0)); render(); });
-    document.querySelectorAll("[data-qlrm]").forEach(b=> b.onclick=()=>{ quoteDraft.lines.splice(+b.dataset.qlrm,1); render(); });
-    const qs=el("q-save"); if(qs) qs.onclick=async ()=>{
-      if(!quoteDraft.lines.length) return;
-      const num="DEV-"+String(S.quoteSeq++).padStart(4,"0");
-      const newQ={ id:nid(), num, date:quoteDraft.date, validity:quoteDraft.validity, clientId:quoteDraft.clientId, lines:quoteDraft.lines.map(l=>({...l})), tvaApplicable:quoteDraft.tvaApplicable!==false, status:"en attente", createdBy:me().name };
-      S.quotes.push(newQ);
-      log("Devis créé : "+num+" — "+clientName(quoteDraft.clientId)+" ("+fmt(quoteTotal(newQ))+")");
-      // Capturer les infos portail AVANT de nullifier quoteDraft
-      const webRef = quoteDraft.webDevisRef;
-      const webId  = quoteDraft.webDevisId;
-      quoteDraft=null; await save(); render(); toast("Devis "+num+" enregistré ✓");
-      // Rétroécriture dans portal_devis (données complètes pour PDF côté client)
-      if(webId && FB.updateDoc){
-        const cli=S.clients.find(c=>c.id===newQ.clientId)||{};
-        const ttc=quoteTotal(newQ), tva=quoteTVA(newQ);
-        const linesSummary=newQ.lines.map(l=>{ const x=publicLine(l); return { name:x.name, qty:x.qty, price:x.price }; });
-        await FB.updateDoc("portal_devis", webId, {
-          localQuoteNum:num, status:"processed", processedAt:Date.now(),
-          quoteDate:newQ.date, quoteValidity:newQ.validity, quoteTva:newQ.tvaApplicable,
-          quoteLines:linesSummary, quoteTotal:ttc, quoteTvaAmt:tva,
-          quoteClientName:cli.name||""
-        });
-        toast("Devis "+num+" transmis au client ✓");
-      }
-    };
-  }
+  const qs=el("q-save"); if(qs) qs.onclick=vtSaveQuote;
   document.querySelectorAll("[data-qpdf]").forEach(b=> b.onclick=()=>{ const q=S.quotes.find(x=>x.id===+b.dataset.qpdf); if(q) downloadQuotePDF(q); });
   document.querySelectorAll("[data-qconv]").forEach(b=> b.onclick=()=> convertQuoteToOrder(+b.dataset.qconv));
   document.querySelectorAll("[data-qaccept]").forEach(b=> b.onclick=async ()=>{ const q=S.quotes.find(x=>x.id===+b.dataset.qaccept); if(q){ q.status="accepté"; await save(); render(); toast("Devis marqué accepté ✓"); } });

@@ -89,7 +89,7 @@ async def main():
         t = await g.inner_text(".recpage"); chk("Fiche produit : formats, disponible et stock lisibles", "paquet de 50" in t and "carton de 1000" in t and "dès 3" in t, t[:600])
 
         # ----- commande -----
-        await tab("orders"); await g.click("#ord-new"); await g.select_option("#o-client", str(I["c"]))
+        await tab("orders"); await g.click("#ord-new"); await g.click("#o-clientq"); await g.click(f"[data-vt-cli='{I['c']}']")
         await g.fill("#o-addsearch", new["name"]); await g.press("#o-addsearch", "Enter"); await g.wait_for_timeout(300)
         chk("Commande : le carton est proposé en premier", await g.input_value("[data-lpack='0']") == K and await g.input_value("[data-lqty='0']") == "1" and await g.input_value("[data-lprice='0']") == "13000")
         chk("Commande : prochain prix par quantité annoncé", "Dès 3" in await g.inner_text(".ln-hint"), await g.inner_text(".oform"))
