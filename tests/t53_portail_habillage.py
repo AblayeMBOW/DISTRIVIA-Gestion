@@ -46,6 +46,11 @@ async def main():
             await P("()=>srGo('')"); await p.wait_for_timeout(200)
             for _ in range(3): await p.click("[data-pcb='3'] [data-pcstep='-1']"); await p.wait_for_timeout(60)
             chk(T + "retour à zéro : article retiré, bouton « Ajouter » de retour", await P("()=>cart.length") == 0 and await p.locator("[data-pcb='3'] .prod-add").count() == 1)
+            if not mob:   # pointeur posé au bord bas d'un bouton : le bouton ne doit pas trembler
+                q = await P("()=>{ const e=document.querySelector(\"[data-pcb='3'] .prod-add\"); e.scrollIntoView({block:'center'}); const r=e.getBoundingClientRect(); return [r.x+r.width/2, r.bottom-0.5]; }")
+                await p.mouse.move(*q)
+                n = await P("()=>new Promise(r=>{ const v=new Set(); let i=0; const f=()=>{ v.add(document.querySelector(\"[data-pcb='3'] .prod-add\").getBoundingClientRect().y); ++i<40?requestAnimationFrame(f):r(v.size); }; f(); })")
+                chk("Bouton immobile sous le pointeur", n == 1, str(n))
             # contact : le message part, avec le texte saisi
             await P("()=>{ window.__open=[]; window.open=(u)=>{ __open.push(u); return null; }; go('contact'); }"); await p.wait_for_timeout(150)
             await p.click("text=Envoyer sur WhatsApp"); chk(T + "contact vide : refusé", await P("()=>__open.length") == 0 and "remplir" in await txt())
