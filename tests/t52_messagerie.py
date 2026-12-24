@@ -67,7 +67,7 @@ async def main():
         chk("Texte : HTML neutralisé, gras, lien intact, commande cliquable avec sa fiche", "<img" not in h and "<b>important</b>" in h and 'href="https://ex.sn/a_b_c"' in h and await a.locator(".mg-carte").count() == 1 and not await a.evaluate("()=>window.__xss"), h)
         chk("Nom de client neutralisé dans la carte", "Hôtel <Azur>" in await a.evaluate(TXT, ".mg-carte"))
         await a.fill("#msg-input", "Awa, prépare CMD-0007 pour demain 10h"); await a.wait_for_timeout(100); await a.click("[data-a=prop]"); await a.press("#msg-input", "Enter"); await a.wait_for_timeout(400)
-        t = list((await a.evaluate(FS)).get("ws_tasks", {}).values())
+        t = [x for x in (await a.evaluate(FS)).get("ws_tasks", {}).values() if "auto" not in x]
         chk("Une phrase crée le message ET la tâche liée", len(t) == 1 and t[0]["assignee"] == 2 and t[0]["title"] == "Prépare CMD-0007" and t[0]["dueTime"] == "10:00" and t[0]["linkOrder"] == "CMD-0007" and await a.locator(".mg-tache").count() == 1, json.dumps(t))
         await ecrire(a, "un"); await ecrire(a, "deux")
         chk("Deux messages envoyés coup sur coup partent tous les deux", {"un", "deux"} <= {m["text"] for m in await msgs(a)})
@@ -106,7 +106,7 @@ async def main():
         q = await w.evaluate("()=>MG.aFaire().map(x=>x.quoi)"); chk("À moi de jouer : la question privée et le vote privé attendent Awa", "Vous pose une question" in q and "Votre vote est attendu" in q, json.dumps(q, ensure_ascii=False))
         await w.click(".mg-choix >> nth=0"); await ecrire(w, "Oui, confirmé"); chk("Vote et réponse : plus rien en attente", await w.evaluate("()=>MG.aFaire().length") == 0, json.dumps(await w.evaluate("()=>MG.aFaire()")))
         await aller(w, "chan:general"); await w.click(".mg-tache .mg-coche"); await w.wait_for_timeout(300); fs = await w.evaluate(FS)
-        chk("Awa coche la tâche dans le message", list(fs["ws_tasks"].values())[0]["status"] == "done")
+        chk("Awa coche la tâche dans le message", [x["status"] for x in fs["ws_tasks"].values() if "auto" not in x][0] == "done")
         await w.locator(".mg-m").first.hover(); await w.locator(".mg-m [data-a=menu]").first.click(); chk("Pas de « Modifier » ni « Rappeler » sur le message d'un autre", await w.locator(".mg-menu [data-v=mod], .mg-menu [data-v=rappel], .mg-menu [data-v=dec]").count() == 0)
         await w.click(".mg-menu [data-v=pin]"); await w.wait_for_timeout(250); chk("Épingler le message d'un collègue : permis par les règles", await w.locator("[data-a=epingles]").count() == 1 and not await w.evaluate("()=>window.__refus"))
         # programmé arrivé à l'heure
