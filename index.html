@@ -4622,7 +4622,7 @@ function chrome(content){
   const navHTML = GROUPS.map(([g, keys])=>{
     const vis = keys.filter(k=>T[k] && T[k][2]);
     if(!vis.length) return "";
-    return `<div class="ngroup">${g}</div>` + vis.map(k=>`<button data-tab="${k}" class="${tab===k?"active":""}" title="${esc(T[k][1])}" aria-label="${esc(T[k][1])}">${mgIco(k)}<span class="lbl">${T[k][1]}</span></button>`).join("");
+    return `<div class="ngroup">${g}</div>` + vis.map(k=>`<button data-tab="${k}" class="${(route?RECORD_TABS[route.type]:tab)===k?"active":""}" title="${esc(T[k][1])}" aria-label="${esc(T[k][1])}">${mgIco(k)}<span class="lbl">${T[k][1]}</span></button>`).join("");
   }).join("");
   return `
   <div class="gshell">
@@ -12096,7 +12096,7 @@ async function seDeconnecter(){ log("Déconnexion"); await save(); session=null;
 function bindApp(){
   bindEmployes();
   bindEspaces();
-  document.querySelectorAll("nav button[data-tab]").forEach(b=> b.onclick = ()=>{ exitRecord(); tab=b.dataset.tab; searchQ=""; render(); });
+  document.querySelectorAll("nav button[data-tab]").forEach(b=> b.onclick = ()=>{ exitRecord(); flowTab=""; tab=b.dataset.tab; searchQ=""; render(); });
   const lo = el("logout"); if(lo) lo.onclick = seDeconnecter;
   const mp = el("myprofile"); if(mp) mp.onclick = openProfile;
   // Cartes KPI cliquables → navigation directe

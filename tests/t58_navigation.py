@@ -29,6 +29,7 @@ async def ordinateur(pw, log):
     nom = await p.inner_text(".rectitle-main")
     await p.click('[data-rectab="Commandes"]'); await p.locator("[data-rec-order]:visible").first.click(); e = await ou()
     chk("Commande ouverte depuis la fiche : le retour porte le nom du client", e["fiche"].startswith("order/") and await p.inner_text(".nav-back") == nom, str(e))
+    chk("Menu : la rubrique de la fiche est marquée", await p.locator('.gside button.active').get_attribute("data-tab") == "orders")
     await p.click(".nav-back"); e = await ou()
     chk("Retour : la fiche client, pas la liste des commandes", e["fiche"].startswith("client/") and await p.inner_text(".rectitle-main") == nom, str(e))
     await p.go_back(); e = await ou()
@@ -47,6 +48,7 @@ async def ordinateur(pw, log):
     # préparer et livrer
     await p.evaluate("()=>flowGo('prep')"); await ou(); await p.evaluate("()=>flowGo('road')"); await ou(); await p.click(".nav-back"); e = await ou()
     chk("Étapes de préparation : retour à l'étape précédente", e["flow"] == "prep", str(e))
+    await p.click('[data-tab="orders"]'); e = await ou(); chk("Menu Commandes depuis une étape : la liste des commandes", e["tab"] == "orders" and e["flow"] == "", str(e)); await p.go_back(); await ou()
     # page actualisée
     await p.click('[data-tab="products"]'); await ou(); await p.reload(); await until(lambda: p.evaluate("()=>!!(typeof session!=='undefined'&&session&&navCur)")); e = await ou()
     chk("Page actualisée : on reste sur Produits, retour conservé", e["tab"] == "products" and e["prev"] == "Préparer et livrer", str(e))
