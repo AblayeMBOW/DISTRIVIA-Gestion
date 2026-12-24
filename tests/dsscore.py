@@ -3,8 +3,10 @@ import json,sys,collections
 mode=sys.argv[1] if len(sys.argv)>1 else "desktop"; mob=mode=="mobile"
 R=json.load(open(f"dsaudit-{mode}.json"))
 EXEMPT=("pipe","ca","cs-kpi","cs-notif","prod-fav","del","theme-toggle","ds-ibtn","gside-collapse","ds-user","icon-btn","mg-","mp-","x","navtoggle")
+# Applications passées à Figtree, lues sur la page : Gestion toujours, le Portail depuis son nouvel habillage
+FIG={"gestion"}|{r["tag"].split(":")[0] for r in R if r["kind"]=="body" and r["font"]=="Figtree"}
 def ok(r):
-    k=r["kind"]; fs=r["fs"]; h=r["h"]; f=r["font"]; g=r["tag"].startswith("gestion:")   # Gestion : typographie propre (tools/ds-gestion-typo.css)
+    k=r["kind"]; fs=r["fs"]; h=r["h"]; f=r["font"]; g=r["tag"].split(":")[0] in FIG   # échelle Figtree (Gestion : tools/ds-gestion-typo.css ; Portail : <style id="portail">)
     if k in("h1","h2","h3","h4","button","input","textarea","label","th","td","badge","navitem") and f!=("Figtree" if g else "Inter") and not any(x in r["sel"] for x in("wordmark","logo","brand")): return False,"police "+f
     if k=="button":
         if any(x in r["sel"] for x in EXEMPT): return True,""
