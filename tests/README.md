@@ -26,5 +26,6 @@ python3 run_all.py
 | t53_unites_colis | Unités et colis : pièce, paquet, carton, prix selon la quantité, commande, devis, caisse, achat, scan, livraison, retour, changement d'unité avec et sans historique, anciennes commandes identiques, Portail, téléphone |
 | t53_taches_auto | Tâches automatiques du Workspace : retards, stock bas, client sans réponse, réclamation ; fermeture seule, aucun doublon entre appareils, droits, réglages, téléphone |
 | t53_portail_habillage | Portail : illustrations par type de produit, unités jamais inventées, ajout au panier sur place, rappel du panier à la connexion, contact transmis, suivi, langues, 360 à 1440 px |
+| t58_creation_ventes | Création de commandes et de devis : recherche du client et du produit au clavier, client ajouté pendant la vente, prix saisis gardés, stock réservé, crédit, brouillon repris, commande ↔ devis, modification et reprise d'un devis, droits, téléphone |
 | t54_ouverture | Ouverture de Gestion quand un maillon ne répond pas (bibliothèques, session, fiche du personnel, base, page) : message et bouton Réessayer, ouverture sur la copie locale, employé non déconnecté, saisies conservées |
 | t47_codes_barres | Codes-barres : caméra (vraie image, vraie bibliothèque), lecteur USB/Bluetooth, réception, contrôle d'achat, inventaire, préparation, caisse, codes internes, étiquettes |
