@@ -116,7 +116,7 @@ async def main():
         await g.click("#dl-prep"); await g.wait_for_timeout(900); o = await persisted("orders", I["o"])
         chk("Préparée : contrôle gardé dans l'historique, stock inchangé", o["dlv"]["state"] == "preparee" and o["dlv"]["history"][-1].get("scan") == "2/2" and await stock(A) == 16, json.dumps(o["dlv"]))
         await E(f"()=>openDelivery({I['o']})"); await E(f"()=>openScan('prep',{{id:{I['o']}}})"); await gun("3017620422003"); await gun("3017620422003"); await g.click("[data-sc=ok]"); await g.wait_for_timeout(150)
-        await g.fill(f"[data-dq='{A}']", "1"); await g.fill(f"[data-dq='{B}']", "1"); await g.click("#dl-ok"); await g.wait_for_timeout(900); o = await persisted("orders", I["o"])
+        await g.fill(f"[data-dq='{A}']", "1"); await g.fill(f"[data-dq='{B}']", "1"); await remettre(g); await g.wait_for_timeout(900); o = await persisted("orders", I["o"])
         chk("Quantités changées après le scan : pas de mention de contrôle", "scan" not in o["dlv"]["history"][-1] and o["dlv"]["state"] == "partielle", json.dumps(o["dlv"]["history"][-1]))
 
         # ----- commande et caisse -----

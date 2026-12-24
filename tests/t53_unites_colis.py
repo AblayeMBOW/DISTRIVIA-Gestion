@@ -118,7 +118,7 @@ async def main():
         await code("3017620422003"); await code("3017620422003")
         chk("Préparation : un carton de trop est refusé", await E("()=>SCAN.lines[0].qty") == 3050 and "manque que" in await g.inner_text("#scan-msg"), await g.inner_text("#scan-msg"))
         for _ in range(3): await code("96385074")
-        await g.click("[data-sc=ok]"); await g.wait_for_timeout(300); await g.click("#dl-ok"); await saved()
+        await g.click("[data-sc=ok]"); await g.wait_for_timeout(300); await remettre(g); await saved()
         chk("Livraison : 3 200 pièces sorties, commande livrée", (await prod(B))["stock"] == 1800 and await E(f"()=>S.orders.find(o=>o.id==={O3}).delivered"))
         await E(f"()=>openReturn({O3})"); await g.fill("[data-rti='0']", "1500"); await g.fill("#rt-reason", "Carton abîmé"); await g.click("#rt-ok"); await saved()
         chk("Retour d'un carton et demi : avoir 18 750, stock rendu", await E(f"()=>orderReturned(S.orders.find(o=>o.id==={O3}))") == 18750 and (await prod(B))["stock"] == 3300)

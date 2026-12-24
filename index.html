@@ -1513,7 +1513,30 @@ html[data-theme="dark"] [style*="color:var(--vert)"]{color:#9BD4AA!important}
 .scan-f span:empty{display:none;} .scan-f:not(:has(button)){display:none;}
 .scan-f{display:flex; justify-content:flex-end; gap:8px; padding:10px 16px calc(10px + env(safe-area-inset-bottom)); border-top:1px solid var(--ds-border);}
 .bc-field{display:flex; gap:8px;} .bc-field input{flex:1; min-width:0;}
+.gd-top{display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:var(--ds-fs-secondary); color:var(--ds-text-2);}
+.gd-bar{height:6px; border-radius:3px; background:var(--ds-sunken); overflow:hidden; margin:6px 0 14px;} .gd-bar i{display:block; height:100%; background:var(--ds-success);}
+.gd-item{display:flex; gap:14px; align-items:flex-start;} .gd-item img{width:84px; height:84px; object-fit:cover; border-radius:var(--ds-card-r); border:1px solid var(--ds-border); flex:0 0 auto;}
+.gd-name{font-size:17px; font-weight:600; overflow-wrap:anywhere;} .gd-place{display:inline-block; background:var(--ds-primary-soft); color:var(--ds-info); border-radius:6px; padding:3px 9px; font-weight:600; font-size:var(--ds-fs-body); margin-bottom:6px;}
+.gd-qty{font-size:24px; font-weight:600; margin:4px 0 0; line-height:1.25;} .gd-sub{font-size:var(--ds-fs-secondary); color:var(--ds-text-2);}
+.gd-take{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; background:var(--ds-sunken); border-radius:var(--ds-card-r); padding:10px 12px; margin-top:14px;}
+.gd-list{margin-top:14px;} .gd-list button{display:flex; width:100%; gap:10px; align-items:center; text-align:left; background:none; border:0; border-bottom:1px solid var(--ds-border); padding:10px 2px; min-height:44px; font:inherit; font-size:var(--ds-fs-secondary); color:var(--ds-text); cursor:pointer;}
+.gd-list button span:first-child{flex:1; min-width:0; overflow-wrap:anywhere;} .gd-list button[aria-current=true]{font-weight:600;} .gd-ok{color:var(--ds-success);} .gd-miss{color:var(--ds-danger);}
+.fl-tabs{display:flex; gap:8px; margin-bottom:12px; overflow-x:auto;} .fl-list{display:grid; gap:10px; grid-template-columns:repeat(auto-fill,minmax(300px,1fr));}
+.fl-card{background:var(--ds-surface); color:var(--ds-text); border:1px solid var(--ds-border); border-radius:var(--ds-card-r); padding:14px; display:flex; flex-direction:column; gap:8px; min-width:0;}
+.fl-h{display:flex; justify-content:space-between; gap:10px; align-items:flex-start;} .fl-h b{font-size:var(--ds-fs-body);} .fl-h a{color:inherit; text-decoration:none;}
+.fl-meta{font-size:var(--ds-fs-secondary); color:var(--ds-text-2); overflow-wrap:anywhere;} .fl-warn{color:var(--ds-danger); font-size:var(--ds-fs-secondary);} .fl-act{display:flex; gap:8px; flex-wrap:wrap; margin-top:auto;} .fl-act .btn{flex:1;}
+.fl-pick{display:flex; align-items:center; gap:8px; margin:0; font-size:var(--ds-fs-secondary); font-weight:500; min-height:32px;} .fl-pick input{width:20px; height:20px; margin:0; flex:0 0 auto;}
+.fl-go{display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; margin-bottom:12px;} .fl-go label{flex:1; min-width:180px; margin:0;}
+.pod-box{border:1px solid var(--ds-border); border-radius:var(--ds-card-r); padding:12px; margin-top:12px;} .pod-box h4{margin:0 0 8px;}
+.pod-has{display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;} .pod-has:empty{display:none;} .pod-th{position:relative; border:1px solid var(--ds-border); border-radius:8px; background:#fff; overflow:hidden;} .pod-th img,.pod-th svg{display:block; height:84px; width:auto; max-width:200px;}
+.pod-th button{position:absolute; top:4px; right:4px; width:30px; height:30px; border-radius:50%; border:0; background:rgba(15,42,74,.85); color:#fff; font-size:16px; cursor:pointer;}
+.pod-bg{position:fixed; inset:0; z-index:115; background:var(--ds-surface); color:var(--ds-text); display:flex; flex-direction:column; padding:calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom)); gap:10px;}
+.pod-bg canvas{flex:1; min-height:0; width:100%; max-width:900px; max-height:460px; margin:0 auto; background:#fff; border:2px dashed #B9B2A2; border-radius:var(--ds-card-r); touch-action:none; cursor:crosshair;} .pod-bg .row{justify-content:flex-end; gap:8px; max-width:900px; width:100%; margin:0 auto;}
+.pod-view img{width:100%; max-height:60vh; object-fit:contain; background:#f4f1ea; border-radius:8px;} .pod-view svg{width:100%; max-width:360px; height:auto; background:#fff; border:1px solid var(--ds-border); border-radius:8px;}
+.modal.dl-modal{max-width:720px;}
 @media (max-width:760px){
+  .dl-tbl .dl-x{display:none;} .dl-tbl th,.dl-tbl td{padding-left:6px; padding-right:6px;} .dl-tbl input{width:68px!important;}
+  .scan.gd .scan-cam:not(.idle){height:22vh;} .fl-list{grid-template-columns:1fr;} .pod-btns .btn{flex:1;}
   .scan-bg{padding:0; align-items:stretch;} .scan{max-width:none; max-height:none; border:0; border-radius:0;} .scan-h{padding-top:calc(12px + env(safe-area-inset-top));}
   .scan-cam{height:32vh;} .scan-q button{width:44px; height:44px;} .scan-f .btn{flex:1;}
 }
@@ -1596,6 +1619,7 @@ td.muted{font-size:var(--ds-fs-cell);}
 </script>
 <div id="modal"></div>
 <div id="scanlayer"></div>
+<div id="podlayer"></div>
 <div id="confirm"></div>
 <div id="printarea" style="display:none"></div>
 <div id="toast"></div>
@@ -1851,7 +1875,7 @@ function pdfLib(){
 document.addEventListener("click", function(e){
   var b = e.target && e.target.closest ? e.target.closest("button") : null;
   if(!b || b.disabled) return;
-  if(b.matches("[data-scq],[data-sc=ok],[data-sc=add]")) return;   // écran de scan : + et − se touchent vite ; la validation a son propre verrou
+  if(b.matches("[data-scq],[data-sc=ok],[data-sc=add],[data-gd]")) return;   // écran de scan : + et − se touchent vite ; la validation a son propre verrou
   if(b.closest(".da-pan")) return;   // assistant intégré : lecture seule, aucun enregistrement à protéger
   if(b.matches(".dc-go")) return;   // assistant : Envoyer / Arrêter, un seul envoi à la fois par construction
   if(b.__cooldown){ e.stopImmediatePropagation(); e.preventDefault(); return; }
@@ -2312,7 +2336,7 @@ function openAlerts(){
 function bindAlertItems(){
   const list=currentAlerts();
   document.querySelectorAll("[data-alert]").forEach(e=>{ const go=()=>{ const a=list[+e.dataset.alert]; if(!a||!a.go) return; closeModal();
-    if(a.go.type) goRecord(a.go.type, a.go.id); else { exitRecord(); tab=a.go.tab; render(); window.scrollTo(0,0); } };
+    if(a.go.type) goRecord(a.go.type, a.go.id); else { exitRecord(); flowTab=""; tab=a.go.tab; render(); window.scrollTo(0,0); } };
     e.onclick=go; e.onkeydown=ev=>{ if(ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); go(); } }; });
   const all=el("al-all"); if(all) all.onclick=openAlerts;
 }
@@ -4439,7 +4463,7 @@ function driverOptions(sel){
 }
 /* Remise au client : enregistre un envoi (partiel ou complet), sort le stock, termine la commande si tout est livré.
    lines = {productId: qty}. Retourne l'envoi, ou null avec un message. */
-function recordShipment(o, lines, driver){
+function recordShipment(o, lines, driver, extra){
   const rem=remainingQty(o), out=[];
   for(const pid in lines){ const q=Math.round(+lines[pid]||0); if(q<=0) continue;
     if(q>(rem[pid]||0)) return { err:"Quantité supérieure au reste à livrer pour "+prodName(+pid)+" ("+(rem[pid]||0)+" restant)" };
@@ -4450,7 +4474,7 @@ function recordShipment(o, lines, driver){
   if(!out.length) return { err:"Indiquez au moins une quantité à livrer" };
   // commande livrée avant le 22/12 sans envois : rien à faire (déjà entièrement livrée)
   if(!Array.isArray(o.shipments)) o.shipments=[];
-  const sh={ id:nid(), date:today(), ts:now(), by:me().name, driver:driver||((o.dlv&&o.dlv.driver)||""), lines:out };
+  const sh={ id:nid(), date:today(), ts:now(), by:me().name, driver:driver||((o.dlv&&o.dlv.driver)||""), lines:out, ...(extra||{}) };   // extra : proof (résumé de la preuve) ou noProof (motif)
   const before=(S.stockMoves||[]).length;
   out.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockOut(p, l.qty, "vente", o.num, "Livraison "+o.num); });
   (S.stockMoves||[]).slice(before).forEach(m=>{ m.shipId=sh.id; });
@@ -5488,14 +5512,14 @@ async function convertQuoteToOrder(id){
     await save();
     // On bascule sur l'onglet Commandes avec la nouvelle commande en surbrillance
     const o=S.orders.find(x=>x.id===newId); if(o) o.__hl=true;
-    exitRecord(); tab="orders"; searchQ=""; render();
+    exitRecord(); flowTab=""; tab="orders"; searchQ=""; render();
     setTimeout(()=>{ const o2=S.orders.find(x=>x.id===newId); if(o2){ delete o2.__hl; } }, 6000);
     toast("Commande "+num+" créée depuis le devis ✓ — la voici dans Commandes");
     } finally { _convertingDevis = false; }
   });
 }
 // PDF BON DE LIVRAISON (quantités, sans prix)
-function pdfDeliveryNote(o){
+function pdfDeliveryNote(o, proofs){
   const { jsPDF } = pdfLib(); const doc = new jsPDF({unit:"mm",format:"a4"});
   const W = doc.internal.pageSize.getWidth();
   const c = S.clients.find(c=>c.id===o.clientId)||{};
@@ -5525,15 +5549,16 @@ function pdfDeliveryNote(o){
   });
   y+=6; doc.setDrawColor(225,221,212); doc.line(14, y, W-14, y); y+=8;
   doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(90,90,90);
-  doc.text("Marchandise reçue conforme. Nom, date et signature du client :", 14, y);
-  doc.setDrawColor(200,200,200); doc.rect(14, y+4, 90, 20);
+  if(proofs && proofs.length) podPdf(doc, proofs, y);
+  else { doc.text("Marchandise reçue conforme. Nom, date et signature du client :", 14, y);
+    doc.setDrawColor(200,200,200); doc.rect(14, y+4, 90, 20); }
   pdfFooter(doc);
   return doc;
 }
 async function issueDeliveryNote(id){
   const o=S.orders.find(x=>x.id===id); if(!o) return;
   if(!o.blNum){ o.blNum = "BL-"+String(S.blSeq++).padStart(4,"0"); o.blDate=today(); log("Bon de livraison "+o.blNum+" — "+o.num); await save(); }
-  const doc=pdfDeliveryNote(o); doc.save((o.blNum||"bon-livraison")+".pdf"); toast("Bon de livraison "+o.blNum+" ✓");
+  const doc=pdfDeliveryNote(o, await podForPdf(o)); doc.save((o.blNum||"bon-livraison")+".pdf"); toast("Bon de livraison "+o.blNum+" ✓");
 }
 
 /* =====================================================================
@@ -5578,6 +5603,7 @@ function orderEntries(){
   return out;
 }
 function vOrders(){
+  if(flowTab && can("orders_deliver")) return vFlow();
   const all = orderEntries();
   const inCh = e => ordChannel==="all" || e.ch===ordChannel;
   const base = all.filter(inCh);
@@ -5596,6 +5622,7 @@ function vOrders(){
   <div class="ord-head">
     <div><h2 style="margin:0">Commandes</h2><div class="muted">Portail, équipe et comptoir réunis — chaque commande affiche sa prochaine étape. Les paiements se font à la Caisse.</div></div>
     <div class="row" style="gap:8px">
+      ${can("orders_deliver")?`<button class="btn b" onclick="flowGo('prep')">Préparer et livrer</button>`:""}
       ${can("orders_create")?`<button class="btn" id="ord-new">+ Nouvelle commande</button>`:""}
       <details class="omenu"><summary class="btn ghost">Exporter</summary><div><button id="exp-orders-xlsx">Excel</button><button id="exp-orders-csv">CSV</button><button id="exp-orders-pdf">PDF</button></div></details>
     </div>
@@ -6061,7 +6088,7 @@ const QAll = s => document.querySelectorAll(s);
 function bindEspaces(){
   QAll("[data-mkatelier]").forEach(b=> b.onclick = ()=>{ mkAtelier=b.dataset.mkatelier; QAll("[data-mkatelier]").forEach(x=>x.classList.toggle("on", x===b)); QAll("[data-atl]").forEach(x=>x.classList.toggle("on", x.dataset.atl===mkAtelier)); });
   QAll("[data-mkgo]").forEach(b=> b.onclick = ()=>{ const k=b.dataset.mkgo; const t=document.querySelector('[data-mkatelier="'+k+'"]'); if(t) t.click(); const a=el("mk-atelier"); if(a) a.scrollIntoView({behavior:"smooth", block:"start"}); setTimeout(()=>{ const f=el(k==="campagne"?"mk-name":"an-title"); if(f) f.focus(); }, 350); });
-  QAll("[data-dxalert]").forEach(li=>{ const go=()=>{ const a=(window.__dxAlerts||[])[+li.dataset.dxalert]; if(!a||!a.go) return; if(a.go.type) goRecord(a.go.type, a.go.id); else { exitRecord(); tab=a.go.tab; render(); window.scrollTo(0,0); } };
+  QAll("[data-dxalert]").forEach(li=>{ const go=()=>{ const a=(window.__dxAlerts||[])[+li.dataset.dxalert]; if(!a||!a.go) return; if(a.go.type) goRecord(a.go.type, a.go.id); else { exitRecord(); flowTab=""; tab=a.go.tab; render(); window.scrollTo(0,0); } };
     li.onclick=go; li.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); go(); } }; });
 }
 /* ---------- invitation : l'employé crée SON accès (mot de passe choisi par lui) puis rejoint son entreprise ---------- */
@@ -7075,6 +7102,76 @@ const SCAN_MODES = {
     foot(){ const e=this.expected(), miss=Object.keys(e).reduce((a,k)=>a+Math.max(0,e[k]-((scanLine(k)||{}).qty||0)),0);
       return `<button class="btn b" data-sc="ok" ${scanTotal()?"":"disabled"}>${miss?"Utiliser ces quantités (manque "+miss+")":"Commande complète : continuer"}</button>`; }, ok:scanSavePrep }
 };
+/* ---------- préparation guidée (chantier 10) : un article à la fois, dans l'ordre des emplacements ----------
+   Une ligne du comptage est finie quand la quantité est complète, ou quand le manque est confirmé (miss = quantité demandée). */
+SCAN_MODES.guide={ title:"Préparation guidée", hint:"Prenez l'article affiché, puis scannez-le ou touchez « Tout est pris ».", draft:true,
+  allowed:()=>can("orders_deliver"), expected(){ return SCAN_MODES.prep.expected(); },
+  init(){ const o=scanOrder(); if(!o || !Object.keys(remainingQty(o)).length) return false; SCAN.sub=o.num+" · "+clientName(o.clientId); return true; },
+  cam(){ return Object.keys(this.expected()).some(k=>{ const p=scanProd(k); return p && (p.barcode || packsOf(p).some(x=>x.barcode)); }); },
+  max(pid){ return this.expected()[pid]||0; },
+  pin(id){ SCAN.pos=String(id); const l=scanLine(id); if(l) delete l.miss; },
+  add(p,v,pack){ const was=guideCur(), r=SCAN_MODES.prep.add.call(SCAN_MODES.prep,p,v,pack); if(!r.ok) return r;
+    const l=scanLine(p.id); delete l.miss; const done=guideDone(p.id); SCAN.pos=done?null:String(p.id); if(done || was!==String(p.id)) SCAN.moved=Date.now();
+    const n=done?guideCur():null; return { ok:true, msg:r.msg, sub:done?(n?"Article suivant : "+guideName(n):"Tous les articles sont faits."):r.sub }; },
+  body(){ return guideCur()?guideStepHTML():guideRecapHTML(); },
+  foot(){ const c=guideCur(); if(!c) return `<button class="btn b" data-sc="ok" ${guideTotal()?"":"disabled"}>Terminer la préparation</button>`;
+    return guideDone(c) ? `<button class="btn b" data-gd="next">${guideLeft().length?"Article suivant":"Voir le récapitulatif"}</button>`
+      : `<button class="btn ghost" data-gd="miss">Il en manque</button><button class="btn b" data-gd="all">Tout est pris</button>`; },
+  ok:()=>scanSaveGuide() };
+function guideSteps(){ const e=SCAN_MODES.guide.expected(), k=id=>{ const p=scanProd(id)||{}; return [String(p.place||"").trim(), p.family||"", p.name||""]; };
+  return Object.keys(e).sort((a,b)=>{ const A=k(a), B=k(b); if(!A[0]!==!B[0]) return A[0]?-1:1; for(let i=0;i<3;i++){ const c=A[i].localeCompare(B[i],"fr",{ numeric:true, sensitivity:"base" }); if(c) return c; } return 0; }); }
+function guideDone(id){ const e=SCAN_MODES.guide.expected()[id], l=scanLine(id); return !!l && (l.qty===e || (l.miss===e && l.qty<e)); }
+function guideLeft(){ return guideSteps().filter(id=>!guideDone(id)); }
+function guideCur(){ const S0=guideSteps(); if(SCAN.pos && S0.includes(SCAN.pos)) return SCAN.pos; return guideLeft()[0]||null; }
+function guideTotal(){ const e=SCAN_MODES.guide.expected(); return Object.keys(e).reduce((a,k)=>a+Math.min(e[k],(scanLine(k)||{}).qty||0),0); }
+function guideName(id){ const p=scanProd(id)||{}; return (p.name||prodName(isNaN(+id)?id:+id)||"Produit supprimé")+(p.place?" ("+p.place+")":""); }
+/* « 2 cartons + 3 pièces » si le produit a des formats, sinon la quantité et son unité */
+function guideQty(id, q){ const p=scanProd(id)||{}; return packsOf(p).length?packSplit(p,q):qn(q)+(p.unit?" × "+p.unit:q>1?" articles":" article"); }
+function guideStepHTML(){
+  const id=guideCur(), ids=guideSteps(), e=SCAN_MODES.guide.expected()[id], p=scanProd(id)||{}, q=(scanLine(id)||{}).qty||0, n=ids.filter(guideDone).length, stk=+p.stock||0;
+  return `<div class="gd-top"><span>Article ${ids.indexOf(id)+1} sur ${ids.length}</span><span>${n} fait${n>1?"s":""}</span></div><div class="gd-bar"><i style="width:${Math.round(n/ids.length*100)}%"></i></div>
+    <div class="gd-item">${p.img?`<img src="${esc(p.img)}" alt="">`:""}<div style="min-width:0">${p.place?`<span class="gd-place">${esc(p.place)}</span>`:""}<div class="gd-name">${esc(p.name||prodName(+id)||"Produit supprimé")}</div>
+      <div class="gd-qty">${esc(guideQty(id,e))}</div><div class="gd-sub">${packsOf(p).length?qn(e)+" "+esc(plur(e,unitOf(p)))+" en tout · ":""}${stk<e?`<b class="gd-miss">stock enregistré : ${qn(stk)}</b>`:"stock enregistré : "+qn(stk)}</div></div></div>
+    <div class="gd-take"><span class="gd-sub">Pris${packsOf(p).length?" (en "+esc(plur(2,unitOf(p)))+")":""}</span><div class="scan-q"><button data-scq="${esc(id)}|-1" aria-label="Retirer 1">−</button><input type="number" min="0" step="1" inputmode="numeric" value="${q}" data-scv="${esc(id)}" aria-label="Quantité prise"><button data-scq="${esc(id)}|1" aria-label="Ajouter 1">+</button></div></div>
+    ${guideListHTML(id)}`;
+}
+function guideListHTML(cur){ const e=SCAN_MODES.guide.expected();
+  return `<div class="gd-list">${guideSteps().map(id=>{ const q=(scanLine(id)||{}).qty||0, d=guideDone(id); return `<button data-gd="go:${esc(id)}" aria-current="${id===cur}"><span>${esc(guideName(id))}</span><span class="${d?(q<e[id]?"gd-miss":"gd-ok"):""}">${d?(q<e[id]?"manque "+qn(e[id]-q):"✓ "+qn(q)):qn(q)+" / "+qn(e[id])}</span></button>`; }).join("")}</div>`; }
+function guideRecapHTML(){
+  const e=SCAN_MODES.guide.expected(), M=guideSteps().filter(id=>((scanLine(id)||{}).qty||0)<e[id]);
+  return `<div class="gd-name">Tous les articles sont passés en revue</div>
+    ${M.length?`<div class="alertbox" style="margin:10px 0">Il manque : ${M.map(id=>esc(guideName(id))+" ("+qn(e[id]-((scanLine(id)||{}).qty||0))+" sur "+qn(e[id])+")").join(", ")}. Le reste de la commande peut partir, le manque sera livré plus tard.</div>`:""}
+    <label for="gd-colis">Nombre de colis (facultatif)</label><input id="gd-colis" type="number" min="1" max="999" step="1" inputmode="numeric" value="${SCAN.colis||""}" placeholder="ex. 3">
+    ${guideListHTML(null)}`;
+}
+function guideClick(a){
+  if(SCAN.busy) return; const c=guideCur(), e=SCAN_MODES.guide.expected();
+  if(a.startsWith("go:")){ SCAN.pos=a.slice(3); SCAN.last=null; return scanDraw(); }
+  if(!c || Date.now()-(SCAN.moved||0)<500) return;                     // un double appui ne valide jamais l'article suivant
+  const next=(msg,ko)=>{ SCAN.pos=null; SCAN.moved=Date.now(); const n=guideCur(); SCAN.last=msg?{ ok:!ko, msg, sub:n?"Article suivant : "+guideName(n):"Tous les articles sont faits." }:null; scanKeep(); scanDraw(); el("scan-body").parentNode.scrollTop=0; };
+  if(a==="next") return next("");
+  const q=(scanLine(c)||{}).qty||0, nm=(scanProd(c)||{}).name||"Article";
+  if(a==="all"){ scanPut(c, e[c]); delete scanLine(c).miss; return next(nm+" : complet"); }
+  if(a==="miss") return confirmAction({ title:"Il en manque ?", okLabel:"Confirmer le manque", message:`<b>${esc(nm)}</b> : vous avez pris <b>${qn(q)}</b> sur ${qn(e[c])}. ${q?"":"Si vous en avez pris une partie, indiquez d'abord la quantité avec + et −. "}La commande sera préparée sans le reste.` },
+    ()=>{ if(!SCAN || SCAN.mode!=="guide" || !scanProd(c)) return; scanPut(c, q); scanLine(c).miss=e[c]; next(nm+" : manque "+qn(e[c]-q), true); });
+}
+function scanSaveGuide(){
+  if(guideLeft().length){ SCAN.pos=null; return scanDraw(); }
+  return scanCommit(()=>{
+    const o=scanOrder(); if(!o){ toast("Cette commande n'est plus à préparer"); return false; }
+    const ask=remainingQty(o), ids=Object.keys(ask), miss={}; ids.forEach(k=>{ const m=ask[k]-((scanLine(k)||{}).qty||0); if(m>0) miss[k]=m; });
+    const h={ prep:{ ask, ...(Object.keys(miss).length?{ miss }:{}), ...(SCAN.colis?{ colis:SCAN.colis }:{}), min:Math.max(1,Math.round((Date.now()-SCAN.t0)/60000)) } };
+    const sc=ids.filter(k=>(scanLine(k)||{}).sc).length; if(sc) h.scan=sc+"/"+ids.length;
+    dlvLog(o, "preparee", h);
+    log("Préparation guidée "+o.num+" : "+ids.length+" produit(s)"+(SCAN.colis?", "+SCAN.colis+" colis":"")+(h.prep.miss?" — MANQUE : "+Object.keys(miss).map(k=>prodName(isNaN(+k)?k:+k)+" "+miss[k]+" sur "+ask[k]).join(", "):""));
+    return h.prep; }, r=>r.miss?"Commande préparée, avec un manque signalé ✓":"Commande préparée ✓");
+}
+function openGuide(id){
+  const o=S.orders.find(x=>x.id===+id); if(!o) return; const p=prepOf(o);
+  if(p && !p.simple) return confirmAction({ title:"Refaire la préparation ?", okLabel:"Refaire", message:`${esc(o.num)} a déjà été préparée par ${esc(p.by||"un collègue")}.` }, ()=>openScan("guide",{ id:o.id }));
+  openScan("guide",{ id:o.id });
+}
+window.openGuide=openGuide;
 function scanPurchase(){ return (S.purchases||[]).find(p=>p.id===SCAN.id && !p.stockApplied && Array.isArray(p.lines) && p.lines.length); }
 function scanOrder(){ return (S.orders||[]).find(o=>o.id===SCAN.id && !o.delivered && o.status!=="cancelled"); }
 function scanTotal(){ return SCAN.lines.reduce((a,l)=>a+l.qty,0); }
@@ -7097,7 +7194,7 @@ function scanSimpleList(L){ if(!L.length) return `<p class="empty">Aucun article
 /* ---------- comptage gardé sur l'appareil (appel reçu, page fermée, batterie vide) ---------- */
 function scanKey(m,id){ return "distrivia-scan-"+m+(id!=null?"-"+id:"")+"-"+((me()&&me().id)||""); }
 function scanKeep(){ if(!SCAN || !SCAN_MODES[SCAN.mode].draft) return;
-  try{ if(SCAN.lines.length) localStorage.setItem(SCAN.key, JSON.stringify({ lines:SCAN.lines, wh:SCAN.wh, ref:SCAN.ref, why:SCAN.why, at:now() })); else localStorage.removeItem(SCAN.key); }catch(e){} }
+  try{ if(SCAN.lines.length) localStorage.setItem(SCAN.key, JSON.stringify({ lines:SCAN.lines, wh:SCAN.wh, ref:SCAN.ref, why:SCAN.why, colis:SCAN.colis, t0:SCAN.t0, at:now() })); else localStorage.removeItem(SCAN.key); }catch(e){} }
 function scanForget(key){ try{ localStorage.removeItem(key); }catch(e){} }
 
 /* ---------- écran ---------- */
@@ -7106,13 +7203,13 @@ function openScan(mode, opts){
   if(M.allowed && !M.allowed()) return toast("Droit insuffisant");
   if(M.ready && !M.ready()) return;
   if(SCAN) scanClose();
-  SCAN={ mode, id:opts.id, cb:opts.cb, lines:[], wh:"", ref:"", why:"", last:null, unknown:null, busy:false, seen:{} };
+  SCAN={ mode, id:opts.id, cb:opts.cb, lines:[], wh:"", ref:"", why:"", last:null, unknown:null, busy:false, seen:{}, t0:Date.now() };
   SCAN.key=scanKey(mode, opts.id); SCAN.back=document.activeElement;
   if(M.init && !M.init()){ SCAN=null; return toast("Cette opération n'est plus à faire"); }
   if(M.draft){ try{ const d=JSON.parse(localStorage.getItem(SCAN.key)||"null");
-    if(d && Array.isArray(d.lines)){ SCAN.lines=d.lines.filter(l=>scanProd(l.pid) && Number.isInteger(l.qty) && l.qty>=0); SCAN.wh=d.wh||""; SCAN.ref=d.ref||""; SCAN.why=d.why||"";
+    if(d && Array.isArray(d.lines)){ SCAN.lines=d.lines.filter(l=>scanProd(l.pid) && Number.isInteger(l.qty) && l.qty>=0); SCAN.wh=d.wh||""; SCAN.ref=d.ref||""; SCAN.why=d.why||""; SCAN.colis=d.colis; if(d.t0) SCAN.t0=d.t0;
       if(SCAN.lines.length) SCAN.last={ ok:true, msg:"Comptage repris", sub:"Commencé ou modifié le "+frDateTime(d.at) }; } }catch(e){} }
-  el("scanlayer").innerHTML=`<div class="scan-bg"><div class="scan" role="dialog" aria-modal="true" aria-label="${esc(M.title)}">
+  el("scanlayer").innerHTML=`<div class="scan-bg"><div class="scan ${mode==="guide"?"gd":""}" role="dialog" aria-modal="true" aria-label="${esc(M.title)}">
     <div class="scan-h"><div><b>${esc(M.title)}</b>${SCAN.sub?`<small>${esc(SCAN.sub)}</small>`:""}</div><button class="x" data-sc="close" aria-label="Fermer">×</button></div>
     <div class="scan-main">
       <div class="scan-cam" id="scan-cam"></div>
@@ -7124,11 +7221,12 @@ function openScan(mode, opts){
     <div class="scan-f" id="scan-foot"></div></div></div>`;
   const L=el("scanlayer");
   L.onclick=scanClick; L.onchange=scanChange;
-  L.oninput=e=>{ if(SCAN && e.target.dataset.scv!=null){ scanPut(e.target.dataset.scv, e.target.value); scanFoot(); } else if(SCAN && e.target.id==="scan-ref"){ SCAN.ref=e.target.value.trim(); scanKeep(); } };
+  L.oninput=e=>{ if(SCAN && e.target.dataset.scv!=null){ scanPut(e.target.dataset.scv, e.target.value); scanFoot(); } else if(SCAN && e.target.id==="scan-ref"){ SCAN.ref=e.target.value.trim(); scanKeep(); }
+    else if(SCAN && e.target.id==="gd-colis"){ SCAN.colis=Math.min(999,Math.max(0,Math.round(+e.target.value||0)))||undefined; scanKeep(); } };
   el("scan-code").onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); scanManual(); } };
   L.onkeydown=e=>{ if(e.key==="Escape" && !el("confirm").innerHTML){ e.stopPropagation(); scanClose(); } };
   scanCamIdle(); scanDraw();
-  if(isMobileG()) scanCamStart(); else el("scan-code").focus();
+  if(isMobileG()){ if(!M.cam || M.cam()) scanCamStart(); } else el("scan-code").focus();
 }
 window.openScan=openScan;
 function scanClose(){
@@ -7184,6 +7282,7 @@ function scanPut(id, q){
 function scanSetQty(id, q){
   const M=SCAN_MODES[SCAN.mode];
   if(M.max && +q>M.max(id)){ q=M.max(id); toast("Maximum attendu : "+q); }
+  if(M.pin) M.pin(id);
   scanPut(id, q); if(SCAN.mode!=="count") SCAN.lines=SCAN.lines.filter(l=>l.qty>0 || l.sc);
   scanKeep(); scanDraw();
 }
@@ -7191,6 +7290,7 @@ function scanSetQty(id, q){
 function scanStamp(){ if(SCAN.mode==="count") SCAN.lines.forEach(l=>{ if(l.th==null){ const p=scanProd(l.pid); l.th=p?scanTheo(p):0; } }); }
 function scanClick(e){
   const b=e.target.closest("button"); if(!b || !SCAN) return; const M=SCAN_MODES[SCAN.mode], d=b.dataset;
+  if(d.gd) return guideClick(d.gd);
   if(d.scq){ const i=d.scq.lastIndexOf("|"), id=d.scq.slice(0,i); return scanSetQty(id, ((scanLine(id)||{}).qty||0)+(+d.scq.slice(i+1))); }
   if(d.scdel){ SCAN.lines=SCAN.lines.filter(l=>String(l.pid)!==d.scdel); scanKeep(); return scanDraw(); }
   if(d.sczero) return scanSetQty(d.sczero, 0);
@@ -7553,19 +7653,24 @@ function openDelivery(id){
   const o=S.orders.find(o=>o.id===+id); if(!o) return;
   if(o.status==="cancelled") return toast("Commande annulée");
   if(o.delivered) return toast("Commande déjà entièrement livrée");
+  const prep=prepOf(o), ready=k=>prep?Math.max(0,(prep.ask[k]||0)-((prep.miss||{})[k]||0)):Infinity;   // quantités réellement préparées
   const rem=remainingQty(o), Sh=shippedQty(o), O=orderedQty(o); _dlvOpen=o.id; _prepScan=null;
   const st=deliveryState(o), drv=(o.dlv&&o.dlv.driver)||"";
   const rows=Object.keys(O).map(pid=>{ const p=S.products.find(p=>String(p.id)===String(pid))||{}; const r=rem[pid]||0, stk=+p.stock||0;
-    return `<tr><td>${esc(prodName(isNaN(+pid)?pid:+pid))}${packsOf(p).length?`<div class="muted ln-fmt">Compté en ${esc(plur(2,unitOf(p)))}${r?" · reste "+esc(packSplit(p,r)):""}</div>`:""}</td><td class="num">${O[pid]}</td><td class="num">${Sh[pid]||0}</td><td class="num"><b>${r}</b></td><td class="num" style="${stk<r?"color:var(--rouge);font-weight:700":""}">${stk}</td>
-      <td class="num"><input type="number" min="0" max="${r}" step="1" data-dq="${pid}" value="${Math.min(r,stk)}" ${r?"":"disabled"} style="width:80px;text-align:right"></td></tr>`; }).join("");
-  const hist=((o.dlv&&o.dlv.history)||[]).slice(-4).reverse().map(h=>`<li>${esc(String(h.ts||"").replace("T"," ").slice(0,16))} — ${esc((DLV_STATES[h.state]||{}).label||h.state)}${h.driver?" · "+esc(h.driver):""}${h.planned?" · prévue le "+frDate(h.planned):""}${h.motif?" — "+esc(h.motif):""}${h.scan?" · contrôlée par scan ("+esc(h.scan)+" produits)":""} <span class="muted">(${esc(h.by||"")})</span></li>`).join("");
+    return `<tr><td>${esc(prodName(isNaN(+pid)?pid:+pid))}${packsOf(p).length?`<div class="muted ln-fmt">Compté en ${esc(plur(2,unitOf(p)))}${r?" · reste "+esc(packSplit(p,r)):""}</div>`:""}</td><td class="num dl-x">${O[pid]}</td><td class="num dl-x">${Sh[pid]||0}</td><td class="num"><b>${r}</b></td><td class="num" style="${stk<r?"color:var(--rouge);font-weight:700":""}">${stk}</td>
+      <td class="num"><input type="number" min="0" max="${r}" step="1" data-dq="${pid}" value="${Math.min(r,stk,ready(pid))}" ${r?"":"disabled"} style="width:80px;text-align:right"></td></tr>`; }).join("");
+  const hist=((o.dlv&&o.dlv.history)||[]).slice(-4).reverse().map(h=>`<li>${esc(String(h.ts||"").replace("T"," ").slice(0,16))} — ${esc((DLV_STATES[h.state]||{}).label||h.state)}${h.driver?" · "+esc(h.driver):""}${h.planned?" · prévue le "+frDate(h.planned):""}${h.motif?" — "+esc(h.motif):""}${h.scan?" · contrôlée par scan ("+esc(h.scan)+" produits)":""}${prepTxt(h)} <span class="muted">(${esc(h.by||"")})</span></li>`).join("");
   openModal(`<h3>Livraison ${esc(o.num)} — ${esc(clientName(o.clientId))}</h3>
     <p style="margin:4px 0 10px">${deliveryLabel(o)} ${o.dlv&&o.dlv.planned&&st!=="reportee"?`<span class="muted">prévue le ${frDate(o.dlv.planned)}</span>`:""}</p>
     <div class="row" style="gap:10px;flex-wrap:wrap"><label style="flex:1;min-width:180px">Livreur<select id="dl-driver">${driverOptions(drv)}</select></label>
       <label style="flex:1;min-width:160px">Date prévue<input type="date" id="dl-planned" value="${esc((o.dlv&&o.dlv.planned)||"")}"></label></div>
     <div class="row" style="margin-top:10px;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn ghost" id="dl-scan">Préparer par scan</button><span class="muted" id="dl-scanres" role="status">Contrôle chaque article avant le départ.</span></div>
-    <div class="tablewrap" style="margin-top:10px"><table><tr><th>Produit</th><th class="num">Commandé</th><th class="num">Déjà livré</th><th class="num">Reste</th><th class="num">Stock</th><th class="num">Remis maintenant</th></tr>${rows}</table></div>
+    <div class="tablewrap" style="margin-top:10px"><table class="dl-tbl" data-nosort><tr><th>Produit</th><th class="num dl-x">Commandé</th><th class="num dl-x">Déjà livré</th><th class="num">Reste</th><th class="num">Stock</th><th class="num">Remis</th></tr>${rows}</table></div>
     <p class="muted" style="font-size:12px;margin:6px 0 0">Le stock sort au moment de la remise au client. Une livraison partielle laisse la commande ouverte pour le reste.</p>
+    <div class="pod-box"><h4>Preuve de livraison</h4>
+      <label for="dl-recv">Reçu par</label><input id="dl-recv" maxlength="80" autocomplete="off" list="dl-recvs" placeholder="Nom de la personne qui reçoit"><datalist id="dl-recvs">${[...new Set([(clientById(o.clientId)||{}).contactName,clientName(o.clientId)].filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
+      <div class="row pod-btns" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn ghost" id="dl-sign">Faire signer</button><button class="btn ghost" id="dl-photo">Prendre une photo</button><input type="file" id="dl-file" accept="image/*" capture="environment" hidden></div>
+      <div class="pod-has" id="dl-pod"></div></div>
     ${hist?`<details style="margin-top:8px"><summary class="muted">Historique de livraison</summary><ul style="margin:6px 0 0 18px;font-size:12px">${hist}</ul></details>`:""}
     <div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:14px">
       <button class="btn ghost" onclick="closeModal()">Fermer</button>
@@ -7589,22 +7694,221 @@ function openDelivery(id){
   el("dl-fail").onclick=()=>{ const d=drvNow(), pl=plNow(); askMotif({ title:"Livraison échouée", okLabel:"Enregistrer l'échec", message:`${esc(o.num)} : client absent, adresse introuvable, refus… Aucun stock ne sort, la commande reste à livrer.` }, m=>{ el("modal").innerHTML=""; dlvLog(o,"echouee",{ motif:m, driver:d, planned:pl }); log("Livraison "+o.num+" : ÉCHEC — "+m); save().then(()=>{ render(); toast("Échec enregistré : la commande reste à livrer"); }); }); };
   el("dl-later").onclick=()=>{ const d=drvNow(), pl=plNow(); if(!pl || pl<today()) return toast("Choisissez la nouvelle date prévue (aujourd'hui ou plus tard)");
     askMotif({ title:"Reporter la livraison au "+frDate(pl), okLabel:"Reporter", message:`Pourquoi ${esc(o.num)} est-elle reportée ?` }, m=>{ el("modal").innerHTML=""; dlvLog(o,"reportee",{ motif:m, driver:d, planned:pl }); log("Livraison "+o.num+" : REPORTÉE au "+pl+" — "+m); save().then(()=>{ render(); toast("Livraison reportée au "+frDate(pl)+" ✓"); }); }); };
-  el("dl-ok").onclick=async ()=>{
-    if(_dlvBusy) return; const q=qtys(); _dlvBusy=true;
+  { const m=el("modal").querySelector(".modal"); if(m) m.classList.add("dl-modal"); }
+  podBind(o);
+  el("dl-ok").onclick=()=>{
+    const q=qtys(); if(_dlvBusy) return; if(!Object.keys(q).length) return toast("Indiquez au moins une quantité à livrer");
+    const who=el("dl-recv").value.trim();
+    if(_pod.sig && !who){ el("dl-recv").focus(); return toast("Indiquez le nom de la personne qui a signé"); }
+    if(_pod.sig || _pod.photo) return hand(q, who, "");
+    askMotif({ title:"Remettre sans preuve ?", okLabel:"Remettre sans preuve", message:"Il n'y a ni signature ni photo. En cas de litige, seul ce motif restera." }, m=>hand(q, who, m));
+  };
+  const hand=async (q, who, motif)=>{
+    if(_dlvBusy) return; _dlvBusy=true;
     try{
-      const sn=prepScanNote(o.id, q), r=recordShipment(o, q, drvNow()); if(r.err) return toast(r.err);
+      const live=()=>S.orders.find(x=>x.id===+id), proof=motif?null:await podSeal(live(), who); if(proof===false) return;
+      const o=live(); if(!o || o.delivered || o.status==="cancelled"){ if(proof) podDrop(proof.id); return toast("Cette commande n'est plus à livrer"); }   // base mise à jour entre-temps
+      const sn=prepScanNote(o.id, q), r=recordShipment(o, q, drvNow(), proof?{ proof }:{ noProof:motif, ...(who?{ receiver:who }:{}) });
+      if(r.err){ if(proof) podDrop(proof.id); return toast(r.err); }
+      podForget(o.id);
       if(sn) Object.assign(o.dlv.history[o.dlv.history.length-1], sn);
       const n=r.sh.lines.reduce((a,l)=>a+l.qty,0);
-      log((r.complete?"Commande livrée : ":"Livraison PARTIELLE : ")+o.num+" — "+n+" article(s)"+(r.sh.driver?" — livreur "+r.sh.driver:""));
+      log((r.complete?"Commande livrée : ":"Livraison PARTIELLE : ")+o.num+" — "+n+" article(s)"+(r.sh.driver?" — livreur "+r.sh.driver:"")+" — "+podTxt(r.sh));
       if(r.complete && S.settings && S.settings.loyaltyEnabled && !o.pointsAwarded){
         const per=S.settings.loyaltyPer||1000, rate=S.settings.loyaltyRate||1, pts=Math.floor(orderTotal(o)/per)*rate;
         if(pts>0){ const c=S.clients.find(c=>c.id===o.clientId); if(c){ c.points=(c.points||0)+pts; o.pointsAwarded=pts; log("Fidélité : +"+pts+" pts à "+c.name); } } }
       closeModal(); await save(); render();
       toast(r.complete ? "Commande entièrement livrée ✓"+(orderDue(o)>0?" — reste "+fmt(orderDue(o))+" à encaisser à la Caisse":"") : "Livraison partielle enregistrée ✓ — reste à livrer : "+Object.values(remainingQty(o)).reduce((a,b)=>a+b,0)+" article(s)");
+      if(proof) podFlush();
     } finally{ _dlvBusy=false; }
   };
 }
 window.openDelivery = openDelivery;
+
+/* ================== PRÉPARER ET LIVRER (chantier 10) ==================
+   File de travail de l'entrepôt et du livreur : à préparer → prêtes → en livraison.
+   Le résultat d'une préparation guidée est gardé dans l'historique de livraison (o.dlv.history, jamais réécrit) :
+   prep = { ask:{produit:demandé}, miss:{produit:manquant}, colis, min }. */
+let flowTab="", flowMine=false;           // "" = liste des commandes ; prep | ready | road
+const _flowSel=new Set();
+/* Dernière préparation encore valable : aucun envoi depuis, et la commande n'a pas changé */
+function prepOf(o){
+  let r=null; ((o.dlv&&o.dlv.history)||[]).forEach(h=>{ if(h.state==="preparee") r=h; else if(h.state==="partielle"||h.state==="livree") r=null; });
+  if(!r) return null; const rem=remainingQty(o);
+  if(!r.prep) return { by:r.by, ts:r.ts, simple:true, ask:rem };      // marquée « Préparée » à la main
+  const a=r.prep.ask||{}, same=Object.keys(a).length===Object.keys(rem).length && Object.keys(rem).every(k=>+a[k]===+rem[k]);
+  return same ? { by:r.by, ts:r.ts, ...r.prep } : null;
+}
+function prepTxt(h){ if(!h.prep) return ""; const m=Object.keys(h.prep.miss||{}); return (h.prep.colis?" · "+h.prep.colis+" colis":"")+(m.length?" · manque "+m.map(k=>esc(prodName(isNaN(+k)?k:+k))+" "+h.prep.miss[k]).join(", "):""); }
+function flowStage(o){ return deliveryState(o)==="expediee" ? "road" : prepOf(o) ? "ready" : "prep"; }
+function flowDate(o){ return (o.dlv&&o.dlv.planned)||o.date||""; }
+function flowGo(t){ exitRecord(); tab="orders"; flowTab=t; _flowSel.clear(); render(); try{ window.scrollTo(0,0); }catch(e){} }
+window.flowGo=flowGo;
+window.flowPick=(id,on)=>{ if(on) _flowSel.add(id); else _flowSel.delete(id); const b=el("fl-depart"); if(b){ b.disabled=!_flowSel.size; b.textContent=flowDepartTxt(); } };
+window.flowMineSet=v=>{ flowMine=v; render(); };
+const flowDepartTxt=()=>_flowSel.size?"Partir avec "+_flowSel.size+" commande"+(_flowSel.size>1?"s":""):"Partir en livraison";
+function vFlow(){
+  const all=(S.orders||[]).filter(o=>o.status!=="cancelled" && !o.delivered).map(o=>({ o, st:flowStage(o) })), n=k=>all.filter(x=>x.st===k).length;
+  const mine=x=>x.o.dlv && x.o.dlv.driver===me().name;
+  let L=all.filter(x=>x.st===flowTab); if(flowTab==="road" && flowMine) L=L.filter(mine);
+  L.sort((a,b)=>String(flowDate(a.o)).localeCompare(String(flowDate(b.o))) || a.o.id-b.o.id);
+  [..._flowSel].forEach(id=>{ if(!all.some(x=>x.o.id===id && x.st==="ready")) _flowSel.delete(id); });
+  const T=[["prep","À préparer"],["ready","Prêtes"],["road","En livraison"]];
+  const vide={ prep:"Toutes les commandes sont préparées.", ready:"Aucune commande prête à partir.", road:flowMine?"Aucune livraison à votre nom.":"Aucune livraison en cours." };
+  return `<div class="ord2" id="fl-root">
+    <div class="ord-head"><div><h2 style="margin:0">Préparer et livrer</h2><div class="muted">De l'entrepôt au client, commande par commande.</div></div><button class="btn ghost" onclick="flowGo('')">Toutes les commandes</button></div>
+    <div class="fl-tabs"><div class="seg">${T.map(([k,l])=>`<button class="${flowTab===k?"on":""}" aria-pressed="${flowTab===k}" onclick="flowGo('${k}')">${l} (${n(k)})</button>`).join("")}</div></div>
+    ${podWaitHTML()}
+    ${flowTab==="ready"&&L.length?`<div class="fl-go"><label>Livreur<select id="fl-driver">${driverOptions(me().name)}</select></label><button class="btn b" id="fl-depart" onclick="flowDepart()" ${_flowSel.size?"":"disabled"}>${flowDepartTxt()}</button></div>`:""}
+    ${flowTab==="road"&&all.some(x=>x.st==="road")?`<div class="fl-tabs"><div class="seg"><button class="${flowMine?"":"on"}" onclick="flowMineSet(false)">Toutes</button><button class="${flowMine?"on":""}" onclick="flowMineSet(true)">Les miennes</button></div></div>`:""}
+    ${L.length?`<div class="fl-list">${L.slice(0,120).map(x=>flowCard(x.o,x.st)).join("")}</div>${L.length>120?`<p class="muted">Les 120 plus anciennes sur ${L.length} sont affichées.</p>`:""}`:`<div class="oempty">${vide[flowTab]}</div>`}</div>`;
+}
+function flowCard(o, st){
+  const c=clientById(o.clientId)||{}, rem=remainingQty(o), ids=Object.keys(rem), p=prepOf(o), k=deliveryState(o), d=flowDate(o), planned=o.dlv&&o.dlv.planned;
+  const late=planned?planned<today():(new Date(today())-new Date(String(o.date).slice(0,10)))/864e5>3;
+  const short=ids.map(i=>({ i, p:scanProd(i) })).filter(x=>x.p && (+x.p.stock||0)<rem[x.i]);
+  let draft=0; if(st==="prep"){ try{ const s=JSON.parse(localStorage.getItem(scanKey("guide",o.id))||"null"); draft=s&&s.lines?s.lines.filter(l=>l.qty>0||l.miss).length:0; }catch(e){} }
+  const tel=o.deliveryPhone||fullPhone(c), pickup=o.deliveryMode==="pickup", addr=pickup?"":[c.address,o.deliveryAddr||c.zone].filter(Boolean).filter((x,i,A)=>A.indexOf(x)===i).join(", "), due=orderDue(o);
+  const last=((o.dlv&&o.dlv.history)||[]).slice(-1)[0]||{};
+  return `<div class="fl-card" data-fl="${o.id}"><div class="fl-h"><div><b><a href="${recordHref("order",o.id)}">${esc(clientName(o.clientId))}</a></b><div class="fl-meta">${esc(o.num)} · ${planned?"prévue le "+frDate(d):"commandée le "+frDate(d)}</div></div>${late?`<span class="badge alert">En retard</span>`:k==="partielle"?`<span class="badge credit">Reste à livrer</span>`:""}</div>
+    <div class="fl-meta">${st==="prep"?ids.length+" produit"+(ids.length>1?"s":"")+" : "+esc(ids.slice(0,3).map(i=>guideQty(i,rem[i])+" "+prodName(isNaN(+i)?i:+i)).join(", "))+(ids.length>3?"…":""):(p&&p.colis?p.colis+" colis · ":"")+(p&&p.by&&st==="ready"?"préparée par "+esc(p.by):ids.length+" produit"+(ids.length>1?"s":""))}</div>
+    ${st!=="prep"?`<div class="fl-meta">${pickup?"Retrait à l'entrepôt":esc(addr||"Adresse non renseignée")}${st==="road"&&o.dlv.driver?" · livreur "+esc(o.dlv.driver):""}</div>`:""}
+    ${st==="road"&&due>0?`<div class="fl-meta"><b>Reste à payer : ${fmt(due)}</b></div>`:""}
+    ${st==="prep"&&short.length?`<div class="fl-warn">Stock insuffisant : ${esc(short.map(x=>x.p.name+" ("+qn(x.p.stock||0)+" pour "+qn(rem[x.i])+")").join(", "))}</div>`:""}
+    ${p&&p.miss?`<div class="fl-warn">Manque : ${esc(Object.keys(p.miss).map(i=>prodName(isNaN(+i)?i:+i)+" "+p.miss[i]).join(", "))}</div>`:""}
+    ${(k==="echouee"||k==="reportee")&&last.motif?`<div class="fl-warn">${k==="echouee"?"Échec":"Reportée"} : ${esc(last.motif)}</div>`:""}
+    ${st==="ready"?`<label class="fl-pick"><input type="checkbox" ${_flowSel.has(o.id)?"checked":""} onchange="flowPick(${o.id},this.checked)">Emporter</label>`:""}
+    <div class="fl-act">${st==="prep"?`<button class="btn b" onclick="openGuide(${o.id})">${draft?"Reprendre ("+draft+" sur "+ids.length+")":"Préparer"}</button>`
+      :`${st==="road"&&tel?`<a class="btn ghost" href="tel:${esc(String(tel).replace(/[^\d+]/g,""))}">Appeler</a>`:""}${st==="road"&&addr?`<a class="btn ghost" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr+(/dakar/i.test(addr)?"":", Dakar")+", Sénégal")}">Itinéraire</a>`:""}<button class="btn ${st==="road"?"b":"ghost"}" onclick="openDelivery(${o.id})">${st==="road"?"Livrer":pickup?"Remettre":"Livrer maintenant"}</button>`}</div></div>`;
+}
+async function flowDepart(){
+  if(!can("orders_deliver")) return toast("Droit insuffisant"); if(_dlvBusy) return;
+  const drv=el("fl-driver").value; if(!drv) return toast("Choisissez le livreur");
+  const L=[..._flowSel].map(id=>S.orders.find(o=>o.id===id)).filter(o=>o && !o.delivered && o.status!=="cancelled" && flowStage(o)==="ready"); if(!L.length) return;
+  _dlvBusy=true;
+  try{ L.forEach(o=>{ dlvLog(o,"expediee",{ driver:drv, planned:(o.dlv&&o.dlv.planned)||"" }); log("Livraison "+o.num+" : "+DLV_STATES.expediee.label+" — livreur "+drv); });
+    _flowSel.clear(); flowTab="road"; await save(); render(); toast(L.length+" commande"+(L.length>1?"s parties":" partie")+" en livraison ✓"); }
+  finally{ _dlvBusy=false; }
+}
+window.flowDepart=flowDepart;
+
+/* ---------- Preuve de livraison ----------
+   La base commune, chargée en entier par chaque appareil, ne garde qu'un résumé dans l'envoi (jamais modifié ensuite) :
+   sh.proof = { id, name, at, sig, photo, hash }, ou sh.noProof = motif.
+   La signature (tracé) et la photo (JPEG réduit) vont dans un document à part, distrivia/preuve-{id}, lu seulement quand on
+   ouvre la preuve. « hash » est l'empreinte du document : une preuve remplacée après coup est signalée.
+   Sans réseau, la preuve attend dans l'appareil (IndexedDB) et part au retour de la connexion. */
+let _pod={ oid:null, sig:null, photo:null }, _podWait=0, _podRun=false;
+const podDB=(()=>{ let p=null;
+  const open=()=>p||(p=new Promise((ok,ko)=>{ try{ const r=indexedDB.open(window.DISTRIVIA_PREPROD?"distrivia-preuves-preprod":"distrivia-preuves",1); r.onupgradeneeded=()=>r.result.createObjectStore("kv"); r.onsuccess=()=>ok(r.result); r.onerror=()=>ko(r.error); }catch(e){ ko(e); } })).catch(e=>{ p=null; throw e; });
+  const tx=(mode,fn)=>open().then(db=>new Promise((ok,ko)=>{ const t=db.transaction("kv",mode), q=fn(t.objectStore("kv")); t.oncomplete=()=>ok(q&&q.result); t.onerror=t.onabort=()=>ko(t.error); }));
+  return { get:k=>tx("readonly",s=>s.get(k)), put:(k,v)=>tx("readwrite",s=>s.put(v,k)), del:k=>tx("readwrite",s=>s.delete(k)), keys:()=>tx("readonly",s=>s.getAllKeys()) }; })();
+const podDraftKey=oid=>"brouillon-"+((me()&&me().id)||"")+"-"+oid;
+const podSigOK=s=>!!s && /^[ML\d ]+$/.test(s.d||"") && s.w>0 && s.h>0;
+const podPhotoOK=p=>typeof p==="string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p);
+const podSvg=s=>podSigOK(s)?`<svg viewBox="0 0 ${+s.w} ${+s.h}" role="img" aria-label="Signature"><path d="${s.d}" fill="none" stroke="#0F2A4A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`:"";
+const podVisible=()=>["orders_deliver","orders_edit","orders_cancel","orders_pay","logistics"].some(can);
+function podTxt(sh){ const p=sh.proof; return p?"reçue par "+(p.name||"—")+" ("+[p.sig?"signature":"",p.photo?"photo":""].filter(Boolean).join(" et ")+")":sh.noProof?"SANS PREUVE : "+sh.noProof:""; }
+async function podHash(d){ if(!(window.crypto&&crypto.subtle)) return "";
+  const b=await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([d.id,d.orderNum,d.receiver,d.at,d.sig?[d.sig.w,d.sig.h,d.sig.d]:"",d.photo||""]))); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""); }
+
+function podBind(o){
+  _pod={ oid:o.id, sig:null, photo:null }; const mine=_pod;
+  podDB.get(podDraftKey(o.id)).then(d=>{ if(_pod!==mine || !d || Date.now()-d.t>864e5) return; if(!mine.sig) mine.sig=d.sig||null; if(!mine.photo) mine.photo=d.photo||null; const r=el("dl-recv"); if(r&&!r.value) r.value=d.name||""; podDraw(); }).catch(()=>{});
+  el("dl-sign").onclick=()=>podSign();
+  el("dl-photo").onclick=()=>el("dl-file").click();
+  el("dl-recv").onchange=podKeep;
+  el("dl-file").onchange=async e=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return;
+    try{ const p=await podPhoto(f); if(_pod!==mine) return; mine.photo=p; podKeep(); podDraw(); }catch(x){ toast("Cette photo n'a pas pu être lue. Reprenez-la."); } };
+  podDraw();
+}
+function podKeep(){ if(!_pod.oid) return; const n=el("dl-recv"); podDB.put(podDraftKey(_pod.oid), { t:Date.now(), name:n?n.value.trim():"", sig:_pod.sig, photo:_pod.photo }).catch(()=>{}); }
+function podForget(oid){ podDB.del(podDraftKey(oid)).catch(()=>{}); }
+function podDraw(){ const b=el("dl-pod"); if(!b) return;
+  b.innerHTML=(_pod.sig?`<div class="pod-th">${podSvg(_pod.sig)}<button data-podx="sig" aria-label="Retirer la signature">×</button></div>`:"")+(_pod.photo?`<div class="pod-th"><img src="${esc(_pod.photo)}" alt="Photo de la livraison"><button data-podx="photo" aria-label="Retirer la photo">×</button></div>`:"");
+  b.querySelectorAll("[data-podx]").forEach(x=>x.onclick=()=>{ _pod[x.dataset.podx]=null; podKeep(); podDraw(); });
+  el("dl-sign").textContent=_pod.sig?"Refaire la signature":"Faire signer"; el("dl-photo").textContent=_pod.photo?"Reprendre la photo":"Prendre une photo"; }
+/* Photo réduite jusqu'à environ 170 Ko : lisible, et loin de la limite d'un document. Les données de position de l'appareil ne sont pas gardées. */
+async function podPhoto(f){ let p=""; for(const [m,q] of [[1280,.7],[1100,.62],[900,.55],[700,.5]]){ p=await compressImage(f,m,q); if(p.length<=230000) break; } if(!podPhotoOK(p) || p.length>600000) throw new Error("photo"); return p; }
+/* Signature au doigt, à la souris ou au stylet : gardée comme un tracé (quelques Ko), dans un repère de 600 de large */
+function podSign(){
+  const L=el("podlayer"), who=el("dl-recv").value.trim(), o=S.orders.find(x=>x.id===_pod.oid)||{}, back=document.activeElement;
+  L.innerHTML=`<div class="pod-bg" role="dialog" aria-modal="true" aria-label="Signature du client"><div class="row" style="justify-content:space-between"><div><b>Signez dans le cadre</b><div class="muted">${esc(o.num||"")}${who?" · "+esc(who):""} · marchandise reçue</div></div></div><canvas id="pod-cv"></canvas>
+    <div class="row"><button class="btn ghost" id="pod-no">Annuler</button><button class="btn ghost" id="pod-clr">Effacer</button><button class="btn b" id="pod-yes">Valider la signature</button></div></div>`;
+  const cv=el("pod-cv"), cx=cv.getContext("2d"); let T=[], cur=null, H=300;
+  const draw=()=>{ const r=cv.getBoundingClientRect(), dpr=window.devicePixelRatio||1; cv.width=Math.round(r.width*dpr); cv.height=Math.round(r.height*dpr); if(!T.length) H=Math.round(600*r.height/r.width);
+    const k=cv.width/600; cx.setTransform(k,0,0,k,0,0); cx.lineWidth=3; cx.lineCap=cx.lineJoin="round"; cx.strokeStyle="#0F2A4A"; T.forEach(t=>{ cx.beginPath(); t.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1])); cx.stroke(); }); };
+  const at=e=>{ const r=cv.getBoundingClientRect(); return [Math.max(0,Math.min(600,Math.round((e.clientX-r.left)*600/r.width))), Math.max(0,Math.min(H,Math.round((e.clientY-r.top)*600/r.width)))]; };
+  cv.onpointerdown=e=>{ e.preventDefault(); if(cur) return; try{ cv.setPointerCapture(e.pointerId); }catch(x){} cur={ id:e.pointerId, t:[at(e)] }; T.push(cur.t); };
+  cv.onpointermove=e=>{ if(!cur || e.pointerId!==cur.id) return; (e.getCoalescedEvents&&e.getCoalescedEvents().length?e.getCoalescedEvents():[e]).forEach(x=>{ const p=at(x), a=cur.t[cur.t.length-1]; if(Math.hypot(p[0]-a[0],p[1]-a[1])<2.5) return; cur.t.push(p); cx.beginPath(); cx.moveTo(a[0],a[1]); cx.lineTo(p[0],p[1]); cx.stroke(); }); };
+  cv.onpointerup=cv.onpointercancel=e=>{ if(cur && e.pointerId===cur.id) cur=null; };
+  const close=()=>{ window.removeEventListener("resize",draw); L.innerHTML=""; L.onkeydown=null; try{ back&&back.focus(); }catch(e){} };
+  window.addEventListener("resize",draw); draw();
+  L.onkeydown=e=>{ if(e.key==="Escape"){ e.stopPropagation(); close(); } };
+  el("pod-no").onclick=close; el("pod-clr").onclick=()=>{ T=[]; cur=null; draw(); };
+  el("pod-yes").onclick=()=>{ const len=T.reduce((a,t)=>a+t.slice(1).reduce((s,p,i)=>s+Math.hypot(p[0]-t[i][0],p[1]-t[i][1]),0),0);
+    if(len<80) return toast("Signature trop courte : demandez au client de signer dans le cadre");
+    const d=T.filter(t=>t.length>1).map(t=>t.map((p,i)=>(i?"L":"M")+p[0]+" "+p[1]).join(" ")).join(" "); if(d.length>120000) return toast("Signature trop chargée : effacez et recommencez");
+    _pod.sig={ w:600, h:H, d }; close(); podKeep(); podDraw(); };
+  el("pod-no").focus();
+}
+/* Met la preuve en file d'envoi AVANT d'enregistrer la livraison : une coupure entre les deux ne perd rien */
+async function podSeal(o, who){
+  const id=[...crypto.getRandomValues(new Uint8Array(10))].map(x=>x.toString(16).padStart(2,"0")).join("");
+  const d={ kind:"preuve", id, orderId:o.id, orderNum:o.num, client:clientName(o.clientId), receiver:who, at:new Date().toISOString(), by:me().name, sig:_pod.sig||null, photo:_pod.photo||null };
+  const hash=await podHash(d);
+  try{ await podDB.put("envoi-"+id, d); }
+  catch(e){   // mémoire de l'appareil indisponible (navigation privée, disque plein) : la preuve doit être arrivée avant de continuer
+    const ok=FB.ok && await delaiMax(FB.setDoc("distrivia","preuve-"+id,d),20000).catch(()=>false);
+    if(!ok){ toast("La preuve n'a pas pu être gardée : ni mémoire libre sur cet appareil, ni réseau. Réessayez."); return false; } }
+  return { id, name:who, at:d.at, sig:!!d.sig, photo:!!d.photo, hash };
+}
+function podDrop(id){ podDB.del("envoi-"+id).catch(()=>{}); }
+async function podFlush(){
+  if(_podRun || !FB.ok || !session || !me()) return; _podRun=true;
+  try{ const K=(await podDB.keys()).filter(k=>String(k).startsWith("envoi-")); let left=K.length;
+    for(const k of K){ if(navigator.onLine===false) break; const d=await podDB.get(k); if(!d){ left--; continue; }
+      const ok=await delaiMax(FB.setDoc("distrivia","preuve-"+d.id,d),30000).catch(()=>false); if(!ok) break; await podDB.del(k); left--; }
+    const was=_podWait; _podWait=left; const b=el("pod-wait"); if(b) b.outerHTML=podWaitHTML()||`<span id="pod-wait"></span>`; if(was && !left) toast("Preuves de livraison envoyées ✓");
+  }catch(e){ console.warn("preuves:", e); }
+  finally{ _podRun=false; if(_podWait){ clearTimeout(podFlush.t); podFlush.t=setTimeout(podFlush,60000); } }
+}
+window.addEventListener("online", ()=>podFlush());
+function podWaitHTML(){ return _podWait?`<div class="infobox" id="pod-wait">${_podWait} preuve${_podWait>1?"s":""} de livraison attend${_podWait>1?"ent":""} le réseau sur cet appareil. ${_podWait>1?"Elles partiront toutes seules":"Elle partira toute seule"} ; ne videz pas les données du navigateur avant.</div>`:`<span id="pod-wait"></span>`; }
+/* → { doc, ok } ; ok : true = empreinte identique, false = document modifié, null = non vérifiable. Rejette si introuvable. */
+async function podLoad(p){
+  let d=null; try{ d=await podDB.get("envoi-"+p.id); }catch(e){}
+  if(!d && FB.ok){ const s=await delaiMax(firebase.firestore().collection(colPath("distrivia")).doc("preuve-"+p.id).get()); d=s.exists?s.data():null; }
+  if(!d) throw { code:"absent" };
+  const h=await podHash(d); return { doc:d, ok:h&&p.hash?h===p.hash:null };
+}
+function podField(o){ const L=(o.shipments||[]).filter(sh=>sh.proof||sh.noProof); if(!L.length || !podVisible()) return "";
+  return `<div class="recfield"><div class="reclbl">Preuve de livraison</div><div class="recval">${L.map(sh=>`<div>${sh.proof?`${esc(sh.date)} · ${esc(sh.proof.name||"Photo")} <button class="btn sm ghost" onclick="openProof(${o.id},${sh.id})">Voir</button>`:`${esc(sh.date)} · <span class="gd-miss">sans preuve : ${esc(sh.noProof)}</span>`}</div>`).join("")}</div></div>`; }
+async function openProof(oid, shId){
+  if(!podVisible()) return toast("Droit insuffisant");
+  const o=S.orders.find(x=>x.id===+oid); if(!o) return; const L=(o.shipments||[]).filter(sh=>sh.proof && (shId==null || String(sh.id)===String(shId))); if(!L.length) return toast("Aucune preuve pour cette livraison");
+  openModal(`<div class="row" style="justify-content:space-between"><h3>Preuve de livraison ${esc(o.num)}</h3><button class="x" onclick="closeModal()" aria-label="Fermer">×</button></div>${L.map(sh=>{ const p=sh.proof;
+    return `<div class="pod-view" style="margin-bottom:14px"><p style="margin:0 0 8px"><b>${esc(p.name||"Nom non indiqué")}</b> · ${esc(new Date(p.at).toLocaleString("fr-FR",{ dateStyle:"long", timeStyle:"short" }))}<br><span class="muted">${sh.driver?"Livreur : "+esc(sh.driver)+" · ":""}Enregistrée par ${esc(sh.by||"")}</span></p><div id="pod-v-${esc(p.id)}" role="status"><span class="muted">Chargement…</span></div></div>`; }).join("")}`);
+  await Promise.all(L.map(async sh=>{ const p=sh.proof; let h;
+    try{ const { doc:d, ok }=await podLoad(p); h=`${ok===false?`<div class="alertbox" style="margin-bottom:8px">Attention : cette preuve a été modifiée depuis la livraison. Ne vous y fiez pas.</div>`:""}${d.sig?podSvg(d.sig):""}${podPhotoOK(d.photo)?`<img src="${d.photo}" alt="Photo prise à la livraison" style="margin-top:8px">`:""}${ok?`<p class="muted" style="font-size:12px;margin:8px 0 0">Vérifiée : identique à ce qui a été enregistré à la livraison.</p>`:""}`; }
+    catch(e){ h=`<p class="muted">${e&&e.code==="absent"?"La signature ou la photo n'est pas encore arrivée. Elle attend peut-être le réseau sur l'appareil du livreur.":"Impossible de lire la preuve pour l'instant. Vérifiez la connexion, puis réessayez."}</p>`; }
+    const b=el("pod-v-"+p.id); if(b) b.innerHTML=h; }));
+}
+window.openProof=openProof;
+/* Bon de livraison : signatures et noms à la place du cadre vide */
+async function podForPdf(o){
+  if(!podVisible()) return []; const L=(o.shipments||[]).filter(sh=>sh.proof); if(!L.length) return [];
+  let ko=0; const R=await Promise.all(L.map(sh=>podLoad(sh.proof).then(r=>({ sh, d:r.ok===false?null:r.doc })).catch(()=>{ ko++; return { sh, d:null }; })));
+  if(ko) toast("Signature non chargée : le bon indique seulement le nom et la date"); return R;
+}
+function podPdf(doc, R, y){
+  R.forEach(({ sh, d })=>{ const need=d&&d.sig?34:12; if(y+need>268){ doc.addPage(); y=20; }
+    doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(90,90,90);
+    doc.text(doc.splitTextToSize("Marchandise reçue le "+new Date(sh.proof.at).toLocaleString("fr-FR",{ dateStyle:"short", timeStyle:"short" }).replace(/[\u202f\u00a0]/g," ")+(sh.proof.name?" par "+sh.proof.name:"")+(sh.driver?" (livreur : "+sh.driver+")":"")+(sh.proof.photo?", photo conservée":""),180), 14, y);
+    if(d && podSigOK(d.sig)){ const k=Math.min(70/d.sig.w, 22/d.sig.h); doc.setDrawColor(200,200,200); doc.rect(14, y+4, 74, 24); doc.setDrawColor(15,42,74); doc.setLineWidth(.4); let a=null;
+      (d.sig.d.match(/[ML]\d+ \d+/g)||[]).forEach(c=>{ const [px,py]=c.slice(1).split(" ").map(Number), p=[16+px*k, y+5+py*k]; if(c[0]==="L"&&a) doc.line(a[0],a[1],p[0],p[1]); a=p; }); doc.setLineWidth(.2); }
+    y+=need; });
+}
 async function quickPay(id){ return goPayAtCash(id); }
 async function quickPayOld(id){
   if(!can("orders_pay")) return toast("Droit insuffisant");
@@ -7828,7 +8132,7 @@ let recTabState = {};
 /* ===== Fiches : historique des modifications, notes internes ===== */
 const FIELD_LABELS = { name:"Nom", type:"Type", zone:"Zone", phone:"Téléphone", tier:"Catégorie tarifaire", remise:"Remise (%)", creditLimit:"Limite de crédit", payTerms:"Délai de paiement (jours)",
   email:"E-mail", address:"Adresse", contactName:"Personne à contacter", price:"Prix de vente", cost:"Coût d'achat", family:"Famille", alert:"Seuil d'alerte", maxStock:"Stock maximum",
-  sku:"Référence interne", barcode:"Code-barres", unit:"Unité", packs:"Formats", tiers:"Prix selon la quantité", brand:"Marque", description:"Description", contact:"Contact", cat:"Catégorie", delay:"Délai annoncé (jours)", terms:"Conditions" };
+  sku:"Référence interne", barcode:"Code-barres", unit:"Unité", packs:"Formats", tiers:"Prix selon la quantité", brand:"Marque", place:"Emplacement", description:"Description", contact:"Contact", cat:"Catégorie", delay:"Délai annoncé (jours)", terms:"Conditions" };
 const MONEY_FIELDS = ["price","cost","creditLimit"];
 function fmtVal(k,v){ if(v===""||v==null) return "—"; if(MONEY_FIELDS.includes(k)) return fmtU(+v); return String(v); }
 /* Applique un changement de fiche et l'historise (champ, avant, après, qui, quand). Renvoie la liste des champs modifiés. */
@@ -7951,6 +8255,7 @@ function recOrderPage(id){
     <div class="recfield"><div class="reclbl">Livraison</div><div class="recval">${deliveryLabel(o)} ${o.delivered&&o.deliveredDate?" le "+o.deliveredDate+(o.deliveredBy?" · "+esc(o.deliveredBy):""):""}${!o.delivered&&o.dlv&&o.dlv.driver?" · livreur "+esc(o.dlv.driver):""}${(o.shipments||[]).length>1||((o.shipments||[]).length&&!o.delivered)?`<div class="muted" style="font-size:12px;margin-top:4px">${o.shipments.map(sh=>esc(sh.date)+" : "+sh.lines.map(l=>{ const p=S.products.find(p=>p.id===l.productId); return packsOf(p).length?esc(packSplit(p,l.qty)+" de "+p.name):l.qty+"× "+esc(prodName(l.productId)); }).join(", ")+(sh.driver?" ("+esc(sh.driver)+")":"")).join("<br>")}</div>`:""}${((o.dlv&&o.dlv.history)||[]).filter(h=>h.state==="echouee"||h.state==="reportee").length?`<div class="muted" style="font-size:12px;margin-top:4px">${o.dlv.history.filter(h=>h.state==="echouee"||h.state==="reportee").map(h=>esc(String(h.ts||"").slice(0,10))+" · "+(h.state==="echouee"?"échec":"report au "+frDate(h.planned))+" — "+esc(h.motif||"")).join("<br>")}</div>`:""}</div></div>
     ${isInv?`<div class="recfield"><div class="reclbl">N° de facture</div><div class="recval"><b style="color:var(--bleu)">${esc(o.invoiceNum)}</b></div></div>`:""}
     ${o.blNum?`<div class="recfield"><div class="reclbl">Bon de livraison</div><div class="recval">${esc(o.blNum)}</div></div>`:""}
+    ${podField(o)}
     ${o.status==="cancelled"&&o.cancelReason?`<div class="recfield"><div class="reclbl">Motif d'annulation</div><div class="recval" style="color:var(--rouge)">${esc(o.cancelReason)}</div></div>`:""}
     ${o.cancelSettle?`<div class="recfield"><div class="reclbl">Argent versé</div><div class="recval">${o.cancelSettle.mode==="refund"?"Remboursé "+fmt(o.cancelSettle.amount)+" ("+esc(o.cancelSettle.method||"")+")":"Laissé en avoir client : "+fmt(o.cancelSettle.amount)} · ${esc(o.cancelSettle.date||"")} · ${esc(o.cancelSettle.by||"")}</div></div>`:""}
     ${cancelUnsettled(o)?`<div class="recfield" style="grid-column:1/-1"><div class="recval" style="background:#FFF3E0;border-left:3px solid var(--terra);padding:8px 10px;border-radius:4px">${fmt(orderNetPaid(o))} encaissés sur cette commande annulée sont restés sans suite. <button class="btn sm b" onclick="settleCancelledOrder(${o.id})" style="margin-left:6px">Régulariser</button></div></div>`:""}
@@ -8198,7 +8503,7 @@ function recProductPage(id){
 
   const infoSection = `${closedNotice(p)}${p.img?`<div style="text-align:center;margin:0 0 14px"><img src="${esc(p.img)}" alt="" style="max-width:220px;max-height:220px;object-fit:contain;border-radius:12px;border:1px solid var(--ds-border)"></div>`:""}
   <div class="recgrid">
-    ${F("Référence interne",esc(p.sku||"—"))}${F("Code-barres",esc(p.barcode||"—"))}${F("Famille",esc(p.family||"—"))}${F("Marque",esc(p.brand||"—"))}${F(packsOf(p).length?"Unité de base":"Unité",esc(p.unit||"—"))}
+    ${F("Référence interne",esc(p.sku||"—"))}${F("Code-barres",esc(p.barcode||"—"))}${F("Famille",esc(p.family||"—"))}${F("Marque",esc(p.brand||"—"))}${F("Emplacement en entrepôt",esc(p.place||"—"))}${F(packsOf(p).length?"Unité de base":"Unité",esc(p.unit||"—"))}
     ${F("Prix de vente (TTC)",`<b>${fmt(p.price)}</b>`)}${!vCout?"":F("Coût d'achat (moyen pondéré)",fmtU(p.cost||0))+F("Marge unitaire",`<b style="color:${margePct<10?"var(--ds-danger)":"var(--ds-success)"}">${margePct} %</b> (${fmtU(marge)})`)}
     ${F("Seuil d'alerte",String(Math.max(0,+p.alert||0)))}${F("Stock maximum",p.maxStock?String(p.maxStock):"—")}
   </div>${p.description?`<p style="margin-top:12px">${esc(p.description)}</p>`:""}
@@ -8260,7 +8565,7 @@ function openProductEdit(id){
       ${I("pe-name","Désignation",p.name)}
       <div><label for="pe-fam">Famille</label><select id="pe-fam">${fams.map(f=>`<option ${f===p.family?"selected":""}>${esc(f)}</option>`).join("")}</select></div>
       ${I("pe-sku","Référence interne",p.sku||"","text",'placeholder="ex. GOB-8OZ-1000"')}<div><label for="pe-barcode">Code-barres (EAN)</label><div class="bc-field"><input id="pe-barcode" inputmode="numeric" autocomplete="off" value="${esc(p.barcode||"")}"><button type="button" class="btn ghost" onclick="scanToField('pe-barcode')">Scanner</button></div></div>
-      ${I("pe-brand","Marque",p.brand||"")}${I("pe-unit",packsOf(p).length?"Unité de base (la plus petite vendue)":"Unité de vente",p.unit||"","text",'maxlength="60" placeholder="carton de 1000, paquet de 50…"')}
+      ${I("pe-place","Emplacement en entrepôt",p.place||"","text",'maxlength="30" placeholder="ex. A-03, allée 2 étagère 4"')}${I("pe-brand","Marque",p.brand||"")}${I("pe-unit",packsOf(p).length?"Unité de base (la plus petite vendue)":"Unité de vente",p.unit||"","text",'maxlength="60" placeholder="carton de 1000, paquet de 50…"')}
       ${I("pe-price","Prix de vente TTC (F)",p.price,"number",'min="0" step="1"')}${I("pe-cost","Coût d'achat (F)",p.cost||0,"number",'min="0" step="any"')}
       ${I("pe-alert","Seuil d'alerte",p.alert||0,"number",'min="0" step="1"')}${I("pe-max","Stock maximum (surstock)",p.maxStock||"","number",'min="0" step="1" placeholder="facultatif"')}
     </div>
@@ -8281,7 +8586,7 @@ function openProductEdit(id){
     if(!(Number.isInteger(+alert) && +alert>=0)) return bad("pe-alert","Seuil : nombre entier positif");
     if(mx!=="" && !(Number.isInteger(+mx) && +mx>=+alert)) return bad("pe-max","Stock maximum : entier supérieur ou égal au seuil");
     if(price>0 && cost>price && !confirm("Le prix de vente ("+fmt(price)+") est inférieur au coût ("+fmt(cost)+"). Enregistrer quand même ?")) return;
-    const ch=applyChanges(p, { name, family:el("pe-fam").value, sku, barcode:bc, brand:v("pe-brand"), unit:v("pe-unit"), price:Math.round(+price), cost:packsOf(p).length?+cost:Math.round(+cost), alert:+alert, maxStock:mx===""?"":+mx, description:v("pe-desc") }, "Produit "+name);
+    const ch=applyChanges(p, { name, family:el("pe-fam").value, sku, barcode:bc, brand:v("pe-brand"), place:v("pe-place"), unit:v("pe-unit"), price:Math.round(+price), cost:packsOf(p).length?+cost:Math.round(+cost), alert:+alert, maxStock:mx===""?"":+mx, description:v("pe-desc") }, "Produit "+name);
     if(!ch.length){ closeModal(); return toast("Aucun changement"); }
     await save(); closeModal(); render(); toast("Produit mis à jour ✓");
   };
@@ -8387,7 +8692,7 @@ function bindRecordPage(r){
 
   // DEVIS
   const qp=Q("[data-q-pdf]"); if(qp) qp.onclick=()=>{ const q=S.quotes.find(x=>x.id===+qp.dataset.qPdf); if(q) downloadQuotePDF(q); };
-  const qc=Q("[data-q-conv]"); if(qc) qc.onclick=()=>{ const id=+qc.dataset.qConv; exitRecord(); tab="orders"; convertQuoteToOrder(id); };
+  const qc=Q("[data-q-conv]"); if(qc) qc.onclick=()=>{ const id=+qc.dataset.qConv; exitRecord(); flowTab=""; tab="orders"; convertQuoteToOrder(id); };
   const qa=Q("[data-q-accept]"); if(qa) qa.onclick=async ()=>{ const q=S.quotes.find(x=>x.id===+qa.dataset.qAccept); if(q){ q.status="accepté"; log("Devis accepté : "+q.num); await save(); render(); toast("Devis marqué accepté ✓"); } };
 }
 
@@ -9956,7 +10261,7 @@ function deliveryHistoryPanel(){
         <td class="muted">${esc(deliveryZone(o))}</td><td>${esc(o.deliveredBy||"—")}</td>
         <td class="num">${dd===null?"—":dd+" j"}</td><td class="num">${fmt(orderTotal(o))}</td>
         <td>${due>0?`<span class="badge credit">Reste ${fmt(due)}</span>`:`<span class="badge paid">Soldée</span>`}</td>
-        <td><button class="btn sm ghost" data-obl="${o.id}" title="Télécharger le bon de livraison">BL${o.blNum?"":" ↓"}</button></td></tr>`; }).join("")
+        <td><button class="btn sm ghost" data-obl="${o.id}" title="Télécharger le bon de livraison">BL${o.blNum?"":" ↓"}</button>${podVisible()&&(o.shipments||[]).some(sh=>sh.proof)?` <button class="btn sm ghost" onclick="openProof(${o.id})">Preuve</button>`:""}</td></tr>`; }).join("")
       :`<tr><td colspan="9" class="empty">${all.length?"Aucune livraison ne correspond à ces filtres.":"Aucune livraison effectuée pour l'instant. Les commandes marquées « livrées » apparaîtront ici."}</td></tr>`}
     </table></div></div>`;
 }
@@ -9968,7 +10273,7 @@ function vLogistics(){
   const inTransit = S.purchases.filter(p=>p.status==="En transit"||p.status==="Commandé"||p.status==="Payé acompte");
   const mk=today().slice(0,7); const doneMonth=S.orders.filter(o=>o.status!=="cancelled"&&o.delivered&&String(o.deliveredDate||o.date).slice(0,7)===mk);
   return `
-  <div class="ord-head"><div><h2 style="margin:0">Logistique</h2><div class="muted">Tournées à effectuer, historique des livraisons, stock et approvisionnements</div></div></div>
+  <div class="ord-head"><div><h2 style="margin:0">Logistique</h2><div class="muted">Tournées à effectuer, historique des livraisons, stock et approvisionnements</div></div>${can("orders_deliver")?`<button class="btn b" onclick="flowGo('prep')">Préparer et livrer</button>`:""}</div>
   <div class="cards">
     <div class="card t"><div class="v">${toDeliver.length}</div><div class="l">Commandes à livrer</div></div>
     <div class="card"><div class="v">${doneMonth.length}</div><div class="l">Livrées ce mois</div></div>
@@ -11566,7 +11871,7 @@ function vMobileHomeG(){
     <div class="mg-hi">${greet},</div>
     <div class="mg-name">${esc((u.name||"").split(" ")[0])}</div>
     <div class="mg-quick">
-      ${!voitChiffre("ca")?`<div class="mg-qchip" data-mggo="orders"><b>${orders.filter(o=>!o.delivered).length}</b><span>à livrer</span></div>`:(()=>{ const k=kpis(), kp=kpisPrevMonth(); const pct=kp.ca?Math.round((k.caMonth-kp.ca)/kp.ca*100):null;
+      ${!voitChiffre("ca")?`<div class="mg-qchip" data-mggo="orders" ${can("orders_deliver")?'data-flow="1"':""}><b>${orders.filter(o=>!o.delivered).length}</b><span>à livrer</span></div>`:(()=>{ const k=kpis(), kp=kpisPrevMonth(); const pct=kp.ca?Math.round((k.caMonth-kp.ca)/kp.ca*100):null;
         const trend = pct===null?"":(pct>0?` <i style="font-style:normal;color:#8fe3a6;font-size:10px">▲${pct}%</i>`:pct<0?` <i style="font-style:normal;color:#ffb3a7;font-size:10px">▼${pct}%</i>`:"");
         return `<div class="mg-qchip" data-mggo="control"><b>${fmt(k.caMonth)}${trend}</b><span>CA du mois (F)</span></div>`; })()}
       ${voitChiffre("creances")?`<div class="mg-qchip" data-mggo="${can("cash_view")?"cash":"orders"}"><b>${fmt(impaye)}</b><span>impayés (F)</span></div>`:""}
@@ -11578,7 +11883,7 @@ function vMobileHomeG(){
   </div>`;
 }
 function bindMobileHomeG(){
-  document.querySelectorAll("[data-mggo]").forEach(b=> b.onclick=()=>{ tab=b.dataset.mggo; render(); });
+  document.querySelectorAll("[data-mggo]").forEach(b=> b.onclick=()=>{ flowTab=b.dataset.flow?"prep":""; tab=b.dataset.mggo; render(); });
 }
 function openMobileMenuG(){
   const u=me();
@@ -11600,7 +11905,7 @@ function openMobileMenuG(){
   const close=()=>{ wrap.remove(); };
   el("mg-sheet-bg").onclick=e=>{ if(e.target.id==="mg-sheet-bg") close(); };
   el("mg-sheet-x").onclick=close;
-  wrap.querySelectorAll("[data-mggo2]").forEach(b=> b.onclick=()=>{ tab=b.dataset.mggo2; close(); render(); });
+  wrap.querySelectorAll("[data-mggo2]").forEach(b=> b.onclick=()=>{ flowTab=""; tab=b.dataset.mggo2; close(); render(); });
   const pf=el("mg-profile"); if(pf) pf.onclick=()=>{ close(); const mp=document.querySelector("#myprofile"); if(typeof openProfile==="function") openProfile(); else if(mp) mp.click(); };
   el("mg-logout").onclick=()=>{ close(); logout(); };
 }
@@ -11642,13 +11947,13 @@ function bindLogin(){
 function bindApp(){
   bindEmployes();
   bindEspaces();
-  document.querySelectorAll("nav button").forEach(b=> b.onclick = ()=>{ exitRecord(); tab=b.dataset.tab; searchQ=""; render(); });
+  document.querySelectorAll("nav button").forEach(b=> b.onclick = ()=>{ exitRecord(); flowTab=""; tab=b.dataset.tab; searchQ=""; render(); });
   const lo = el("logout"); if(lo) lo.onclick = async ()=>{ log("Déconnexion"); await save(); session=null; await saveSession();
     if(FB.ok){ try{ await firebase.auth().signOut(); }catch(e){} staffAuth={user:null,doc:null}; window.__staffSession=null; return showStaffLogin(); }
     render(); };
   const mp = el("myprofile"); if(mp) mp.onclick = openProfile;
   // Cartes KPI cliquables → navigation directe
-  document.querySelectorAll("[data-gotab]").forEach(c=> c.onclick = ()=>{ const t=c.dataset.gotab; if(can(t)||["dash","orders","clients","products"].includes(t)){ tab=t; searchQ=""; render(); } });
+  document.querySelectorAll("[data-gotab]").forEach(c=> c.onclick = ()=>{ const t=c.dataset.gotab; if(can(t)||["dash","orders","clients","products"].includes(t)){ flowTab=""; tab=t; searchQ=""; render(); } });
 
   // ===== Commandes web (portail) =====
   document.querySelectorAll("[data-webaccept],[data-webrestore]").forEach(b=> b.onclick = async ()=>{
@@ -12782,7 +13087,7 @@ async function enterAsStaff(u){
   if(!me() || me().active===false){ try{ await firebase.auth().signOut(); }catch(e){} staffAuth={user:null,doc:null}; return showStaffLogin("Compte non rattaché à un utilisateur actif de Gestion."); }
   // Phase 3 : reprise du stock existant en soldes d'ouverture (une seule fois, par un administrateur)
   try{ if(!(S.settings && S.settings.stockMovesInit) && isAdmin()){ ensureStockMoves(); log("Mouvements de stock : reprise des soldes d'ouverture"); await save(); } }catch(e){ console.warn("stockMoves:", e); }
-  log("Connexion"); render();
+  log("Connexion"); render(); podFlush();
   if(window.DISTRIVIA_TENANT){ try{ fnCall("noterConnexion", { tenant: window.DISTRIVIA_TENANT }).catch(()=>{}); }catch(e){} }
   watchStaffAuth();
   syncAllStaffDocs();

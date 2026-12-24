@@ -57,7 +57,7 @@ async def main():
 
         # ----- remise partielle -----
         await E(f"()=>openDelivery({o1})"); await g.wait_for_timeout(300)
-        await g.click("#dl-ok"); await g.wait_for_timeout(900)
+        await remettre(g); await g.wait_for_timeout(900)
         a = await E(f"()=>{{ const o=S.orders.find(o=>o.id==={o1}); return {{del:o.delivered, n:o.shipments.length, rem:remainingQty(o), status:o.status, pay:payState(o), stage:orderStage(o), note:deliveryNote(o)}}; }}")
         chk("Livraison partielle : 6 remis, 4 restent, commande toujours ouverte", a["del"] is False and a["n"] == 1 and a["rem"] == {str(pid): 4} and await st(o1) == "partielle", json.dumps(a))
         chk("Stock sorti à la remise : 6 → 0, mouvements rattachés à l'envoi", await stock() == 0 and await E(f"()=>S.stockMoves.filter(m=>m.type==='vente'&&m.shipId!=null).reduce((a,m)=>a-m.qty,0)") == 6)
@@ -108,7 +108,7 @@ async def main():
         await E(f"async()=>{{ stockMove(S.products.find(p=>p.id==={pid}), 9, 'reception', '', 'test'); await save(); }}"); await g.wait_for_timeout(400)
         await E(f"()=>openDelivery({o1})"); await g.wait_for_timeout(300)
         chk("Reste à livrer proposé : 4", await g.input_value(f"[data-dq='{pid}']") == "4")
-        await g.click("#dl-ok"); await g.wait_for_timeout(900)
+        await remettre(g); await g.wait_for_timeout(900)
         a = await E(f"()=>{{ const o=S.orders.find(o=>o.id==={o1}); return {{del:o.delivered, n:o.shipments.length, st:deliveryState(o), status:o.status, out:S.stockMoves.filter(m=>m.type==='vente'&&m.ref===o.num).reduce((a,m)=>a-m.qty,0)}}; }}")
         chk("Dernier envoi : commande entièrement livrée (2 envois, 10 sortis du stock)", a["del"] is True and a["n"] == 2 and a["st"] == "livree" and a["out"] == 10 and a["status"] == "delivered", json.dumps(a))
         chk("Stock juste : 6 + 9 − 10 = 5", await stock() == 5)
@@ -117,7 +117,7 @@ async def main():
 
         # ----- annulation d'une commande livrée en partie : le stock revient -----
         await E(f"()=>openDelivery({o2})"); await g.wait_for_timeout(300)
-        await g.fill(f"[data-dq='{pid}']", "2"); await g.click("#dl-ok"); await g.wait_for_timeout(900)
+        await g.fill(f"[data-dq='{pid}']", "2"); await remettre(g); await g.wait_for_timeout(900)
         s0 = await stock()
         await E(f"()=>cancelOrderWithReason({o2})"); await g.wait_for_timeout(300)
         await g.click("#co-ok"); await g.wait_for_timeout(900)
