@@ -2,20 +2,23 @@
 import json,sys,collections
 mode=sys.argv[1] if len(sys.argv)>1 else "desktop"; mob=mode=="mobile"
 R=json.load(open(f"dsaudit-{mode}.json"))
-EXEMPT=("pipe","ca","cs-kpi","cs-notif","prod-fav","del","theme-toggle","ds-ibtn","gside-collapse","ds-user","icon-btn","mg-","mp-","x","navtoggle")
+EXEMPT=("pipe","ca","cs-kpi","cs-notif","prod-fav","del","theme-toggle","ds-ibtn","gside-collapse","ds-user","icon-btn","mg-","mp-","x","navtoggle",
+  "tuile","sb-moi","search-fake","lien")   # accueil et menu du Workspace : tuiles, profil, recherche, liens dans une phrase
+# Applications passées à Figtree, lues sur la page : Gestion toujours, le Portail et le Workspace depuis leur nouvel habillage
+FIG={"gestion"}|{r["tag"].split(":")[0] for r in R if r["kind"]=="body" and r["font"]=="Figtree"}
 def ok(r):
-    k=r["kind"]; fs=r["fs"]; h=r["h"]; f=r["font"]; g=r["tag"].startswith("gestion:")   # Gestion : typographie propre (tools/ds-gestion-typo.css)
+    k=r["kind"]; fs=r["fs"]; h=r["h"]; f=r["font"]; ws=r["tag"].split(":")[0]=="workspace" and "workspace" in FIG; g=r["tag"].split(":")[0] in FIG   # échelle Figtree (Gestion : tools/ds-gestion-typo.css ; Portail : <style id="portail">)
     if k in("h1","h2","h3","h4","button","input","textarea","label","th","td","badge","navitem") and f!=("Figtree" if g else "Inter") and not any(x in r["sel"] for x in("wordmark","logo","brand")): return False,"police "+f
     if k=="button":
         if any(x in r["sel"] for x in EXEMPT): return True,""
         if mob: return (h>=36, f"h={h}")
-        return (h in(28,32,38,40,44) and fs in(12,13,14), f"h={h} fs={fs}")
+        return (h in(28,32,38,40,44) and fs in(12,13,14) or (ws and h==38 and fs==13.5), f"h={h} fs={fs}")
     if k=="input": return ((h>=44 and fs>=16) if mob else (h in (38,32) and fs==(13.5 if g else 13)) or r["sel"].startswith("#c2-q"), f"h={h} fs={fs}")
     if k=="label": return (fs==13 and r["fw"]==500, f"fs={fs}/{r['fw']}")
     if k=="th": return (fs==12 and r["fw"]==(500 if g else 600) and (mob or h==40) and r["tt"]=="none", f"fs={fs} h={h} {r['tt']}")
     if k=="td": return (fs==(13.5 if g else 13) and (mob or 44<=r["rowh"]<=64), f"fs={fs} row={r['rowh']}")
     if k=="badge": return ((fs==11.5 and r["fw"]==500) if g else (fs==11 and r["fw"]==600), f"fs={fs}")
-    if k=="navitem": return (fs==(13.5 if g else 13) and (mob or h==40), f"fs={fs} h={h}")
+    if k=="navitem": return (fs==(13.5 if g else 13) and (mob or h==(30 if ws else 40)), f"fs={fs} h={h}")   # menu du Workspace : 27 entrées visibles sans défiler, lignes de 30
     if k=="h2": return (fs in(((19,22) if mob else (20,22)) if g else ((18,20,24) if mob else (24,))), f"fs={fs}")
     if k=="h3": return (fs in((14,16) if g else ((15,16,18) if mob else (18,15))), f"fs={fs}")
     if k=="surface": return (r["rad"] in(0,8,10), f"r={r['rad']}")

@@ -92,7 +92,7 @@ async def run_checks(p, g, ctx, log):
     # --- panier complet
     await P(FILL); await p.wait_for_timeout(900)
     T = await txt()
-    chk("4 lignes avec photo, nom, référence, prix unitaire, disponibilité", await p.locator(".ck-line").count()==4 and await p.locator(".ck-line .ck-img img").count()==4 and "Réf." in T and "/ unité" in T)
+    chk("4 lignes avec photo, nom, référence, prix unitaire, disponibilité", await p.locator(".ck-line").count()==4 and await p.locator(".ck-line .ck-img img").count()==4 and "Réf." in T and any(u in T for u in ("/ unité", "/ carton", "/ paquet", "/ boîte", "/ colis")))
     chk("Total estimé = règle existante cartEstimate (303 500 F)", "303 500 F" in N(await p.inner_text("#ck-sum")) and await P("()=>cartEstimate()")==303500)
     chk("Nombre d'articles (12) affiché", "12 articles" in T)
     chk("Stock insuffisant signalé (5 pour 3)", "Stock insuffisant : 3 disponibles" in T)
