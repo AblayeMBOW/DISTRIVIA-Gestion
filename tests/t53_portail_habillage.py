@@ -27,6 +27,7 @@ async def main():
                 units = await P("()=>Object.fromEntries(catalogProducts.map(p=>[p.name.split(' ')[0]+p.id, [perUnit(p), pdPack(p), shortName(p)]]))")
                 chk("Unité de prix lue dans le nom", units["Gobelet3"][0] == " / carton" and units["Papier7"][0] == " / colis" and units["Toner12"][0] == " / unité", str(units))
                 chk("Conditionnement absent ou ambigu : ni unité ni prix à la pièce inventés", units["Boites1"][0] == "" and units["Serviette10"][0] == "" and units["Sac6"][1] is None and units["Serviette10"][1] is None, str(units))
+                chk("Panier : pas d'unité inventée quand le conditionnement est inconnu", await P("()=>{ const g=n=>ckLineHTML({name:n,family:'',qty:1}, 0); return !/unité/.test(g('Boites Kraft 1000 ml')) && /carton/.test(g('Gobelet carton 25cl (carton de 1000)')); }"))
                 chk("Nom affiché sans le conditionnement, nom enregistré inchangé", units["Gobelet3"][2] == "Gobelet carton 25cl" and await P("()=>catalogProducts[2].name.endsWith('(carton de 1000)')"))
             A = await txt()
             chk(T + "aucune note commerciale interne à l'écran", not any(x in A for x in ("Forte marge", "demande structurelle", "rotation quotidienne", "Pics Gamou")))
