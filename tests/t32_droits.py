@@ -28,7 +28,7 @@ async def main():
         fs = await g.evaluate(FS); m = await g.evaluate("()=>S.users.find(u=>u.login==='moussa')")
         sd = fs["staff"][m["authUid"]]
         chk("Fiche serveur de l'employé : rôle « staff » et droits écrits par l'administrateur", sd.get("role")=="staff" and sd.get("perms")=={"orders_create": True}, str(sd.get("perms")))
-        await g.click("#logout"); await g.wait_for_timeout(800)
+        await deconnecter(g); await g.wait_for_timeout(800)
         await login(g, "moussa", "moussa2026")
         chk("Employé connecté", await g.evaluate("()=>me()&&me().login")=="moussa")
         chk("Fonctionnement normal : l'employé peut créer une commande (droit accordé)", await g.evaluate("()=>can('orders_create')"))
@@ -51,7 +51,7 @@ async def main():
         chk("Attaque : le droit d'encaisser qu'il s'est ajouté n'est PAS accordé", not await g.evaluate("()=>can('orders_pay')"))
         chk("Attaque : l'onglet Utilisateurs reste refusé", await g.evaluate("()=>{ tab='users'; render(); return tab!=='users' || !document.getElementById('u-save'); }"))
         # l'administrateur se reconnecte : la fiche serveur reste la référence ; ses propres droits sont confirmés
-        await g.click("#logout"); await g.wait_for_timeout(800)
+        await deconnecter(g); await g.wait_for_timeout(800)
         await login(g, "ablaye", "test1234")
         if not await g.evaluate("()=>!!me()"): await owner_login(g)
         chk("Administrateur reconnecté : toujours administrateur", await g.evaluate("()=>isAdmin()"))

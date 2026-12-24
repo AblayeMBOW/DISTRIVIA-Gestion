@@ -75,6 +75,10 @@ async def owner_login(page, email=None, pw="proprio123"):
     await page.fill("#sl-id", email); await page.fill("#sl-pass", pw); await page.click("#sl-go")
     await page.wait_for_timeout(1800)
 
+async def deconnecter(page):
+    """La déconnexion se fait dans l'espace « Mon profil »."""
+    await page.evaluate("()=>openProfile()"); await page.click("#logout")
+
 async def remettre(page):
     """« Remettre au client » sans signature ni photo : l'application demande alors un motif (chantier 10)."""
     await page.click("#dl-ok"); await page.wait_for_timeout(150)

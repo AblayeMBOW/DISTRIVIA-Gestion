@@ -54,7 +54,7 @@ async def main():
             for k in perms: await g.check("#perm-" + k)
             await g.click("#u-save"); await g.wait_for_timeout(1300)
         ids = await g.evaluate(SEED)
-        await g.click("#logout"); await g.wait_for_timeout(700)
+        await deconnecter(g); await g.wait_for_timeout(700)
         w = await ctx.new_page(); log.attach(w, "workspace")
 
         for login, (_, attendus) in PROFILS.items():

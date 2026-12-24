@@ -45,7 +45,7 @@ async def main():
         chk("Utilisateurs : l'administrateur reste connecté", await g.evaluate("()=>me()&&me().login")=="ablaye")
         chk("Utilisateurs : plus d'empreinte de mot de passe stockée pour le nouvel employé", m and "hash" not in m)
         # déconnexion / connexion employé
-        await g.click("#logout"); await g.wait_for_timeout(800)
+        await deconnecter(g); await g.wait_for_timeout(800)
         chk("Gestion : déconnexion → écran de connexion", await g.locator("#sl-go").count()==1)
         await g.fill("#sl-id","moussa"); await g.fill("#sl-pass","moussa2026"); await g.click("#sl-go"); await g.wait_for_timeout(2000)
         chk("Gestion : employé connecté par identifiant", await g.evaluate("()=>me()&&me().login")=="moussa")
@@ -68,7 +68,7 @@ async def main():
         # désactivation par l'admin
         # la déconnexion du Workspace (même navigateur) verrouille aussi la Gestion : on se reconnecte
         if not await g.evaluate("()=>!!document.getElementById('sl-id')"):
-            await g.click("#logout"); await g.wait_for_timeout(600)
+            await deconnecter(g); await g.wait_for_timeout(600)
         await g.fill("#sl-id",OWNER); await g.fill("#sl-pass","proprio123"); await g.click("#sl-go"); await g.wait_for_timeout(2000)
         await g.evaluate("()=>{ tab='users'; render(); }"); await g.wait_for_timeout(300)
         mid = await g.evaluate("()=>S.users.find(u=>u.login==='moussa').id")

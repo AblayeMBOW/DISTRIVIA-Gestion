@@ -2,7 +2,7 @@ import asyncio, json, sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from harness import *
 
-TABS = ["dash","projects","weborders","messages","quotes","orders","clients","products","suppliers","logistics","cash","accounting","control","reports","marketing","hr","monitoring","users","settings","backup"]
+TABS = ["dash","projects","weborders","messages","quotes","orders","clients","products","suppliers","logistics","cash","accounting","control","reports","marketing","hr","monitoring","users","settings","backup","profile"]
 
 async def gestion(pw, mobile, log, results):
     b, ctx = await new_ctx(pw, mobile)
@@ -35,15 +35,15 @@ async def gestion(pw, mobile, log, results):
             await p.click(f'[data-mgtab="{k}"]'); await p.wait_for_timeout(200)
             results.append((tag, f"barre du bas : {k}", await p.evaluate("()=>tab") == k, await p.evaluate("()=>String(tab)")))
         await p.click('[data-mgtab="__more"]'); await p.wait_for_timeout(200)
-        results.append((tag, "menu « Plus » ouvert depuis Clients", await p.locator("#mg-logout").count() == 1, ""))
+        results.append((tag, "menu « Plus » ouvert depuis Clients", await p.locator("#mg-profile").count() == 1, ""))
         await p.click("#mg-sheet-x")
     await p.evaluate("()=>{ tab='dash'; render(); }"); await p.wait_for_timeout(800)
     await p.screenshot(path=__import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)),"shots",f"{tag}-dash.png"), full_page=False)
     if mobile:
-        await p.click('[data-mgtab="__more"]'); await p.click("#mg-logout")
+        await p.click('[data-mgtab="__more"]'); await p.click("#mg-profile"); await p.click("#logout")
         try: await p.wait_for_selector("#sl-go", timeout=5000); sorti = True
         except Exception: sorti = False
-        results.append((tag, "déconnexion depuis le menu « Plus »", sorti, ""))
+        results.append((tag, "déconnexion depuis Mon profil (menu « Plus »)", sorti, ""))
     await b.close()
 
 async def main():

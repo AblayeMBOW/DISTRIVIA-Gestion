@@ -18,8 +18,8 @@ async def call(g, nom, data):
 
 async def connexion(g, email):
     await g.goto(url("gestion")); await g.wait_for_timeout(1200)
-    if await g.locator("#logout").count():
-        await g.click("#logout"); await g.wait_for_timeout(900)
+    if await g.locator("#myprofile").count():
+        await deconnecter(g); await g.wait_for_timeout(900)
     await g.fill("#sl-id", email); await g.fill("#sl-pass", MDP); await g.click("#sl-go"); await g.wait_for_timeout(2200)
 
 async def rejoindre(g, lien, email):
@@ -113,7 +113,7 @@ async def main():
         perso = [r for r in roles.values() if r.get("modele") is False]
         chk("Duplication : rôle personnalisé créé, modèle d'origine intact, aucune permission sensible", len(perso) == 1 and "stocks.consulter" in perso[0]["permissions"] and roles["caissier"]["modele"] is True and "stocks.consulter" not in roles["caissier"]["permissions"] and not any(k.isupper() for k in perso[0]["permissions"]))
         # 7. le compte désactivé ne rentre plus
-        await g.click("#logout"); await g.wait_for_timeout(800)
+        await deconnecter(g); await g.wait_for_timeout(800)
         await g.fill("#sl-id", "awa@acme.test"); await g.fill("#sl-pass", MDP); await g.click("#sl-go"); await g.wait_for_timeout(2000)
         chk("Compte désactivé : accès à Gestion refusé", await g.evaluate("()=>!me()") and "désactivé" in (await g.inner_text("body")).lower())
         # 8. l'administrateur ne modifie pas sa propre fiche

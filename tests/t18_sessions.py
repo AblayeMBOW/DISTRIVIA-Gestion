@@ -34,7 +34,7 @@ async def main():
         # la session du personnel est fermée dans un autre onglet Gestion
         g2 = await ctx.new_page(); log.attach(g2,"gestion2"); await g2.goto(url("gestion")); await g2.wait_for_timeout(2500)
         await g.evaluate("()=>{ const o=S.orders.find(o=>o.webRef); o.note='saisie pendant la fermeture'; }")   # saisie locale non encore envoyée
-        await g2.click("#logout"); await g2.wait_for_timeout(1200)
+        await deconnecter(g2); await g2.wait_for_timeout(1200)
         locked = await g.evaluate("()=>!!document.getElementById('sl-go') && document.body.innerText.includes('session a été fermée')")
         chk("Gestion : verrouillée dès que la session est fermée dans un autre onglet", locked)
         await g.fill("#sl-id", OWNER); await g.fill("#sl-pass","proprio123"); await g.click("#sl-go"); await g.wait_for_timeout(3000)
@@ -44,7 +44,7 @@ async def main():
         # Workspace verrouillé aussi
         w = await ctx.new_page(); log.attach(w,"ws"); await w.goto(url("workspace")); await w.wait_for_timeout(2500)
         ok1 = await w.evaluate("()=>!!session")
-        await g.click("#logout"); await g.wait_for_timeout(1500)
+        await deconnecter(g); await g.wait_for_timeout(1500)
         chk("Workspace : verrouillé quand la session du personnel est fermée ailleurs", ok1 and await w.evaluate("()=>!session"))
         await b.close()
     for x in log.items:

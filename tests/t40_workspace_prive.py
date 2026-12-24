@@ -28,7 +28,7 @@ async def main():
             await g.fill("#u-name", name); await g.fill("#u-login", login); await g.fill("#u-pass", login + "2026x"); await g.click("#u-save"); await g.wait_for_timeout(1500)
         ids = await g.evaluate("()=>Object.fromEntries(S.users.map(u=>[u.login,u.id]))")
         chk("Deux employés créés avec leur fiche serveur", "moussa" in ids and "fatou" in ids, json.dumps(ids))
-        await g.click("#logout"); await g.wait_for_timeout(800)
+        await deconnecter(g); await g.wait_for_timeout(800)
 
         w = await ctx.new_page(); log.attach(w, "workspace")
         who = await ws_login(w, "moussa", "moussa2026x")

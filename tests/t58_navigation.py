@@ -59,10 +59,10 @@ async def ordinateur(pw, log):
     await p.click('[data-tab="products"]'); await ou(); await p.reload(); await until(lambda: p.evaluate("()=>!!(typeof session!=='undefined'&&session&&navCur)")); e = await ou()
     chk("Page actualisée : on reste sur Produits, retour conservé", e["tab"] == "products" and e["prev"] == "Préparer et livrer", str(e))
     # fenêtres : Échap, Retour, saisie en cours
-    await p.evaluate("()=>openProfile()"); await p.keyboard.press("Escape"); chk("Échap ferme la fenêtre", not (await ou())["modal"])
-    await p.evaluate("()=>openProfile()"); i = (await ou())["i"]; await p.go_back(); e = await ou()
+    await p.evaluate("()=>openMotDePasse()"); await p.keyboard.press("Escape"); chk("Échap ferme la fenêtre", not (await ou())["modal"])
+    await p.evaluate("()=>openMotDePasse()"); i = (await ou())["i"]; await p.go_back(); e = await ou()
     chk("Retour ferme la fenêtre et reste sur l'écran", not e["modal"] and e["tab"] == "products" and e["i"] == i, str(e))
-    await p.evaluate("()=>openProfile()"); await p.locator("#modal input:visible").first.fill("Saisie en cours"); await p.go_back(); e = await ou()
+    await p.evaluate("()=>openMotDePasse()"); await p.locator("#modal input:visible").first.fill("Saisie en cours"); await p.go_back(); e = await ou()
     chk("Saisie en cours : on demande avant de fermer", e["modal"] and e["confirm"], str(e))
     await p.click("#cf-no"); chk("Annuler : la saisie est toujours là", await p.locator("#modal input:visible").first.input_value() == "Saisie en cours")
     await p.keyboard.press("Escape"); await p.click("#cf-yes"); e = await ou(); chk("Fermer : la fenêtre se ferme", not e["modal"] and not e["confirm"], str(e))
@@ -76,7 +76,7 @@ async def ordinateur(pw, log):
         d = await q.evaluate("()=>{ const h=document.querySelector('.gmain header').getBoundingClientRect(), k=[...document.querySelectorAll('.gmain header>*')].map(x=>x.getBoundingClientRect()).filter(r=>r.width); return { page:document.documentElement.scrollWidth-innerWidth, dehors:k.some(r=>r.right>h.right+1), chevauche:k.some((r,i)=>i&&r.left<k[i-1].right-1) }; }")
         chk(f"En-tête à {w} px : rien ne dépasse ni ne se chevauche", d["page"] <= 1 and not d["dehors"] and not d["chevauche"], str(d))
     # une autre personne se connecte sur le même poste : les écrans précédents ne sont pas repris
-    await p.click("#logout"); await p.wait_for_selector("#sl-go"); chk("Après déconnexion, plus d'écran retenu", await p.evaluate("()=>navCur===null"))
+    await deconnecter(p); await p.wait_for_selector("#sl-go"); chk("Après déconnexion, plus d'écran retenu", await p.evaluate("()=>navCur===null"))
     await b.close()
 
 async def telephone(pw, log):

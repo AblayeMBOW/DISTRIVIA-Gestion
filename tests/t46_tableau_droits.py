@@ -49,7 +49,7 @@ async def main():
         t = await g.evaluate("()=>document.querySelectorAll('.cards .card').length")
         chk("administrateur : les six indicateurs, sans carte ajoutée", t == 6, str(t))
         for l, (_, att) in PROFILS.items():
-            await g.click("#logout"); await g.wait_for_timeout(600); await login(g, l, l + "2026x")
+            await deconnecter(g); await g.wait_for_timeout(600); await login(g, l, l + "2026x")
             chk(f"{l} connecté", await g.evaluate("()=>me()&&me().login") == l)
             await verifier(g, l, att)
         await b.close()

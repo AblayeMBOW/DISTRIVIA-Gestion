@@ -25,6 +25,7 @@ python3 run_all.py
 | t52_messagerie | Messagerie du Workspace : dossiers et faits de Gestion, retour dans le temps, phrase → tâche, « À moi de jouer », lecture partagée entre appareils, envoi hors connexion, message programmé, droits, échanges privés, téléphone |
 | t53_unites_colis | Unités et colis : pièce, paquet, carton, prix selon la quantité, commande, devis, caisse, achat, scan, livraison, retour, changement d'unité avec et sans historique, anciennes commandes identiques, Portail, téléphone |
 | t58_navigation | Bouton Retour de l'application, du navigateur et du téléphone : écran précédent, position, tri et lignes affichées retrouvés, fenêtre fermée d'abord, saisie protégée, page actualisée, lien direct, fiches et recherche sur téléphone |
+| t59_profil | Mon profil : déconnexion, coordonnées, photo réduite, activité identique au Monitoring, dossiers à suivre, écran d'ouverture selon les droits, mot de passe, saisies en attente, 390 à 1440 px |
 | t57_promos_web | Promotions : une commande ou un devis du Portail est chiffré au prix affiché au client, à la date de la demande ; écart signalé à l'acceptation |
 | t59_paiement_partiel | Paiement partiel : le montant encaissé ne dépasse jamais le montant remis (Caisse, comptoir, téléphone), plusieurs versements, Wave, correction d'une commande soldée par erreur, mêmes restes dus sur le Portail et le Workspace |
 | t55_formats_portail | Choix du format sur le Portail : mêmes prix que Gestion, stock commun aux formats, panier, commande, devis, renouvellement, catalogue sans formats |
