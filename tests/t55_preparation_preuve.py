@@ -146,6 +146,13 @@ async def main():
           const o=S.orders.find(o=>o.id==={O1}), out={{ file:!!document.getElementById('fl-root'), bouton:document.getElementById('root').innerText.includes('Préparer et livrer'), champ:podField(o), }}; openGuide({O3}); out.scan=!!SCAN; openProof({O1}); out.modal=document.getElementById('modal').innerHTML; u.role=r; u.perms=p; flowTab=''; render(); return out; }}""")
         chk("Sans le droit de livrer : ni file, ni guidage, ni preuve", dr == {"file":False,"bouton":False,"champ":"","scan":False,"modal":""}, json.dumps(dr))
 
+        # ----- saisie d'une commande et file de travail -----
+        await E("()=>{ exitRecord(); flowGo('prep'); vtNew('order'); }"); await g.wait_for_timeout(300)
+        v1 = await g.locator("#fl-root").count() == 0 and await E("()=>orderFormOpen && !!draft")
+        await E("()=>flowGo('road')"); await g.wait_for_timeout(200); v2 = await g.locator("#fl-root").count() == 1
+        await g.click("nav button[data-tab=orders]"); await g.wait_for_timeout(300); v3 = await g.locator("#fl-root").count() == 0 and await E("()=>orderFormOpen && !!draft")
+        chk("Commande en cours de saisie : ouverte depuis la file, retrouvée après un passage par « En livraison »", v1 and v2 and v3, json.dumps([v1, v2, v3]))
+
         # ----- téléphone -----
         br2, c2 = await new_ctx(pw, mobile=True); m = await c2.new_page(); log.attach(m, "mobile")
         await m.goto(url("gestion")); await owner_login(m)
