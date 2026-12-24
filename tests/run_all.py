@@ -12,7 +12,7 @@ import os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUITE = [
-    ("t1_smoke",   "Gestion : 21 onglets, ordinateur et mobile"),
+    ("t1_smoke",   "Gestion : 22 onglets, ordinateur et mobile"),
     ("t6_smoke2",  "Workspace et Portail : toutes les vues"),
     ("t10_phase0", "Phase 0 : archivage, double encaissement, devis, clé par nom"),
     ("t11_phase1", "Phase 1 : connexion sécurisée, comptes, e-mail confirmé"),
