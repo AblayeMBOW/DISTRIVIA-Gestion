@@ -29,8 +29,21 @@ async def gestion(pw, mobile, log, results):
         except Exception as e:
             results.append((tag, f"onglet {t}", False, str(e)[:200]))
     await p.screenshot(path=__import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)),"shots",f"{tag}-settings.png"))
+    if mobile:   # vrais appuis sur la barre du bas, depuis un écran autre que l'accueil
+        await p.evaluate("()=>{ tab='clients'; render(); }")
+        for k in ("cash", "orders", "dash", "clients"):
+            await p.click(f'[data-mgtab="{k}"]'); await p.wait_for_timeout(200)
+            results.append((tag, f"barre du bas : {k}", await p.evaluate("()=>tab") == k, await p.evaluate("()=>String(tab)")))
+        await p.click('[data-mgtab="__more"]'); await p.wait_for_timeout(200)
+        results.append((tag, "menu « Plus » ouvert depuis Clients", await p.locator("#mg-logout").count() == 1, ""))
+        await p.click("#mg-sheet-x")
     await p.evaluate("()=>{ tab='dash'; render(); }"); await p.wait_for_timeout(800)
     await p.screenshot(path=__import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)),"shots",f"{tag}-dash.png"), full_page=False)
+    if mobile:
+        await p.click('[data-mgtab="__more"]'); await p.click("#mg-logout")
+        try: await p.wait_for_selector("#sl-go", timeout=5000); sorti = True
+        except Exception: sorti = False
+        results.append((tag, "déconnexion depuis le menu « Plus »", sorti, ""))
     await b.close()
 
 async def main():
