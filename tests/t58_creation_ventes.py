@@ -124,6 +124,13 @@ async def main():
         chk("Devis du Portail modifié : le client reçoit la nouvelle version", len(env) == 1 and env[0][1] == "w1" and env[0][2]["quoteLines"][0]["qty"] == 2, json.dumps(env))
         await E("()=>{ webDevis[0].status='accepted'; startEditQuote(S.quotes[0].id); }"); chk("Déjà commandé par le client : devis non modifiable", await E("()=>!editeurOuvert()"))
 
+        # ----- promotion venue du Portail : gardée dans l'écran -----
+        await E(f"()=>{{ const c=clientById({I['t']}); quoteDraft=Object.assign(vtFresh('quote',c.id),{{ lines:[newLine(S.products.find(p=>p.id==={I['z']}),c,null,2,20)], webDevisId:'w2', webDevisRef:'DW-2' }}); editQuote=null; vtReset(); quoteFormOpen=true; tab='quotes'; render(); }}")
+        await g.click("[data-vt-step='0|1']"); note = await g.inner_text("#vt-lines")
+        chk("Promotion du Portail : prix gardé, expliqué, pas pris pour un prix à la main", await val("[data-lprice='0']") == "1200" and "Promotion du Portail" in note and "saisi à la main" not in note, note)
+        await E(f"()=>{{ vtSetClient({I['s']}); vtSetClient({I['t']}); }}"); chk("Promotion gardée quand on change de client", await val("[data-lprice='0']") == "1200" and await D("d.lines[0].promo") == 20)
+        await E("()=>{ vtForget('quote'); quoteDraft=null; quoteFormOpen=false; render(); }")
+
         # ----- lecteur de codes, droits -----
         await E(f"()=>{{ S.products.find(p=>p.id==={I['f']}).barcode='3017620422003'; vtNew('quote'); openScan('order'); }}"); await g.fill("#scan-code", "3017620422003"); await g.press("#scan-code", "Enter"); await until(lambda: D("d.lines.length"), 4000)
         chk("Le lecteur remplit aussi un devis", await D("d.lines.length") == 1, await E("()=>JSON.stringify([vtD(), el('scanlayer').innerText.slice(0,300)])")); await E("()=>{ scanClose(); vtForget('quote'); quoteDraft=null; quoteFormOpen=false; render(); }")
