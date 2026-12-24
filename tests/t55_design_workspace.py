@@ -6,7 +6,7 @@ from harness import *
 R = []
 def chk(n, ok, d=""): R.append((n, bool(ok))); print("OK  " if ok else "FAIL", n, ("" if ok else d))
 C = open(AUD / "contrast.js", encoding="utf-8").read()
-VUES = "home feed dashboard messages email clients crm meeting tasks deliveries calendar wiki decisions approvals announcements objectives performance leave attendance expenses team notifications".split()
+VUES = "home feed dashboard messages email clients crm meeting tasks projects rappels historique deliveries calendar wiki decisions approvals announcements objectives performance leave attendance expenses team notifications".split()
 BASE = """()=>{ if(localStorage.getItem('__fakefs__')) return;
   const J=n=>new Date(Date.now()-n*86400000).toISOString().slice(0,10), T=n=>new Date(Date.now()-n*86400000).toISOString(), D=(...a)=>Object.fromEntries(a.map((x,i)=>['d'+i,{id:'d'+i,...x}]));
   const us=[[1,'Ablaye','ablaye','admin'],[2,'Awa <b>Sarr</b>','awa','staff'],[3,'Moussa Ndiaye','moussa','staff']].map(([id,name,login,role])=>({id,name,login,role,perms:{},active:true,authUid:'u'+id}));
