@@ -39,7 +39,7 @@ async def verifier(g, nom, vus):
     att = [("liste", "1737", cout), ("liste", "42%", cout), ("liste", "valeurdustock", prix),
         ("fiche", "1737", cout), ("fiche", "1717", cout), ("fiche", "1777", cout), ("fiche", "1263", cout), ("fiche", "69480", prix), ("fiche", "12630", marge),
         ("mobile", "1737", cout), ("mobile", "42%", cout), ("mobile", "69480", prix), ("mobile", "12630", marge),
-        ("client", "12630", marge), ("client", "Margebrute", marge), ("logistique", "88850", cout), ("recherche", "88850", cout), ("nego", "Marge/carton", cout)]
+        ("client", "12630", marge), ("client", "Margebrute", marge), ("logistique", "88850", cout), ("recherche", "88850", cout), ("nego", "Margepar", cout)]
     faux = [(e, t, "attendu" if v else "en trop") for e, t, v in att if (t in o[e]) != v]
     chk(f"{nom} : voit {vus or 'aucun coût ni marge'}", not faux, str(faux))
     rest = [(e, t) for e, t in [("liste", "Barquette"), ("liste", "3000"), ("fiche", "3000"), ("fiche", "2900"), ("fiche", "ACH-0001"), ("mobile", "3000"), ("client", "BoutiqueTest"), ("logistique", "ACH-0001"), ("nego", "Prixcatalogue")] if t not in o[e]]

@@ -26,7 +26,7 @@
   const ORDER_DISCOUNT = ["discount", "remise"];
   const CLIENT_CREDIT = ["creditLimit", "payTerms"];
   const CLIENT_PRICES = ["remise", "tier", "customPrices"];
-  const PRODUCT_PRICES = ["price", "cost"];
+  const PRODUCT_PRICES = ["price", "cost", "packs", "tiers", "defPack"];
   const PRODUCT_MANAGED = ["name", "family", "alert", "min", "unit", "img"];
   // sections secondaires : [création, modification, suppression]
   const SECONDAIRES = {
