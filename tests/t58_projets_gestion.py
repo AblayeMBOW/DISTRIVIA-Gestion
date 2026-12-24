@@ -31,7 +31,7 @@ modale = lambda w: w.evaluate("()=>document.getElementById('modal').innerText")
 async def onglet(g): await g.evaluate("()=>{ exitRecord(); tab='projects'; render(); }"); await until(lambda: g.evaluate("()=>!!PJ.parId('p1') && !!document.querySelector('.pj-c')"), 5000)
 async def fiche(g, i): await g.evaluate("i=>goRecord('project',i)", i); await until(lambda: g.evaluate("()=>!!document.querySelector('#pj-at,.pj-hi')"), 5000)
 async def photo(g, nom, plein=True):
-    if SHOTS: await g.bring_to_front(); await g.wait_for_timeout(500); await g.screenshot(path=os.path.join(SHOTS, nom + ".png"), full_page=plein)
+    if SHOTS: await g.bring_to_front(); await g.evaluate("()=>window.scrollTo(0,0)"); await g.wait_for_timeout(500); await g.screenshot(path=os.path.join(SHOTS, nom + ".png"), full_page=plein)
 
 async def partage(pw, log):
     b, ctx = await poste(pw); g = await gestion(ctx, log, "ablaye"); w = await workspace(ctx, log, "ablaye")
