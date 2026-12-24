@@ -4,6 +4,8 @@
 import { test, before, after, beforeEach } from "node:test";
 import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
+import firebase from "firebase/compat/app";
+import "firebase/compat/firestore";
 
 const RULES = readFileSync(process.env.RULES_FILE || new URL("../../regles/firestore-v2.4.rules", import.meta.url), "utf8");
 let env;
@@ -119,4 +121,37 @@ test("le reste du Workspace reste accessible au personnel, fermé aux autres", a
   await assertSucceeds(C().collection("ws_tasks").get());
   await assertFails(env.unauthenticatedContext().firestore().collection("ws_approvals").get());
   await assertFails(env.authenticatedContext("client", { email: "c@x.sn", email_verified: true, ...pw }).firestore().collection("ws_tasks").get());
+});
+
+/* ---------- Rappels (ws_messages, type « rappel ») ---------- */
+const FS = firebase.firestore.FieldValue;
+const rappel = (id, from, to) => ({ id, type: "rappel", from, to, text: "Appeler le transitaire", at: "2026-12-25T08:00:00.000Z", rep: "", ref: null, reactions: {}, created: "2026-12-24T08:00:00.000Z" });
+test("rappel : pour soi ou un collègue, lu par eux deux seulement", async () => {
+  await assertSucceeds(A().doc("ws_messages/r1").set(rappel("r1", 11, 11)));
+  await assertSucceeds(A().doc("ws_messages/r2").set(rappel("r2", 11, 12)));
+  await assertFails(A().doc("ws_messages/r3").set(rappel("r3", 12, 11)));
+  const r = await Promise.all(mine(B(), 12).map(assertSucceeds)), ids = r.flatMap(s => s.docs.map(d => d.id));
+  if (!ids.includes("r2") || ids.includes("r1")) throw new Error("Bob doit voir r2 et pas r1 : " + ids);
+  await assertFails(C().doc("ws_messages/r2").get()); await assertFails(ADM().doc("ws_messages/r1").get());
+});
+test("rappel : le destinataire répond (fait, plus tard), sans changer le texte ; l'auteur peut le retirer", async () => {
+  await A().doc("ws_messages/r1").set(rappel("r1", 11, 11)); await A().doc("ws_messages/r2").set(rappel("r2", 11, 12));
+  await assertSucceeds(B().doc("ws_messages/r2").update({ "reactions.suivi": { at: "2026-12-26T08:00:00.000Z" } }));
+  await assertSucceeds(A().doc("ws_messages/r1").update({ text: "Autre", at: "2026-12-27T08:00:00.000Z", "reactions.suivi": {} }));
+  await assertFails(B().doc("ws_messages/r2").update({ text: "Autre chose" })); await assertFails(B().doc("ws_messages/r2").update({ annule: true }));
+  await assertFails(C().doc("ws_messages/r2").update({ "reactions.suivi": { fait: "x" } })); await assertSucceeds(A().doc("ws_messages/r2").update({ annule: true }));
+});
+
+/* ---------- Historique des actions ---------- */
+const action = (uid, x) => ({ uid, email: "a@b.sn", user: "Awa", userId: 11, action: "Tâche « X » : terminée", at: FS.serverTimestamp(), app: "workspace", genre: "ws_tasks", ref: "t1", ...x });
+test("journal : chacun écrit en son nom, à l'heure du serveur ; seul un administrateur le lit ; personne ne le retouche", async () => {
+  await assertSucceeds(A().doc("audit_log/j1").set(action("awa")));
+  await assertFails(A().doc("audit_log/j2").set(action("bob"))); await assertFails(A().doc("audit_log/j3").set(action("awa", { at: new Date(2020, 1, 1) })));
+  await assertFails(A().collection("audit_log").orderBy("at", "desc").limit(200).get());
+  const s = await assertSucceeds(ADM().collection("audit_log").orderBy("at", "desc").limit(1).get()); await assertSucceeds(ADM().collection("audit_log").orderBy("at", "desc").startAfter(s.docs[0]).limit(200).get());
+  await assertFails(ADM().doc("audit_log/j1").update({ action: "rien" })); await assertFails(ADM().doc("audit_log/j1").delete());
+});
+test("projets et tâches : la ligne d'historique part avec la modification", async () => {
+  await assertSucceeds(A().doc("ws_announcements/p1").set({ id: "p1", type: "projet", title: "Conteneur", status: "actif", lead: 11, author: 11 })); await assertSucceeds(A().doc("ws_tasks/t1").set({ id: "t1", title: "X", projet: "p1", status: "todo" }));
+  await assertSucceeds(B().doc("ws_tasks/t1").update({ status: "done", hist: FS.arrayUnion({ at: "2026-12-24T08:00:00.000Z", by: 12, txt: "Terminée" }) })); await assertSucceeds(A().doc("ws_announcements/p1").update({ status: "pause", hist: FS.arrayUnion({ at: "x", by: 11, txt: "Mis en pause" }) }));
 });

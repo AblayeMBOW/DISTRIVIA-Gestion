@@ -41,6 +41,7 @@ SUITE = [
     ("t38_espaces", "Rapports, Monitoring, Contrôle, Marketing : compositions distinctes, aucun débordement, identifiants conservés, base intacte, 390/768/1024/1440 px"),
     ("t39_panier", "Panier client du Portail : quantités, calculs, stock, erreurs, envoi sans doublon, cloisonnement, 390/768/1024/1440 px"),
     ("t48_fiche_recherche", "P1-5 : fiche produit et recherche du Portail — publication sans donnée interne, 30 recherches types, quantités, liens, panier sans compte, tarif client, 390/768/1024/1440 px"),
+    ("t53_portail_habillage", "Habillage du Portail : illustrations, conditionnement sans invention, ajout sur place, rappel du panier, contact transmis, 360 à 1440 px"),
     ("t40_workspace_prive", "Workspace : messages privés par requêtes ciblées, brouillons invisibles, sondages, aucune auto-approbation"),
     ("t41_argent_stock", "Lot 2 : annulation payée (avoir/remboursement), encaissements simultanés, justificatif unique, commande payée modifiée, livraison sur deux postes, stock cumulé"),
     ("t42_livraison", "P1-1 : cycle de livraison (préparée, en livraison, partielle, échec, report, livrée), livreur, Portail, annulation et modification, deux postes"),
@@ -54,8 +55,12 @@ SUITE = [
     ("t49_couts_marges", "Coûts, marges et valeur du stock selon les droits : produits, fiches produit et client, logistique, recherche, négociations"),
     ("t50_assistant", "Assistant Claude : administrateur seulement (Gestion, Workspace, mobile), lecture seule, chiffres identiques, aucune coordonnée transmise, erreurs"),
     ("t51_assistant_integre", "Assistant intégré sans IA : administrateur seulement, point du jour, chiffres identiques à l'application, relances, aucune requête ni écriture, ordinateur et mobile"),
+    ("t56_ouverture_portail_workspace", "Ouverture du Portail et du Workspace : bibliothèque, session, droits, base ou serveur muet ; jamais d'attente sans fin, personne n'est déconnecté"),
     ("t54_ouverture", "Ouverture de Gestion : bibliothèque, session, fiche ou base muette, service worker ; jamais d'attente sans fin, saisies conservées"),
     ("t52_messagerie", "Messagerie du Workspace : dossiers, retour dans le temps, phrase vers tâche, lecture partagée, hors connexion, programmé, droits, privé, téléphone"),
+    ("t53_taches_auto", "Tâches automatiques du Workspace : retards, stock, clients, fermeture seule, aucun doublon entre appareils, base périmée, droits, réglages, téléphone"),
+    ("t57_projets_rappels", "Projets, rappels et historique du Workspace : modèles, avancement, phrases, répétition, vie privée, journal réservé à l'administrateur, droits, téléphone"),
+    ("t55_design_workspace", "Design du Workspace : accueil, menu, contrastes, aucun débordement, navigation sur téléphone"),
 ]
 # Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots
 # correctifs ne sont pas faits ; elle n'est donc pas dans la suite bloquante. Lancer : python3 tests/t30_audit_probe.py
