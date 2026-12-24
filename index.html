@@ -9047,7 +9047,7 @@ function walkinClient(){
 function openPOS(){
   if(!can("orders_pay")) return toast("Droit insuffisant");
   ensureCashSession(()=>{
-    posState = { clientId:null, lines:[], q:"", fam:"", method:"Espèces", paid:null, view:"products" };
+    posState = { clientId:null, lines:[], q:"", fam:"", method:"Espèces", paid:null, recv:0, view:"products" };
     openModal(`<div id="pos-root"></div>`);
     const m=el("modal").querySelector(".modal"); if(m) m.classList.add("xl");
     posRender();
@@ -9064,6 +9064,13 @@ function posPrice(p){ const k=posDefPack(p); return priceFor(p, posClient(), k, 
 function posAdd(p, pack){ const k = pack===undefined ? posDefPack(p) : pack; let l=posState.lines.find(l=>l.productId===p.id && samePack(l,k));
   if(l) l.qty+=lineSize(l); else { l={ productId:p.id, qty:k?+k.size:1 }; if(k) l.pack=packSnap(k); posState.lines.push(l); } posState.paid=null; return l; }
 function posTotal(){ return posState.lines.reduce((s,l)=>s+posAmt(l),0); }
+/* Montant réellement encaissé : jamais plus que ce que le client a remis en espèces. Le reste part à crédit (client identifié
+   seulement ; pour un client non identifié, posValidate refuse un montant remis insuffisant). */
+function posVoulu(){ const t=posTotal(); return posState.method==="Crédit" ? 0 : (posState.paid==null ? t : Math.min(posState.paid,t)); }
+function posRecv(){ return posState.method==="Espèces" ? Math.max(0,Math.round(+posState.recv||0)) : 0; }
+function posPaid(){ const v=posVoulu(), r=posRecv(); return posClient() && r>0 ? Math.min(v,r) : v; }
+const posResteTxt = (total,paid) => paid<total ? `Reste <b style="color:var(--terra)">${fmt(total-paid)}</b> à crédit` : "Paiement partiel possible";
+const posGoTxt = (total,paid) => `${mIco("check")} Valider la vente · ${posState.method==="Crédit" ? fmt(total) : paid<total ? fmt(paid)+" encaissés" : fmt(paid)}`;
 let _posRendering=false, _posAgain=false;
 function posRender(){
   if(_posRendering){ _posAgain=true; return; }       // pas de rendu imbriqué (blur → change pendant un clic)
@@ -9078,7 +9085,7 @@ function _posRenderNow(){
   const q=normName(posState.q);
   const prods=S.products.filter(p=>p.active!==false && (!posState.fam || (p.family||"Autres")===posState.fam) && (!q || normName(p.name+" "+(p.ref||"")).includes(q)));
   const total=posTotal();
-  const paid = posState.method==="Crédit" ? 0 : (posState.paid==null ? total : Math.min(posState.paid,total));
+  const paid = posPaid();
   const narrow = window.innerWidth<=820;
   const nItems = posState.lines.reduce((a,l)=>a+posN(l),0);
   root.innerHTML = `<div class="pos ${narrow?"pos-m pos-v-"+(posState.view||"products"):""}">
@@ -9107,10 +9114,10 @@ function _posRenderNow(){
       <label>Paiement</label>${payMethodsHTML(posState.method, !!c)}
       ${posState.method!=="Crédit"?`<div class="grid2" style="margin-top:8px">
         <div><label>Montant payé</label><input id="pos-paid" type="number" min="0" inputmode="numeric" value="${paid}" ${c?"":"readonly"}></div>
-        <div class="muted" style="font-size:12px;align-self:end;padding-bottom:10px">${c&&paid<total?`Reste <b style="color:var(--terra)">${fmt(total-paid)}</b> à crédit`:(c?"Paiement partiel possible":"Client non identifié : paiement complet")}</div></div>
-        ${posState.method==="Espèces"?changeBlockHTML()+`<div class="row" style="gap:6px;margin-top:6px">${cashQuickAmounts(paid).map(v=>`<button class="btn sm ghost" data-precv="${v}">${fmt(v)}</button>`).join("")}</div>`:""}`
+        <div class="muted" id="pos-reste" style="font-size:12px;align-self:end;padding-bottom:10px">${c?posResteTxt(total,paid):"Client non identifié : paiement complet"}</div></div>
+        ${posState.method==="Espèces"?changeBlockHTML()+`<div class="row" style="gap:6px;margin-top:6px">${cashQuickAmounts(posVoulu()).map(v=>`<button class="btn sm ghost" data-precv="${v}">${fmt(v)}</button>`).join("")}</div>`:""}`
         :`<div class="infobox" style="margin-top:8px">Vente à crédit : ${fmt(total)} à encaisser plus tard à la caisse (échéance 30 jours).</div>`}
-      <button class="btn full pos-go" id="pos-go">${mIco("check")} Valider la vente · ${fmt(posState.method==="Crédit"?total:paid)}</button>`:""}
+      <button class="btn full pos-go" id="pos-go">${posGoTxt(total,paid)}</button>`:""}
     </div></div>`;
   // liaisons
   const qi=el("pos-q"); qi.oninput=()=>{ posState.q=qi.value; const pos=qi.selectionStart; posRender(); const n=el("pos-q"); n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} };
@@ -9126,9 +9133,13 @@ function _posRenderNow(){
     if(v && !f){ toast("Client introuvable — vente au comptoir"); }
     posState.clientId=f?f.id:null; if(!f && posState.method==="Crédit") posState.method="Espèces"; posState.paid=null; posRender(); };
   const cx=el("pos-cli-x"); if(cx) cx.onclick=()=>{ posState.clientId=null; if(posState.method==="Crédit") posState.method="Espèces"; posState.paid=null; posRender(); };
-  bindPayMethods(m=>{ posState.method=m; posRender(); });
-  const pp=el("pos-paid"); if(pp) pp.onchange=()=>{ posState.paid=Math.max(0,Math.min(posTotal(),Math.round(+pp.value||0))); posRender(); };
-  bindChange(()=> posState.method==="Crédit"?0:(posState.paid==null?posTotal():Math.min(posState.paid,posTotal())));
+  bindPayMethods(m=>{ const a=posPaid(); if(posRecv() && a<posVoulu()) posState.paid=a;   /* versement partiel déjà saisi : gardé en changeant de moyen */ posState.method=m; posRender(); });
+  const pp=el("pos-paid"); if(pp) pp.onchange=()=>{ posState.paid=Math.max(0,Math.min(posTotal(),Math.round(+pp.value||0))); if(posRecv()<posState.paid) posState.recv=0; posRender(); };
+  const rv=el("chg-recv");
+  if(rv){ if(posState.recv) rv.value=posState.recv; bindChange(posPaid); const rendu=rv.oninput;
+    // mise à jour sur place, sans redessiner : la saisie et l'appui en cours sont conservés
+    rv.oninput=()=>{ posState.recv=Math.round(+rv.value||0); const t=posTotal(), a=posPaid(); rendu();
+      if(posClient()){ el("pos-paid").value=a; el("pos-reste").innerHTML=posResteTxt(t,a); el("pos-go").innerHTML=posGoTxt(t,a); } }; }
   root.querySelectorAll("[data-precv]").forEach(b=> b.onclick=()=>{ el("chg-recv").value=b.dataset.precv; el("chg-recv").oninput(); });
   const go=el("pos-go"); if(go) go.onclick=posValidate;
   const tc=el("pos-tocart"); if(tc) tc.onclick=()=>{ posState.view="cart"; posRender(); el("pos-root").scrollIntoView(); };
@@ -9147,12 +9158,12 @@ async function posValidate(){
     const lines = posState.lines.map(l=>{ const p=S.products.find(x=>x.id===l.productId); return { productId:p.id, qty:l.qty, price:posLineUP(l)/lineSize(l), ...(l.pack?{ pack:l.pack }:{}) }; });
     const total = lines.reduce((s,l)=>s+lineAmt(l),0);
     const credit = posState.method==="Crédit";
-    const paid = credit ? 0 : (posState.paid==null ? total : Math.min(posState.paid,total));
+    const recv = posRecv(), paid = posPaid();
+    if(recv>0 && recv<paid){ _posBusy=false; return toast("Le client n'a remis que "+fmt(recv)+" sur "+fmt(paid)+". Choisissez le client pour noter le reste à crédit."); }
     if(!posClient() && paid<total){ _posBusy=false; return toast("Client non identifié : le paiement doit être complet"); }
     if(paid<total){ const blk=creditCheck(c, total-paid, null);
       if(blk){ if(!isAdmin()){ _posBusy=false; return toast(blk+" Seul un administrateur peut autoriser."); }
         if(!confirm(blk+"\n\nAutoriser quand même ? (tracé dans le journal)")){ _posBusy=false; return; } log("Dépassement de crédit autorisé (comptoir) par "+me().name+" — "+blk); } }
-    const recv = el("chg-recv") ? Math.round(+el("chg-recv").value||0) : 0;
     const num = "CMD-"+String(S.orderSeq++).padStart(4,"0");
     const due = new Date(); due.setDate(due.getDate()+((+c.payTerms>0)?(+c.payTerms):30));
     const o = { id:nid(), num, date:today(), clientId:c.id, payMode:(paid<total?"credit":"comptant"), dueDate:(paid<total?due.toISOString().slice(0,10):null),
@@ -9315,16 +9326,28 @@ function openPayment(oid, opts){
       <div id="py-rest" class="muted" style="margin-top:6px"></div>
       <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="py-ok">${mIco("check")} Encaisser</button></div>`);
     const amt=el("py-amt");
-    const upd=()=>{ const a=Math.max(0,Math.min(due,Math.round(+amt.value||0))); el("py-rest").innerHTML = a>=due?'<span style="color:var(--vert)">La commande sera soldée.</span>':`Reste après encaissement : <b>${fmt(due-a)}</b>`; el("py-chg").style.display=method==="Espèces"?"":"none"; };
-    amt.oninput=()=>{ upd(); const r=el("chg-recv"); if(r&&r.oninput) r.oninput(); }; upd();
+    /* Espèces : on n'encaisse jamais plus que ce que le client a remis. Le montant encaissé suit donc le montant remis ;
+       « voulu » garde le montant choisi (reste dû ou saisie), repris si le montant remis augmente. */
+    let voulu=Math.round(+amt.value||0);
+    const remis=()=> method==="Espèces" ? Math.max(0,Math.round(+((el("chg-recv")||{}).value)||0)) : 0;
+    const manque=()=>{ const v=remis(); return v>0 && v<Math.round(+amt.value||0); };
+    const upd=()=>{ const a=Math.max(0,Math.min(due,Math.round(+amt.value||0)));
+      el("py-rest").innerHTML = manque() ? `<span style="color:var(--rouge)">Le client n'a remis que <b>${fmt(remis())}</b> : corrigez l'un des deux montants.</span>`
+        : a>=due ? '<span style="color:var(--vert)">La commande sera soldée.</span>' : `Versement partiel. Reste après encaissement : <b style="color:var(--terra)">${fmt(due-a)}</b>`;
+      el("py-ok").innerHTML = mIco("check")+" "+(a>0 ? "Encaisser "+fmt(a) : "Encaisser");
+      el("py-chg").style.display=method==="Espèces"?"":"none"; };
+    amt.oninput=()=>{ voulu=Math.round(+amt.value||0); const r=el("chg-recv"); if(r&&r.oninput) r.oninput(); upd(); }; upd();
     bindPayMethods(m=>{ method=m; upd(); const l=el("py-pend-l"); if(l){ l.style.display = (m!=="Espèces"&&m!=="Avoir client")?"flex":"none"; if(l.style.display==="none") el("py-pend").checked=false; } });
     bindChange(()=>Math.max(0,Math.min(due,Math.round(+amt.value||0))));
-    document.querySelectorAll("[data-pyq]").forEach(b=> b.onclick=()=>{ amt.value=Math.round(due*(+b.dataset.pyq)); amt.oninput(); });
+    const chg=el("chg-recv"), rendu=chg.oninput;
+    chg.addEventListener("input", ()=>{ const v=remis(); amt.value = v>0 ? Math.min(voulu,v) : voulu; rendu(); upd(); });
+    document.querySelectorAll("[data-pyq]").forEach(b=> b.onclick=()=>{ const m=Math.round(due*(+b.dataset.pyq)); if(remis()<m) chg.value=""; amt.value=m; amt.oninput(); });
     let busy=false;
     el("py-ok").onclick=async ()=>{
       if(busy) return; const a=Math.round(+amt.value||0);
       if(!(a>0)) return toast("Montant invalide");
       if(a>orderDue(o)) return toast("Montant supérieur au reste dû ("+fmt(orderDue(o))+")");
+      if(manque()) return toast("Le client n'a remis que "+fmt(remis())+" : encaissez ce montant, ou corrigez le montant remis");
       if(method==="Avoir client" && a>clientCreditAvail(o.clientId)) return toast("Avoir insuffisant (disponible : "+fmt(clientCreditAvail(o.clientId))+")");
       // un justificatif client ne s'encaisse qu'une fois (clé d'idempotence = identifiant du justificatif)
       if(opts.proofId!=null && S.orders.some(x=>(x.payments||[]).some(y=>y && String(y.proofId)===String(opts.proofId))))
@@ -9353,7 +9376,7 @@ function showPaymentDone(o, p, ok){
   const wa=waReceiptURL(o, p);
   openModal(`<div style="text-align:center">
     <div class="done-ico">${mIco("check")}</div>
-    <h3 style="color:var(--bleu);margin:6px 0 2px">${fmt(p.amount)} encaissé</h3>
+    <h3 style="color:var(--bleu);margin:6px 0 2px">${fmt(p.amount)} ${p.status==="pending"?"à confirmer":orderDue(o)>0?"encaissé (versement partiel)":"encaissé"}</h3>
     <div class="muted">${esc(o.num)} · ${esc(c.name||"")} · ${esc(p.method)}</div>
     ${p.change?`<div class="chg-big">Rendre <b>${fmt(p.change)}</b> au client</div>`:""}
     <div style="margin-top:8px">${orderDue(o)>0?`Reste dû : <b style="color:var(--terra)">${fmt(orderDue(o))}</b>`:`<b style="color:var(--vert)">Commande soldée</b>`}</div>
