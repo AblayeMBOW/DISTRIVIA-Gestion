@@ -2,7 +2,7 @@
    Cache propre à cette application (les 3 apps partagent le même domaine github.io).
    Réseau d'abord : chaque déploiement est servi immédiatement ; le cache ne sert qu'hors connexion.
    Pour forcer une mise à jour sur tous les appareils : changer VERSION. */
-const VERSION = "2026-12-24-13";
+const VERSION = "2026-12-24-14";
 const PREFIX = "distrivia-gestion-";
 const CACHE = PREFIX + VERSION;
 // lecteur de codes-barres (1 Mo, version figée dans le chemin) : cache à part, conservé d'une mise à jour à l'autre

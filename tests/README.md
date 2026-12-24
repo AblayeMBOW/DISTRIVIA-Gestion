@@ -35,3 +35,4 @@ python3 run_all.py
 | t54_ouverture | Ouverture de Gestion quand un maillon ne répond pas (bibliothèques, session, fiche du personnel, base, page) : message et bouton Réessayer, ouverture sur la copie locale, employé non déconnecté, saisies conservées |
 | t56_ouverture_portail_workspace | Même vérification pour le Portail (4 langues, suivi, session client) et le Workspace (droits, base), service workers compris |
 | t47_codes_barres | Codes-barres : caméra (vraie image, vraie bibliothèque), lecteur USB/Bluetooth, réception, contrôle d'achat, inventaire, préparation, caisse, codes internes, étiquettes |
+| t55_preparation_preuve | Préparation guidée et preuve de livraison : ordre des emplacements, scan, manque confirmé, reprise après fermeture, départ groupé, signature, photo réduite, preuve hors de la base commune, coupure réseau, preuve modifiée signalée, bon de livraison signé, droits, téléphone |
