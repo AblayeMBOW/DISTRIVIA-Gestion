@@ -1588,6 +1588,7 @@ td.muted{font-size:var(--ds-fs-cell);}
   .card .v{font-size:18px;} .card .l{font-size:12px;}
 }
 </style>
+<link rel="stylesheet" href="projets/projets.css">
 <style id="ds-nav">
 /* Navigation (bouton Retour, fil d'Ariane, en-tête et recherche du téléphone) et listes en cartes sur téléphone */
 .gmain .nav-back{display:inline-flex; align-items:center; gap:4px; flex:0 0 auto; max-width:190px; min-height:36px; padding:0 12px 0 6px; border:1px solid rgba(255,255,255,.28); border-radius:var(--ds-r-md); background:rgba(255,255,255,.08); color:#fff; font:500 var(--ds-fs-sm)/1 var(--ds-font-ui); cursor:pointer;}
@@ -1779,6 +1780,9 @@ td.muted{font-size:var(--ds-fs-cell);}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
 <script src="functions/habilitations.js"></script>
+<script src="projets/projets.js"></script>
+<script>/* fichier des projets non reçu : tout le reste de Gestion s'ouvre quand même */
+if(!window.PJ) window.PJ={ vueListe:function(){ return '<div class="panel"><p class="empty">Les projets n\'ont pas pu être chargés. Rechargez la page.</p></div>'; }, vueFiche:function(){ return this.vueListe(); }, nom:function(){ return ""; }, lien:function(){ return "—"; } };</script>
 <script>/* pré-production : le faux Firebase local (même origine) remplace le SDK réel, qui n'est jamais initialisé */
 if(window.DISTRIVIA_PREPROD) document.write('<script src="tests/fakefb.js"><\/script>');</script>
 <script>
@@ -4701,6 +4705,7 @@ function chrome(content){
   try{ document.body.classList.toggle("gside-mini", localStorage.getItem("distrivia-side")==="mini"); }catch(e){}
   const tabs = [
     ["dash","Tableau de bord",true],
+    ["projects","Projets",true],
     ["orders","Commandes",true],
     ["quotes","Devis",can("orders_create")],
     ["messages","Messages",true],
@@ -4721,7 +4726,7 @@ function chrome(content){
     ["backup","Sauvegarde",isAdmin()],
   ];
   const GROUPS = [
-    ["Pilotage", ["dash","reports","monitoring"]],
+    ["Pilotage", ["dash","projects","reports","monitoring"]],
     ["Ventes", ["orders","quotes","weborders","messages","clients"]],
     ["Stock & achats", ["products","suppliers","logistics"]],
     ["Finance", ["cash","accounting","control"]],
@@ -4744,7 +4749,7 @@ function chrome(content){
   <div class="gmain">
   <div class="topbar">
   <header>
-    ${(()=>{ const rt=(typeof parseRoute==="function")?parseRoute():null; const RT={client:["Ventes","Fiche client"],order:["Ventes","Fiche commande"],invoice:["Ventes","Fiche commande"],product:["Stock & achats","Fiche produit"],supplier:["Stock & achats","Fiche fournisseur"],quote:["Ventes","Fiche devis"]};
+    ${(()=>{ const rt=(typeof parseRoute==="function")?parseRoute():null; const RT={client:["Ventes","Fiche client"],order:["Ventes","Fiche commande"],invoice:["Ventes","Fiche commande"],product:["Stock & achats","Fiche produit"],supplier:["Stock & achats","Fiche fournisseur"],quote:["Ventes","Fiche devis"],project:["Pilotage","Fiche projet"]};
       const grp=rt&&RT[rt.type]?RT[rt.type][0]:(GROUPS.find(g=>g[1].includes(tab))||[tab==="profile"?"Mon compte":"DISTRIVIA"])[0]; const ttl=rt&&RT[rt.type]?RT[rt.type][1]:((T[tab]&&T[tab][1])||(tab==="profile"?"Mon profil":"Tableau de bord")); const liste=rt&&RECORD_TABS[rt.type];
       return `${navPeutReculer()?`<button class="nav-back" onclick="navBack()" aria-label="Retour${navCur.prev?" : "+esc(navCur.prev):""}" title="Retour${navCur.prev?" : "+esc(navCur.prev):""}">${mgIco("back")}<span>${esc(navCur.prev||(rt?RECBACK_LABEL[liste]||"Retour":"Accueil"))}</span></button>`:""}<div class="ds-crumbs" aria-label="Fil d'Ariane"><small>${esc(grp)}${liste&&T[liste]&&T[liste][2]?` › <button class="nav-liste" data-gotab="${liste}">${esc(T[liste][1])}</button>`:""}</small><b>${esc(ttl)}</b></div>`; })()}
     <div class="hsearch">
@@ -8577,8 +8582,8 @@ function cancelOrderWithReason(orderId){
 }
 window.cancelOrderWithReason = cancelOrderWithReason;
 /* ===================== VAGUE 4 : FICHES PLEIN ÉCRAN (style NetSuite) ===================== */
-const RECORD_TABS  = { client:"clients", order:"orders", invoice:"orders", supplier:"suppliers", product:"products", quote:"quotes" };
-const RECBACK_LABEL = { clients:"Clients", orders:"Commandes", invoices:"Factures", quotes:"Devis", suppliers:"Fournisseurs", products:"Produits", cash:"Caisse", dash:"Accueil" };
+const RECORD_TABS  = { client:"clients", order:"orders", invoice:"orders", supplier:"suppliers", product:"products", quote:"quotes", project:"projects" };
+const RECBACK_LABEL = { clients:"Clients", orders:"Commandes", invoices:"Factures", quotes:"Devis", suppliers:"Fournisseurs", products:"Produits", cash:"Caisse", dash:"Accueil", projects:"Projets" };
 const RECGUARD = { supplier:"suppliers", quote:"orders_create" };
 
 function parseRoute(){
@@ -8697,6 +8702,7 @@ function renderRecordPage(r){
   else if(r.type==="supplier") html = recSupplierPage(r.id);
   else if(r.type==="product") html = recProductPage(r.id);
   else if(r.type==="quote") html = recQuotePage(r.id);
+  else if(r.type==="project") html = PJ.vueFiche(r.id);
   if(html==null){
     return `<div class="recpage"><div class="rectoolbar"><div class="rectoolbar-l"><div class="rectitle"><div class="rectitle-main">Fiche introuvable</div></div></div></div><div class="reccard"><div class="reccard-b empty">Cet enregistrement n'existe pas ou a été supprimé.</div></div></div>`;
   }
@@ -8729,6 +8735,7 @@ function recOrderPage(id){
     <div class="recfield"><div class="reclbl">Paiement</div><div class="recval">${o.payMode==="credit"?("Crédit"+(o.dueDate?" · éch. "+frDate(o.dueDate):"")):"Comptant"} ${overdue?'<span class="badge alert">échue</span>':""}</div></div>
     <div class="recfield"><div class="reclbl">Livraison</div><div class="recval">${deliveryLabel(o)} ${o.delivered&&o.deliveredDate?" le "+frDate(o.deliveredDate)+(o.deliveredBy?" · "+esc(o.deliveredBy):""):""}${!o.delivered&&o.dlv&&o.dlv.driver?" · livreur "+esc(o.dlv.driver):""}${(o.shipments||[]).length>1||((o.shipments||[]).length&&!o.delivered)?`<div class="muted" style="font-size:12px;margin-top:4px">${o.shipments.map(sh=>esc(sh.date)+" : "+sh.lines.map(l=>{ const p=S.products.find(p=>p.id===l.productId); return packsOf(p).length?esc(packSplit(p,l.qty)+" de "+p.name):l.qty+"× "+esc(prodName(l.productId)); }).join(", ")+(sh.driver?" ("+esc(sh.driver)+")":"")).join("<br>")}</div>`:""}${((o.dlv&&o.dlv.history)||[]).filter(h=>h.state==="echouee"||h.state==="reportee").length?`<div class="muted" style="font-size:12px;margin-top:4px">${o.dlv.history.filter(h=>h.state==="echouee"||h.state==="reportee").map(h=>esc(String(h.ts||"").slice(0,10))+" · "+(h.state==="echouee"?"échec":"report au "+frDate(h.planned))+" — "+esc(h.motif||"")).join("<br>")}</div>`:""}</div></div>
     ${isInv?`<div class="recfield"><div class="reclbl">N° de facture</div><div class="recval"><b style="color:var(--bleu)">${esc(o.invoiceNum)}</b></div></div>`:""}
+    <div class="recfield"><div class="reclbl">Projets</div><div class="recval">${PJ.lien("commandes", o.id)}</div></div>
     ${o.blNum?`<div class="recfield"><div class="reclbl">Bon de livraison</div><div class="recval">${esc(o.blNum)}</div></div>`:""}
     ${podField(o)}
     ${o.status==="cancelled"&&o.cancelReason?`<div class="recfield"><div class="reclbl">Motif d'annulation</div><div class="recval" style="color:var(--rouge)">${esc(o.cancelReason)}</div></div>`:""}
@@ -8822,7 +8829,7 @@ function recClientPage(id){
     ${c.matricule?F("Matricule",`<b>${esc(c.matricule)}</b>`):""}
     ${F("Type",esc(c.type||"—"))}${F("Zone",esc(c.zone||"—"))}${F("Téléphone",esc(fullPhone(c)||"—"))}
     ${F("E-mail",esc(c.email||"—"))}${F("Adresse",esc(c.address||"—"))}${F("Personne à contacter",esc(c.contactName||"—"))}
-    ${F("Catégorie tarifaire",`<span class="badge credit">${esc(clientTariffLabel(c))}</span>`)}${F("Client depuis",since?esc(frDate(since)):"—")}
+    ${F("Catégorie tarifaire",`<span class="badge credit">${esc(clientTariffLabel(c))}</span>`)}${F("Client depuis",since?esc(frDate(since)):"—")}${F("Projets",PJ.lien("clients",c.id))}
   </div>
   ${alerts.length?`<div class="alertbox" style="margin-top:14px">${alerts.map(x=>"• "+x).join("<br>")}</div>`:""}`;
   const condSection = `<div class="recgrid">
@@ -9190,6 +9197,7 @@ function openOrderDetail(id){
     ${orderTVA(o)>0?`<p class="muted" style="margin-bottom:6px">HT : ${fmt(orderHT(o))} · TVA (${tvaRate()} %) : ${fmt(orderTVA(o))} · TTC : ${fmt(orderTotal(o))}</p>`:`<p class="muted" style="margin-bottom:6px">${tvaRate()&&!o.tvaApplicable?"Commande non assujettie à la TVA":""}</p>`}
     <p style="margin-bottom:4px"><b>Client :</b> ${esc(c.name||"—")} ${c.phone?"· "+esc(c.phone):""} ${c.zone?"· "+esc(c.zone):""}</p>
     <p class="muted" style="margin-bottom:10px">Date ${frDate(o.date)} · ${o.payMode==="credit"?"Crédit"+(o.dueDate?" éch. "+frDate(o.dueDate):""):"Comptant"} · Livraison : ${deliveryLabel(o)}${o.delivered?((o.deliveredDate?" le "+frDate(o.deliveredDate):"")+(o.deliveredBy?" par "+esc(o.deliveredBy):"")):(o.dlv&&o.dlv.driver?" · "+esc(o.dlv.driver):"")} ${o.status==="cancelled"?'· <span style="color:var(--rouge)">ANNULÉE'+(o.cancelReason?" ("+esc(o.cancelReason)+")":"")+'</span>':""} ${overdue?'· <span style="color:var(--rouge)">échue</span>':""}</p>
+    <p style="margin-bottom:10px"><b>Projets :</b> ${PJ.lien("commandes", o.id)}</p>
     <h4 style="margin:8px 0 4px;color:var(--bleu)">Articles</h4>
     <div class="tablewrap"><table><tr><th>Produit</th><th class="num">Qté</th><th class="num">P.U.</th><th class="num">Total</th></tr>${lignes}</table></div>
     <h4 style="margin:12px 0 4px;color:var(--bleu)">Versements</h4>
@@ -9244,6 +9252,7 @@ function openClientDetail(id){
     </div>
     ${overdue.length?`<div class="alertbox">${overdue.length} crédit(s) échu(s) : ${overdue.map(o=>esc(o.num)+" ("+fmt(orderDue(o))+")").join(", ")}</div>`:""}
     <p class="muted" style="margin-bottom:6px">Dernière commande : ${lastDate}</p>
+    <p style="margin-bottom:6px"><b>Projets :</b> ${PJ.lien("clients", c.id)}</p>
     ${(()=>{
       const canEditP = can("clients_edit")||can("clients_manage");
       const cp = c.customPrices||{};
@@ -9956,7 +9965,7 @@ function walkinClient(){
 function openPOS(){
   if(!can("orders_pay")) return toast("Droit insuffisant");
   ensureCashSession(()=>{
-    posState = { clientId:null, lines:[], q:"", fam:"", method:"Espèces", paid:null, view:"products" };
+    posState = { clientId:null, lines:[], q:"", fam:"", method:"Espèces", paid:null, recv:0, view:"products" };
     openModal(`<div id="pos-root"></div>`);
     const m=el("modal").querySelector(".modal"); if(m) m.classList.add("xl");
     posRender();
@@ -9973,6 +9982,13 @@ function posPrice(p){ const k=posDefPack(p); return priceFor(p, posClient(), k, 
 function posAdd(p, pack){ const k = pack===undefined ? posDefPack(p) : pack; let l=posState.lines.find(l=>l.productId===p.id && samePack(l,k));
   if(l) l.qty+=lineSize(l); else { l={ productId:p.id, qty:k?+k.size:1 }; if(k) l.pack=packSnap(k); posState.lines.push(l); } posState.paid=null; return l; }
 function posTotal(){ return posState.lines.reduce((s,l)=>s+posAmt(l),0); }
+/* Montant réellement encaissé : jamais plus que ce que le client a remis en espèces. Le reste part à crédit (client identifié
+   seulement ; pour un client non identifié, posValidate refuse un montant remis insuffisant). */
+function posVoulu(){ const t=posTotal(); return posState.method==="Crédit" ? 0 : (posState.paid==null ? t : Math.min(posState.paid,t)); }
+function posRecv(){ return posState.method==="Espèces" ? Math.max(0,Math.round(+posState.recv||0)) : 0; }
+function posPaid(){ const v=posVoulu(), r=posRecv(); return posClient() && r>0 ? Math.min(v,r) : v; }
+const posResteTxt = (total,paid) => paid<total ? `Reste <b style="color:var(--terra)">${fmt(total-paid)}</b> à crédit` : "Paiement partiel possible";
+const posGoTxt = (total,paid) => `${mIco("check")} Valider la vente · ${posState.method==="Crédit" ? fmt(total) : paid<total ? fmt(paid)+" encaissés" : fmt(paid)}`;
 let _posRendering=false, _posAgain=false;
 function posRender(){
   if(_posRendering){ _posAgain=true; return; }       // pas de rendu imbriqué (blur → change pendant un clic)
@@ -9987,7 +10003,7 @@ function _posRenderNow(){
   const q=normName(posState.q);
   const prods=S.products.filter(p=>p.active!==false && (!posState.fam || (p.family||"Autres")===posState.fam) && (!q || normName(p.name+" "+(p.ref||"")).includes(q)));
   const total=posTotal();
-  const paid = posState.method==="Crédit" ? 0 : (posState.paid==null ? total : Math.min(posState.paid,total));
+  const paid = posPaid();
   const narrow = window.innerWidth<=820;
   const nItems = posState.lines.reduce((a,l)=>a+posN(l),0);
   root.innerHTML = `<div class="pos ${narrow?"pos-m pos-v-"+(posState.view||"products"):""}">
@@ -10016,10 +10032,10 @@ function _posRenderNow(){
       <label>Paiement</label>${payMethodsHTML(posState.method, !!c)}
       ${posState.method!=="Crédit"?`<div class="grid2" style="margin-top:8px">
         <div><label>Montant payé</label><input id="pos-paid" type="number" min="0" inputmode="numeric" value="${paid}" ${c?"":"readonly"}></div>
-        <div class="muted" style="font-size:12px;align-self:end;padding-bottom:10px">${c&&paid<total?`Reste <b style="color:var(--terra)">${fmt(total-paid)}</b> à crédit`:(c?"Paiement partiel possible":"Client non identifié : paiement complet")}</div></div>
-        ${posState.method==="Espèces"?changeBlockHTML()+`<div class="row" style="gap:6px;margin-top:6px">${cashQuickAmounts(paid).map(v=>`<button class="btn sm ghost" data-precv="${v}">${fmt(v)}</button>`).join("")}</div>`:""}`
+        <div class="muted" id="pos-reste" style="font-size:12px;align-self:end;padding-bottom:10px">${c?posResteTxt(total,paid):"Client non identifié : paiement complet"}</div></div>
+        ${posState.method==="Espèces"?changeBlockHTML()+`<div class="row" style="gap:6px;margin-top:6px">${cashQuickAmounts(posVoulu()).map(v=>`<button class="btn sm ghost" data-precv="${v}">${fmt(v)}</button>`).join("")}</div>`:""}`
         :`<div class="infobox" style="margin-top:8px">Vente à crédit : ${fmt(total)} à encaisser plus tard à la caisse (échéance 30 jours).</div>`}
-      <button class="btn full pos-go" id="pos-go">${mIco("check")} Valider la vente · ${fmt(posState.method==="Crédit"?total:paid)}</button>`:""}
+      <button class="btn full pos-go" id="pos-go">${posGoTxt(total,paid)}</button>`:""}
     </div></div>`;
   // liaisons
   const qi=el("pos-q"); qi.oninput=()=>{ posState.q=qi.value; const pos=qi.selectionStart; posRender(); const n=el("pos-q"); n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} };
@@ -10035,9 +10051,13 @@ function _posRenderNow(){
     if(v && !f){ toast("Client introuvable — vente au comptoir"); }
     posState.clientId=f?f.id:null; if(!f && posState.method==="Crédit") posState.method="Espèces"; posState.paid=null; posRender(); };
   const cx=el("pos-cli-x"); if(cx) cx.onclick=()=>{ posState.clientId=null; if(posState.method==="Crédit") posState.method="Espèces"; posState.paid=null; posRender(); };
-  bindPayMethods(m=>{ posState.method=m; posRender(); });
-  const pp=el("pos-paid"); if(pp) pp.onchange=()=>{ posState.paid=Math.max(0,Math.min(posTotal(),Math.round(+pp.value||0))); posRender(); };
-  bindChange(()=> posState.method==="Crédit"?0:(posState.paid==null?posTotal():Math.min(posState.paid,posTotal())));
+  bindPayMethods(m=>{ const a=posPaid(); if(posRecv() && a<posVoulu()) posState.paid=a;   /* versement partiel déjà saisi : gardé en changeant de moyen */ posState.method=m; posRender(); });
+  const pp=el("pos-paid"); if(pp) pp.onchange=()=>{ posState.paid=Math.max(0,Math.min(posTotal(),Math.round(+pp.value||0))); if(posRecv()<posState.paid) posState.recv=0; posRender(); };
+  const rv=el("chg-recv");
+  if(rv){ if(posState.recv) rv.value=posState.recv; bindChange(posPaid); const rendu=rv.oninput;
+    // mise à jour sur place, sans redessiner : la saisie et l'appui en cours sont conservés
+    rv.oninput=()=>{ posState.recv=Math.round(+rv.value||0); const t=posTotal(), a=posPaid(); rendu();
+      if(posClient()){ el("pos-paid").value=a; el("pos-reste").innerHTML=posResteTxt(t,a); el("pos-go").innerHTML=posGoTxt(t,a); } }; }
   root.querySelectorAll("[data-precv]").forEach(b=> b.onclick=()=>{ el("chg-recv").value=b.dataset.precv; el("chg-recv").oninput(); });
   const go=el("pos-go"); if(go) go.onclick=posValidate;
   const tc=el("pos-tocart"); if(tc) tc.onclick=()=>{ posState.view="cart"; posRender(); el("pos-root").scrollIntoView(); };
@@ -10056,12 +10076,12 @@ async function posValidate(){
     const lines = posState.lines.map(l=>{ const p=S.products.find(x=>x.id===l.productId); return { productId:p.id, qty:l.qty, price:posLineUP(l)/lineSize(l), ...(l.pack?{ pack:l.pack }:{}) }; });
     const total = lines.reduce((s,l)=>s+lineAmt(l),0);
     const credit = posState.method==="Crédit";
-    const paid = credit ? 0 : (posState.paid==null ? total : Math.min(posState.paid,total));
+    const recv = posRecv(), paid = posPaid();
+    if(recv>0 && recv<paid){ _posBusy=false; return toast("Le client n'a remis que "+fmt(recv)+" sur "+fmt(paid)+". Choisissez le client pour noter le reste à crédit."); }
     if(!posClient() && paid<total){ _posBusy=false; return toast("Client non identifié : le paiement doit être complet"); }
     if(paid<total){ const blk=creditCheck(c, total-paid, null);
       if(blk){ if(!isAdmin()){ _posBusy=false; return toast(blk+" Seul un administrateur peut autoriser."); }
         if(!confirm(blk+"\n\nAutoriser quand même ? (tracé dans le journal)")){ _posBusy=false; return; } log("Dépassement de crédit autorisé (comptoir) par "+me().name+" — "+blk); } }
-    const recv = el("chg-recv") ? Math.round(+el("chg-recv").value||0) : 0;
     const num = "CMD-"+String(S.orderSeq++).padStart(4,"0");
     const due = new Date(); due.setDate(due.getDate()+((+c.payTerms>0)?(+c.payTerms):30));
     const o = { id:nid(), num, date:today(), clientId:c.id, payMode:(paid<total?"credit":"comptant"), dueDate:(paid<total?due.toISOString().slice(0,10):null),
@@ -10224,16 +10244,28 @@ function openPayment(oid, opts){
       <div id="py-rest" class="muted" style="margin-top:6px"></div>
       <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="py-ok">${mIco("check")} Encaisser</button></div>`);
     const amt=el("py-amt");
-    const upd=()=>{ const a=Math.max(0,Math.min(due,Math.round(+amt.value||0))); el("py-rest").innerHTML = a>=due?'<span style="color:var(--vert)">La commande sera soldée.</span>':`Reste après encaissement : <b>${fmt(due-a)}</b>`; el("py-chg").style.display=method==="Espèces"?"":"none"; };
-    amt.oninput=()=>{ upd(); const r=el("chg-recv"); if(r&&r.oninput) r.oninput(); }; upd();
+    /* Espèces : on n'encaisse jamais plus que ce que le client a remis. Le montant encaissé suit donc le montant remis ;
+       « voulu » garde le montant choisi (reste dû ou saisie), repris si le montant remis augmente. */
+    let voulu=Math.round(+amt.value||0);
+    const remis=()=> method==="Espèces" ? Math.max(0,Math.round(+((el("chg-recv")||{}).value)||0)) : 0;
+    const manque=()=>{ const v=remis(); return v>0 && v<Math.round(+amt.value||0); };
+    const upd=()=>{ const a=Math.max(0,Math.min(due,Math.round(+amt.value||0)));
+      el("py-rest").innerHTML = manque() ? `<span style="color:var(--rouge)">Le client n'a remis que <b>${fmt(remis())}</b> : corrigez l'un des deux montants.</span>`
+        : a>=due ? '<span style="color:var(--vert)">La commande sera soldée.</span>' : `Versement partiel. Reste après encaissement : <b style="color:var(--terra)">${fmt(due-a)}</b>`;
+      el("py-ok").innerHTML = mIco("check")+" "+(a>0 ? "Encaisser "+fmt(a) : "Encaisser");
+      el("py-chg").style.display=method==="Espèces"?"":"none"; };
+    amt.oninput=()=>{ voulu=Math.round(+amt.value||0); const r=el("chg-recv"); if(r&&r.oninput) r.oninput(); upd(); }; upd();
     bindPayMethods(m=>{ method=m; upd(); const l=el("py-pend-l"); if(l){ l.style.display = (m!=="Espèces"&&m!=="Avoir client")?"flex":"none"; if(l.style.display==="none") el("py-pend").checked=false; } });
     bindChange(()=>Math.max(0,Math.min(due,Math.round(+amt.value||0))));
-    document.querySelectorAll("[data-pyq]").forEach(b=> b.onclick=()=>{ amt.value=Math.round(due*(+b.dataset.pyq)); amt.oninput(); });
+    const chg=el("chg-recv"), rendu=chg.oninput;
+    chg.addEventListener("input", ()=>{ const v=remis(); amt.value = v>0 ? Math.min(voulu,v) : voulu; rendu(); upd(); });
+    document.querySelectorAll("[data-pyq]").forEach(b=> b.onclick=()=>{ const m=Math.round(due*(+b.dataset.pyq)); if(remis()<m) chg.value=""; amt.value=m; amt.oninput(); });
     let busy=false;
     el("py-ok").onclick=async ()=>{
       if(busy) return; const a=Math.round(+amt.value||0);
       if(!(a>0)) return toast("Montant invalide");
       if(a>orderDue(o)) return toast("Montant supérieur au reste dû ("+fmt(orderDue(o))+")");
+      if(manque()) return toast("Le client n'a remis que "+fmt(remis())+" : encaissez ce montant, ou corrigez le montant remis");
       if(method==="Avoir client" && a>clientCreditAvail(o.clientId)) return toast("Avoir insuffisant (disponible : "+fmt(clientCreditAvail(o.clientId))+")");
       // un justificatif client ne s'encaisse qu'une fois (clé d'idempotence = identifiant du justificatif)
       if(opts.proofId!=null && S.orders.some(x=>(x.payments||[]).some(y=>y && String(y.proofId)===String(opts.proofId))))
@@ -10262,7 +10294,7 @@ function showPaymentDone(o, p, ok){
   const wa=waReceiptURL(o, p);
   openModal(`<div style="text-align:center">
     <div class="done-ico">${mIco("check")}</div>
-    <h3 style="color:var(--bleu);margin:6px 0 2px">${fmt(p.amount)} encaissé</h3>
+    <h3 style="color:var(--bleu);margin:6px 0 2px">${fmt(p.amount)} ${p.status==="pending"?"à confirmer":orderDue(o)>0?"encaissé (versement partiel)":"encaissé"}</h3>
     <div class="muted">${esc(o.num)} · ${esc(c.name||"")} · ${esc(p.method)}</div>
     ${p.change?`<div class="chg-big">Rendre <b>${fmt(p.change)}</b> au client</div>`:""}
     <div style="margin-top:8px">${orderDue(o)>0?`Reste dû : <b style="color:var(--terra)">${fmt(orderDue(o))}</b>`:`<b style="color:var(--vert)">Commande soldée</b>`}</div>
@@ -12265,6 +12297,7 @@ const navKey = () => route ? "fiche/"+route.type+"/"+route.id : tab+(tab==="orde
 const navTables = () => [...document.querySelectorAll("main table, .mg-content table")];
 function navNom(){
   if(route){
+    if(route.type==="project") return PJ.nom(route.id) || "Projet";
     const x=recEntity(route.type==="invoice"?"order":route.type, route.id) || (route.type==="quote" ? (S.quotes||[]).find(q=>q.id===+route.id) : null);
     return (x && (x.name || x.num)) || "Fiche";
   }
@@ -12355,7 +12388,7 @@ function renderEcran(){
   route = parseRoute();
   if (isMobileG()) { return renderMobileG(); }
   if (route) { root.innerHTML = chrome(renderRecordPage(route)); bindApp(); bindRecordPage(route); setTimeout(refreshWebBadge, 20); updateDbBanner(); setTimeout(uiEnhance, 40); return; }
-  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, profile:vProfile};
+  const views = {dash:vDash, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, profile:vProfile};
   const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
   if ((tab==="backup"||tab==="settings") && !isAdmin()) tab = "dash";
@@ -12487,9 +12520,10 @@ function isMobileG(){
 let _lastMobileModeG = isMobileG();
 window.addEventListener("resize", ()=>{ clearTimeout(window.__mrszG); window.__mrszG=setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 250); });
 window.addEventListener("orientationchange", ()=>{ setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 350); });
-const MG_LABELS = {dash:"Tableau de bord",weborders:"Portail",messages:"Messages",quotes:"Devis",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",reports:"Rapports",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde",profile:"Mon profil"};
+const MG_LABELS = {dash:"Tableau de bord",projects:"Projets",weborders:"Portail",messages:"Messages",quotes:"Devis",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",reports:"Rapports",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde",profile:"Mon profil"};
 function mgIco(name){
   const P={dash:'<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>',
+    projects:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
     orders:'<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/>',
     weborders:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>',
     messages:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
@@ -12518,7 +12552,7 @@ function mgIco(name){
 }
 function mgAllowed(){
   // sections accessibles selon les permissions, dans l'ordre
-  const order=["dash","weborders","messages","quotes","orders","clients","products","suppliers","logistics","cash","accounting","control","marketing","hr","monitoring","users","settings","backup"];
+  const order=["dash","weborders","messages","quotes","orders","projects","clients","products","suppliers","logistics","cash","accounting","control","marketing","hr","monitoring","users","settings","backup"];
   const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   return order.filter(k=>{
     if(k==="users") return isAdmin() || peut("utilisateurs.consulter");
@@ -12532,7 +12566,7 @@ function mgTabLabel(k){ return {dash:"Accueil",orders:"Commandes",invoices:"Fact
 function renderMobileG(){
   const root=el("root");
   const onHome = tab==="dash" && !route;
-  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, profile:vProfile};
+  const views = {dash:vDash, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, profile:vProfile};
   // garde de permission
   const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
@@ -12543,7 +12577,7 @@ function renderMobileG(){
     <header class="mg-top">
       ${onHome
         ? `<span class="mg-logo">${mgLogoSvg()}</span><div class="mg-ttl"><b>DISTRIVIA</b><i>Gestion</i></div>`
-        : `<button class="mg-back" id="mg-back" aria-label="Retour${navCur&&navCur.prev?" : "+esc(navCur.prev):""}">${mgIco('back')}</button><div class="mg-ttl"><b>${esc(route?{client:"Client",order:"Commande",invoice:"Commande",product:"Produit",supplier:"Fournisseur",quote:"Devis"}[route.type]||"Fiche":tab==="orders"&&flowTab?"Préparer et livrer":tab==="users"?"Employés":MG_LABELS[tab]||"")}</b></div>`}
+        : `<button class="mg-back" id="mg-back" aria-label="Retour${navCur&&navCur.prev?" : "+esc(navCur.prev):""}">${mgIco('back')}</button><div class="mg-ttl"><b>${esc(route?{client:"Client",order:"Commande",invoice:"Commande",product:"Produit",supplier:"Fournisseur",quote:"Devis",project:"Projet"}[route.type]||"Fiche":tab==="orders"&&flowTab?"Préparer et livrer":tab==="users"?"Employés":MG_LABELS[tab]||"")}</b></div>`}
       <div class="mg-actions">${assistantDispo()?`<button class="mg-ico" data-assistant onclick="openAssistant()" aria-label="Assistant">${mgIco("assistant")}</button>`:""}${claudeDispo()?`<button class="mg-ico" data-claude onclick="openClaude()" aria-label="Demander à Claude">${mgIco("claude")}</button>`:""}<button class="mg-ico" onclick="openScan('find')" aria-label="Scanner un code-barres">${mgIco('scan')}</button><button class="mg-ico" id="mg-search" aria-label="Rechercher">${mIco("search")}</button></div>
     </header>
     <div class="mg-content" id="content"></div>

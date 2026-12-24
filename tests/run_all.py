@@ -52,6 +52,7 @@ SUITE = [
     ("t55_preparation_preuve", "Chantier 10 : préparation guidée (ordre des emplacements, scan, manque, reprise), tournée du livreur, signature et photo hors de la base commune, sans réseau, preuve modifiée signalée, droits, téléphone"),
     ("t58_creation_ventes", "Création de commandes et devis : client, recherche, quantités, stock, brouillon, modification et reprise d'un devis, droits, téléphone"),
     ("t57_promos_web", "Promotions : le client du Portail paie le prix affiché (remise, prix négocié, prix par quantité, promotion arrêtée ou expirée, devis), écart signalé"),
+    ("t59_paiement_partiel", "Paiement partiel : jamais plus que le montant remis, à la Caisse et au comptoir, reste dû identique sur le Portail et le Workspace"),
     ("t55_formats_portail", "Portail : choix pièce, paquet, carton et prix par quantité, mêmes prix que Gestion au franc près, stock commun, commande, devis, renouvellement"),
     ("t46_tableau_droits", "Tableau de bord, accueil mobile et alertes de Gestion : chiffres selon les droits (5 profils)"),
     ("t45_droits_workspace", "P1-7 : droits par module dans le Workspace (7 profils), données filtrées en mémoire, retrait et ajout de droit sans reconnexion"),
@@ -64,6 +65,7 @@ SUITE = [
     ("t54_ouverture", "Ouverture de Gestion : bibliothèque, session, fiche ou base muette, service worker ; jamais d'attente sans fin, saisies conservées"),
     ("t52_messagerie", "Messagerie du Workspace : dossiers, retour dans le temps, phrase vers tâche, lecture partagée, hors connexion, programmé, droits, privé, téléphone"),
     ("t53_taches_auto", "Tâches automatiques du Workspace : retards, stock, clients, fermeture seule, aucun doublon entre appareils, base périmée, droits, réglages, téléphone"),
+    ("t58_projets_gestion", "Projets dans Gestion : mêmes projets que le Workspace, liens avec commandes et clients, droits, historique, hors connexion, téléphone"),
     ("t57_projets_rappels", "Projets, rappels et historique du Workspace : modèles, avancement, phrases, répétition, vie privée, journal réservé à l'administrateur, droits, téléphone"),
     ("t55_design_workspace", "Design du Workspace : accueil, menu, contrastes, aucun débordement, navigation sur téléphone"),
 ]

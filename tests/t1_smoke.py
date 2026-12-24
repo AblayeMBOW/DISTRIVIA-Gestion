@@ -2,7 +2,7 @@ import asyncio, json, sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from harness import *
 
-TABS = ["dash","weborders","messages","quotes","orders","clients","products","suppliers","logistics","cash","accounting","control","reports","marketing","hr","monitoring","users","settings","backup","profile"]
+TABS = ["dash","projects","weborders","messages","quotes","orders","clients","products","suppliers","logistics","cash","accounting","control","reports","marketing","hr","monitoring","users","settings","backup","profile"]
 
 async def gestion(pw, mobile, log, results):
     b, ctx = await new_ctx(pw, mobile)

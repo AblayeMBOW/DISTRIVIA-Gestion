@@ -27,6 +27,7 @@ python3 run_all.py
 | t58_navigation | Bouton Retour de l'application, du navigateur et du téléphone : écran précédent, position, tri et lignes affichées retrouvés, fenêtre fermée d'abord, saisie protégée, page actualisée, lien direct, fiches et recherche sur téléphone |
 | t59_profil | Mon profil : déconnexion, coordonnées, photo réduite, activité identique au Monitoring, dossiers à suivre, écran d'ouverture selon les droits, mot de passe, saisies en attente, 390 à 1440 px |
 | t57_promos_web | Promotions : une commande ou un devis du Portail est chiffré au prix affiché au client, à la date de la demande ; écart signalé à l'acceptation |
+| t59_paiement_partiel | Paiement partiel : le montant encaissé ne dépasse jamais le montant remis (Caisse, comptoir, téléphone), plusieurs versements, Wave, correction d'une commande soldée par erreur, mêmes restes dus sur le Portail et le Workspace |
 | t55_formats_portail | Choix du format sur le Portail : mêmes prix que Gestion, stock commun aux formats, panier, commande, devis, renouvellement, catalogue sans formats |
 | t53_taches_auto | Tâches automatiques du Workspace : retards, stock bas, client sans réponse, réclamation ; fermeture seule, aucun doublon entre appareils, droits, réglages, téléphone |
 | t57_projets_rappels | Projets, rappels et historique du Workspace : modèles, avancement en direct, phrase → rappel, répétition, rappel pour un collègue, vie privée, journal réservé à l'administrateur, droits, saisie conservée, téléphone |
@@ -36,4 +37,5 @@ python3 run_all.py
 | t54_ouverture | Ouverture de Gestion quand un maillon ne répond pas (bibliothèques, session, fiche du personnel, base, page) : message et bouton Réessayer, ouverture sur la copie locale, employé non déconnecté, saisies conservées |
 | t56_ouverture_portail_workspace | Même vérification pour le Portail (4 langues, suivi, session client) et le Workspace (droits, base), service workers compris |
 | t47_codes_barres | Codes-barres : caméra (vraie image, vraie bibliothèque), lecteur USB/Bluetooth, réception, contrôle d'achat, inventaire, préparation, caisse, codes internes, étiquettes |
+| t58_projets_gestion | Projets dans Gestion : mêmes documents que le Workspace (les deux applications ouvertes ensemble), commandes et clients rattachés, droits, historique commun, écriture refusée, hors connexion, téléphone |
 | t55_preparation_preuve | Préparation guidée et preuve de livraison : ordre des emplacements, scan, manque confirmé, reprise après fermeture, départ groupé, signature, photo réduite, preuve hors de la base commune, coupure réseau, preuve modifiée signalée, bon de livraison signé, droits, téléphone |
