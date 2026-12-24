@@ -49,6 +49,7 @@ SUITE = [
     ("t44_workspace_gestion", "P1-3 : note de frais du Workspace remboursée à la Caisse (une fois), livraisons lues dans Gestion en direct, relances reliées aux clients"),
     ("t47_codes_barres", "Codes-barres : caméra (vraie image), lecteur USB/Bluetooth, réception, contrôle d'achat, inventaire, préparation, caisse, codes internes, étiquettes"),
     ("t53_unites_colis", "Unités et colis : pièce, paquet, carton, prix selon la quantité, changement d'unité, anciennes commandes identiques, Portail, téléphone"),
+    ("t58_creation_ventes", "Création de commandes et devis : client, recherche, quantités, stock, brouillon, modification et reprise d'un devis, droits, téléphone"),
     ("t57_promos_web", "Promotions : le client du Portail paie le prix affiché (remise, prix négocié, prix par quantité, promotion arrêtée ou expirée, devis), écart signalé"),
     ("t55_formats_portail", "Portail : choix pièce, paquet, carton et prix par quantité, mêmes prix que Gestion au franc près, stock commun, commande, devis, renouvellement"),
     ("t46_tableau_droits", "Tableau de bord, accueil mobile et alertes de Gestion : chiffres selon les droits (5 profils)"),
