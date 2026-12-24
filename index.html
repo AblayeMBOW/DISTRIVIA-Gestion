@@ -1588,6 +1588,7 @@ td.muted{font-size:var(--ds-fs-cell);}
   .card .v{font-size:18px;} .card .l{font-size:12px;}
 }
 </style>
+<link rel="stylesheet" href="projets/projets.css">
 <style id="ds-nav">
 /* Navigation (bouton Retour, fil d'Ariane, en-tête et recherche du téléphone) et listes en cartes sur téléphone */
 .gmain .nav-back{display:inline-flex; align-items:center; gap:4px; flex:0 0 auto; max-width:190px; min-height:36px; padding:0 12px 0 6px; border:1px solid rgba(255,255,255,.28); border-radius:var(--ds-r-md); background:rgba(255,255,255,.08); color:#fff; font:500 var(--ds-fs-sm)/1 var(--ds-font-ui); cursor:pointer;}
@@ -1743,6 +1744,9 @@ td.muted{font-size:var(--ds-fs-cell);}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
 <script src="functions/habilitations.js"></script>
+<script src="projets/projets.js"></script>
+<script>/* fichier des projets non reçu : tout le reste de Gestion s'ouvre quand même */
+if(!window.PJ) window.PJ={ vueListe:function(){ return '<div class="panel"><p class="empty">Les projets n\'ont pas pu être chargés. Rechargez la page.</p></div>'; }, vueFiche:function(){ return this.vueListe(); }, nom:function(){ return ""; }, lien:function(){ return "—"; } };</script>
 <script>/* pré-production : le faux Firebase local (même origine) remplace le SDK réel, qui n'est jamais initialisé */
 if(window.DISTRIVIA_PREPROD) document.write('<script src="tests/fakefb.js"><\/script>');</script>
 <script>
@@ -4664,6 +4668,7 @@ function chrome(content){
   try{ document.body.classList.toggle("gside-mini", localStorage.getItem("distrivia-side")==="mini"); }catch(e){}
   const tabs = [
     ["dash","Tableau de bord",true],
+    ["projects","Projets",true],
     ["orders","Commandes",true],
     ["quotes","Devis",can("orders_create")],
     ["messages","Messages",true],
@@ -4684,7 +4689,7 @@ function chrome(content){
     ["backup","Sauvegarde",isAdmin()],
   ];
   const GROUPS = [
-    ["Pilotage", ["dash","reports","monitoring"]],
+    ["Pilotage", ["dash","projects","reports","monitoring"]],
     ["Ventes", ["orders","quotes","weborders","messages","clients"]],
     ["Stock & achats", ["products","suppliers","logistics"]],
     ["Finance", ["cash","accounting","control"]],
@@ -4707,7 +4712,7 @@ function chrome(content){
   <div class="gmain">
   <div class="topbar">
   <header>
-    ${(()=>{ const rt=(typeof parseRoute==="function")?parseRoute():null; const RT={client:["Ventes","Fiche client"],order:["Ventes","Fiche commande"],invoice:["Ventes","Fiche commande"],product:["Stock & achats","Fiche produit"],supplier:["Stock & achats","Fiche fournisseur"],quote:["Ventes","Fiche devis"]};
+    ${(()=>{ const rt=(typeof parseRoute==="function")?parseRoute():null; const RT={client:["Ventes","Fiche client"],order:["Ventes","Fiche commande"],invoice:["Ventes","Fiche commande"],product:["Stock & achats","Fiche produit"],supplier:["Stock & achats","Fiche fournisseur"],quote:["Ventes","Fiche devis"],project:["Pilotage","Fiche projet"]};
       const grp=rt&&RT[rt.type]?RT[rt.type][0]:(GROUPS.find(g=>g[1].includes(tab))||["DISTRIVIA"])[0]; const ttl=rt&&RT[rt.type]?RT[rt.type][1]:((T[tab]&&T[tab][1])||"Tableau de bord"); const liste=rt&&RECORD_TABS[rt.type];
       return `${navPeutReculer()?`<button class="nav-back" onclick="navBack()" aria-label="Retour${navCur.prev?" : "+esc(navCur.prev):""}" title="Retour${navCur.prev?" : "+esc(navCur.prev):""}">${mgIco("back")}<span>${esc(navCur.prev||(rt?RECBACK_LABEL[liste]||"Retour":"Accueil"))}</span></button>`:""}<div class="ds-crumbs" aria-label="Fil d'Ariane"><small>${esc(grp)}${liste&&T[liste]&&T[liste][2]?` › <button class="nav-liste" data-gotab="${liste}">${esc(T[liste][1])}</button>`:""}</small><b>${esc(ttl)}</b></div>`; })()}
     <div class="hsearch">
@@ -8541,8 +8546,8 @@ function cancelOrderWithReason(orderId){
 }
 window.cancelOrderWithReason = cancelOrderWithReason;
 /* ===================== VAGUE 4 : FICHES PLEIN ÉCRAN (style NetSuite) ===================== */
-const RECORD_TABS  = { client:"clients", order:"orders", invoice:"orders", supplier:"suppliers", product:"products", quote:"quotes" };
-const RECBACK_LABEL = { clients:"Clients", orders:"Commandes", invoices:"Factures", quotes:"Devis", suppliers:"Fournisseurs", products:"Produits", cash:"Caisse", dash:"Accueil" };
+const RECORD_TABS  = { client:"clients", order:"orders", invoice:"orders", supplier:"suppliers", product:"products", quote:"quotes", project:"projects" };
+const RECBACK_LABEL = { clients:"Clients", orders:"Commandes", invoices:"Factures", quotes:"Devis", suppliers:"Fournisseurs", products:"Produits", cash:"Caisse", dash:"Accueil", projects:"Projets" };
 const RECGUARD = { supplier:"suppliers", quote:"orders_create" };
 
 function parseRoute(){
@@ -8661,6 +8666,7 @@ function renderRecordPage(r){
   else if(r.type==="supplier") html = recSupplierPage(r.id);
   else if(r.type==="product") html = recProductPage(r.id);
   else if(r.type==="quote") html = recQuotePage(r.id);
+  else if(r.type==="project") html = PJ.vueFiche(r.id);
   if(html==null){
     return `<div class="recpage"><div class="rectoolbar"><div class="rectoolbar-l"><div class="rectitle"><div class="rectitle-main">Fiche introuvable</div></div></div></div><div class="reccard"><div class="reccard-b empty">Cet enregistrement n'existe pas ou a été supprimé.</div></div></div>`;
   }
@@ -8693,6 +8699,7 @@ function recOrderPage(id){
     <div class="recfield"><div class="reclbl">Paiement</div><div class="recval">${o.payMode==="credit"?("Crédit"+(o.dueDate?" · éch. "+frDate(o.dueDate):"")):"Comptant"} ${overdue?'<span class="badge alert">échue</span>':""}</div></div>
     <div class="recfield"><div class="reclbl">Livraison</div><div class="recval">${deliveryLabel(o)} ${o.delivered&&o.deliveredDate?" le "+frDate(o.deliveredDate)+(o.deliveredBy?" · "+esc(o.deliveredBy):""):""}${!o.delivered&&o.dlv&&o.dlv.driver?" · livreur "+esc(o.dlv.driver):""}${(o.shipments||[]).length>1||((o.shipments||[]).length&&!o.delivered)?`<div class="muted" style="font-size:12px;margin-top:4px">${o.shipments.map(sh=>esc(sh.date)+" : "+sh.lines.map(l=>{ const p=S.products.find(p=>p.id===l.productId); return packsOf(p).length?esc(packSplit(p,l.qty)+" de "+p.name):l.qty+"× "+esc(prodName(l.productId)); }).join(", ")+(sh.driver?" ("+esc(sh.driver)+")":"")).join("<br>")}</div>`:""}${((o.dlv&&o.dlv.history)||[]).filter(h=>h.state==="echouee"||h.state==="reportee").length?`<div class="muted" style="font-size:12px;margin-top:4px">${o.dlv.history.filter(h=>h.state==="echouee"||h.state==="reportee").map(h=>esc(String(h.ts||"").slice(0,10))+" · "+(h.state==="echouee"?"échec":"report au "+frDate(h.planned))+" — "+esc(h.motif||"")).join("<br>")}</div>`:""}</div></div>
     ${isInv?`<div class="recfield"><div class="reclbl">N° de facture</div><div class="recval"><b style="color:var(--bleu)">${esc(o.invoiceNum)}</b></div></div>`:""}
+    <div class="recfield"><div class="reclbl">Projets</div><div class="recval">${PJ.lien("commandes", o.id)}</div></div>
     ${o.blNum?`<div class="recfield"><div class="reclbl">Bon de livraison</div><div class="recval">${esc(o.blNum)}</div></div>`:""}
     ${podField(o)}
     ${o.status==="cancelled"&&o.cancelReason?`<div class="recfield"><div class="reclbl">Motif d'annulation</div><div class="recval" style="color:var(--rouge)">${esc(o.cancelReason)}</div></div>`:""}
@@ -8786,7 +8793,7 @@ function recClientPage(id){
     ${c.matricule?F("Matricule",`<b>${esc(c.matricule)}</b>`):""}
     ${F("Type",esc(c.type||"—"))}${F("Zone",esc(c.zone||"—"))}${F("Téléphone",esc(fullPhone(c)||"—"))}
     ${F("E-mail",esc(c.email||"—"))}${F("Adresse",esc(c.address||"—"))}${F("Personne à contacter",esc(c.contactName||"—"))}
-    ${F("Catégorie tarifaire",`<span class="badge credit">${esc(clientTariffLabel(c))}</span>`)}${F("Client depuis",since?esc(frDate(since)):"—")}
+    ${F("Catégorie tarifaire",`<span class="badge credit">${esc(clientTariffLabel(c))}</span>`)}${F("Client depuis",since?esc(frDate(since)):"—")}${F("Projets",PJ.lien("clients",c.id))}
   </div>
   ${alerts.length?`<div class="alertbox" style="margin-top:14px">${alerts.map(x=>"• "+x).join("<br>")}</div>`:""}`;
   const condSection = `<div class="recgrid">
@@ -9154,6 +9161,7 @@ function openOrderDetail(id){
     ${orderTVA(o)>0?`<p class="muted" style="margin-bottom:6px">HT : ${fmt(orderHT(o))} · TVA (${tvaRate()} %) : ${fmt(orderTVA(o))} · TTC : ${fmt(orderTotal(o))}</p>`:`<p class="muted" style="margin-bottom:6px">${tvaRate()&&!o.tvaApplicable?"Commande non assujettie à la TVA":""}</p>`}
     <p style="margin-bottom:4px"><b>Client :</b> ${esc(c.name||"—")} ${c.phone?"· "+esc(c.phone):""} ${c.zone?"· "+esc(c.zone):""}</p>
     <p class="muted" style="margin-bottom:10px">Date ${frDate(o.date)} · ${o.payMode==="credit"?"Crédit"+(o.dueDate?" éch. "+frDate(o.dueDate):""):"Comptant"} · Livraison : ${deliveryLabel(o)}${o.delivered?((o.deliveredDate?" le "+frDate(o.deliveredDate):"")+(o.deliveredBy?" par "+esc(o.deliveredBy):"")):(o.dlv&&o.dlv.driver?" · "+esc(o.dlv.driver):"")} ${o.status==="cancelled"?'· <span style="color:var(--rouge)">ANNULÉE'+(o.cancelReason?" ("+esc(o.cancelReason)+")":"")+'</span>':""} ${overdue?'· <span style="color:var(--rouge)">échue</span>':""}</p>
+    <p style="margin-bottom:10px"><b>Projets :</b> ${PJ.lien("commandes", o.id)}</p>
     <h4 style="margin:8px 0 4px;color:var(--bleu)">Articles</h4>
     <div class="tablewrap"><table><tr><th>Produit</th><th class="num">Qté</th><th class="num">P.U.</th><th class="num">Total</th></tr>${lignes}</table></div>
     <h4 style="margin:12px 0 4px;color:var(--bleu)">Versements</h4>
@@ -9208,6 +9216,7 @@ function openClientDetail(id){
     </div>
     ${overdue.length?`<div class="alertbox">${overdue.length} crédit(s) échu(s) : ${overdue.map(o=>esc(o.num)+" ("+fmt(orderDue(o))+")").join(", ")}</div>`:""}
     <p class="muted" style="margin-bottom:6px">Dernière commande : ${lastDate}</p>
+    <p style="margin-bottom:6px"><b>Projets :</b> ${PJ.lien("clients", c.id)}</p>
     ${(()=>{
       const canEditP = can("clients_edit")||can("clients_manage");
       const cp = c.customPrices||{};
@@ -12107,6 +12116,7 @@ const navKey = () => route ? "fiche/"+route.type+"/"+route.id : tab+(tab==="orde
 const navTables = () => [...document.querySelectorAll("main table, .mg-content table")];
 function navNom(){
   if(route){
+    if(route.type==="project") return PJ.nom(route.id) || "Projet";
     const x=recEntity(route.type==="invoice"?"order":route.type, route.id) || (route.type==="quote" ? (S.quotes||[]).find(q=>q.id===+route.id) : null);
     return (x && (x.name || x.num)) || "Fiche";
   }
@@ -12194,7 +12204,7 @@ function renderEcran(){
   route = parseRoute();
   if (isMobileG()) { return renderMobileG(); }
   if (route) { root.innerHTML = chrome(renderRecordPage(route)); bindApp(); bindRecordPage(route); setTimeout(refreshWebBadge, 20); updateDbBanner(); setTimeout(uiEnhance, 40); return; }
-  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
+  const views = {dash:vDash, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
   const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
   if ((tab==="backup"||tab==="settings") && !isAdmin()) tab = "dash";
@@ -12326,9 +12336,10 @@ function isMobileG(){
 let _lastMobileModeG = isMobileG();
 window.addEventListener("resize", ()=>{ clearTimeout(window.__mrszG); window.__mrszG=setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 250); });
 window.addEventListener("orientationchange", ()=>{ setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 350); });
-const MG_LABELS = {dash:"Tableau de bord",weborders:"Portail",messages:"Messages",quotes:"Devis",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",reports:"Rapports",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde"};
+const MG_LABELS = {dash:"Tableau de bord",projects:"Projets",weborders:"Portail",messages:"Messages",quotes:"Devis",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",reports:"Rapports",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde"};
 function mgIco(name){
   const P={dash:'<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>',
+    projects:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
     orders:'<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/>',
     weborders:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>',
     messages:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
@@ -12357,7 +12368,7 @@ function mgIco(name){
 }
 function mgAllowed(){
   // sections accessibles selon les permissions, dans l'ordre
-  const order=["dash","weborders","messages","quotes","orders","clients","products","suppliers","logistics","cash","accounting","control","marketing","hr","monitoring","users","settings","backup"];
+  const order=["dash","weborders","messages","quotes","orders","projects","clients","products","suppliers","logistics","cash","accounting","control","marketing","hr","monitoring","users","settings","backup"];
   const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   return order.filter(k=>{
     if(k==="users") return isAdmin() || peut("utilisateurs.consulter");
@@ -12371,7 +12382,7 @@ function mgTabLabel(k){ return {dash:"Accueil",orders:"Commandes",invoices:"Fact
 function renderMobileG(){
   const root=el("root");
   const onHome = tab==="dash" && !route;
-  const views = {dash:vDash, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
+  const views = {dash:vDash, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup};
   // garde de permission
   const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
@@ -12382,7 +12393,7 @@ function renderMobileG(){
     <header class="mg-top">
       ${onHome
         ? `<span class="mg-logo">${mgLogoSvg()}</span><div class="mg-ttl"><b>DISTRIVIA</b><i>Gestion</i></div>`
-        : `<button class="mg-back" id="mg-back" aria-label="Retour${navCur&&navCur.prev?" : "+esc(navCur.prev):""}">${mgIco('back')}</button><div class="mg-ttl"><b>${esc(route?{client:"Client",order:"Commande",invoice:"Commande",product:"Produit",supplier:"Fournisseur",quote:"Devis"}[route.type]||"Fiche":tab==="orders"&&flowTab?"Préparer et livrer":tab==="users"?"Employés":MG_LABELS[tab]||"")}</b></div>`}
+        : `<button class="mg-back" id="mg-back" aria-label="Retour${navCur&&navCur.prev?" : "+esc(navCur.prev):""}">${mgIco('back')}</button><div class="mg-ttl"><b>${esc(route?{client:"Client",order:"Commande",invoice:"Commande",product:"Produit",supplier:"Fournisseur",quote:"Devis",project:"Projet"}[route.type]||"Fiche":tab==="orders"&&flowTab?"Préparer et livrer":tab==="users"?"Employés":MG_LABELS[tab]||"")}</b></div>`}
       <div class="mg-actions">${assistantDispo()?`<button class="mg-ico" data-assistant onclick="openAssistant()" aria-label="Assistant">${mgIco("assistant")}</button>`:""}${claudeDispo()?`<button class="mg-ico" data-claude onclick="openClaude()" aria-label="Demander à Claude">${mgIco("claude")}</button>`:""}<button class="mg-ico" onclick="openScan('find')" aria-label="Scanner un code-barres">${mgIco('scan')}</button><button class="mg-ico" id="mg-search" aria-label="Rechercher">${mIco("search")}</button></div>
     </header>
     <div class="mg-content" id="content"></div>
