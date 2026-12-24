@@ -28,3 +28,4 @@ python3 run_all.py
 | t53_portail_habillage | Portail : illustrations par type de produit, unités jamais inventées, ajout au panier sur place, rappel du panier à la connexion, contact transmis, suivi, langues, 360 à 1440 px |
 | t54_ouverture | Ouverture de Gestion quand un maillon ne répond pas (bibliothèques, session, fiche du personnel, base, page) : message et bouton Réessayer, ouverture sur la copie locale, employé non déconnecté, saisies conservées |
 | t47_codes_barres | Codes-barres : caméra (vraie image, vraie bibliothèque), lecteur USB/Bluetooth, réception, contrôle d'achat, inventaire, préparation, caisse, codes internes, étiquettes |
+| t58_projets_gestion | Projets dans Gestion : mêmes documents que le Workspace (les deux applications ouvertes ensemble), commandes et clients rattachés, droits, historique commun, écriture refusée, hors connexion, téléphone |

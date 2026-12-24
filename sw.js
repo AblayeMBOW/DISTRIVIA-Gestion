@@ -2,7 +2,7 @@
    Cache propre à cette application (les 3 apps partagent le même domaine github.io).
    Réseau d'abord : chaque déploiement est servi immédiatement ; le cache ne sert qu'hors connexion.
    Pour forcer une mise à jour sur tous les appareils : changer VERSION. */
-const VERSION = "2026-12-24-3";
+const VERSION = "2026-12-24-8";
 const PREFIX = "distrivia-gestion-";
 const CACHE = PREFIX + VERSION;
 // lecteur de codes-barres (1 Mo, version figée dans le chemin) : cache à part, conservé d'une mise à jour à l'autre
@@ -12,7 +12,7 @@ const LIB = "vendor/zxing-wasm-3.1.9/", LIB_CACHE = PREFIX + "zxing-3.1.9";
 const EXT = /^https:\/\/(www\.gstatic\.com\/firebasejs\/|cdnjs\.cloudflare\.com\/ajax\/libs\/)/, EXT_CACHE = PREFIX + "bibliotheques-1";
 const ATTENTE_PAGE = 8000;   // serveur muet : la dernière version connue s'affiche après ce délai
 const LEGACY = ["distrivia-ws-v1", "distrivia-ws-v2"];   // ancien cache partagé entre les 3 apps
-const SHELL = ["./", "index.html", "manifest.json", "functions/habilitations.js"];
+const SHELL = ["./", "index.html", "manifest.json", "functions/habilitations.js", "projets/projets.js", "projets/projets.css"];
 
 self.addEventListener("install", e => {
   self.skipWaiting();

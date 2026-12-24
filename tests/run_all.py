@@ -12,7 +12,7 @@ import os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUITE = [
-    ("t1_smoke",   "Gestion : 20 onglets, ordinateur et mobile"),
+    ("t1_smoke",   "Gestion : 21 onglets, ordinateur et mobile"),
     ("t6_smoke2",  "Workspace et Portail : toutes les vues"),
     ("t10_phase0", "Phase 0 : archivage, double encaissement, devis, clé par nom"),
     ("t11_phase1", "Phase 1 : connexion sécurisée, comptes, e-mail confirmé"),
@@ -57,6 +57,7 @@ SUITE = [
     ("t54_ouverture", "Ouverture de Gestion : bibliothèque, session, fiche ou base muette, service worker ; jamais d'attente sans fin, saisies conservées"),
     ("t52_messagerie", "Messagerie du Workspace : dossiers, retour dans le temps, phrase vers tâche, lecture partagée, hors connexion, programmé, droits, privé, téléphone"),
     ("t53_taches_auto", "Tâches automatiques du Workspace : retards, stock, clients, fermeture seule, aucun doublon entre appareils, base périmée, droits, réglages, téléphone"),
+    ("t58_projets_gestion", "Projets dans Gestion : mêmes projets que le Workspace, liens avec commandes et clients, droits, historique, hors connexion, téléphone"),
 ]
 # Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots
 # correctifs ne sont pas faits ; elle n'est donc pas dans la suite bloquante. Lancer : python3 tests/t30_audit_probe.py
