@@ -1,7 +1,7 @@
 """Chantier 8 — codes-barres (22/12/2026) : lecture par caméra (vraie image, vraie bibliothèque), lecteur USB/Bluetooth,
 réception, contrôle d'un achat, inventaire, préparation, caisse, commande, association, codes internes, étiquettes.
 Base de test isolée (faux Firebase, politique serveur réelle) ; la caméra filme une image de code-barres dessinée par le test."""
-import asyncio, sys, os, json
+import asyncio, sys, os, json, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import *
 R = []
@@ -33,8 +33,15 @@ async def main():
             await g.fill("#su-name","Ablaye"); await g.fill("#su-login","ablaye"); await g.fill("#su-pass","test1234"); await g.fill("#su-pass2","test1234"); await g.click("#su-go"); await g.wait_for_timeout(1500)
         I = await E(SEED); A, B, N = I["a"], I["b"], I["n"]
         stock = lambda i: E(f"()=>S.products.find(p=>p.id==={i}).stock")
+        cdp = await ctx.new_cdp_session(g)
         async def gun(code, end="Enter"):
-            await g.keyboard.type(code); await g.keyboard.press(end); await g.wait_for_timeout(250)
+            # vraies touches, datées toutes les 5 ms comme le fait un lecteur : une lenteur de la machine de test ne coupe plus le code
+            t0 = time.time()
+            for i, c in enumerate([*code, end]):
+                k = {"key": c, "code": c if c == end else "Digit"+c, "windowsVirtualKeyCode": {"Enter": 13, "Tab": 9}.get(c) or ord(c), "timestamp": t0+i*.005}
+                await cdp.send("Input.dispatchKeyEvent", {**k, "type": "keyDown" if c != "Tab" else "rawKeyDown", **({} if c == "Tab" else {"text": "\r" if c == "Enter" else c})})
+                await cdp.send("Input.dispatchKeyEvent", {**k, "type": "keyUp"})
+            await g.wait_for_timeout(250)
         async def msg(): return await g.inner_text("#scan-msg") if await g.locator("#scan-msg").count() else ""
         async def tab(t): await E(f"()=>{{ exitRecord(); tab='{t}'; render(); }}"); await g.wait_for_timeout(200)
         async def persisted(sec, i):
