@@ -25,5 +25,7 @@ python3 run_all.py
 | t52_messagerie | Messagerie du Workspace : dossiers et faits de Gestion, retour dans le temps, phrase → tâche, « À moi de jouer », lecture partagée entre appareils, envoi hors connexion, message programmé, droits, échanges privés, téléphone |
 | t53_unites_colis | Unités et colis : pièce, paquet, carton, prix selon la quantité, commande, devis, caisse, achat, scan, livraison, retour, changement d'unité avec et sans historique, anciennes commandes identiques, Portail, téléphone |
 | t57_promos_web | Promotions : une commande ou un devis du Portail est chiffré au prix affiché au client, à la date de la demande ; écart signalé à l'acceptation |
+| t53_taches_auto | Tâches automatiques du Workspace : retards, stock bas, client sans réponse, réclamation ; fermeture seule, aucun doublon entre appareils, droits, réglages, téléphone |
+| t53_portail_habillage | Portail : illustrations par type de produit, unités jamais inventées, ajout au panier sur place, rappel du panier à la connexion, contact transmis, suivi, langues, 360 à 1440 px |
 | t54_ouverture | Ouverture de Gestion quand un maillon ne répond pas (bibliothèques, session, fiche du personnel, base, page) : message et bouton Réessayer, ouverture sur la copie locale, employé non déconnecté, saisies conservées |
 | t47_codes_barres | Codes-barres : caméra (vraie image, vraie bibliothèque), lecteur USB/Bluetooth, réception, contrôle d'achat, inventaire, préparation, caisse, codes internes, étiquettes |
