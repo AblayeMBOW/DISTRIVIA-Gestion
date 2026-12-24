@@ -2258,7 +2258,7 @@ function distriviaAlerts(st, todayStr){
   const loss=[], disc=[];
   orders.forEach(o=>{ if(!o.date || day(o.date)>30) return; netLines(o).forEach(l=>{ const p=P.get(l.productId); if(!p) return;
     if(+p.cost>0 && +l.price>0 && +l.price < +p.cost) loss.push({o,p,l});
-    else if(+p.price>0 && +l.price>0 && +l.price < 0.75*refUnitPrice(p,l)) disc.push({o,p,l}); }); });
+    else if(+p.price>0 && +l.price>0 && +l.price < 0.75*refUnitPrice(p,l,l.promo)) disc.push({o,p,l}); }); });
   if(loss.length) add("warn","Prix", loss.length+" vente(s) sous le coût d'achat (30 j)", loss.slice(0,4).map(x=>x.o.num+" : "+x.p.name+" à "+fmtF(x.l.price*lineSize(x.l))+" (coût "+fmtF(x.p.cost*lineSize(x.l))+")").join(" · "), {type:"order", id:loss[0].o.id});
   if(disc.length) add("info","Prix", disc.length+" remise(s) de plus de 25 % (30 j)", disc.slice(0,4).map(x=>x.o.num+" : "+x.p.name+" "+Math.round((1-x.l.price/refUnitPrice(x.p,x.l))*100)+" %").join(" · "), {type:"order", id:disc[0].o.id});
   // --- Caisse ---
@@ -3272,12 +3272,19 @@ let _lastSaveOk = false;
    Le portail ne doit JAMAIS lire le blob complet (clients, commandes, finances).
    On publie ici un document léger et public (produits, familles via family, coordonnées,
    paliers de gros) que le portail consomme à la place de distrivia/etat. */
+/* Promotion la plus forte d'un produit à un instant donné (heure ISO) : la même pour l'affichage du Portail et pour le prix de la commande.
+   Une promotion arrêtée après la commande compte encore pour elle (offAt). */
+function promoPct(p, at){
+  const day=String(at||"").slice(0,10); let best=0;
+  (S.promos||[]).forEach(pr=>{ if(!pr || (pr.expire && pr.expire<day) || (pr.created && pr.created>day) || (pr.active===false && !(pr.offAt && at<pr.offAt))) return;
+    const tg=pr.target||"", ok = tg==="all" || (tg.indexOf("fam:")===0 && tg.slice(4)===p.family) || (tg.indexOf("prod:")===0 && +tg.slice(5)===p.id);
+    if(ok && (+pr.pct||0)>best) best=+pr.pct; });
+  return best;
+}
 function buildPublicCatalog(){
-  const todayStr = new Date().toISOString().slice(0,10);
-  const promos = (S.promos||[]).filter(pr=> pr && pr.active!==false && (!pr.expire || pr.expire>=todayStr));
+  const now = new Date().toISOString();
   const products = sellable().map(p=>{
-    const F=publicFormat(p); let bestPct=0;
-    promos.forEach(pr=>{ const tg=pr.target||""; const ok = tg==="all" || (tg.indexOf("fam:")===0 && tg.slice(4)===p.family) || (tg.indexOf("prod:")===0 && +tg.slice(5)===p.id); if(ok && (pr.pct||0)>bestPct) bestPct=pr.pct; });
+    const F=publicFormat(p), bestPct=promoPct(p, now);
     const promoPrice = bestPct? Math.round(F.price*(1-bestPct/100)) : null;
     const out = { id:p.id, name:p.name, family:p.family, price:F.price, img:p.img||null, stock:F.stock, promoPct:bestPct||null, promoPrice };
     const pk=publicPacks(p); if(pk) Object.assign(out, pk);
@@ -3326,7 +3333,7 @@ function clientInvoicesPayload(cli){
   const invoices = mine.filter(o=>o.status!=="cancelled" && (o.delivered || orderPaid(o)>0)).map(o=>{
     const ttc = orderTotal(o), paid = orderPaid(o), due = orderDue(o);
     return { num:o.num, ref:o.num, date:o.date, payments:payEvents(o).map(p=>({ date:p.date, amount:+p.amount||0, method:p.method||"" })), ttc, paid, due, st: due<=0?"paid":(paid>0?"partial":"unpaid"),
-      lines: (o.lines||[]).map(l=>{ const x=publicLine(l); delete x.productId; return x; }),
+      lines: (o.lines||[]).map(l=>{ const x=publicLine(l); delete x.productId; delete x.pid; delete x.packId; return x; }),
       payMode:o.payMode||"", dueDate:o.dueDate||null,
       gross:orderGross(o), returned:orderReturned(o), refunded:orderRefunded(o),
       returns:(o.returns||[]).map(r=>({ num:r.num||"", date:r.date||"", amount:+r.amount||0, refund:+r.refund||0, reason:r.reason||"" })) };
@@ -3361,8 +3368,9 @@ function clientPricingPayload(cli){
   const st = S.settings||{};
   const tiers = (Array.isArray(st.priceTiers) && st.priceTiers.length) ? st.priceTiers : [{id:"detail",name:"Détail",discount:0}];
   const tr = tiers.find(x=>x.id===(cli.tier||"detail")) || tiers.find(x=>(+x.discount||0)===0) || tiers[0];
+  const fp = publicFormatPrices(cli.customPrices);
   return { tierName:(tr&&tr.name)||"Détail", tierDiscount:+(tr&&tr.discount)||0, remise:+cli.remise||0,
-    customPrices:publicCustomPrices(cli.customPrices),
+    customPrices:publicCustomPrices(cli.customPrices), ...(fp?{ formatPrices:fp }:{}),
     matricule:cli.matricule||"", clientName:cli.name||"" };
 }
 function trackTokenNew(){
@@ -3994,7 +4002,7 @@ function webOrderLines(wo, cli){
   const lines=(wo.items||[]).map(it=>{
     const prod=matchWebItem(it); const qty=Math.max(1, +it.qty||1);
     if(!prod){ unknown.push(it.name||"?"); return { name:it.name||"Article", qty, price:0, productId:null }; }
-    return webItemLine(it, prod, c);
+    return webItemLine(it, prod, c, wo.created);      // promotion en cours le jour de la commande, pas de l'acceptation
   });
   return { srcQuote:null, lines, unknown };
 }
@@ -4058,8 +4066,9 @@ function packSplit(p, q){
 }
 const qtyTxt = (p, q) => packsOf(p).length ? qn(q)+" "+plur(q, unitOf(p)) : String(q);
 /* Prix d'UN format pour un client et une quantité. Le client a toujours le meilleur des prix auxquels il a droit :
-   prix négocié, prix remisé (catégorie ou remise personnelle), prix selon la quantité. Ils ne se cumulent pas. */
-function priceFor(p, c, pack, n){
+   prix négocié, prix remisé (catégorie ou remise personnelle), prix selon la quantité. Ils ne se cumulent pas.
+   promo (en %) : seulement pour une demande venue du Portail, où la promotion est affichée ; un prix négocié passe avant elle, comme sur le Portail. */
+function priceFor(p, c, pack, n, promo){
   if(!p) return { price:0, list:0, why:"" };
   const cur = pack ? packOf(p, pack.id) : null, k = cur && (pack.size==null || +cur.size===+pack.size) ? cur : pack||null, list = k ? (k.price!=null ? +k.price||0 : (+p.price||0)*k.size) : (+p.price||0);
   const cand=[], cp=(c && c.customPrices)||{}, neg=v=>v!=null && v!=="" && !isNaN(+v);
@@ -4068,6 +4077,7 @@ function priceFor(p, c, pack, n){
   else {
     const d=clientDiscount(c); cand.push({ price:d?Math.round(list*(1-d/100)):list, why:d?"remise":"" });
     if(k && neg(base) && Math.round(+base*k.size)<list) cand.push({ price:Math.round(+base*k.size), why:"nego" });
+    if(+promo>0 && !(cand[1] && cand[1].price<cand[0].price)) cand.push({ price:Math.round(list*(1-promo/100)), why:"promo" });
   }
   const T=(p.tiers||[]).filter(t=>(t.u||"")===(k?k.id:"") && +t.min>1 && +t.price>0).sort((a,b)=>a.min-b.min);
   const hit=T.filter(t=>n>=t.min).pop(); if(hit) cand.push({ price:+hit.price, why:"palier", min:+hit.min });
@@ -4075,24 +4085,24 @@ function priceFor(p, c, pack, n){
   return Object.assign({ list, next }, best);
 }
 /* prix de référence par unité de base d'une ligne : sert à mesurer une remise sans confondre avec le prix du carton ou du palier */
-function refUnitPrice(p, l){ const r=priceFor(p, null, l.pack||null, l.pack?(+l.qty||0)/l.pack.size:(+l.qty||0)); return r.price/((l.pack&&+l.pack.size)||1); }
-function newLine(p, c, pack, n){
+function refUnitPrice(p, l, promo){ const r=priceFor(p, null, l.pack||null, l.pack?(+l.qty||0)/l.pack.size:(+l.qty||0), promo); return r.price/((l.pack&&+l.pack.size)||1); }
+function newLine(p, c, pack, n, promo){
   const k = pack===undefined ? defPackOf(p) : pack, l={ productId:p.id }; n=n||1;
-  if(k) l.pack=packSnap(k);
-  l.qty=n*(k?+k.size:1); setLineUP(l, priceFor(p, c, k, n).price); return l;
+  if(k) l.pack=packSnap(k); if(+promo>0) l.promo=+promo;
+  l.qty=n*(k?+k.size:1); setLineUP(l, priceFor(p, c, k, n, promo).price); return l;
 }
 const lineSize = l => (l.pack && +l.pack.size>1) ? +l.pack.size : 1;
 function setLineUP(l, price){ l.price=(+price||0)/lineSize(l); }
 /* Change la quantité ; le prix suit les paliers, sauf s'il a été saisi à la main (il ne correspond plus au tarif) */
 function setLineN(l, n, c){
   const p=lineProd(l), s=lineSize(l), n0=l.qty/s; n=Math.max(1, s>1?Math.round(+n||1):(+n||1));
-  const auto = p && Math.abs(l.price*s-priceFor(p,c,l.pack,n0).price)<.005;
-  l.qty=n*s; if(auto) setLineUP(l, priceFor(p,c,l.pack,n).price);
+  const auto = p && Math.abs(l.price*s-priceFor(p,c,l.pack,n0,l.promo).price)<.005;
+  l.qty=n*s; if(auto) setLineUP(l, priceFor(p,c,l.pack,n,l.promo).price);
 }
 function setLinePack(l, id, c){
   const p=lineProd(l); if(!p) return; const n=Math.max(1, Math.round(l.qty/lineSize(l))), k=packOf(p,id);
   if(k) l.pack=packSnap(k); else delete l.pack;
-  l.qty=n*lineSize(l); setLineUP(l, priceFor(p,c,k,n).price);
+  l.qty=n*lineSize(l); setLineUP(l, priceFor(p,c,k,n,l.promo).price);
 }
 const samePack = (l, pack) => ((l.pack&&l.pack.id)||"")===((pack&&pack.id)||"");
 function addToLines(L, p, c, pack, n){
@@ -4108,9 +4118,9 @@ function packSelect(l, attr){
 }
 /* Explication du prix sous une ligne : remise, prix négocié, prix selon la quantité, palier suivant */
 function priceHint(l, c){
-  const p=lineProd(l); if(!p) return ""; const n=lineN(l), net=lineUP(l), r=priceFor(p,c,linePk(l),n), auto=Math.abs(net-r.price)<.005, out=[];
+  const p=lineProd(l); if(!p) return ""; const n=lineN(l), net=lineUP(l), r=priceFor(p,c,linePk(l),n,l.promo), auto=Math.abs(net-r.price)<.005, out=[];
   if(c && net<r.list){ const pct=r.list?Math.round((r.list-net)/r.list*100):0;
-    out.push(`${auto&&r.why==="nego"?"Prix négocié":auto&&r.why==="palier"?`Prix dès ${qn(r.min)} (catalogue ${fmt(r.list)}, −${pct} %)`:"Catalogue "+fmt(r.list)+" · −"+pct+" %"} → net <b>${fmtU(net)}</b>`); }
+    out.push(`${auto&&r.why==="nego"?"Prix négocié":auto&&r.why==="promo"?`Promotion du Portail (catalogue ${fmt(r.list)}, −${pct} %)`:auto&&r.why==="palier"?`Prix dès ${qn(r.min)} (catalogue ${fmt(r.list)}, −${pct} %)`:"Catalogue "+fmt(r.list)+" · −"+pct+" %"} → net <b>${fmtU(net)}</b>`); }
   if(auto && r.next) out.push(`Dès ${qn(r.next.min)} ${esc(plur(r.next.min, linePk(l)?linePk(l).name:unitOf(p)))} : <b>${fmt(r.next.price)}</b>`);
   return out.length?`<div class="ln-hint">${out.join(" · ")}</div>`:"";
 }
@@ -4133,13 +4143,19 @@ function publicFormat(p){ const k=defPackOf(p); return k ? { pack:k, unit:k.name
 function publicPacks(p){
   if(!packsOf(p).length && !(p.tiers||[]).length) return null;
   return { packs:[{ id:"", name:unitOf(p), size:1, price:+p.price||0 }, ...packsOf(p).map(k=>({ id:k.id, name:k.name, size:+k.size, price:+k.price||0 }))],
-    tiers:(p.tiers||[]).map(t=>({ u:t.u||"", min:+t.min, price:+t.price })), defPack:(defPackOf(p)||{}).id||"" };
+    tiers:(p.tiers||[]).map(t=>({ u:t.u||"", min:+t.min, price:+t.price })), defPack:(defPackOf(p)||{}).id||"", stockU:Math.max(0,+p.stock||0) };   // stockU : stock en unités de base, commun à tous les formats
 }
 /* ligne vue par le client : quantité et prix dans le format vendu */
 function publicLine(l){
   const p=lineProd(l), f=lineFmt(l), k=linePk(l), same=samePack({pack:k}, defPackOf(p)), o={ name:lineName(l)+(f?" ("+f+")":""), qty:lineN(l), price:lineUP(l) };
   if(l.productId!=null && (!f || same)) o.productId=l.productId;       // « Recommander » : seulement si le Portail parle du même format
+  if(l.productId!=null && f){ o.pid=l.productId; o.packId=k?k.id:""; }    // Portail avec choix du format : le format exact de la ligne
   return o;
+}
+/* prix négociés de CE client pour les produits vendus en plusieurs formats, tels que saisis (« id » ou « id:format ») ; null s'il n'y en a pas */
+function publicFormatPrices(cp){
+  const out={}; Object.keys(cp||{}).forEach(key=>{ const x=cpParse(key); if(x && packsOf(x.p).length && cp[key]!=null && cp[key]!=="") out[key]=+cp[key]; });
+  return Object.keys(out).length?out:null;
 }
 function publicCustomPrices(cp){
   const out={}; Object.keys(cp||{}).forEach(key=>{ if(!key.includes(":")){ const p=S.products.find(p=>String(p.id)===key); if(!defPackOf(p)) out[key]=cp[key]; } });
@@ -4147,11 +4163,11 @@ function publicCustomPrices(cp){
   return out;
 }
 /* article demandé sur le Portail → produit et format ; une fiche remplacée (ancienne unité) renvoie vers la nouvelle */
-function webItemLine(it, prod, c){
+function webItemLine(it, prod, c, at){
   let id = it.packId!=null ? it.packId : prod.defPack;
   if(prod.replacedBy!=null){ const np=S.products.find(x=>x.id===prod.replacedBy); if(np){ id=id||prod.replacedPack; prod=np; } }
   const pack = packOf(prod, id);
-  return Object.assign({ name:prod.name }, newLine(prod, c, pack, Math.max(1, Math.round(+it.qty||1))));
+  return Object.assign({ name:prod.name }, newLine(prod, c, pack, Math.max(1, Math.round(+it.qty||1)), promoPct(prod, at||new Date().toISOString())));
 }
 
 /* prix négociés : une clé par produit et par format */
@@ -4361,7 +4377,7 @@ function clientTariffLabel(c){
   return t.name + (d>0 ? " −"+d+" %" : " (prix catalogue)");
 }
 // Recalcule les prix de toutes les lignes d'un brouillon pour le client courant
-function repriceDraftLines(d){ if(!d) return; const c=clientById(d.clientId); (d.lines||[]).forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) setLineUP(l, priceFor(p,c,l.pack,l.qty/lineSize(l)).price); }); }
+function repriceDraftLines(d){ if(!d) return; const c=clientById(d.clientId); (d.lines||[]).forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) setLineUP(l, priceFor(p,c,l.pack,l.qty/lineSize(l),l.promo).price); }); }
 // Lecture des champs du tableau des catégories (Paramètres) sans perdre les saisies en cours
 function captureTierInputs(){
   const tiers=priceTiers().slice();
@@ -11660,11 +11676,14 @@ function bindApp(){
     const cli = findWebClient(wo);
     const { srcQuote, lines, unknown } = webOrderLines(wo, cli);
     const total = lines.reduce((a,l)=>a+lineAmt(l),0);
-    const rows = lines.map(l=>`<tr><td>${esc(l.name)}${lineSub(l)}${l.productId==null?' <span class="badge off">non reconnu</span>':''}</td><td class="num">${lineN(l)}</td><td class="num">${fmtU(lineUP(l))}</td><td class="num"><b>${fmt(lineAmt(l))}</b></td></tr>`).join("");
+    const vu = !srcQuote && !unknown.length && wo.estTotal!=null && (wo.items||[]).every(i=>i.estPrice!=null) ? Math.round(+wo.estTotal) : null;   // total affiché au client ; indicatif, le prix vient toujours de Gestion
+    const promo = l=>{ const p=l.promo&&lineProd(l), r=p&&priceFor(p, cli||{ tier:"detail" }, linePk(l), lineN(l), l.promo); return r&&r.why==="promo"?` <span class="badge ok">promotion −${l.promo} %</span>`:""; };
+    const rows = lines.map(l=>`<tr><td>${esc(l.name)}${promo(l)}${lineSub(l)}${l.productId==null?' <span class="badge off">non reconnu</span>':''}</td><td class="num">${lineN(l)}</td><td class="num">${fmtU(lineUP(l))}</td><td class="num"><b>${fmt(lineAmt(l))}</b></td></tr>`).join("");
     const msg = `<div style="margin-bottom:8px">Client : <b>${esc(wo.client_name||"")}</b> ${cli?`<span class="badge paid">client existant · ${esc(clientTariffLabel(cli))}</span>`:'<span class="badge pending">nouveau client (créé automatiquement)</span>'}</div>
       <div class="tablewrap"><table><tr><th>Article</th><th class="num">Qté</th><th class="num">Prix</th><th class="num">Total</th></tr>${rows}
       <tr><td colspan="3" style="text-align:right"><b>Total</b></td><td class="num"><b>${fmt(total)}</b></td></tr></table></div>
-      <div class="muted" style="margin-top:8px">${srcQuote?("Prix négociés du devis <b>"+esc(srcQuote.num)+"</b>."):"Prix au tarif du client (remise / prix négociés)."} ${wo.delivery==="pickup"?"Retrait à l'entrepôt.":"Livraison"+(wo.zone?" — "+esc(wo.zone):"")+"."}</div>
+      <div class="muted" style="margin-top:8px">${srcQuote?("Prix négociés du devis <b>"+esc(srcQuote.num)+"</b>."):"Prix au tarif du client (remise, prix négociés, promotions du jour de la commande)."} ${wo.delivery==="pickup"?"Retrait à l'entrepôt.":"Livraison"+(wo.zone?" — "+esc(wo.zone):"")+"."}</div>
+      ${vu!=null&&vu!==total?`<div class="infobox" id="web-ecart" style="margin-top:8px;border-left-color:var(--rouge)"><b>Le client a vu ${fmt(vu)} sur le Portail</b>, soit ${fmt(Math.abs(vu-total))} de ${vu<total?"moins":"plus"}. Un prix ou une promotion a changé depuis : prévenez-le, ou corrigez les prix dans la commande après l'avoir acceptée.</div>`:""}
       ${wo._foreignQuote?`<div class="infobox" style="margin-top:8px;border-left-color:var(--rouge)"><b>Devis ${esc(wo._foreignQuote)} ignoré</b> : il appartient à un autre client. La commande est chiffrée au tarif normal de ce client.</div>`:""}
       ${unknown.length?`<div class="infobox" style="margin-top:8px;border-left-color:var(--rouge)"><b>${unknown.length} article(s) non reconnu(s)</b> au catalogue : ${unknown.map(esc).join(", ")}. La commande sera créée avec un prix à 0 — corrigez-la ensuite dans Commandes.</div>`:""}
       ${wo.note?`<div class="infobox" style="margin-top:8px">Note client : ${esc(wo.note)}</div>`:""}
@@ -11746,7 +11765,7 @@ function bindApp(){
       S.clients.push(cli);
     }
     // 2) pré-remplir les lignes du devis avec les articles demandés (au tarif du client)
-    const lines = (dv.items||[]).map(it=>{ const prod=matchWebItem(it); if(!prod) return null; const l=webItemLine(it, prod, cli); delete l.name; return l; }).filter(Boolean);
+    const lines = (dv.items||[]).map(it=>{ const prod=matchWebItem(it); if(!prod) return null; const l=webItemLine(it, prod, cli, dv.created); delete l.name; return l; }).filter(Boolean);
     const matched=lines.length, asked=(dv.items||[]).length;
     quoteDraft = { clientId:cli.id, date:today(), validity:(()=>{const d=new Date();d.setDate(d.getDate()+30);return d.toISOString().slice(0,10);})(), lines, tvaApplicable:true, webDevisRef:dv.ref, webDevisId:dv._id };
     log("Devis préparé depuis demande portail : "+dv.ref);
@@ -12436,7 +12455,7 @@ function bindApp(){
     await save(); render(); toast("Promotion activée ✓ — visible sur le portail");
   };
   document.querySelectorAll("[data-prtoggle]").forEach(b=> b.onclick = async ()=>{
-    const pr=S.promos.find(p=>p.id===+b.dataset.prtoggle); pr.active = pr.active===false;
+    const pr=S.promos.find(p=>p.id===+b.dataset.prtoggle); pr.active = pr.active===false; if(pr.active) delete pr.offAt; else pr.offAt=new Date().toISOString();
     await save(); render(); toast(pr.active?"Promotion activée":"Promotion désactivée");
   });
   document.querySelectorAll("[data-prdel]").forEach(b=> b.onclick = async ()=>{
