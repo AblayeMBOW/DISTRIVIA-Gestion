@@ -23,5 +23,6 @@ python3 run_all.py
 | t17_alerts | Alertes intelligentes et détection d'anomalies |
 | t51_assistant_integre | Assistant intégré sans IA (admin seulement) : point du jour, réponses identiques aux écrans, relances, aucune requête ni écriture |
 | t52_messagerie | Messagerie du Workspace : dossiers et faits de Gestion, retour dans le temps, phrase → tâche, « À moi de jouer », lecture partagée entre appareils, envoi hors connexion, message programmé, droits, échanges privés, téléphone |
+| t56_ouverture_portail_workspace | Même vérification pour le Portail (4 langues, suivi, session client) et le Workspace (droits, base), service workers compris |
 | t54_ouverture | Ouverture de Gestion quand un maillon ne répond pas (bibliothèques, session, fiche du personnel, base, page) : message et bouton Réessayer, ouverture sur la copie locale, employé non déconnecté, saisies conservées |
 | t47_codes_barres | Codes-barres : caméra (vraie image, vraie bibliothèque), lecteur USB/Bluetooth, réception, contrôle d'achat, inventaire, préparation, caisse, codes internes, étiquettes |
