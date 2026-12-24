@@ -3326,7 +3326,7 @@ function clientInvoicesPayload(cli){
   const invoices = mine.filter(o=>o.status!=="cancelled" && (o.delivered || orderPaid(o)>0)).map(o=>{
     const ttc = orderTotal(o), paid = orderPaid(o), due = orderDue(o);
     return { num:o.num, ref:o.num, date:o.date, payments:payEvents(o).map(p=>({ date:p.date, amount:+p.amount||0, method:p.method||"" })), ttc, paid, due, st: due<=0?"paid":(paid>0?"partial":"unpaid"),
-      lines: (o.lines||[]).map(l=>{ const x=publicLine(l); delete x.productId; return x; }),
+      lines: (o.lines||[]).map(l=>{ const x=publicLine(l); delete x.productId; delete x.pid; delete x.packId; return x; }),
       payMode:o.payMode||"", dueDate:o.dueDate||null,
       gross:orderGross(o), returned:orderReturned(o), refunded:orderRefunded(o),
       returns:(o.returns||[]).map(r=>({ num:r.num||"", date:r.date||"", amount:+r.amount||0, refund:+r.refund||0, reason:r.reason||"" })) };
@@ -3361,8 +3361,9 @@ function clientPricingPayload(cli){
   const st = S.settings||{};
   const tiers = (Array.isArray(st.priceTiers) && st.priceTiers.length) ? st.priceTiers : [{id:"detail",name:"Détail",discount:0}];
   const tr = tiers.find(x=>x.id===(cli.tier||"detail")) || tiers.find(x=>(+x.discount||0)===0) || tiers[0];
+  const fp = publicFormatPrices(cli.customPrices);
   return { tierName:(tr&&tr.name)||"Détail", tierDiscount:+(tr&&tr.discount)||0, remise:+cli.remise||0,
-    customPrices:publicCustomPrices(cli.customPrices),
+    customPrices:publicCustomPrices(cli.customPrices), ...(fp?{ formatPrices:fp }:{}),
     matricule:cli.matricule||"", clientName:cli.name||"" };
 }
 function trackTokenNew(){
@@ -4133,13 +4134,19 @@ function publicFormat(p){ const k=defPackOf(p); return k ? { pack:k, unit:k.name
 function publicPacks(p){
   if(!packsOf(p).length && !(p.tiers||[]).length) return null;
   return { packs:[{ id:"", name:unitOf(p), size:1, price:+p.price||0 }, ...packsOf(p).map(k=>({ id:k.id, name:k.name, size:+k.size, price:+k.price||0 }))],
-    tiers:(p.tiers||[]).map(t=>({ u:t.u||"", min:+t.min, price:+t.price })), defPack:(defPackOf(p)||{}).id||"" };
+    tiers:(p.tiers||[]).map(t=>({ u:t.u||"", min:+t.min, price:+t.price })), defPack:(defPackOf(p)||{}).id||"", stockU:Math.max(0,+p.stock||0) };   // stockU : stock en unités de base, commun à tous les formats
 }
 /* ligne vue par le client : quantité et prix dans le format vendu */
 function publicLine(l){
   const p=lineProd(l), f=lineFmt(l), k=linePk(l), same=samePack({pack:k}, defPackOf(p)), o={ name:lineName(l)+(f?" ("+f+")":""), qty:lineN(l), price:lineUP(l) };
   if(l.productId!=null && (!f || same)) o.productId=l.productId;       // « Recommander » : seulement si le Portail parle du même format
+  if(l.productId!=null && f){ o.pid=l.productId; o.packId=k?k.id:""; }    // Portail avec choix du format : le format exact de la ligne
   return o;
+}
+/* prix négociés de CE client pour les produits vendus en plusieurs formats, tels que saisis (« id » ou « id:format ») ; null s'il n'y en a pas */
+function publicFormatPrices(cp){
+  const out={}; Object.keys(cp||{}).forEach(key=>{ const x=cpParse(key); if(x && packsOf(x.p).length && cp[key]!=null && cp[key]!=="") out[key]=+cp[key]; });
+  return Object.keys(out).length?out:null;
 }
 function publicCustomPrices(cp){
   const out={}; Object.keys(cp||{}).forEach(key=>{ if(!key.includes(":")){ const p=S.products.find(p=>String(p.id)===key); if(!defPackOf(p)) out[key]=cp[key]; } });
