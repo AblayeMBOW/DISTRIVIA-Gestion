@@ -38,7 +38,7 @@
     const st = ctx.etat, C = ctx.calcul, depuis = plus(ctx.jour, -30), vendu = {}, enRoute = {};
     vivantes(st).forEach(o => { if (jourDe(o.date) >= depuis && o.date) (o.lines || []).forEach((l, i) => { vendu[l.productId] = (vendu[l.productId] || 0) + Math.max(0, num(l.qty) - C.lineReturned(o, i)); }); });
     (st.purchases || []).forEach(p => { if (p.received || p.status === "Reçu" || /^Annul/.test(p.status || "")) return; (p.lines || []).forEach(l => { enRoute[l.productId] = (enRoute[l.productId] || 0) + num(l.qty); }); });
-    return (st.products || []).map(p => {
+    return (st.products || []).filter(p => p.active !== false).map(p => {
       const v = (vendu[p.id] || 0) / 30, jours = v > 0 ? Math.floor(num(p.stock) / v) : null, besoin = v > 0 ? Math.max(0, Math.ceil(v * 30 - num(p.stock))) : 0, route = enRoute[p.id] || 0;
       return { p, v, jours, besoin, route, reste: Math.max(0, besoin - route) };
     }).filter(r => r.p.stock <= r.p.alert || (r.jours !== null && r.jours <= 14))

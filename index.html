@@ -276,6 +276,19 @@
   .pos-cart{background:#fff;border-radius:10px;margin:10px 0;max-height:30vh;overflow:auto;}
   .pc{display:grid;grid-template-columns:1fr auto auto auto;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #F0EBE0;} .pc-n{font-size:13px;font-weight:700;color:var(--bleu);} .pc-t{font-weight:800;white-space:nowrap;}
   .pc .qty{display:flex;align-items:center;gap:3px;} .pc .qty button{width:28px;height:28px;border-radius:8px;border:1px solid #DDD6C6;background:#fff;font-weight:800;cursor:pointer;} .pc .qty input{width:48px;text-align:center;padding:4px!important;margin:0!important;}
+  /* ===== Unités et colis ===== */
+  .ln-p{display:flex;gap:6px;min-width:0;} .ln-p select{min-width:0;} .ln-p>select:first-child{flex:1 1 60%;} .ln-p>.ln-pack{flex:0 1 230px;} td .ln-pack{margin-top:4px;} .ln-fmt{font-weight:400;} .ln-hint{grid-column:1/-1;font-size:12px;color:var(--ds-success);}
+  .prod-n{min-width:160px;} .prod-f{background:none;border:0;padding:4px 0;font:inherit;font-size:12.5px;color:var(--bleu);text-decoration:underline;cursor:pointer;} html[data-theme="dark"] .prod-f{color:#8DB4E2;}
+  .pk-ok{color:var(--ds-success);} .pk-ko{color:var(--ds-danger);} .pk-help{margin:0 0 8px;}
+  .modal.pk-modal{max-width:760px;} .modal.pk-modal h4.ds-subh{margin-top:20px;}
+  .pk-base{display:grid;grid-template-columns:2fr 1fr;gap:10px;}
+  .pk-row{display:grid;grid-template-columns:minmax(0,1.5fr) 90px 110px minmax(0,1.6fr) 34px;gap:6px 10px;align-items:end;padding:10px 0;border-top:1px solid var(--ds-border);} .pk-row:first-child{border-top:0;}
+  .pk-row .del{height:40px;} .pk-note{grid-column:1/-1;min-height:18px;} .pk-def{margin-top:12px;max-width:420px;}
+  .pk-tier,.pk-split{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;} .pk-tier input{width:96px;} .pk-tier select{width:auto;max-width:200px;}
+  .pk-split{margin-top:10px;} .pk-split #sp-name{flex:1 1 130px;width:auto;min-width:0;} .pk-split #sp-size{width:84px;} .pk-split #sp-unit{width:100px;}
+  .pc-n select{margin-top:4px;padding:4px 6px;font-size:12px;width:100%;}
+  @media(max-width:560px){ body .lines .ln{grid-template-columns:90px 1fr 34px;padding-bottom:10px;border-bottom:1px solid var(--ds-border);} .lines .ln .ln-p{grid-column:1/-1;flex-wrap:wrap;} .ln-p>select:first-child,.ln-p>.ln-pack{flex:1 1 100%;} body .ln-h{display:flex;gap:14px;} }
+  @media(max-width:620px){ .pk-row{grid-template-columns:1fr 1fr 34px;} .pk-row .pk-f1{grid-column:1/3;} .pk-row .pk-f2{grid-column:1/-1;} .pk-row .del{grid-column:3;grid-row:1;} }
   .pos-tot{display:flex;justify-content:space-between;align-items:center;padding:8px 2px;border-top:2px solid var(--bleu);margin-bottom:6px;} .pos-tot span{font-weight:700;color:var(--bleu);} .pos-tot b{font-size:26px;font-weight:900;color:var(--bleu);}
   .pm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;} .pm{border:1px solid #DDD6C6;background:#fff;border-radius:10px;padding:10px 6px;font:inherit;font-weight:700;font-size:13px;color:var(--bleu);cursor:pointer;} .pm.on{background:var(--bleu);color:#fff;border-color:var(--bleu);}
   .chg{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end;margin-top:8px;} .chg-out{text-align:right;padding-bottom:10px;} .chg-out span{display:block;font-size:11px;color:var(--gris);font-weight:700;text-transform:uppercase;} .chg-out b{font-size:20px;}
@@ -2034,7 +2047,7 @@ function compressImage(file, maxSize, quality){
    Le stock existant est repris en « solde d'ouverture » (aucune quantité modifiée). */
 const MOVE_TYPES = { ouverture:"Solde d'ouverture", achat:"Réception d'achat", reception:"Réception directe", vente:"Livraison client",
   comptoir:"Vente comptoir", annulation:"Retour (commande annulée)", retour:"Retour client (avoir)", correction:"Correction de commande", creation:"Stock initial",
-  import:"Import", inventaire:"Inventaire / ajustement", transfert:"Transfert" };
+  import:"Import", inventaire:"Inventaire / ajustement", transfert:"Transfert", conversion:"Changement d'unité" };
 function warehouses(){
   if(!S.settings) S.settings={};
   if(!Array.isArray(S.settings.warehouses) || !S.settings.warehouses.length) S.settings.warehouses=[{ id:"principal", name:"Entrepôt principal" }];
@@ -2097,7 +2110,7 @@ function openInventory(pid){
   openModal(`<h3>Inventaire — ${esc(p.name)}</h3>
     <p class="muted">Saisissez la quantité réellement comptée. L'écart est enregistré comme mouvement d'ajustement.</p>
     <label>Entrepôt</label><select id="inv-wh">${warehouses().map(w=>`<option value="${esc(w.id)}">${esc(w.name)} (théorique : ${byWh[w.id]||0})</option>`).join("")}</select>
-    <label>Quantité comptée</label><input id="inv-qty" type="number" min="0" step="1" value="${byWh[warehouses()[0].id]||0}">
+    <label for="inv-qty">Quantité comptée${packsOf(p).length?" (en "+esc(plur(2,unitOf(p)))+")":""}</label><input id="inv-qty" type="number" min="0" step="1" value="${byWh[warehouses()[0].id]||0}">
     <label>Motif</label><select id="inv-why"><option>Inventaire périodique</option><option>Casse / produit abîmé</option><option>Perte / vol</option><option>Erreur de saisie</option><option>Autre</option></select>
     <div class="row" style="margin-top:14px;gap:8px"><button class="btn" id="inv-ok">Enregistrer l'ajustement</button><button class="btn ghost" onclick="closeModal()">Annuler</button></div>`);
   el("inv-wh").onchange=()=>{ el("inv-qty").value = stockByWh(p)[el("inv-wh").value]||0; };
@@ -2120,7 +2133,7 @@ function openTransfer(pid){
   const opts=sel=>warehouses().map((w,i)=>`<option value="${esc(w.id)}" ${i===sel?"selected":""}>${esc(w.name)} (${byWh[w.id]||0})</option>`).join("");
   openModal(`<h3>Transfert — ${esc(p.name)}</h3>
     <div class="grid2"><div><label>De</label><select id="tr-from">${opts(0)}</select></div><div><label>Vers</label><select id="tr-to">${opts(1)}</select></div></div>
-    <label>Quantité</label><input id="tr-qty" type="number" min="1" step="1" value="1">
+    <label for="tr-qty">Quantité${packsOf(p).length?" (en "+esc(plur(2,unitOf(p)))+")":""}</label><input id="tr-qty" type="number" min="1" step="1" value="1">
     <div class="row" style="margin-top:14px;gap:8px"><button class="btn" id="tr-ok">Transférer</button><button class="btn ghost" onclick="closeModal()">Annuler</button></div>`);
   el("tr-ok").onclick=async ()=>{
     const from=el("tr-from").value, to=el("tr-to").value, q=Math.round(+el("tr-qty").value);
@@ -2172,7 +2185,7 @@ function distriviaAlerts(st, todayStr){
     });
   });
   products.forEach(p=>{
-    const stock=+p.stock||0, alert=+(p.alert??p.min)||0, res=reserved.get(p.id)||0, vel=(sold30.get(p.id)||0)/30;
+    const stock=+p.stock||0, alert=+(p.alert??p.min)||0, res=reserved.get(p.id)||0, vel=p.active===false?0:(sold30.get(p.id)||0)/30;   // fiche fermée : seules ses commandes en cours comptent
     if(stock - res < 0) add("crit","Stock","Commandes non livrables : "+p.name, "Réservé "+res+" pour "+stock+" en stock (manque "+(res-stock)+").", {type:"product", id:p.id});
     else if(stock<=0 && (vel>0 || alert>0)) add("crit","Stock","Rupture : "+p.name, vel>0 ? "Vendu "+Math.round(vel*30)+" sur 30 jours." : "Seuil d'alerte "+alert+".", {type:"product", id:p.id});
     else if(stock<=alert && alert>0) add("warn","Stock","Stock bas : "+p.name, stock+" en stock, seuil "+alert+".", {type:"product", id:p.id});
@@ -2207,9 +2220,9 @@ function distriviaAlerts(st, todayStr){
   const loss=[], disc=[];
   orders.forEach(o=>{ if(!o.date || day(o.date)>30) return; netLines(o).forEach(l=>{ const p=P.get(l.productId); if(!p) return;
     if(+p.cost>0 && +l.price>0 && +l.price < +p.cost) loss.push({o,p,l});
-    else if(+p.price>0 && +l.price>0 && +l.price < 0.75*(+p.price)) disc.push({o,p,l}); }); });
-  if(loss.length) add("warn","Prix", loss.length+" vente(s) sous le coût d'achat (30 j)", loss.slice(0,4).map(x=>x.o.num+" : "+x.p.name+" à "+fmtF(x.l.price)+" (coût "+fmtF(x.p.cost)+")").join(" · "), {type:"order", id:loss[0].o.id});
-  if(disc.length) add("info","Prix", disc.length+" remise(s) de plus de 25 % (30 j)", disc.slice(0,4).map(x=>x.o.num+" : "+x.p.name+" "+Math.round((1-x.l.price/x.p.price)*100)+" %").join(" · "), {type:"order", id:disc[0].o.id});
+    else if(+p.price>0 && +l.price>0 && +l.price < 0.75*refUnitPrice(p,l)) disc.push({o,p,l}); }); });
+  if(loss.length) add("warn","Prix", loss.length+" vente(s) sous le coût d'achat (30 j)", loss.slice(0,4).map(x=>x.o.num+" : "+x.p.name+" à "+fmtF(x.l.price*lineSize(x.l))+" (coût "+fmtF(x.p.cost*lineSize(x.l))+")").join(" · "), {type:"order", id:loss[0].o.id});
+  if(disc.length) add("info","Prix", disc.length+" remise(s) de plus de 25 % (30 j)", disc.slice(0,4).map(x=>x.o.num+" : "+x.p.name+" "+Math.round((1-x.l.price/refUnitPrice(x.p,x.l))*100)+" %").join(" · "), {type:"order", id:disc[0].o.id});
   // --- Caisse ---
   (st.cashSessions||[]).filter(s=>s.closedAt && day(s.closedAt)<=30 && Math.abs(+s.gap||0)>=1000).forEach(s=>{
     add(Math.abs(+s.gap)>=10000?"crit":"warn","Caisse","Écart de caisse de "+fmtF(s.gap), "Clôture du "+String(s.closedAt).slice(0,10)+" par "+(s.closedBy||"—")+" : compté "+fmtF(s.countedAmount)+", attendu "+fmtF(s.expectedCash)+".", {tab:"cash"});
@@ -3213,13 +3226,14 @@ let _lastSaveOk = false;
 function buildPublicCatalog(){
   const todayStr = new Date().toISOString().slice(0,10);
   const promos = (S.promos||[]).filter(pr=> pr && pr.active!==false && (!pr.expire || pr.expire>=todayStr));
-  const products = (S.products||[]).map(p=>{
-    let bestPct=0;
+  const products = sellable().map(p=>{
+    const F=publicFormat(p); let bestPct=0;
     promos.forEach(pr=>{ const tg=pr.target||""; const ok = tg==="all" || (tg.indexOf("fam:")===0 && tg.slice(4)===p.family) || (tg.indexOf("prod:")===0 && +tg.slice(5)===p.id); if(ok && (pr.pct||0)>bestPct) bestPct=pr.pct; });
-    const promoPrice = bestPct? Math.round(p.price*(1-bestPct/100)) : null;
-    const out = { id:p.id, name:p.name, family:p.family, price:p.price, img:p.img||null, stock:p.stock, promoPct:bestPct||null, promoPrice };
+    const promoPrice = bestPct? Math.round(F.price*(1-bestPct/100)) : null;
+    const out = { id:p.id, name:p.name, family:p.family, price:F.price, img:p.img||null, stock:F.stock, promoPct:bestPct||null, promoPrice };
+    const pk=publicPacks(p); if(pk) Object.assign(out, pk);
     // P1-5 : fiche produit et recherche du Portail (champs remplis uniquement). Jamais le coût, le seuil ni les notes.
-    [["sku",p.sku,60],["unit",p.unit,80],["brand",p.brand,80],["barcode",p.barcode,20],["desc",p.description,1200]].forEach(([k,v,max])=>{ const x=String(v||"").trim(); if(x) out[k]=x.slice(0,max); });
+    [["sku",p.sku,60],["unit",F.unit,80],["brand",p.brand,80],["barcode",F.barcode,20],["desc",p.description,1200]].forEach(([k,v,max])=>{ const x=String(v||"").trim(); if(x) out[k]=x.slice(0,max); });
     return out;
   });
   const co = (S.settings && S.settings.company) ? Object.assign({}, S.settings.company) : {};
@@ -3263,7 +3277,7 @@ function clientInvoicesPayload(cli){
   const invoices = mine.filter(o=>o.status!=="cancelled" && (o.delivered || orderPaid(o)>0)).map(o=>{
     const ttc = orderTotal(o), paid = orderPaid(o), due = orderDue(o);
     return { num:o.num, ref:o.num, date:o.date, payments:payEvents(o).map(p=>({ date:p.date, amount:+p.amount||0, method:p.method||"" })), ttc, paid, due, st: due<=0?"paid":(paid>0?"partial":"unpaid"),
-      lines: (o.lines||[]).map(l=>({ name:lineName(l), qty:+l.qty||0, price:+l.price||0 })),
+      lines: (o.lines||[]).map(l=>{ const x=publicLine(l); delete x.productId; return x; }),
       payMode:o.payMode||"", dueDate:o.dueDate||null,
       gross:orderGross(o), returned:orderReturned(o), refunded:orderRefunded(o),
       returns:(o.returns||[]).map(r=>({ num:r.num||"", date:r.date||"", amount:+r.amount||0, refund:+r.refund||0, reason:r.reason||"" })) };
@@ -3275,7 +3289,7 @@ function clientInvoicesPayload(cli){
     deliveredDate:o.deliveredDate||"", blNum:o.blNum||"", invoiceNum:"",
     deliveryMode:o.deliveryMode||"", total:orderTotal(o), paid:orderPaid(o), due:orderDue(o),
     payMode:o.payMode||"", dueDate:o.dueDate||null,
-    lines:(o.lines||[]).map(l=>({ name:lineName(l), qty:+l.qty||0, price:+l.price||0, productId:l.productId }))
+    lines:(o.lines||[]).map(publicLine)
   })).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")) || String(b.num).localeCompare(String(a.num)));
   return {
     ownerEmail: String(cli.email||"").trim().toLowerCase(),   // phase 1 : seul ce compte (e-mail vérifié) peut lire ce document
@@ -3299,7 +3313,7 @@ function clientPricingPayload(cli){
   const tiers = (Array.isArray(st.priceTiers) && st.priceTiers.length) ? st.priceTiers : [{id:"detail",name:"Détail",discount:0}];
   const tr = tiers.find(x=>x.id===(cli.tier||"detail")) || tiers.find(x=>(+x.discount||0)===0) || tiers[0];
   return { tierName:(tr&&tr.name)||"Détail", tierDiscount:+(tr&&tr.discount)||0, remise:+cli.remise||0,
-    customPrices:(cli.customPrices&&typeof cli.customPrices==="object")?cli.customPrices:{},
+    customPrices:publicCustomPrices(cli.customPrices),
     matricule:cli.matricule||"", clientName:cli.name||"" };
 }
 function trackTokenNew(){
@@ -3314,7 +3328,7 @@ function portalTrackURL(o){
 function trackPayload(o){
   const cli = (S.clients||[]).find(c=>c.id===o.clientId)||{};
   return { num:o.num, webRef:o.webRef||"", status:o.status, stage:orderStage(o), date:o.date, delivered:!!o.delivered, deliveryNote:deliveryNote(o), clientName:cli.name||"",
-    items:(o.lines||[]).map(l=>({ name:lineName(l), qty:+l.qty||0 })),
+    items:(o.lines||[]).map(l=>{ const x=publicLine(l); return { name:x.name, qty:x.qty }; }),
     total:orderTotal(o) };
 }
 /* ===== STATUTS DES COMMANDES WEB → PORTAIL =====
@@ -3925,13 +3939,13 @@ function webOrderLines(wo, cli){
   // Phase 0 (A-13) : un devis n'applique ses prix négociés qu'à SON client. Sinon il est ignoré
   // et la commande est chiffrée au tarif normal du client (signalé à la validation).
   if(srcQuote && (!cli || srcQuote.clientId!==cli.id)){ wo._foreignQuote = srcQuote.num; srcQuote = null; }
-  if(srcQuote) return { srcQuote, lines: srcQuote.lines.map(l=>({ name:prodName(l.productId)||"", qty:l.qty, price:l.price, productId:l.productId })), unknown:[] };
+  if(srcQuote) return { srcQuote, lines: srcQuote.lines.map(l=>({ name:prodName(l.productId)||"", qty:l.qty, price:l.price, productId:l.productId, ...(l.pack?{ pack:l.pack }:{}) })), unknown:[] };
   const c = cli || { tier:"detail", remise:0, customPrices:{} };
   const unknown=[];
   const lines=(wo.items||[]).map(it=>{
     const prod=matchWebItem(it); const qty=Math.max(1, +it.qty||1);
     if(!prod){ unknown.push(it.name||"?"); return { name:it.name||"Article", qty, price:0, productId:null }; }
-    return { name:prod.name, qty, price:clientPrice(prod, c), productId:prod.id };
+    return webItemLine(it, prod, c);
   });
   return { srcQuote:null, lines, unknown };
 }
@@ -3958,6 +3972,337 @@ function clientPrice(product, c){
   const d = clientDiscount(c);
   return d ? Math.round(base*(1-d/100)) : base;
 }
+/* ================== UNITÉS ET COLIS (chantier 7) ==================
+   Le stock, les commandes et tous les calculs restent dans UNE unité : l'unité de base du produit (p.unit, la plus petite vendue).
+   Un format (paquet, carton…) est un multiple : p.packs = [{id, name, size, price, barcode}] ; p.defPack = format proposé en premier.
+   Prix selon la quantité : p.tiers = [{u: id du format ("" = unité de base), min, price}] ; prix d'UN format à partir de `min`.
+   Une ligne vendue en format garde qty et price par unité de base, plus une copie du format : l.pack = {id, name, size}.
+   Ainsi 2 cartons de 1000 à 13 000 F = {qty:2000, price:13, pack:{size:1000}} : montants, stock, livraisons et retours ne changent pas de règle. */
+const packsOf   = p => (p && Array.isArray(p.packs)) ? p.packs : [];
+const packOf    = (p, id) => id ? packsOf(p).find(k=>k.id===id)||null : null;
+const defPackOf = p => packOf(p, p && p.defPack);
+const unitOf    = p => (p && String(p.unit||"").trim()) || "unité";
+const sellable  = () => (S.products||[]).filter(p=>p.active!==false);
+const packSnap  = k => k ? { id:k.id, name:k.name, size:+k.size } : null;
+const cpKey     = (p, k) => String(p.id)+(k?":"+k.id:"");            // clé d'un prix négocié : produit, ou produit:format
+function plur(n, name){ const s=String(name||""); if(Math.abs(n)<2) return s; return s.replace(/^\S+/, w=>/[sxz]$/i.test(w)?w:/eau$/i.test(w)?w+"x":w+"s"); }
+const qn   = n => (+n||0).toLocaleString("fr-FR", { maximumFractionDigits:2 });
+const fmtU = n => Number.isInteger(Math.round((+n||0)*1e6)/1e6) ? fmt(n) : (+n||0).toLocaleString("fr-FR", { minimumFractionDigits:2, maximumFractionDigits:2 })+" F";
+/* format d'une ligne, seulement si la quantité tombe juste (après un retour partiel, on compte en unités de base) */
+const linePk   = l => (l && l.pack && +l.pack.size>1 && Number.isInteger((+l.qty||0)/l.pack.size)) ? l.pack : null;
+const lineN    = l => { const k=linePk(l); return k ? l.qty/k.size : (+l.qty||0); };
+const lineUP   = l => { const k=linePk(l); return k ? Math.round((+l.price||0)*k.size*100)/100 : (+l.price||0); };
+const lineCostUP = l => { const k=linePk(l); return k ? Math.round((+l.cost||0)*k.size*100)/100 : (+l.cost||0); };
+const lineProd = l => S.products.find(p=>p.id===l.productId);
+/* nom du format écrit après le produit : « carton de 1000 », ou l'unité de base si le produit se vend en plusieurs formats */
+const lineFmt  = l => { const k=linePk(l); if(k) return k.name; const p=lineProd(l); return packsOf(p).length ? unitOf(p) : ""; };
+const lineTxt  = l => { const f=lineFmt(l); return qn(lineN(l))+"× "+lineName(l)+(f?" ("+f+")":""); };
+const lineSold = l => { const f=lineFmt(l); return f ? lineN(l)+" "+plur(lineN(l), f) : ""; };
+const lineSub  = l => { const f=lineFmt(l); if(!f) return ""; const k=linePk(l); return `<div class="muted ln-fmt">${esc(f)}${k?` · ${qn(l.qty)} ${esc(plur(l.qty, unitOf(lineProd(l))))}`:""}</div>`; };
+/* quantité en unités de base → « 3 cartons + 40 pièces » (vide si le produit n'a pas de format) */
+function packSplit(p, q){
+  const K=packsOf(p).filter(k=>+k.size>1).slice().sort((a,b)=>b.size-a.size); if(!K.length) return "";
+  let r=Math.max(0, Math.round(+q||0)); const out=[];
+  K.forEach(k=>{ const n=Math.floor(r/k.size); if(n){ out.push(qn(n)+" "+plur(n,k.name)); r-=n*k.size; } });
+  if(r || !out.length) out.push(qn(r)+" "+plur(r, unitOf(p)));
+  return out.join(" + ");
+}
+const qtyTxt = (p, q) => packsOf(p).length ? qn(q)+" "+plur(q, unitOf(p)) : String(q);
+/* Prix d'UN format pour un client et une quantité. Le client a toujours le meilleur des prix auxquels il a droit :
+   prix négocié, prix remisé (catégorie ou remise personnelle), prix selon la quantité. Ils ne se cumulent pas. */
+function priceFor(p, c, pack, n){
+  if(!p) return { price:0, list:0, why:"" };
+  const cur = pack ? packOf(p, pack.id) : null, k = cur && (pack.size==null || +cur.size===+pack.size) ? cur : pack||null, list = k ? (k.price!=null ? +k.price||0 : (+p.price||0)*k.size) : (+p.price||0);
+  const cand=[], cp=(c && c.customPrices)||{}, neg=v=>v!=null && v!=="" && !isNaN(+v);
+  const own=cp[cpKey(p,k)], base=cp[String(p.id)];
+  if(neg(own)) cand.push({ price:Math.round(+own), why:"nego" });
+  else {
+    const d=clientDiscount(c); cand.push({ price:d?Math.round(list*(1-d/100)):list, why:d?"remise":"" });
+    if(k && neg(base) && Math.round(+base*k.size)<list) cand.push({ price:Math.round(+base*k.size), why:"nego" });
+  }
+  const T=(p.tiers||[]).filter(t=>(t.u||"")===(k?k.id:"") && +t.min>1 && +t.price>0).sort((a,b)=>a.min-b.min);
+  const hit=T.filter(t=>n>=t.min).pop(); if(hit) cand.push({ price:+hit.price, why:"palier", min:+hit.min });
+  const best=cand.reduce((a,b)=>b.price<a.price?b:a), next=T.find(t=>t.min>n && t.price<best.price)||null;
+  return Object.assign({ list, next }, best);
+}
+/* prix de référence par unité de base d'une ligne : sert à mesurer une remise sans confondre avec le prix du carton ou du palier */
+function refUnitPrice(p, l){ const r=priceFor(p, null, l.pack||null, l.pack?(+l.qty||0)/l.pack.size:(+l.qty||0)); return r.price/((l.pack&&+l.pack.size)||1); }
+function newLine(p, c, pack, n){
+  const k = pack===undefined ? defPackOf(p) : pack, l={ productId:p.id }; n=n||1;
+  if(k) l.pack=packSnap(k);
+  l.qty=n*(k?+k.size:1); setLineUP(l, priceFor(p, c, k, n).price); return l;
+}
+const lineSize = l => (l.pack && +l.pack.size>1) ? +l.pack.size : 1;
+function setLineUP(l, price){ l.price=(+price||0)/lineSize(l); }
+/* Change la quantité ; le prix suit les paliers, sauf s'il a été saisi à la main (il ne correspond plus au tarif) */
+function setLineN(l, n, c){
+  const p=lineProd(l), s=lineSize(l), n0=l.qty/s; n=Math.max(1, s>1?Math.round(+n||1):(+n||1));
+  const auto = p && Math.abs(l.price*s-priceFor(p,c,l.pack,n0).price)<.005;
+  l.qty=n*s; if(auto) setLineUP(l, priceFor(p,c,l.pack,n).price);
+}
+function setLinePack(l, id, c){
+  const p=lineProd(l); if(!p) return; const n=Math.max(1, Math.round(l.qty/lineSize(l))), k=packOf(p,id);
+  if(k) l.pack=packSnap(k); else delete l.pack;
+  l.qty=n*lineSize(l); setLineUP(l, priceFor(p,c,k,n).price);
+}
+const samePack = (l, pack) => ((l.pack&&l.pack.id)||"")===((pack&&pack.id)||"");
+function addToLines(L, p, c, pack, n){
+  const k = pack===undefined ? defPackOf(p) : pack, x=L.find(l=>l.productId===p.id && samePack(l,k));
+  if(x){ setLineN(x, x.qty/lineSize(x)+(n||1), c); return x; }
+  const l=newLine(p, c, k, n); L.push(l); return l;
+}
+/* Liste des formats d'une ligne de saisie (rien si le produit ne se vend que dans une unité) */
+function packSelect(l, attr){
+  const p=lineProd(l), K=packsOf(p); if(!K.length && !l.pack) return "";
+  const cur=(l.pack&&l.pack.id)||"", old=l.pack && !packOf(p,cur) ? [l.pack] : [];
+  return `<select ${attr} class="ln-pack" aria-label="Vendu par">${[["",unitOf(p),1],...K.concat(old).map(k=>[k.id,k.name,k.size])].map(([id,n,s])=>`<option value="${esc(id)}" ${id===cur?"selected":""}>${esc(n)}${s>1&&!String(n).replace(/\s/g,"").includes(String(s))?" ("+qn(s)+" "+esc(plur(s,unitOf(p)))+")":""}</option>`).join("")}</select>`;
+}
+/* Explication du prix sous une ligne : remise, prix négocié, prix selon la quantité, palier suivant */
+function priceHint(l, c){
+  const p=lineProd(l); if(!p) return ""; const n=lineN(l), net=lineUP(l), r=priceFor(p,c,linePk(l),n), auto=Math.abs(net-r.price)<.005, out=[];
+  if(c && net<r.list){ const pct=r.list?Math.round((r.list-net)/r.list*100):0;
+    out.push(`${auto&&r.why==="nego"?"Prix négocié":auto&&r.why==="palier"?`Prix dès ${qn(r.min)} (catalogue ${fmt(r.list)}, −${pct} %)`:"Catalogue "+fmt(r.list)+" · −"+pct+" %"} → net <b>${fmtU(net)}</b>`); }
+  if(auto && r.next) out.push(`Dès ${qn(r.next.min)} ${esc(plur(r.next.min, linePk(l)?linePk(l).name:unitOf(p)))} : <b>${fmt(r.next.price)}</b>`);
+  return out.length?`<div class="ln-hint">${out.join(" · ")}</div>`:"";
+}
+/* « Nom » ou « Nom — carton de 1000 » → { p, pack } (saisie au clavier, association d'un code) */
+const fmtName = (p, k) => p.name+(k?" — "+k.name:"");
+function formatByLabel(v){
+  const n=normName(v); if(!n) return null; const P=sellable();
+  const p=P.find(x=>normName(x.name)===n); if(p) return { p };
+  for(const x of P){ const k=packsOf(x).find(k=>normName(fmtName(x,k))===n); if(k) return { p:x, pack:k }; }
+  return null;
+}
+const formatOptions = () => sellable().map(p=>[null,...packsOf(p)].map(k=>`<option value="${esc(fmtName(p,k))}"></option>`).join("")).join("");
+/* Résumés lisibles, gardés dans l'historique de la fiche */
+const packsTxt = L => (L||[]).map(k=>k.name+" ("+k.size+") à "+fmt(k.price)+(k.barcode?", code "+k.barcode:"")).join(" ; ");
+const tiersTxt = (p, L) => (L||[]).map(t=>"dès "+t.min+" "+plur(t.min, t.u?(packOf(p,t.u)||{}).name||"formats":unitOf(p))+" : "+fmt(t.price)).join(" ; ");
+
+/* ----- Portail : le catalogue publie le format proposé en premier, comme un produit simple (prix et stock de ce format).
+   Un article commandé sans format précisé désigne donc ce format. Les autres formats sont publiés à part (packs, tiers). ----- */
+function publicFormat(p){ const k=defPackOf(p); return k ? { pack:k, unit:k.name, price:+k.price||0, stock:Math.floor(Math.max(0,+p.stock||0)/k.size), barcode:k.barcode||"" } : { pack:null, unit:p.unit, price:p.price, stock:p.stock, barcode:p.barcode }; }
+function publicPacks(p){
+  if(!packsOf(p).length && !(p.tiers||[]).length) return null;
+  return { packs:[{ id:"", name:unitOf(p), size:1, price:+p.price||0 }, ...packsOf(p).map(k=>({ id:k.id, name:k.name, size:+k.size, price:+k.price||0 }))],
+    tiers:(p.tiers||[]).map(t=>({ u:t.u||"", min:+t.min, price:+t.price })), defPack:(defPackOf(p)||{}).id||"" };
+}
+/* ligne vue par le client : quantité et prix dans le format vendu */
+function publicLine(l){
+  const p=lineProd(l), f=lineFmt(l), k=linePk(l), same=samePack({pack:k}, defPackOf(p)), o={ name:lineName(l)+(f?" ("+f+")":""), qty:lineN(l), price:lineUP(l) };
+  if(l.productId!=null && (!f || same)) o.productId=l.productId;       // « Recommander » : seulement si le Portail parle du même format
+  return o;
+}
+function publicCustomPrices(cp){
+  const out={}; Object.keys(cp||{}).forEach(key=>{ if(!key.includes(":")){ const p=S.products.find(p=>String(p.id)===key); if(!defPackOf(p)) out[key]=cp[key]; } });
+  S.products.forEach(p=>{ const k=defPackOf(p); if(!k) return; const v=(cp||{})[cpKey(p,k)], b=(cp||{})[String(p.id)]; if(v!=null&&v!=="") out[p.id]=v; else if(b!=null && b!=="" && +b*k.size<+k.price) out[p.id]=Math.round(+b*k.size); });
+  return out;
+}
+/* article demandé sur le Portail → produit et format ; une fiche remplacée (ancienne unité) renvoie vers la nouvelle */
+function webItemLine(it, prod, c){
+  let id = it.packId!=null ? it.packId : prod.defPack;
+  if(prod.replacedBy!=null){ const np=S.products.find(x=>x.id===prod.replacedBy); if(np){ id=id||prod.replacedPack; prod=np; } }
+  const pack = packOf(prod, id);
+  return Object.assign({ name:prod.name }, newLine(prod, c, pack, Math.max(1, Math.round(+it.qty||1))));
+}
+
+/* prix négociés : une clé par produit et par format */
+function cpParse(key){ const [id,kid]=String(key).split(":"), p=S.products.find(p=>p.id===+id); if(!p) return null; if(!kid) return { p, pack:null }; const pack=packOf(p,kid); return pack?{ p, pack }:null; }
+const cpLabel = key => { const x=cpParse(key); return x?fmtName(x.p,x.pack):""; };
+const cpOptions = () => sellable().map(p=>[null,...packsOf(p)].map(k=>`<option value="${esc(cpKey(p,k))}">${esc(fmtName(p,k))}${!k&&packsOf(p).length?" — "+esc(unitOf(p)):""} — catalogue ${fmt(k?k.price:p.price)}</option>`).join("")).join("");
+
+/* ----- fiche : formats et prix par quantité ----- */
+let PK=null;
+function openPacks(pid){
+  if(!can("products_manage")) return toast("Droit insuffisant");
+  const p=S.products.find(x=>x.id===+pid); if(!p) return;
+  if(p.replacedBy!=null) return toast("Cette fiche est fermée : ouvrez la nouvelle fiche");
+  PK={ pid:p.id, unit:p.unit||"", price:p.price, def:(defPackOf(p)||{}).id||"", packs:packsOf(p).map(k=>({...k})), tiers:(p.tiers||[]).map(t=>({...t})) };
+  openModal(`<div id="pk-root"></div>`); const m=el("modal").querySelector(".modal"); if(m) m.classList.add("pk-modal"); packsDraw();
+}
+window.openPacks=openPacks;
+const pkUnit = () => PK.unit.trim() || "unité";
+function packsNote(k){
+  const s=+k.size||0, pr=+k.price||0, b=+PK.price||0; if(!(s>1) || !(pr>0)) return "";
+  const u=pr/s, d=b>0?Math.round((1-u/b)*100):0;
+  return `${fmtU(u)} ${/^[aeiouyéè]/i.test(pkUnit())?"l'":"par "}${esc(pkUnit())}${b>0?(d>0?` · <b class="pk-ok">−${d} %</b>`:d<0?` · <b class="pk-ko">plus cher qu'au détail</b>`:""):""}`;
+}
+function packsDraw(){
+  const p=S.products.find(x=>x.id===PK.pid), u=pkUnit();
+  el("pk-root").innerHTML=`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><div><h3 style="margin:0">Formats et prix</h3><div class="muted">${esc(p.name)}</div></div><button class="x" onclick="closeModal()" aria-label="Fermer">×</button></div>
+    <h4 class="ds-subh">Unité de base</h4>
+    <p class="muted pk-help">La plus petite quantité que vous vendez. Le stock est compté dans cette unité : ${esc(String(p.stock||0))} aujourd'hui.</p>
+    <div class="pk-base"><div><label for="pk-unit">Nom de l'unité</label><input id="pk-unit" value="${esc(PK.unit)}" placeholder="pièce, paquet, carton de 1000…" maxlength="60"></div>
+      <div><label for="pk-price">Prix de vente (F)</label><input id="pk-price" type="number" min="0" step="1" inputmode="numeric" value="${esc(PK.price)}"></div></div>
+    <button class="btn sm ghost" id="pk-split" style="margin-top:8px">Vendre aussi plus petit que « ${esc(u)} »</button>
+    <h4 class="ds-subh">Formats plus grands</h4>
+    ${PK.packs.length?"":`<p class="muted pk-help">Exemple : un paquet de 50, un carton de 1000. Chaque format a son prix et son code-barres.</p>`}
+    <div class="pk-list">${PK.packs.map((k,i)=>`<div class="pk-row" data-pki="${i}">
+      <div class="pk-f1"><label for="pk-n${i}">Format</label><input id="pk-n${i}" data-pk="name" value="${esc(k.name)}" placeholder="carton de 1000" maxlength="60"></div>
+      <div><label for="pk-s${i}">Contient</label><input id="pk-s${i}" data-pk="size" type="number" min="2" step="1" inputmode="numeric" value="${esc(k.size??"")}"></div>
+      <div><label for="pk-p${i}">Prix (F)</label><input id="pk-p${i}" data-pk="price" type="number" min="0" step="1" inputmode="numeric" value="${esc(k.price??"")}"></div>
+      <div class="pk-f2"><label for="pk-b${i}">Code-barres</label><div class="bc-field"><input id="pk-b${i}" data-pk="barcode" inputmode="numeric" autocomplete="off" value="${esc(k.barcode||"")}" placeholder="facultatif"><button type="button" class="btn ghost" onclick="scanToField('pk-b${i}')">Scanner</button></div></div>
+      <button class="del" data-pkrm="${i}" aria-label="Retirer le format ${esc(k.name||"")}">✕</button>
+      <div class="muted pk-note" data-pknote="${i}">${packsNote(k)}</div></div>`).join("")}</div>
+    <button class="btn sm ghost" id="pk-add">+ Ajouter un format</button>
+    ${PK.packs.length?`<div class="pk-def"><label for="pk-def">Format proposé en premier (commande, caisse, Portail)</label><select id="pk-def">${[["",u],...PK.packs.map(k=>[k.id,k.name||"Format sans nom"])].map(([id,n])=>`<option value="${esc(id)}" ${id===PK.def?"selected":""}>${esc(n)}</option>`).join("")}</select></div>`:""}
+    <h4 class="ds-subh">Prix selon la quantité</h4>
+    <p class="muted pk-help">Le prix baisse tout seul quand la quantité est atteinte. Il ne s'ajoute pas à la remise du client : le prix le plus bas est retenu.</p>
+    ${PK.tiers.map((t,i)=>`<div class="pk-tier" data-pti="${i}"><span>À partir de</span><input data-pt="min" type="number" min="2" step="1" inputmode="numeric" value="${esc(t.min??"")}" aria-label="Quantité minimale">
+      <select data-pt="u" aria-label="Format">${[["",u],...PK.packs.map(k=>[k.id,k.name||"Format sans nom"])].map(([id,n])=>`<option value="${esc(id)}" ${id===(t.u||"")?"selected":""}>${esc(n)}</option>`).join("")}</select>
+      <span>:</span><input data-pt="price" type="number" min="0" step="1" inputmode="numeric" value="${esc(t.price??"")}" aria-label="Prix d'un format"><span>F chacun</span><button class="del" data-ptrm="${i}" aria-label="Retirer ce prix">✕</button></div>`).join("")}
+    <button class="btn sm ghost" id="pt-add">+ Ajouter un prix par quantité</button>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:18px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="pk-ok">Enregistrer</button></div>`;
+  const R=el("pk-root"), notes=()=>R.querySelectorAll("[data-pknote]").forEach(n=>n.innerHTML=packsNote(PK.packs[+n.dataset.pknote]));
+  R.oninput=e=>{ const t=e.target; t.removeAttribute("aria-invalid");
+    if(t.id==="pk-unit") PK.unit=t.value; else if(t.id==="pk-price") PK.price=t.value; else if(t.id==="pk-def") PK.def=t.value;
+    else if(t.dataset.pk){ PK.packs[+t.closest("[data-pki]").dataset.pki][t.dataset.pk]=t.value; } else if(t.dataset.pt){ PK.tiers[+t.closest("[data-pti]").dataset.pti][t.dataset.pt]=t.value; }
+    notes(); };
+  R.onchange=e=>{ const t=e.target; if(t.id==="pk-unit" || t.dataset.pk==="name"){ // les listes déroulantes reprennent le nouveau nom, sans redessiner la saisie
+      R.querySelectorAll("#pk-def,[data-pt=u]").forEach(s=>[...s.options].forEach(o=>{ const k=PK.packs.find(k=>k.id===o.value); o.textContent=o.value?((k&&k.name)||"Format sans nom"):pkUnit(); })); } };
+  el("pk-add").onclick=()=>{ PK.packs.push({ id:"k"+Date.now().toString(36)+Math.random().toString(36).slice(2,5), name:"", size:"", price:"", barcode:"" }); packsDraw(); const n=el("pk-n"+(PK.packs.length-1)); if(n) n.focus(); };
+  el("pt-add").onclick=()=>{ PK.tiers.push({ u:PK.def, min:"", price:"" }); packsDraw(); const n=R.querySelector(`[data-pti="${PK.tiers.length-1}"] input`); if(n) n.focus(); };
+  R.querySelectorAll("[data-pkrm]").forEach(b=>b.onclick=()=>{ const k=PK.packs.splice(+b.dataset.pkrm,1)[0]; PK.tiers=PK.tiers.filter(t=>(t.u||"")!==k.id); if(PK.def===k.id) PK.def=""; packsDraw(); });
+  R.querySelectorAll("[data-ptrm]").forEach(b=>b.onclick=()=>{ PK.tiers.splice(+b.dataset.ptrm,1); packsDraw(); });
+  el("pk-split").onclick=()=>openSplit(PK.pid);
+  el("pk-ok").onclick=packsSave;
+}
+async function packsSave(){
+  const p=S.products.find(x=>x.id===PK.pid); if(!p) return; const R=el("pk-root");
+  const bad=(sel,msg)=>{ const i=R.querySelector(sel); if(i){ i.setAttribute("aria-invalid","true"); i.focus(); } toast(msg); };
+  const int=v=>v!=="" && v!=null && Number.isInteger(+v), price=Math.round(+PK.price);
+  if(PK.price==="" || !(+PK.price>=0)) return bad("#pk-price","Prix de l'unité de base invalide");
+  if((PK.packs.length || PK.tiers.length) && !PK.unit.trim()) return bad("#pk-unit","Donnez un nom à l'unité de base (pièce, paquet…)");
+  const packs=[], names=new Set([normName(pkUnit())]), codes=new Set(p.barcode?[bcKey(p.barcode)]:[]);
+  for(let i=0;i<PK.packs.length;i++){ const k=PK.packs[i], name=String(k.name||"").trim(), bc=String(k.barcode||"").trim();
+    if(!name) return bad("#pk-n"+i,"Donnez un nom à ce format (paquet de 50, carton…)");
+    if(names.has(normName(name))) return bad("#pk-n"+i,"Deux formats portent le même nom");
+    if(!int(k.size) || +k.size<2) return bad("#pk-s"+i,"« "+name+" » : indiquez combien d'unités il contient (2 ou plus)");
+    if(!(+k.price>0)) return bad("#pk-p"+i,"« "+name+" » : indiquez son prix");
+    const pb=bcProblem(bc, p.id, "*"); if(pb) return bad("#pk-b"+i,pb);
+    if(bc && codes.has(bcKey(bc))) return bad("#pk-b"+i,"Ce code-barres est déjà celui d'un autre format de ce produit");
+    names.add(normName(name)); if(bc) codes.add(bcKey(bc));
+    packs.push(Object.assign({ id:k.id, name, size:+k.size, price:Math.round(+k.price) }, bc?{ barcode:bc }:{})); }
+  packs.sort((a,b)=>a.size-b.size);
+  const tiers=[];
+  for(let i=0;i<PK.tiers.length;i++){ const t=PK.tiers[i], u=t.u||"", k=packs.find(k=>k.id===u), sel=`[data-pti="${i}"] `;
+    if(!int(t.min) || +t.min<2) return bad(sel+"[data-pt=min]","Prix selon la quantité : indiquez à partir de combien (2 ou plus)");
+    if(!(+t.price>0)) return bad(sel+"[data-pt=price]","Prix selon la quantité : indiquez le prix");
+    if(+t.price>=(k?k.price:price)) return bad(sel+"[data-pt=price]","Ce prix doit être plus bas que le prix normal ("+fmt(k?k.price:price)+")");
+    if(tiers.some(x=>x.u===u && x.min===+t.min)) return bad(sel+"[data-pt=min]","Deux prix pour la même quantité");
+    tiers.push({ u, min:+t.min, price:Math.round(+t.price) }); }
+  tiers.sort((a,b)=>a.u.localeCompare(b.u)||a.min-b.min);
+  const wrong=tiers.find((t,i)=>i && tiers[i-1].u===t.u && t.price>=tiers[i-1].price);
+  if(wrong) return toast("Prix selon la quantité : plus la quantité est grande, plus le prix doit baisser (vérifiez « dès "+wrong.min+" »)");
+  const cost=+p.cost||0, low=[...packs.filter(k=>k.price<cost*k.size).map(k=>k.name), ...(price<cost?[pkUnit()]:[]), ...tiers.filter(t=>t.price<cost*((packs.find(k=>k.id===t.u)||{}).size||1)).map(t=>"dès "+t.min)];
+  if(cost>0 && low.length && !confirm("Prix sous le coût d'achat : "+low.join(", ")+". Enregistrer quand même ?")) return;
+  // un format dont le contenu change devient un autre format : les commandes et prix négociés de l'ancien ne le concernent pas
+  packs.forEach(k=>{ const old=packOf(p,k.id); if(old && +old.size!==k.size){ const id=k.id+"-"+k.size; tiers.forEach(t=>{ if(t.u===k.id) t.u=id; }); if(PK.def===k.id) PK.def=id; k.id=id; } });
+  const was={ packs:packsTxt(p.packs), tiers:tiersTxt(p, p.tiers) };
+  const ch=applyChanges(p, { unit:PK.unit.trim(), price }, "Produit "+p.name), extra=[];
+  p.packs=packs; p.tiers=tiers; p.defPack=packs.some(k=>k.id===PK.def)?PK.def:"";
+  const now2={ packs:packsTxt(packs), tiers:tiersTxt(p, tiers) }; ["packs","tiers"].forEach(k=>{ if(was[k]!==now2[k]) extra.push([k, was[k], now2[k]]); });
+  if(extra.length){ p.history=(p.history||[]).concat([{ ts:now(), by:(me()&&me().name)||"", ch:extra }]).slice(-150); log("Produit "+p.name+" — "+extra.map(c=>FIELD_LABELS[c[0]]+" : "+(c[2]||"aucun")).join(" ; ")); }
+  await save(); closeModal(); render(); toast("Formats et prix enregistrés ✓");
+}
+
+/* ----- « Vendre aussi plus petit » : le produit était compté par carton, on veut le compter à la pièce -----
+   Un envoi ou un retour enregistré n'est jamais réécrit. Donc : produit jamais vendu ni reçu → la fiche change d'unité ;
+   sinon → une nouvelle fiche reprend tout (photo, prix, code-barres, stock libre) et l'ancienne est fermée à la vente avec son histoire. */
+function guessPack(p){
+  // la parenthèse d'abord : dans « Gobelet carton 25cl (carton de 1000) », 25 est une contenance, pas un nombre de pièces
+  const par=(p.name.match(/\([^()]*\)/g)||[]).join(" ")+" "+(p.unit||""), get=t=>[/(carton|colis)\s*(?:de\s*|x\s*)?(\d+)(?!\d*\s*(?:cl|ml|l|cc|oz|g|kg|cm|mm)\b)/i, /(paquet|bo[iî]te|sachet|lot|rouleau)\s*(?:de\s*|x\s*)?(\d+)(?!\d*\s*(?:cl|ml|l|cc|oz|g|kg|cm|mm)\b)/i].map(r=>t.match(r)).find(Boolean), m=get(par)||get(p.name);
+  return m ? { name:m[1].toLowerCase()+" de "+m[2], size:+m[2] } : { name:(p.unit||"carton").trim(), size:"" };
+}
+const splitName = n => n.replace(/\s*\([^()]*\d[^()]*\)\s*$/,"").trim() || n;
+function hasHistory(p){ return (S.orders||[]).some(o=>(o.lines||[]).some(l=>l.productId===p.id)) || (S.purchases||[]).some(u=>u.stockApplied && (u.lines||[]).some(l=>l.productId===p.id)); }
+function openSplit(pid){
+  if(!can("products_manage")) return toast("Droit insuffisant");
+  const p=S.products.find(x=>x.id===+pid); if(!p) return; const g=guessPack(p), hist=hasHistory(p), resv=Math.max(0,reservedQty(p)), free=hist?Math.max(0,(+p.stock||0)-resv):(+p.stock||0);
+  openModal(`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><div><h3 style="margin:0">Vendre aussi plus petit</h3><div class="muted">${esc(p.name)}</div></div><button class="x" onclick="closeModal()" aria-label="Fermer">×</button></div>
+    <p style="margin:14px 0 0">Que représente 1 en stock aujourd'hui, et que contient-il ?</p>
+    <div class="pk-split"><span>1</span><input id="sp-name" value="${esc(g.name)}" maxlength="60" aria-label="Format actuel"><span>contient</span><input id="sp-size" type="number" min="2" step="1" inputmode="numeric" value="${g.size}" aria-label="Contenu"><input id="sp-unit" value="pièce" maxlength="60" list="sp-units" aria-label="Nouvelle unité"></div>
+    <datalist id="sp-units">${["pièce","paquet","boîte","rouleau","sachet","flacon","rame"].map(x=>`<option value="${x}"></option>`).join("")}</datalist>
+    <div class="grid2" style="margin-top:12px"><div><label for="sp-price" id="sp-pl">Prix d'une pièce (F)</label><input id="sp-price" type="number" min="0" step="1" inputmode="numeric"></div>
+      <div><label for="sp-title">Nom du produit</label><input id="sp-title" value="${esc(splitName(p.name))}"></div></div>
+    <div class="infobox" id="sp-sum" style="margin-top:14px"></div>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn ghost" id="sp-back">Retour</button><button class="btn b" id="sp-ok">Changer l'unité</button></div>`);
+  let own=false; const val=()=>({ name:el("sp-name").value.trim(), size:+el("sp-size").value, unit:el("sp-unit").value.trim()||"pièce", price:el("sp-price").value, title:el("sp-title").value.trim() });
+  const draw=()=>{ let v=val(); const ok=Number.isInteger(v.size) && v.size>1;
+    if(!own) el("sp-price").value = ok ? Math.ceil((+p.price||0)/v.size) : ""; v=val();
+    el("sp-pl").textContent="Prix pour 1 "+v.unit+" (F)";
+    el("sp-sum").innerHTML = !ok ? "Indiquez combien d'unités il contient." : `Stock : ${qn(free)} ${esc(plur(free,v.name))} → <b>${qn(free*v.size)} ${esc(plur(free*v.size,v.unit))}</b><br>« ${esc(v.name)} » reste en vente à <b>${fmt(p.price)}</b>, proposé en premier.`
+      +(hist?`<br><br>Ce produit a déjà des commandes ou des achats. Ils ne sont pas modifiés : l'ancienne fiche les garde et n'est plus vendue, une nouvelle fiche prend le relais.${resv?` ${qn(resv)} ${esc(plur(resv,v.name))} y ${resv>1?"restent réservés":"reste réservé"} pour les commandes à livrer.`:""}`:""); };
+  ["sp-name","sp-size","sp-unit","sp-title"].forEach(i=>el(i).oninput=draw); el("sp-price").oninput=()=>{ own=el("sp-price").value!==""; draw(); }; draw();
+  el("sp-back").onclick=()=>openPacks(p.id);
+  let busy=false;
+  el("sp-ok").onclick=async ()=>{
+    if(busy) return; const v=val(), bad=(id,m)=>{ el(id).setAttribute("aria-invalid","true"); el(id).focus(); toast(m); };
+    if(!v.name) return bad("sp-name","Nommez le format actuel (carton de 1000…)");
+    if(!(Number.isInteger(v.size) && v.size>1)) return bad("sp-size","Contenu : nombre entier, 2 ou plus");
+    if(normName(v.unit)===normName(v.name)) return bad("sp-unit","La nouvelle unité doit avoir un autre nom");
+    if(v.price==="" || !(+v.price>0)) return bad("sp-price","Indiquez le prix d'une unité");
+    if(!v.title) return bad("sp-title","Nom du produit requis");
+    if(S.products.some(x=>x.id!==p.id && normName(x.name)===normName(v.title))) return bad("sp-title","Un autre produit porte déjà ce nom");
+    if(packsOf(p).some(k=>normName(k.name)===normName(v.unit) || normName(k.name)===normName(v.name))) return bad("sp-unit","Un format de ce produit porte déjà ce nom");
+    busy=true; const id=splitUnit(p.id, v); await save(); closeModal(); render(); toast("Unité changée ✓"); openPacks(id);
+  };
+}
+/* Applique le changement d'unité (voir règle ci-dessus). Renvoie l'identifiant de la fiche à utiliser. */
+function splitUnit(pid, v){
+  const p=S.products.find(x=>x.id===pid), k=v.size, hist=hasHistory(p), oldName=p.name, oldPrice=+p.price||0;
+  const pack={ id:"k"+Date.now().toString(36)+Math.random().toString(36).slice(2,5), name:v.name, size:k, price:oldPrice };
+  if(p.barcode) pack.barcode=p.barcode;
+  const r6=x=>Math.round(x*1e6)/1e6, note="1 "+v.name+" = "+k+" "+plur(k,v.unit);
+  const change={ unit:v.unit, price:Math.round(+v.price), cost:r6((+p.cost||0)/k), barcode:"", alert:Math.max(0,+(p.alert??p.min)||0)*k, maxStock:+p.maxStock>0?+p.maxStock*k:"",
+    packs:packsOf(p).map(x=>({...x, size:x.size*k})).concat([pack]).sort((a,b)=>a.size-b.size), tiers:(p.tiers||[]).map(t=>({...t, u:t.u||pack.id})), defPack:p.defPack||pack.id };
+  let np=p;
+  if(!hist){
+    const by=stockByWh(p), want=(+p.stock||0)*k;
+    Object.keys(by).forEach(wh=>{ if(by[wh]>0) stockMove(p, by[wh]*(k-1), "conversion", "", note, wh); });
+    if(p.stock!==want) stockMove(p, want-p.stock, "conversion", "", note);
+    Object.assign(p, change, { name:v.title });
+  } else {
+    np=Object.assign(JSON.parse(JSON.stringify(p)), change, { id:nid(), name:v.title, stock:0, history:[] }); S.products.push(np);
+    p.active=false; p.replacedBy=np.id; p.replacedPack=pack.id; p.alert=-1; p.maxStock=""; p.barcode=""; p.sku="";      // alert −1 : une fiche fermée ne demande jamais de réassort
+    packsOf(p).forEach(x=>{ delete x.barcode; });
+    if(normName(p.name)===normName(v.title)) p.name=p.name+" (ancienne fiche, par "+v.name+")";
+    moveToNewUnit(p, note);
+    (S.promos||[]).forEach(x=>{ if(x.target==="prod:"+p.id) x.target="prod:"+np.id; });
+  }
+  // documents encore ouverts (devis non convertis, achats non reçus, saisies en cours) : même montant, écrit dans la nouvelle unité
+  const conv=l=>{ if(l.productId!==pid) return; l.productId=np.id; ["qty","rcvQty"].forEach(f=>{ if(l[f]!=null) l[f]=l[f]*k; }); ["price","cost"].forEach(f=>{ if(l[f]!=null) l[f]=(+l[f]||0)/k; });
+    l.pack = l.pack ? {...l.pack, size:l.pack.size*k} : packSnap(pack); };
+  (S.quotes||[]).filter(q=>q.status!=="converti" && !q.orderNum).forEach(q=>(q.lines||[]).forEach(conv));
+  (S.purchases||[]).filter(u=>!u.stockApplied).forEach(u=>(u.lines||[]).forEach(conv));
+  [editOrder?null:draft, quoteDraft, purchaseDraft].forEach(d=>{ if(d) (d.lines||[]).forEach(conv); });
+  (S.clients||[]).forEach(c=>{ const cp=c.customPrices; if(!cp) return; Object.keys(cp).forEach(key=>{ const [id,kid]=key.split(":"); if(id!==String(pid)) return; const val=cp[key]; if(kid && !hist) return; delete cp[key]; cp[np.id+":"+(kid||pack.id)]=val; }); });
+  np.history=(np.history||[]).concat([{ ts:now(), by:(me()&&me().name)||"", ch:[["unit", v.name, v.unit+" ("+note+")"],["price", oldPrice, np.price]] }]).slice(-150);
+  log("Unité changée : "+oldName+" → "+np.name+" — "+note+(hist?" (nouvelle fiche, l'ancienne garde son histoire)":""));
+  return np.id;
+}
+/* Stock libre d'une fiche fermée → nouvelle fiche (au changement d'unité, puis après l'annulation ou le retour d'une ancienne commande) */
+function moveToNewUnit(p, note){
+  const np=S.products.find(x=>x.id===p.replacedBy), k=np&&packOf(np,p.replacedPack); if(!k) return 0;
+  let left=Math.max(0, availableQty(p)), n=0; const by=stockByWh(p);
+  Object.keys(by).sort((a,b)=>(a==="principal")-(b==="principal")).forEach(wh=>{ const q=Math.min(left, Math.max(0,by[wh]||0)); if(q<=0) return;
+    const out=-stockMove(p, -q, "conversion", "", note||("vers "+np.name), wh); stockMove(np, out*k.size, "conversion", "", note||("depuis "+p.name), wh); left-=out; n+=out; });
+  return n;
+}
+window.closedStockToNew=async pid=>{ if(!can("products_manage")) return toast("Droit insuffisant"); const p=S.products.find(x=>x.id===+pid); if(!p||p.replacedBy==null) return;
+  const n=moveToNewUnit(p); if(!n) return toast("Aucun stock libre à transférer (le reste est réservé)"); log("Stock transféré vers la nouvelle fiche : "+p.name+" — "+n); await save(); render(); toast(n+" transféré(s) vers la nouvelle fiche ✓"); };
+
+/* Tableau « Formats et prix » de la fiche produit */
+function packsSection(p){
+  const pm=can("products_manage") && p.replacedBy==null, vc=voitChiffre("cout"), K=[null,...packsOf(p)], many=K.length>1 || (p.tiers||[]).length;
+  const rows=K.map(k=>{ const s=k?k.size:1, pr=k?+k.price||0:+p.price||0, u=pr/s, d=p.price>0&&k?Math.round((1-u/p.price)*100):0, T=(p.tiers||[]).filter(t=>(t.u||"")===(k?k.id:""));
+    return `<tr><td><b>${esc(k?k.name:unitOf(p))}</b>${many&&((defPackOf(p)||{}).id||"")===(k?k.id:"")?` <span class="badge ok">proposé en premier</span>`:""}</td><td class="num">${qn(s)}</td><td class="num"><b>${fmt(pr)}</b>${T.map(t=>`<div class="muted">dès ${qn(t.min)} : ${fmt(t.price)}</div>`).join("")}</td>
+      <td class="num">${fmtU(u)}${d>0?`<div class="pk-ok">−${d} %</div>`:""}</td>${vc?`<td class="num">${pr?Math.round((pr-(+p.cost||0)*s)/pr*100):0} %</td>`:""}<td class="num">${qn(Math.floor(Math.max(0,availableQty(p))/s))}</td><td class="muted">${esc((k?k.barcode:p.barcode)||"—")}</td></tr>`; }).join("");
+  return `<div class="tablewrap"><table data-nosort><tr><th>Vendu par</th><th class="num">Contient</th><th class="num">Prix</th><th class="num">Prix par ${esc(unitOf(p))}</th>${vc?`<th class="num">Marge</th>`:""}<th class="num">Disponible</th><th>Code-barres</th></tr>${rows}</table></div>
+    ${pm?`<div class="row" style="margin-top:12px"><button class="btn sm" onclick="openPacks(${p.id})">${many?"Modifier les formats et prix":"Vendre aussi par paquet, carton ou pièce"}</button></div>`:""}`;
+}
+function closedNotice(p){ if(p.replacedBy==null) return ""; const np=S.products.find(x=>x.id===p.replacedBy), a=availableQty(p);
+  return `<div class="infobox">Ancienne fiche, fermée à la vente. Elle garde les commandes et achats passés.${np?` Nouvelle fiche : <a href="${recordHref("product",np.id)}"><b>${esc(np.name)}</b></a>.`:""}${np&&a>0&&can("products_manage")?`<div style="margin-top:8px"><button class="btn sm" onclick="closedStockToNew(${p.id})">Transférer ${a} en stock vers la nouvelle fiche</button></div>`:""}</div>`; }
+
 // Libellé court du tarif d'un client (badges, PDF)
 function clientTariffLabel(c){
   if(!c) return "";
@@ -3967,7 +4312,7 @@ function clientTariffLabel(c){
   return t.name + (d>0 ? " −"+d+" %" : " (prix catalogue)");
 }
 // Recalcule les prix de toutes les lignes d'un brouillon pour le client courant
-function repriceDraftLines(d){ if(!d) return; const c=clientById(d.clientId); (d.lines||[]).forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) l.price=clientPrice(p,c); }); }
+function repriceDraftLines(d){ if(!d) return; const c=clientById(d.clientId); (d.lines||[]).forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) setLineUP(l, priceFor(p,c,l.pack,l.qty/lineSize(l)).price); }); }
 // Lecture des champs du tableau des catégories (Paramètres) sans perdre les saisies en cours
 function captureTierInputs(){
   const tiers=priceTiers().slice();
@@ -4569,7 +4914,7 @@ function salesVelocity30(productId){
   return units/30; // unités par jour
 }
 function restockPanel(){
-  const rows = S.products.map(p=>{
+  const rows = sellable().map(p=>{
     const v=salesVelocity30(p.id);
     const daysLeft = v>0 ? Math.floor((+p.stock||0)/v) : null;
     return { p, v, daysLeft };
@@ -4735,10 +5080,11 @@ function vProducts(){
     <div class="grid2">
       <div><label>Nom du produit</label><input id="p-name" placeholder="Ex. Boîte kraft 1000 ml (carton de 300)"></div>
       <div><label>Famille</label><select id="p-fam">${FAMILIES.map(f=>`<option>${f}</option>`).join("")}</select></div>
-      <div><label>Coût de revient / carton (FCFA)</label><input id="p-cost" type="number" min="0" placeholder="9500"></div>
-      <div><label>Prix de vente / carton (FCFA)</label><input id="p-price" type="number" min="0" placeholder="12500"></div>
-      <div><label>Stock initial (cartons)</label><input id="p-stock" type="number" min="0" value="0"></div>
+      <div><label for="p-cost">Coût de revient (FCFA)</label><input id="p-cost" type="number" min="0" placeholder="9500"></div>
+      <div><label for="p-price">Prix de vente (FCFA)</label><input id="p-price" type="number" min="0" placeholder="12500"></div>
+      <div><label for="p-stock">Stock initial</label><input id="p-stock" type="number" min="0" value="0"></div>
       <div><label>Seuil d'alerte</label><input id="p-alert" type="number" min="0" value="20"></div>
+      <div><label for="p-unit">Unité vendue (facultatif)</label><input id="p-unit" maxlength="60" placeholder="carton de 1000, paquet, pièce…"><span class="muted" style="font-size:12px">Vendu aussi par paquet ou carton ? Créez le produit dans sa plus petite unité, puis ouvrez « Formats ».</span></div>
       <div><label for="p-barcode">Code-barres (facultatif)</label><div class="bc-field"><input id="p-barcode" inputmode="numeric" autocomplete="off" placeholder="Chiffres"><button type="button" class="btn ghost" onclick="scanToField('p-barcode')">Scanner</button></div></div>
       <div style="grid-column:1/-1"><label>Photo du produit (optionnel)</label>
         <input id="p-img" type="file" accept="image/*" style="font-size:13px">
@@ -4761,11 +5107,11 @@ function vProducts(){
     ${S.products.length? S.products.map(p=>{
       const mg = p.price? Math.round((p.price-p.cost)/p.price*100):0;
       return `<tr><td>${p.img?`<img src="${p.img}" style="width:42px;height:42px;object-fit:cover;border-radius:8px;cursor:pointer" data-pdetail="${p.id}">`:`<div style="width:42px;height:42px;border-radius:8px;background:var(--creme);display:flex;align-items:center;justify-content:center;color:#6B6B64;font-size:18px"></div>`}</td>
-      <td><b><a href="#" data-pdetail="${p.id}" style="color:var(--bleu);cursor:pointer">${esc(p.name)}</a></b></td><td class="muted">${esc(p.family)}</td>
-      ${vCout?`<td class="num">${fmt(p.cost)}</td>`:""}<td class="num">${fmt(p.price)}</td>${vCout?`<td class="num">${mg} %</td>`:""}
-      <td class="num"><b>${p.stock}</b></td>
-      <td>${reservedQty(p)?`<div class="muted" style="font-size:11.5px;white-space:nowrap">réservé ${reservedQty(p)} · dispo ${availableQty(p)}</div>`:""}${(+p.stock||0)<=0?'<span class="badge alert">RUPTURE</span>':(+p.stock||0)<=(+(p.alert??p.min)||0)?'<span class="badge pending">BAS</span>':'<span class="badge ok">OK</span>'}</td>
-      ${sr?`<td><div class="row"><input type="number" min="1" style="width:64px" id="rcv-${p.id}" placeholder="qté"><button class="btn sm b" data-rcv="${p.id}">+ Stock</button></div></td>`:""}
+      <td class="prod-n"><b><a href="#" data-pdetail="${p.id}" style="color:var(--bleu);cursor:pointer">${esc(p.name)}</a></b>${pm&&p.replacedBy==null?`<br><button class="prod-f" onclick="openPacks(${p.id})" aria-label="Formats et prix de ${esc(p.name)}">Formats et prix</button>`:""}</td><td class="muted">${esc(p.family)}</td>
+      ${vCout?`<td class="num">${fmtU(p.cost)}</td>`:""}<td class="num">${fmt(p.price)}${packsOf(p).length?` <span class="muted ln-fmt">/ ${esc(unitOf(p))}</span>`:""}${packsOf(p).map(k=>`<div class="muted ln-fmt">${esc(k.name)} : ${fmt(k.price)}</div>`).join("")}</td>${vCout?`<td class="num">${mg} %</td>`:""}
+      <td class="num"><b>${p.stock}</b>${packsOf(p).length?`<div class="muted ln-fmt">${esc(packSplit(p,p.stock))}</div>`:""}</td>
+      <td>${reservedQty(p)?`<div class="muted" style="font-size:11.5px;white-space:nowrap">réservé ${reservedQty(p)} · dispo ${availableQty(p)}</div>`:""}${p.active===false?'<span class="badge pending">FERMÉE</span>':(+p.stock||0)<=0?'<span class="badge alert">RUPTURE</span>':(+p.stock||0)<=(+(p.alert??p.min)||0)?'<span class="badge pending">BAS</span>':'<span class="badge ok">OK</span>'}</td>
+      ${sr?`<td>${p.active===false?"":`<div class="row"><input type="number" min="1" style="width:64px" id="rcv-${p.id}" placeholder="qté"${packsOf(p).length?` title="Quantité en ${esc(plur(2,unitOf(p)))}"`:""}><button class="btn sm b" data-rcv="${p.id}">+ Stock</button></div>`}</td>`:""}
       ${pm?`<td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm ghost" data-pimg="${p.id}" title="Photo (fichier)">Photo</button><button class="btn sm ghost" data-pimgurl="${p.id}" title="Lien image (URL)">Lien</button><button class="del" data-delp="${p.id}" title="Supprimer">✕</button></div></td>`:""}</tr>`;
     }).join("") : `<tr><td colspan="10" class="empty">Aucun produit.</td></tr>`}
   </table></div></div>
@@ -4829,6 +5175,8 @@ function vClients(){
 let quoteDraft = null;
 /* ===== Vague 5 — réception fournisseur → entrée de stock automatique ===== */
 let purchaseDraft = null;
+/* ligne d'achat : quantité et coût par unité de base, saisis dans le format proposé en premier */
+function purchLine(p, n){ if(!p) return { productId:null, qty:1, cost:0 }; const k=defPackOf(p), l={ productId:p.id, qty:n*(k?k.size:1), cost:+p.cost||0 }; if(k) l.pack=packSnap(k); return l; }
 function freshPurchaseDraft(){ return { supplierId:(S.suppliers[0]&&S.suppliers[0].id)||null, ref:"", amount:0, date:today(), status:"Commandé", lines:[] }; }
 /* Quantité entrée en stock : celle comptée au scan si la réception a été contrôlée, sinon celle de l'achat */
 function puQty(l){ return l.rcvQty!=null ? +l.rcvQty||0 : +l.qty||0; }
@@ -4840,13 +5188,13 @@ function applyPurchaseStock(p){
     const prod=S.products.find(x=>x.id===l.productId); if(!prod) return;
     const qty=puQty(l); if(qty<=0) return;
     const lineCost=+l.cost||0;
-    if(lineCost>0){ const oldQ=Math.max(0,+prod.stock||0), oldC=+prod.cost||0, newQ=oldQ+qty; prod.cost = newQ>0 ? Math.round((oldQ*oldC + qty*lineCost)/newQ) : lineCost; }
+    if(lineCost>0){ const oldQ=Math.max(0,+prod.stock||0), oldC=+prod.cost||0, newQ=oldQ+qty; const c=newQ>0 ? (oldQ*oldC + qty*lineCost)/newQ : lineCost; prod.cost = packsOf(prod).length ? Math.round(c*1e6)/1e6 : Math.round(c);   /* à la pièce, le coût garde ses décimales */ }
     stockMove(prod, qty, "achat", p.num||"", (p.supplierName||""), p.wh||"principal"); units+=qty;
   });
   p.stockApplied=true; p.received=true; p.receivedAt=today(); if(p.status!=="Reçu") p.status="Reçu";
   return units;
 }
-function quoteTotal(q){ return (q.lines||[]).reduce((a,l)=>a+l.qty*l.price,0); }
+function quoteTotal(q){ return (q.lines||[]).reduce((a,l)=>a+lineAmt(l),0); }
 function quoteTVA(q){ if(q.tvaApplicable===false || !tvaRate()) return 0; const t=quoteTotal(q); return t - t/(1+tvaRate()/100); }
 function parseNegoUnitPrice(d){
   if(d.askedPrice!=null && !isNaN(+d.askedPrice)) return +d.askedPrice;
@@ -4874,13 +5222,13 @@ function negoPanel(){
   return `<div class="panel"><h3>Négociations tarifaires du portail ${todo?`<span class="badge new">${todo} à traiter</span>`:""}</h3>
   <div class="tablewrap"><table><tr><th>Réf</th><th>Client</th><th>Produit</th><th class="num">Prix catalogue</th><th class="num">Prix proposé</th><th>Statut</th><th></th></tr>
     ${negos.map(d=>{
-      const it=(d.items||[])[0]||{}; const prod=S.products.find(p=>p.name===it.name);
+      const it=(d.items||[])[0]||{}; const prod=matchWebItem(it);
       const asked=parseNegoUnitPrice(d);
       return `<tr>
       <td><b>${esc(d.ref||"")}</b><div class="muted" style="font-size:11px">${(d.created||"").slice(0,10)}</div></td>
       <td>${esc(d.client_name||"")}${d.client_phone?`<div class="muted" style="font-size:11px">${esc(d.client_phone)}</div>`:""}</td>
       <td>${esc(it.name||"")}${it.qty>1?` <span class="muted">× ${it.qty}</span>`:""}</td>
-      <td class="num">${prod?fmt(prod.price):"—"}</td>
+      <td class="num">${prod?fmt(publicFormat(prod).price):"—"}</td>
       <td class="num"><b style="color:var(--terra)">${asked!=null?fmt(asked):"—"}</b></td>
       <td>${negoStatusBadge(d.status)}${d.decidedPrice?`<div class="muted" style="font-size:11px">Accordé : ${fmt(d.decidedPrice)}</div>`:""}</td>
       <td>${d.status==="new"?`<button class="btn sm b" data-nego="${d._id}">Traiter</button>`:""}</td>
@@ -4891,22 +5239,24 @@ function negoPanel(){
 }
 function openNegoDialog(id){
   const d = webDevis.find(x=>x._id===id); if(!d) return;
-  const it=(d.items||[])[0]||{}; const prod=S.products.find(p=>p.name===it.name);
+  const it=(d.items||[])[0]||{}; let prod=matchWebItem(it); if(prod && prod.replacedBy!=null) prod=S.products.find(p=>p.id===prod.replacedBy)||prod;
+  // le Portail négocie le format qu'il affiche : celui proposé en premier
+  const npk=prod?defPackOf(prod):null, ncat=prod?priceFor(prod,null,npk,1).price:0, ncost=prod?(+prod.cost||0)*(npk?npk.size:1):0, nunit=npk?npk.name:(prod&&prod.unit)||"unité";
   const cli=findClientForNego(d);
   const asked=parseNegoUnitPrice(d);
-  const curNet = (prod&&cli)?clientPrice(prod,cli):null;
+  const curNet = (prod&&cli)?priceFor(prod,cli,npk,1).price:null;
   openModal(`<div class="row" style="justify-content:space-between"><h3>Négociation ${esc(d.ref||"")}</h3><button class="x" onclick="closeModal()">×</button></div>
-    <p><b>${esc(d.client_name||"")}</b> propose un prix pour <b>${esc(it.name||"?")}</b>${it.qty>1?` (volume envisagé : ${it.qty} cartons)`:""}.</p>
+    <p><b>${esc(d.client_name||"")}</b> propose un prix pour <b>${esc(it.name||"?")}</b>${it.qty>1?` (volume envisagé : ${it.qty} ${esc(plur(it.qty,nunit))})`:""}.</p>
     ${d.note?`<p class="muted" style="font-size:13px;background:var(--creme);padding:8px 10px;border-radius:8px">${esc(d.note)}</p>`:""}
     <div class="cards" style="margin:10px 0">
-      <div class="card"><div class="v">${prod?fmt(prod.price):"—"}</div><div class="l">Prix catalogue</div></div>
+      <div class="card"><div class="v">${prod?fmt(ncat):"—"}</div><div class="l">Prix catalogue</div></div>
       <div class="card"><div class="v">${curNet!=null?fmt(curNet):"—"}</div><div class="l">Prix actuel de ce client</div></div>
       <div class="card t"><div class="v">${asked!=null?fmt(asked):"—"}</div><div class="l">Prix proposé par le client</div></div>
-      ${prod&&voitChiffre("cout")?`<div class="card ${asked!=null&&asked<prod.cost?'r':'g'}"><div class="v">${asked!=null?fmt(asked-prod.cost):"—"}</div><div class="l">Marge / carton au prix proposé${asked!=null&&asked<prod.cost?" ⚠ À PERTE":""}</div></div>`:""}
+      ${prod&&voitChiffre("cout")?`<div class="card ${asked!=null&&asked<ncost?'r':'g'}"><div class="v">${asked!=null?fmt(asked-ncost):"—"}</div><div class="l">Marge par ${esc(nunit)} au prix proposé${asked!=null&&asked<ncost?" ⚠ À PERTE":""}</div></div>`:""}
     </div>
     ${!prod?`<p class="muted" style="color:var(--rouge)">⚠ Produit introuvable dans le catalogue (« ${esc(it.name||"")} »). Vous pouvez seulement refuser cette demande.</p>`:""}
     ${prod&&!cli?`<label>Associer au client</label><select id="ng-client"><option value="">— Choisir le client —</option>${S.clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select><p class="muted" style="font-size:12px">Le compte portail « ${esc(d.client_name||"")} » n'a pas été trouvé automatiquement dans vos clients.</p>`:""}
-    ${prod?`<label>Prix accordé (FCFA / carton)</label><input id="ng-price" type="number" min="0" value="${asked!=null?asked:(prod?prod.price:0)}">
+    ${prod?`<label for="ng-price">Prix accordé (FCFA par ${esc(nunit)})</label><input id="ng-price" type="number" min="0" value="${asked!=null?asked:ncat}">
     <p class="muted" style="font-size:12px">Vous pouvez accorder exactement le prix demandé, ou saisir une contre-proposition.</p>`:""}
     <div class="row" style="justify-content:space-between;margin-top:16px">
       <button class="btn r sm" id="ng-refuse">Refuser</button>
@@ -4924,10 +5274,10 @@ function openNegoDialog(id){
     let client=cli;
     if(!client){ const sel=el("ng-client"); const cid=sel?+sel.value:0; client=S.clients.find(c=>c.id===cid); }
     if(!client) return toast("Choisissez le client à associer");
-    if(prod && price<prod.cost && !accept._warned){ accept._warned=true; toast(voitChiffre("cout") ? "⚠ Prix sous le coût de revient ("+fmt(prod.cost)+") — cliquez à nouveau pour confirmer" : "⚠ Prix trop bas : demandez l'avis d'un responsable, ou cliquez à nouveau pour confirmer"); return; }
+    if(prod && price<ncost && !accept._warned){ accept._warned=true; toast(voitChiffre("cout") ? "⚠ Prix sous le coût de revient ("+fmt(ncost)+") — cliquez à nouveau pour confirmer" : "⚠ Prix trop bas : demandez l'avis d'un responsable, ou cliquez à nouveau pour confirmer"); return; }
     client.customPrices = client.customPrices||{};
-    client.customPrices[prod.id]=price;
-    log("Négociation "+(d.ref||"")+" acceptée : "+prod.name+" à "+fmt(price)+" pour "+client.name);
+    client.customPrices[cpKey(prod,npk)]=price;
+    log("Négociation "+(d.ref||"")+" acceptée : "+fmtName(prod,npk)+" à "+fmt(price)+" pour "+client.name);
     await save();
     const countered = asked!=null && price!==asked;
     if(FB.updateDoc) try{ await FB.updateDoc("portal_devis", d._id, {status: countered?"countered":"accepted", decidedPrice:price, decidedAt:new Date().toISOString(), decidedBy:me().name}); }catch(e){}
@@ -4974,11 +5324,11 @@ function vQuotes(){
       <h3>Lignes</h3>
       <div class="lines">
         ${quoteDraft.lines.map((l,i)=>`<div class="ln">
-          <select data-qlprod="${i}">${S.products.map(p=>`<option value="${p.id}" ${p.id==l.productId?"selected":""}>${esc(p.name)}</option>`).join("")}</select>
-          <input type="number" min="1" value="${l.qty}" data-qlqty="${i}">
-          <input type="number" min="0" value="${l.price}" data-qlprice="${i}">
+          <div class="ln-p"><select data-qlprod="${i}" aria-label="Produit">${S.products.filter(p=>p.active!==false||p.id==l.productId).map(p=>`<option value="${p.id}" ${p.id==l.productId?"selected":""}>${esc(p.name)}</option>`).join("")}</select>${packSelect(l,`data-qlpack="${i}"`)}</div>
+          <input type="number" min="1" value="${lineN(l)}" data-qlqty="${i}" aria-label="Quantité">
+          <input type="number" min="0" step="any" value="${lineUP(l)}" data-qlprice="${i}" aria-label="Prix unitaire">
           <button class="del" data-qlrm="${i}">✕</button>
-          ${(()=>{ const cl=clientById(quoteDraft.clientId); const prod=S.products.find(p=>p.id==l.productId); const cat=+(prod?prod.price:0)||0; const net=+l.price||0; if(prod&&cl&&net<cat){ const pct=cat?Math.round((cat-net)/cat*100):0; return `<div style="grid-column:1/-1;font-size:11.5px;color:var(--vert)">${isNegotiated(prod,cl)?"Prix négocié":"Catalogue "+fmt(cat)+" · −"+pct+" %"} → net <b>${fmt(net)}</b></div>`; } return ""; })()}
+          ${priceHint(l, clientById(quoteDraft.clientId))}
         </div>`).join("")}
       </div>
       <div class="row"><button class="btn ghost" id="q-addline">+ Ajouter une ligne</button></div>
@@ -5016,6 +5366,8 @@ function vQuotes(){
       </td></tr>`).join("") : `<tr><td colspan="7" class="empty">${quoteFilter==="all"?"Aucun devis. Créez-en un ci-dessus.":"Aucun devis dans cette catégorie."}</td></tr>`}
   </table></div></div>`;
 }
+/* Désignation sur un document : le format vendu reste toujours lisible, même si le nom est long */
+function pdfLineName(l, max){ const f=lineFmt(l), n=String(lineName(l)); return f ? n.slice(0, Math.max(12, max-f.length-3))+" ("+f+")" : n.slice(0,max); }
 // PDF DEVIS (réutilise l'identité de la facture)
 function pdfQuote(q){
   const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:"mm",format:"a4"});
@@ -5042,10 +5394,10 @@ function pdfQuote(q){
   y+=8; doc.setTextColor(40,40,40); doc.setFont("helvetica","normal"); doc.setFontSize(9);
   q.lines.forEach((l,i)=>{
     if(y>250){ doc.addPage(); y=20; }
-    const lineTTC=l.qty*l.price; const puHT=tva>0?l.price/(1+tvaRate()/100):l.price; const lineHT=tva>0?lineTTC/(1+tvaRate()/100):lineTTC;
+    const lineTTC=lineAmt(l); const puHT=tva>0?lineUP(l)/(1+tvaRate()/100):lineUP(l); const lineHT=tva>0?lineTTC/(1+tvaRate()/100):lineTTC;
     if(i%2){ doc.setFillColor(245,241,232); doc.rect(14,y,W-28,7,"F"); }
-    doc.text(String(prodName(l.productId)||l.name||"").slice(0,52), 16, y+5);
-    doc.text(String(l.qty), W-78, y+5, {align:"right"});
+    doc.text(pdfLineName(l,52), 16, y+5);
+    doc.text(String(lineN(l)), W-78, y+5, {align:"right"});
     doc.text(pdfMoney(puHT), W-48, y+5, {align:"right"});
     doc.text(pdfMoney(lineHT), W-16, y+5, {align:"right"});
     y+=7;
@@ -5118,8 +5470,8 @@ function pdfDeliveryNote(o){
   o.lines.forEach((l,i)=>{
     if(y>250){ doc.addPage(); y=20; }
     if(i%2){ doc.setFillColor(245,241,232); doc.rect(14,y,W-28,8,"F"); }
-    doc.text(String(prodName(l.productId)||l.name||"").slice(0,60), 16, y+5.5);
-    doc.text(String(l.qty), W-16, y+5.5, {align:"right"});
+    doc.text(pdfLineName(l,60), 16, y+5.5);
+    doc.text(String(lineN(l)), W-16, y+5.5, {align:"right"});
     y+=8;
   });
   y+=6; doc.setDrawColor(225,221,212); doc.line(14, y, W-14, y); y+=8;
@@ -5239,7 +5591,7 @@ function orderEntryHTML(e){
   let primary="";
   if(e.stage==="deliver" && can("orders_deliver")) primary=`<button class="btn sm b" data-deliver="${o.id}">Livrer</button>`;
   else if(e.stage==="collect" && can("orders_pay")) primary=`<button class="btn sm" style="background:var(--vert)" data-gopay="${o.id}" title="Encaissement à la Caisse">Encaisser</button>`;
-  const items=(o.lines||[]).map(l=>l.qty+"× "+esc(lineName(l))).join(", ");
+  const items=(o.lines||[]).map(l=>esc(lineTxt(l))).join(", ");
   return `<div class="orow ${o.__hl?"hl":""}" style="--c:${st.color}" data-oopen="${o.id}">
     <div class="o-id"><b>${esc(o.num)}</b>${chTag}${o.needsReview&&o.lines.some(l=>l.productId==null||!(l.price>0))?`<span class="och" style="background:#FBE9E9;color:var(--rouge)">À compléter</span>`:""}<div class="muted">${frDate(o.date)}${relDays(o.date)?" · "+relDays(o.date):""}</div></div>
     <div class="o-cli"><b>${esc(c.name||"—")}</b><div class="muted">${esc(c.phone||"")}${c.zone?" · "+esc(c.zone):""}</div></div>
@@ -5268,7 +5620,7 @@ function orderFormHTML(){
   if(!(oc || isEdit)) return "";
   if(!S.products.length || !S.clients.length) return `<div class="panel"><p class="empty">Créez d'abord au moins un produit et un client.</p></div>`;
   if(!draft) draft = { clientId:S.clients.filter(c=>!c.walkin)[0]?.id||S.clients[0].id, date:today(), payMode:"comptant", dueDate:"", lines:[], tvaApplicable:true };
-  const total = draft.lines.reduce((a,l)=>a+l.qty*l.price,0);
+  const total = draft.lines.reduce((a,l)=>a+lineAmt(l),0);
   const heading = isEdit ? "Modifier la commande "+esc(editOrder.num) : "Nouvelle commande — N° "+("CMD-"+String(S.orderSeq).padStart(4,"0"));
   const maxDue = (()=>{const d=new Date(draft.date||today());d.setMonth(d.getMonth()+3);return d.toISOString().slice(0,10);})();
   form = `<div class="panel oform"><div class="oform-h"><h3 style="margin:0">${heading}</h3><button class="x" id="ord-formclose" title="Fermer">×</button></div>
@@ -5288,15 +5640,15 @@ function orderFormHTML(){
           const prod = S.products.find(p=>p.id==l.productId);
           const over = prod && l.qty>prod.stock;
           return `<div class="ln">
-          <select data-lprod="${i}">${S.products.map(p=>`<option value="${p.id}" ${p.id==l.productId?"selected":""}>${esc(p.name)} (stock ${p.stock})</option>`).join("")}</select>
-          <input type="number" min="1" value="${l.qty}" data-lqty="${i}" style="${over?'border:2px solid var(--rouge);background:#fce8e8':''}">
-          <input type="number" min="0" value="${l.price}" data-lprice="${i}">
+          <div class="ln-p"><select data-lprod="${i}" aria-label="Produit">${S.products.filter(p=>p.active!==false||p.id==l.productId).map(p=>`<option value="${p.id}" ${p.id==l.productId?"selected":""}>${esc(p.name)} (stock ${packsOf(p).length?esc(packSplit(p,p.stock)):p.stock})</option>`).join("")}</select>${packSelect(l,`data-lpack="${i}"`)}</div>
+          <input type="number" min="1" value="${lineN(l)}" data-lqty="${i}" aria-label="Quantité" style="${over?'border:2px solid var(--rouge);background:#fce8e8':''}">
+          <input type="number" min="0" step="any" value="${lineUP(l)}" data-lprice="${i}" aria-label="Prix unitaire">
           <button class="del" data-lrm="${i}">✕</button>
-          ${over?`<div style="grid-column:1/-1;color:var(--rouge);font-size:12px;font-weight:600">Stock insuffisant : ${prod.stock} disponible(s) seulement</div>`:""}
-          ${(()=>{ const cl=clientById(draft.clientId); const cat=+(prod?prod.price:0)||0; const net=+l.price||0; if(prod&&cl&&net<cat){ const pct=cat?Math.round((cat-net)/cat*100):0; return `<div style="grid-column:1/-1;font-size:11.5px;color:var(--vert)">${isNegotiated(prod,cl)?"Prix négocié":"Catalogue "+fmt(cat)+" · −"+pct+" %"} → net <b>${fmt(net)}</b></div>`; } return ""; })()}
+          ${over?`<div style="grid-column:1/-1;color:var(--rouge);font-size:12px;font-weight:600">Stock insuffisant : ${packsOf(prod).length?esc(packSplit(prod,prod.stock)):prod.stock} disponible(s) seulement</div>`:""}
+          ${priceHint(l, clientById(draft.clientId))}
         </div>`;}).join("")}
       </div>
-      <div class="row" style="gap:8px;flex-wrap:wrap"><div class="c2-search" style="flex:1;min-width:240px">${mIco("search")}<input id="o-addsearch" list="o-prodlist" placeholder="Ajouter un produit : tapez son nom…" autocomplete="off"></div><datalist id="o-prodlist">${S.products.filter(p=>p.active!==false).map(p=>`<option value="${esc(p.name)}">${fmt(clientPrice(p, clientById(draft.clientId)))} · stock ${p.stock}</option>`).join("")}</datalist><button class="btn ghost" id="o-scan" onclick="openScan('order')">Scanner</button><button class="btn ghost" id="o-addline">+ Ligne vide</button></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><div class="c2-search" style="flex:1;min-width:240px">${mIco("search")}<input id="o-addsearch" list="o-prodlist" placeholder="Ajouter un produit : tapez son nom…" autocomplete="off"></div><datalist id="o-prodlist">${S.products.filter(p=>p.active!==false).map(p=>`${[null,...packsOf(p)].map(k=>`<option value="${esc(fmtName(p,k))}">${fmt(priceFor(p, clientById(draft.clientId), k||(packsOf(p).length?defPackOf(p):null), 1).price)} · stock ${packsOf(p).length?esc(packSplit(p,p.stock)):p.stock}</option>`).join("")}`).join("")}</datalist><button class="btn ghost" id="o-scan" onclick="openScan('order')">Scanner</button><button class="btn ghost" id="o-addline">+ Ligne vide</button></div>
       <div class="total">Total : ${fmt(total)}</div>
       <div class="row" style="margin-top:8px"><button class="btn" id="o-save" ${draft.lines.length?"":"disabled"}>${isEdit?"Enregistrer les modifications":"Enregistrer la commande"}</button>
       ${isEdit?'<button class="btn ghost" id="o-canceledit">Annuler la modification</button>':'<span class="muted">Livraison et paiement sont indépendants : on peut livrer sans encaisser, et inversement.</span>'}</div>
@@ -6320,11 +6672,11 @@ function repCredit(){
   <p class="muted" style="font-size:11px;margin-top:6px">Relances en un clic : Tableau de bord → Relances clients (WhatsApp).</p></div>`;
 }
 function repStock(){
-  const rows=S.products.map(p=>{ const v=salesVelocity30(p.id); const cov=v>0?Math.floor((+p.stock||0)/v):null;
+  const rows=S.products.filter(p=>p.active!==false || +p.stock>0).map(p=>{ const v=salesVelocity30(p.id); const cov=v>0?Math.floor((+p.stock||0)/v):null;
     return {p, v, cov, val:(+p.stock||0)*(+p.cost||0)}; }).sort((a,b)=>b.val-a.val);
   const totVal=rows.reduce((a,r)=>a+r.val,0);
   const byFam={}; rows.forEach(r=>{ byFam[r.p.family||"—"]=(byFam[r.p.family||"—"]||0)+r.val; });
-  const ruptures=S.products.filter(p=>(+p.stock||0)===0);
+  const ruptures=sellable().filter(p=>(+p.stock||0)===0);
   return `<div class="cards">
     <div class="card"><div class="v">${fmt(totVal)}</div><div class="l">Valeur du stock (coût)</div></div>
     <div class="card ${ruptures.length?"r":"g"}"><div class="v">${ruptures.length}</div><div class="l">Produits en rupture</div></div>
@@ -6597,17 +6949,22 @@ function bcRead(text){
 }
 /* UPC (12 chiffres) et EAN (13 chiffres) désignent le même article : les zéros de tête ne comptent pas */
 function bcKey(c){ return String(c||"").trim().replace(/^0+/,""); }
-function productByCode(c){ const k=bcKey(c); return k ? (S.products||[]).find(p=>p.barcode && bcKey(p.barcode)===k) : null; }
+/* code → { p, pack } : l'unité de base du produit (pack null) ou l'un de ses formats */
+function codeHit(c){ const k=bcKey(c); if(!k) return null; const P=S.products||[], p=P.find(p=>p.barcode && bcKey(p.barcode)===k); if(p) return { p, pack:null };
+  for(const x of P){ const f=packsOf(x).find(f=>f.barcode && bcKey(f.barcode)===k); if(f) return { p:x, pack:f }; } return null; }
+function productByCode(c){ const h=codeHit(c); return h?h.p:null; }
 /* Contrôle commun (création, fiche, association, import) : message d'erreur, ou "" si le code est acceptable */
-function bcProblem(bc, exceptId){
+/* exceptPack : format dont on saisit le code ("" = unité de base, "*" = tous ceux du produit, déjà contrôlés à part) */
+function bcProblem(bc, exceptId, exceptPack){
   if(!bc) return "";
   if(!/^\d{6,14}$/.test(bc) || !bcKey(bc)) return "Code-barres : 6 à 14 chiffres";
-  const o=productByCode(bc); if(o && o.id!==exceptId) return "Code-barres déjà utilisé par un autre produit ("+o.name+")";
+  const h=codeHit(bc); if(h && h.p.id!==exceptId) return "Code-barres déjà utilisé par un autre produit ("+h.p.name+")";
+  if(h && exceptPack!=="*" && (h.pack?h.pack.id:"")!==(exceptPack||"")) return "Code-barres déjà utilisé par ce produit ("+(h.pack?h.pack.name:unitOf(h.p))+")";
   return "";
 }
 /* Code interne : préfixe 20, réservé par GS1 à l'usage interne d'une entreprise (aucun conflit avec un code fabricant) */
-function bcInternal(p){
-  for(let n=Math.abs(+p.id)||1;;n++){ const b="20"+String(n%1e10).padStart(10,"0"), c=b+bcCheckDigit(b); const o=productByCode(c); if(!o || o.id===p.id) return c; }
+function bcInternal(p, pack){
+  for(let n=(Math.abs(+p.id)||1)+(pack?5e9+packsOf(p).indexOf(pack)*1e6:0);;n++){ const b="20"+String(n%1e10).padStart(10,"0"), c=b+bcCheckDigit(b); const h=codeHit(c); if(!h || (h.p.id===p.id && samePack(h,pack))) return c; }
 }
 function canCount(){ return can("stock_receive") || can("products_manage"); }
 
@@ -6616,44 +6973,43 @@ let SCAN = null;                // écran de scan ouvert
 let _prepScan = null;           // dernier contrôle de préparation : { oid, qty, done, total }
 const scanProd = id => S.products.find(p=>String(p.id)===String(id));
 const scanLine = id => SCAN.lines.find(l=>String(l.pid)===String(id));
-function scanCount(p, viaCode){ let l=scanLine(p.id); if(!l) SCAN.lines.unshift(l={ pid:p.id, qty:0 }); l.qty++; if(viaCode) l.sc=(l.sc||0)+1; l.th=null; return l; }
+function scanCount(p, viaCode, n){ let l=scanLine(p.id); if(!l) SCAN.lines.unshift(l={ pid:p.id, qty:0 }); l.qty+=n||1; if(viaCode) l.sc=(l.sc||0)+1; l.th=null; return l; }
 const SCAN_MODES = {
   find:{ title:"Scanner un produit", hint:"La fiche du produit s'ouvre dès que le code est lu.",
     add(p){ scanClose(); goRecord("product", p.id); return { ok:true, msg:p.name }; } },
   field:{ title:"Lire un code-barres", hint:"Le code lu est placé dans la fiche.", raw(code){ const cb=SCAN.cb; scanClose(); cb(code); } },
   pos:{ title:"Caisse : scanner les articles", hint:"Chaque scan ajoute 1 article au panier.",
     ready:()=>!!(posState && el("pos-root")),
-    add(p){ const l=posState.lines.find(x=>x.productId===p.id), q=(l?l.qty:0)+1, av=availableQty(p);
-      if(q>av) return { ok:false, msg:p.name+" : "+(av>0?"seulement "+av+" disponible(s)":"aucun stock disponible") };
-      if(l) l.qty=q; else posState.lines.push({ productId:p.id, qty:1 });
-      posState.paid=null; posRender(); return { ok:true, msg:p.name+" × "+q, sub:fmt(posPrice(p)) }; },
-    body(){ return scanSimpleList(posState?posState.lines.map(l=>({ pid:l.productId, qty:l.qty, price:posPrice(scanProd(l.productId)||{}) })):[]); },
+    add(p,v,pack){ const k=pack===undefined?posDefPack(p):pack, q=posState.lines.reduce((a,x)=>a+(x.productId===p.id?x.qty:0),0)+(k?k.size:1), av=availableQty(p);
+      if(q>av) return { ok:false, msg:p.name+" : "+(av>0?"seulement "+(packsOf(p).length?packSplit(p,av):av)+" disponible(s)":"aucun stock disponible") };
+      const l=posAdd(p,k); posRender(); return { ok:true, msg:fmtName(p,k)+" × "+posN(l), sub:fmt(posLineUP(l)) }; },
+    body(){ return scanSimpleList(posState?posState.lines.map(l=>({ l, n:posN(l), price:posLineUP(l), amt:posAmt(l) })):[]); },
     foot:()=>`<button class="btn b" data-sc="close">Terminer</button>` },
   order:{ title:"Commande : scanner les articles", hint:"Chaque scan ajoute 1 article à la commande.",
     ready:()=>!!(draft && el("o-addsearch")),
-    add(p){ let l=draft.lines.find(x=>x.productId===p.id); if(l) l.qty=(+l.qty||0)+1; else draft.lines.push(l={ productId:p.id, qty:1, price:clientPrice(p, clientById(draft.clientId)) });
-      render(); return { ok:true, msg:p.name+" × "+l.qty, sub:l.qty>(+p.stock||0)?"Attention : "+(+p.stock||0)+" en stock":fmt(l.price) }; },
-    body(){ return scanSimpleList(draft?draft.lines.map(l=>({ pid:l.productId, qty:l.qty, price:+l.price||0 })):[]); },
+    add(p,v,pack){ const l=addToLines(draft.lines, p, clientById(draft.clientId), pack);
+      render(); return { ok:true, msg:fmtName(p,l.pack)+" × "+lineN(l), sub:l.qty>(+p.stock||0)?"Attention : "+(+p.stock||0)+" en stock":fmtU(lineUP(l)) }; },
+    body(){ return scanSimpleList(draft?draft.lines.map(l=>({ l, n:lineN(l), price:lineUP(l), amt:lineAmt(l) })):[]); },
     foot:()=>`<button class="btn b" data-sc="close">Terminer</button>` },
   recv:{ title:"Réception par scan", hint:"Scannez chaque carton reçu, ou scannez une fois puis tapez la quantité.", list:true, draft:true,
     allowed:canCount,
-    add(p,v){ const l=scanCount(p,v); return { ok:true, msg:p.name+" × "+l.qty, sub:"Stock actuel : "+(+p.stock||0) }; },
+    add(p,v,pack){ const l=scanCount(p,v,pack&&pack.size); return { ok:true, msg:p.name+" × "+scanQ(p,l.qty), sub:"Stock actuel : "+(+p.stock||0) }; },
     top(){ return `<div class="scan-opts">${scanWhSelect()}<div><label for="scan-ref">N° du bon fournisseur (facultatif)</label><input id="scan-ref" value="${esc(SCAN.ref||"")}"></div></div>`; },
-    meta:(p,l)=>`Stock ${+p.stock||0} → <b>${(+p.stock||0)+l.qty}</b>`,
+    meta:(p,l)=>`Stock ${+p.stock||0} → <b>${(+p.stock||0)+l.qty}</b>${packsOf(p).length?" · "+esc(packSplit(p,l.qty)):""}`,
     foot(){ const n=scanTotal(); return `<button class="btn b" data-sc="ok" ${n?"":"disabled"}>Ajouter au stock (${n})</button>`; }, ok:scanSaveReception },
   purch:{ title:"Contrôler une réception", hint:"Scannez ce qui est arrivé : l'écran compare avec l'achat.", list:true, draft:true,
     allowed:()=>can("suppliers"),
     init(){ const pu=scanPurchase(); if(!pu) return false; SCAN.sub=pu.num; return true; },
     expected(){ const e={}; ((scanPurchase()||{}).lines||[]).forEach(l=>{ e[l.productId]=(e[l.productId]||0)+(+l.qty||0); }); return e; },
-    add(p,v){ const e=this.expected()[p.id]; if(e==null) return { ok:false, msg:p.name+" n'est pas dans cet achat", sub:"Mettez-le de côté, ou recevez-le avec « Réception par scan »." };
-      const l=scanCount(p,v); return { ok:l.qty<=e, msg:p.name+" : "+l.qty+" sur "+e, sub:l.qty>e?"Plus que la quantité commandée":"" }; },
+    add(p,v,pack){ const e=this.expected()[p.id]; if(e==null) return { ok:false, msg:p.name+" n'est pas dans cet achat", sub:"Mettez-le de côté, ou recevez-le avec « Réception par scan »." };
+      const l=scanCount(p,v,pack&&pack.size); return { ok:l.qty<=e, msg:p.name+" : "+l.qty+" sur "+e, sub:l.qty>e?"Plus que la quantité commandée":"" }; },
     top:()=>`<div class="scan-opts">${scanWhSelect()}</div>`,
     foot(){ return `<button class="btn b" data-sc="ok" ${scanTotal()?"":"disabled"}>Valider la réception</button>`; }, ok:scanSavePurchase },
   count:{ title:"Inventaire par scan", hint:"Comptez ce qui est réellement en rayon. Les produits non scannés ne changent pas.", list:true, draft:true,
     allowed:canCount,
-    add(p,v){ const l=scanCount(p,v); return { ok:true, msg:p.name+" × "+l.qty, sub:"Stock enregistré ici : "+scanTheo(p) }; },
+    add(p,v,pack){ const l=scanCount(p,v,pack&&pack.size); return { ok:true, msg:p.name+" × "+scanQ(p,l.qty), sub:"Stock enregistré ici : "+scanTheo(p) }; },
     top(){ return `<div class="scan-opts">${scanWhSelect()}<div><label for="scan-why">Motif</label><select id="scan-why">${["Inventaire périodique","Casse / produit abîmé","Perte / vol","Erreur de saisie","Autre"].map(w=>`<option ${SCAN.why===w?"selected":""}>${w}</option>`).join("")}</select></div></div>`; },
-    meta(p,l){ const t=scanTheo(p), d=l.qty-t; return `Enregistré ${t} · ${d?`<b class="scan-ko">écart ${d>0?"+":"−"}${Math.abs(d)}</b>`:`<b class="scan-okc">juste</b>`}`; },
+    meta(p,l){ const t=scanTheo(p), d=l.qty-t; return `${packsOf(p).length?esc(packSplit(p,l.qty))+" · ":""}Enregistré ${t} · ${d?`<b class="scan-ko">écart ${d>0?"+":"−"}${Math.abs(d)}</b>`:`<b class="scan-okc">juste</b>`}`; },
     after(){ const seen=new Set(SCAN.lines.map(l=>String(l.pid))), left=S.products.filter(p=>!seen.has(String(p.id)) && scanTheo(p)>0);
       return left.length?`<details class="scan-left"><summary>${left.length} produit(s) en stock pas encore compté(s)</summary>${left.slice(0,200).map(p=>`<div class="scan-row"><div class="scan-n">${esc(p.name)}<small>Enregistré ${scanTheo(p)}</small></div><button class="btn sm ghost" data-sczero="${p.id}">Compter</button></div>`).join("")}</details>`:""; },
     foot(){ return `<button class="btn b" data-sc="ok" ${SCAN.lines.length?"":"disabled"}>Valider l'inventaire</button>`; }, ok:scanSaveInventory },
@@ -6661,10 +7017,11 @@ const SCAN_MODES = {
     allowed:()=>can("orders_deliver"),
     init(){ const o=scanOrder(); if(!o) return false; SCAN.sub=o.num+" · "+clientName(o.clientId); return true; },
     expected(){ const o=scanOrder(); return o?remainingQty(o):{}; },
-    add(p,v){ const e=this.expected()[p.id], l=scanLine(p.id), q=l?l.qty:0;
+    add(p,v,pack){ const e=this.expected()[p.id], l=scanLine(p.id), q=l?l.qty:0, s=pack?+pack.size:1;
       if(e==null) return { ok:false, msg:p.name+" n'est pas dans cette commande", sub:"Remettez-le en rayon." };
       if(q>=e) return { ok:false, msg:p.name+" : déjà complet ("+e+" sur "+e+")", sub:"Ne l'ajoutez pas." };
-      const n=scanCount(p,v).qty; return { ok:true, msg:p.name+" : "+n+" sur "+e, sub:n===e?"Complet":"" }; },
+      if(q+s>e) return { ok:false, msg:p.name+" : il ne manque que "+scanQ(p,e-q), sub:"Ce format en contient "+s+"." };
+      const n=scanCount(p,v,s).qty; return { ok:true, msg:p.name+" : "+n+" sur "+e, sub:n===e?"Complet":"" }; },
     max(pid){ return this.expected()[pid]||0; },
     foot(){ const e=this.expected(), miss=Object.keys(e).reduce((a,k)=>a+Math.max(0,e[k]-((scanLine(k)||{}).qty||0)),0);
       return `<button class="btn b" data-sc="ok" ${scanTotal()?"":"disabled"}>${miss?"Utiliser ces quantités (manque "+miss+")":"Commande complète : continuer"}</button>`; }, ok:scanSavePrep }
@@ -6683,8 +7040,10 @@ function scanTheo(p){
   return _theo.q[p.id]||0;
 }
 function scanWhSelect(){ const W=warehouses(); return `<div><label for="scan-wh">Entrepôt</label><select id="scan-wh">${W.map(w=>`<option value="${esc(w.id)}" ${w.id===scanWh()?"selected":""}>${esc(w.name)}</option>`).join("")}</select></div>`; }
+/* quantité comptée, avec son équivalent en formats */
+const scanQ = (p,q) => packsOf(p).length ? q+" ("+packSplit(p,q)+")" : q;
 function scanSimpleList(L){ if(!L.length) return `<p class="empty">Aucun article pour l'instant.</p>`;
-  return L.map(l=>`<div class="scan-row"><div class="scan-n">${esc((scanProd(l.pid)||{}).name||"?")}<small>${l.qty} × ${fmt(l.price)}</small></div><b>${fmt(l.qty*l.price)}</b></div>`).join("")+`<div class="scan-row scan-sum"><div class="scan-n">Total</div><b>${fmt(L.reduce((a,l)=>a+l.qty*l.price,0))}</b></div>`; }
+  return L.map(x=>`<div class="scan-row"><div class="scan-n">${esc(lineName(x.l))}<small>${x.n} × ${fmtU(x.price)}${lineFmt(x.l)?" · "+esc(lineFmt(x.l)):""}</small></div><b>${fmt(x.amt)}</b></div>`).join("")+`<div class="scan-row scan-sum"><div class="scan-n">Total</div><b>${fmt(L.reduce((a,x)=>a+x.amt,0))}</b></div>`; }
 
 /* ---------- comptage gardé sur l'appareil (appel reçu, page fermée, batterie vide) ---------- */
 function scanKey(m,id){ return "distrivia-scan-"+m+(id!=null?"-"+id:"")+"-"+((me()&&me().id)||""); }
@@ -6710,7 +7069,7 @@ function openScan(mode, opts){
       <div class="scan-cam" id="scan-cam"></div>
       <div class="scan-msg" id="scan-msg" role="status" aria-live="assertive"></div>
       <div class="scan-in"><input id="scan-code" aria-label="Code-barres ou nom du produit" ${mode==="field"?'inputmode="numeric" placeholder="Ou tapez le code"':'list="scan-prods" placeholder="Ou tapez le code ou le nom"'} autocomplete="off"><button class="btn ghost" data-sc="add">Valider</button></div>
-      ${mode==="field"?"":`<datalist id="scan-prods">${S.products.filter(p=>p.active!==false).map(p=>`<option value="${esc(p.name)}"></option>`).join("")}</datalist>`}
+      ${mode==="field"?"":`<datalist id="scan-prods">${formatOptions()}</datalist>`}
       <div class="scan-body" id="scan-body"></div>
     </div>
     <div class="scan-f" id="scan-foot"></div></div></div>`;
@@ -6758,7 +7117,7 @@ function scanListHTML(M){
   const ids=e?Object.keys(e):SCAN.lines.map(l=>String(l.pid));
   const rows=ids.map(id=>{ const p=scanProd(id)||{ id, name:prodName(isNaN(+id)?id:+id)||"Produit supprimé" }, l=scanLine(id)||{ pid:id, qty:0 };
     const st=e?(l.qty===e[id]?"done":l.qty>e[id]?"over":""):"";
-    return `<div class="scan-row ${st}"><div class="scan-n">${esc(p.name)}<small>${e?`Attendu ${e[id]}${p.barcode?"":" · sans code-barres"}`:M.meta(p,l)}</small></div>
+    return `<div class="scan-row ${st}"><div class="scan-n">${esc(p.name)}<small>${e?`Attendu ${packsOf(p).length?esc(scanQ(p,e[id])):e[id]}${p.barcode||packsOf(p).some(k=>k.barcode)?"":" · sans code-barres"}`:M.meta(p,l)}</small></div>
       <div class="scan-q"><button data-scq="${esc(id)}|-1" aria-label="Retirer 1">−</button><input type="number" min="0" step="1" inputmode="numeric" value="${l.qty}" data-scv="${esc(id)}" aria-label="Quantité ${esc(p.name)}"><button data-scq="${esc(id)}|1" aria-label="Ajouter 1">+</button></div>
       ${e?"":`<button class="del" data-scdel="${esc(id)}" aria-label="Retirer ${esc(p.name)}">✕</button>`}</div>`; }).join("");
   return (M.top?M.top():"")+(rows||`<p class="empty">Aucun article scanné pour l'instant.</p>`)+(M.after?M.after():"");
@@ -6807,30 +7166,33 @@ function scanChange(e){
 function scanManual(){
   const i=el("scan-code"), v=i.value.trim(); if(!v) return; i.value="";
   if(SCAN.mode==="field" || bcRead(v)) return scanHandle(v);
-  const p=S.products.find(x=>normName(x.name)===normName(v)) || S.products.find(x=>x.sku && normName(x.sku)===normName(v));
-  if(p) scanProduct(p, false); else scanSay({ ok:false, msg:"Aucun produit nommé « "+v+" »" });
+  const f=formatByLabel(v), p=f?f.p:S.products.find(x=>normName(x.name)===normName(v)) || S.products.find(x=>x.sku && normName(x.sku)===normName(v));
+  if(p) scanProduct(p, false, f?f.pack:undefined); else scanSay({ ok:false, msg:"Aucun produit nommé « "+v+" »" });
 }
 function scanHandle(text){
   if(!SCAN || SCAN.busy || el("confirm").innerHTML) return;
   const code=bcRead(text), M=SCAN_MODES[SCAN.mode];
   if(!code) return scanSay({ ok:false, msg:"Code non utilisable", sub:"Il faut un code-barres de 6 à 14 chiffres." });
   if(M.raw){ scanBeep(true); return M.raw(code); }
-  const p=productByCode(code);
-  if(!p){ SCAN.unknown=code; return scanSay({ ok:false, msg:"Code inconnu : "+code }); }
-  SCAN.unknown=null; scanProduct(p, true);
+  const h=codeHit(code);
+  if(!h){ SCAN.unknown=code; return scanSay({ ok:false, msg:"Code inconnu : "+code }); }
+  SCAN.unknown=null; scanProduct(h.p, true, h.pack);
 }
-function scanProduct(p, viaCode){
+/* pack : format lu ; null = unité de base ; absent = produit choisi par son nom */
+function scanProduct(p, viaCode, pack){
   const M=SCAN_MODES[SCAN.mode]; if(M.ready && !M.ready()) return scanClose();
-  const r=M.add(p, viaCode); if(!SCAN){ scanBeep(r.ok); return; }
+  const r=M.add(p, viaCode, pack); if(!SCAN){ scanBeep(r.ok); return; }
   scanStamp(); scanKeep(); scanSay(r);
 }
 function scanSay(r){ SCAN.last=r; scanBeep(r.ok); scanDraw(); }
+/* Code-barres d'un format, gardé dans l'historique de la fiche */
+function setPackCode(p, k, code){ const was=packsTxt(p.packs); k.barcode=code; p.history=(p.history||[]).concat([{ ts:now(), by:(me()&&me().name)||"", ch:[["packs", was, packsTxt(p.packs)]] }]).slice(-150); log("Code-barres "+code+" associé à "+fmtName(p,k)); }
 async function scanLink(){
-  const v=normName(el("scan-link").value), p=v&&S.products.find(x=>normName(x.name)===v); if(!p) return toast("Choisissez un produit de la liste");
-  const code=SCAN.unknown, pid=p.id, had=p.barcode;
-  const go=async ()=>{ const q=scanProd(pid), pb=q&&bcProblem(code,pid); if(!q||pb) return toast(pb||"Produit introuvable");
-    applyChanges(q, { barcode:code }, "Produit "+q.name); await save(); if(!SCAN) return; toast("Code associé à "+q.name+" ✓"); scanHandle(code); };
-  if(had) return confirmAction({ title:"Remplacer le code ?", message:esc(p.name)+" porte déjà le code <b>"+esc(had)+"</b>. Il sera remplacé par <b>"+esc(code)+"</b>.", okLabel:"Remplacer" }, go);
+  const f=formatByLabel(el("scan-link").value), p=f&&f.p; if(!p) return toast("Choisissez un produit de la liste");
+  const code=SCAN.unknown, pid=p.id, kid=f.pack?f.pack.id:"", had=(f.pack||p).barcode;
+  const go=async ()=>{ const q=scanProd(pid), pb=q&&bcProblem(code,pid,kid), k=q&&packOf(q,kid); if(!q||pb||(kid&&!k)) return toast(pb||"Produit introuvable");
+    if(k) setPackCode(q, k, code); else applyChanges(q, { barcode:code }, "Produit "+q.name); await save(); if(!SCAN) return; toast("Code associé à "+fmtName(q,k)+" ✓"); scanHandle(code); };
+  if(had) return confirmAction({ title:"Remplacer le code ?", message:esc(fmtName(p,f.pack))+" porte déjà le code <b>"+esc(had)+"</b>. Il sera remplacé par <b>"+esc(code)+"</b>.", okLabel:"Remplacer" }, go);
   return go();
 }
 let _scanAudio=null;
@@ -6960,7 +7322,8 @@ document.addEventListener("keydown", e=>{
   const f=(w.id&&el(w.id))||w.f;
   if(f && f.isConnected && f.type!=="password"){ f.value=w.val; f.dispatchEvent(new Event("input",{bubbles:true})); }
   // fiche produit en cours de saisie : le code va dans son champ, où que soit le curseur
-  const bf=!SCAN && !el("confirm").innerHTML && (el("pe-barcode")||(!el("modal").innerHTML && el("p-barcode")));
+  const pkf=el("pk-root") && (f&&/^pk-b/.test(f.id)?f:document.querySelector("#pk-root [data-pk=barcode]:placeholder-shown"));      // fenêtre des formats : le champ choisi, sinon le premier sans code
+  const bf=!SCAN && !el("confirm").innerHTML && (el("pe-barcode")||pkf||(!el("modal").innerHTML && el("p-barcode")));
   if(bf){ bf.value=code; bf.dispatchEvent(new Event("input",{bubbles:true})); return scanBeep(true); }
   scanWedge(code);
 }, true);
@@ -6969,8 +7332,8 @@ function scanWedge(code){
   if(el("confirm").innerHTML) return;
   const mode = el("pos-root")&&posState ? "pos" : el("dl-ok")&&_dlvOpen ? "prep" : el("modal").innerHTML ? "" : draft&&el("o-addsearch") ? "order" : "find";
   if(!mode){ scanBeep(false); return toast("Fermez d'abord la fenêtre ouverte"); }
-  const p=productByCode(code);
-  if(p && (mode==="pos"||mode==="order")){ const r=SCAN_MODES[mode].add(p,true); scanBeep(r.ok); return toast(r.msg+(r.sub?" — "+r.sub:"")); }
+  const h=codeHit(code);
+  if(h && (mode==="pos"||mode==="order")){ const r=SCAN_MODES[mode].add(h.p,true,h.pack); scanBeep(r.ok); return toast(r.msg+(r.sub?" — "+r.sub:"")); }
   openScan(mode, mode==="prep"?{ id:_dlvOpen }:{}); if(SCAN) scanHandle(code);
 }
 /* Bouton de lecture placé à côté d'un champ « code-barres » */
@@ -6994,9 +7357,10 @@ function bcSVG(c){ const b=bcBits(c), q=11; let r=""; for(let i=0;i<b.length;){ 
 const LABEL_FORMATS={ a4:{ name:"Feuille A4, 24 étiquettes (70 × 37 mm)", w:70, h:37, page:"A4 portrait" }, r50:{ name:"Imprimante d'étiquettes (50 × 30 mm)", w:50, h:30, page:"50mm 30mm" }, r100:{ name:"Étiquette de carton (100 × 60 mm)", w:100, h:60, page:"100mm 60mm" } };
 function openLabels(pid){
   const all=S.products.filter(p=>p.active!==false), one=pid!=null, pm=can("products_manage");
-  const L=(one?all.filter(p=>p.id===+pid):all).filter(p=>p.barcode), miss=(one?all.filter(p=>p.id===+pid):all).filter(p=>!p.barcode);
+  const F=(one?all.filter(p=>p.id===+pid):all).flatMap(p=>[null,...packsOf(p)].map(k=>({ id:cpKey(p,k), name:fmtName(p,k), barcode:(k||p).barcode, price:k?k.price:p.price })));   // une étiquette par format
+  const L=F.filter(x=>x.barcode), miss=F.filter(x=>!x.barcode);
   openModal(`<div class="row" style="justify-content:space-between"><h3>Étiquettes code-barres</h3><button class="x" onclick="closeModal()" aria-label="Fermer">×</button></div>
-    ${miss.length?`<div class="infobox">${one?"Ce produit n'a pas encore de code-barres.":miss.length+" produit(s) sans code-barres."} ${pm?`Si le fabricant n'en a pas mis, un code interne DISTRIVIA peut être créé.<div style="margin-top:8px"><button class="btn sm" id="lb-gen">Créer ${one?"un code interne":"les codes internes manquants"}</button></div>`:""}</div>`:""}
+    ${miss.length?`<div class="infobox">${one?(F.length>1?miss.length+" format(s) de ce produit sans code-barres.":"Ce produit n'a pas encore de code-barres."):miss.length+" produit(s) sans code-barres."} ${pm?`Si le fabricant n'en a pas mis, un code interne DISTRIVIA peut être créé.<div style="margin-top:8px"><button class="btn sm" id="lb-gen">Créer ${one&&miss.length<2?"un code interne":"les codes internes manquants"}</button></div>`:""}</div>`:""}
     ${L.length?`<div class="grid2"><div><label for="lb-fmt">Format</label><select id="lb-fmt">${Object.entries(LABEL_FORMATS).map(([k,f])=>`<option value="${k}">${f.name}</option>`).join("")}</select></div>
       <div><label for="lb-price">Prix sur l'étiquette</label><select id="lb-price"><option value="">Non</option><option value="1">Oui, prix de vente</option></select></div></div>
     ${L.length>8?`<label for="lb-q">Rechercher</label><input id="lb-q" placeholder="Nom du produit">`:""}
@@ -7004,11 +7368,11 @@ function openLabels(pid){
       ${L.map(p=>`<tr data-lbn="${esc(normName(p.name))}"><td>${esc(p.name)}</td><td class="muted">${esc(p.barcode)}</td><td class="num"><input type="number" min="0" max="999" step="1" inputmode="numeric" data-lb="${p.id}" value="${one?1:0}" aria-label="Nombre d'étiquettes pour ${esc(p.name)}" style="width:80px;text-align:right"></td></tr>`).join("")}</table></div>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">${one?"":`<button class="btn ghost" id="lb-all">1 pour chaque</button>`}<button class="btn b" id="lb-print">Imprimer</button></div>`:(miss.length?"":`<p class="empty">Aucun produit.</p>`)}`);
   const g=el("lb-gen"); if(g) g.onclick=()=>confirmAction({ title:"Créer les codes internes ?", okLabel:"Créer", message:`${miss.length} produit(s) recevront un code commençant par 20. Pour un produit qui porte déjà un code imprimé par le fabricant, scannez plutôt ce code.` }, async ()=>{
-    let n=0; miss.forEach(m=>{ const p=scanProd(m.id); if(p && !p.barcode){ applyChanges(p, { barcode:bcInternal(p) }, "Produit "+p.name); n++; } });
+    let n=0; miss.forEach(m=>{ const x=cpParse(m.id); if(!x || (x.pack||x.p).barcode) return; if(x.pack) setPackCode(x.p, x.pack, bcInternal(x.p,x.pack)); else applyChanges(x.p, { barcode:bcInternal(x.p) }, "Produit "+x.p.name); n++; });
     await save(); render(); openLabels(pid); toast(n+" code(s) créé(s) ✓"); });
   const q=el("lb-q"); if(q) q.oninput=()=>{ const v=normName(q.value); document.querySelectorAll("[data-lbn]").forEach(r=>r.style.display=r.dataset.lbn.includes(v)?"":"none"); };
   const a=el("lb-all"); if(a) a.onclick=()=>document.querySelectorAll("[data-lb]").forEach(i=>{ if(i.closest("tr").style.display!=="none") i.value=1; });
-  const pr=el("lb-print"); if(pr) pr.onclick=()=>{ const out=[]; document.querySelectorAll("[data-lb]").forEach(i=>{ const p=scanProd(i.dataset.lb), n=Math.min(999,Math.max(0,Math.round(+i.value||0))); if(p) for(let k=0;k<n;k++) out.push(p); });
+  const pr=el("lb-print"); if(pr) pr.onclick=()=>{ const out=[]; document.querySelectorAll("[data-lb]").forEach(i=>{ const p=L.find(x=>x.id===i.dataset.lb), n=Math.min(999,Math.max(0,Math.round(+i.value||0))); if(p) for(let k=0;k<n;k++) out.push(p); });
     if(!out.length) return toast("Indiquez combien d'étiquettes imprimer"); printHTML(labelsHTML(out, el("lb-fmt").value, !!el("lb-price").value)); };
 }
 window.openLabels=openLabels;
@@ -7024,7 +7388,7 @@ function labelsHTML(list, fmtKey, price){
 }
 /* Bandeau « Codes-barres » de l'écran Produits & Stock */
 function scanPanelHTML(){
-  const n=S.products.length, w=S.products.filter(p=>p.barcode).length;
+  const n=sellable().length, w=sellable().filter(p=>p.barcode||packsOf(p).some(k=>k.barcode)).length;
   return `<div class="panel" id="scan-panel"><div class="ds-section-head"><h3 style="margin:0">Codes-barres</h3><span class="muted">${w} produit(s) sur ${n} avec un code-barres</span></div>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" onclick="openScan('find')">Scanner un produit</button>${canCount()?`<button class="btn ghost" onclick="openScan('recv')">Réception par scan</button><button class="btn ghost" onclick="openScan('count')">Inventaire par scan</button>`:""}<button class="btn ghost" onclick="openLabels()">Étiquettes</button></div></div>`;
 }
@@ -7143,7 +7507,7 @@ function openDelivery(id){
   const rem=remainingQty(o), Sh=shippedQty(o), O=orderedQty(o); _dlvOpen=o.id; _prepScan=null;
   const st=deliveryState(o), drv=(o.dlv&&o.dlv.driver)||"";
   const rows=Object.keys(O).map(pid=>{ const p=S.products.find(p=>String(p.id)===String(pid))||{}; const r=rem[pid]||0, stk=+p.stock||0;
-    return `<tr><td>${esc(prodName(isNaN(+pid)?pid:+pid))}</td><td class="num">${O[pid]}</td><td class="num">${Sh[pid]||0}</td><td class="num"><b>${r}</b></td><td class="num" style="${stk<r?"color:var(--rouge);font-weight:700":""}">${stk}</td>
+    return `<tr><td>${esc(prodName(isNaN(+pid)?pid:+pid))}${packsOf(p).length?`<div class="muted ln-fmt">Compté en ${esc(plur(2,unitOf(p)))}${r?" · reste "+esc(packSplit(p,r)):""}</div>`:""}</td><td class="num">${O[pid]}</td><td class="num">${Sh[pid]||0}</td><td class="num"><b>${r}</b></td><td class="num" style="${stk<r?"color:var(--rouge);font-weight:700":""}">${stk}</td>
       <td class="num"><input type="number" min="0" max="${r}" step="1" data-dq="${pid}" value="${Math.min(r,stk)}" ${r?"":"disabled"} style="width:80px;text-align:right"></td></tr>`; }).join("");
   const hist=((o.dlv&&o.dlv.history)||[]).slice(-4).reverse().map(h=>`<li>${esc(String(h.ts||"").replace("T"," ").slice(0,16))} — ${esc((DLV_STATES[h.state]||{}).label||h.state)}${h.driver?" · "+esc(h.driver):""}${h.planned?" · prévue le "+frDate(h.planned):""}${h.motif?" — "+esc(h.motif):""}${h.scan?" · contrôlée par scan ("+esc(h.scan)+" produits)":""} <span class="muted">(${esc(h.by||"")})</span></li>`).join("");
   openModal(`<h3>Livraison ${esc(o.num)} — ${esc(clientName(o.clientId))}</h3>
@@ -7415,9 +7779,9 @@ let recTabState = {};
 /* ===== Fiches : historique des modifications, notes internes ===== */
 const FIELD_LABELS = { name:"Nom", type:"Type", zone:"Zone", phone:"Téléphone", tier:"Catégorie tarifaire", remise:"Remise (%)", creditLimit:"Limite de crédit", payTerms:"Délai de paiement (jours)",
   email:"E-mail", address:"Adresse", contactName:"Personne à contacter", price:"Prix de vente", cost:"Coût d'achat", family:"Famille", alert:"Seuil d'alerte", maxStock:"Stock maximum",
-  sku:"Référence interne", barcode:"Code-barres", unit:"Unité", brand:"Marque", description:"Description", contact:"Contact", cat:"Catégorie", delay:"Délai annoncé (jours)", terms:"Conditions" };
+  sku:"Référence interne", barcode:"Code-barres", unit:"Unité", packs:"Formats", tiers:"Prix selon la quantité", brand:"Marque", description:"Description", contact:"Contact", cat:"Catégorie", delay:"Délai annoncé (jours)", terms:"Conditions" };
 const MONEY_FIELDS = ["price","cost","creditLimit"];
-function fmtVal(k,v){ if(v===""||v==null) return "—"; if(MONEY_FIELDS.includes(k)) return fmt(+v); return String(v); }
+function fmtVal(k,v){ if(v===""||v==null) return "—"; if(MONEY_FIELDS.includes(k)) return fmtU(+v); return String(v); }
 /* Applique un changement de fiche et l'historise (champ, avant, après, qui, quand). Renvoie la liste des champs modifiés. */
 function applyChanges(ent, patch, what){
   const ch=[];
@@ -7526,7 +7890,7 @@ function recOrderPage(id){
   else if(o.delivered) st={label:"Livrée", kind:"info"};
   else st={label:(DLV_STATES[deliveryState(o)]||{}).label||"À livrer", kind:"warn"};
 
-  const lignes = o.lines.map(l=>`<tr><td>${esc(prodName(l.productId))}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.price)}</td><td class="num">${fmt(l.qty*l.price)}</td></tr>`).join("");
+  const lignes = o.lines.map(l=>`<tr><td>${esc(lineName(l))}${lineSub(l)}</td><td class="num">${lineN(l)}</td><td class="num">${fmtU(lineUP(l))}</td><td class="num">${fmt(lineAmt(l))}</td></tr>`).join("");
   const pays = (o.payments||[]).length ? o.payments.map(p=>payRowHTML(o,p)).join("") : `<tr><td colspan="5" class="empty">Aucun versement.</td></tr>`;
 
   const infoSection = `<div class="recgrid">
@@ -7535,7 +7899,7 @@ function recOrderPage(id){
     <div class="recfield"><div class="reclbl">Zone</div><div class="recval">${esc(c.zone||"—")}</div></div>
     <div class="recfield"><div class="reclbl">Date</div><div class="recval">${o.date||"—"}</div></div>
     <div class="recfield"><div class="reclbl">Paiement</div><div class="recval">${o.payMode==="credit"?("Crédit"+(o.dueDate?" · éch. "+o.dueDate:"")):"Comptant"} ${overdue?'<span class="badge alert">échue</span>':""}</div></div>
-    <div class="recfield"><div class="reclbl">Livraison</div><div class="recval">${deliveryLabel(o)} ${o.delivered&&o.deliveredDate?" le "+o.deliveredDate+(o.deliveredBy?" · "+esc(o.deliveredBy):""):""}${!o.delivered&&o.dlv&&o.dlv.driver?" · livreur "+esc(o.dlv.driver):""}${(o.shipments||[]).length>1||((o.shipments||[]).length&&!o.delivered)?`<div class="muted" style="font-size:12px;margin-top:4px">${o.shipments.map(sh=>esc(sh.date)+" : "+sh.lines.map(l=>l.qty+"× "+esc(prodName(l.productId))).join(", ")+(sh.driver?" ("+esc(sh.driver)+")":"")).join("<br>")}</div>`:""}${((o.dlv&&o.dlv.history)||[]).filter(h=>h.state==="echouee"||h.state==="reportee").length?`<div class="muted" style="font-size:12px;margin-top:4px">${o.dlv.history.filter(h=>h.state==="echouee"||h.state==="reportee").map(h=>esc(String(h.ts||"").slice(0,10))+" · "+(h.state==="echouee"?"échec":"report au "+frDate(h.planned))+" — "+esc(h.motif||"")).join("<br>")}</div>`:""}</div></div>
+    <div class="recfield"><div class="reclbl">Livraison</div><div class="recval">${deliveryLabel(o)} ${o.delivered&&o.deliveredDate?" le "+o.deliveredDate+(o.deliveredBy?" · "+esc(o.deliveredBy):""):""}${!o.delivered&&o.dlv&&o.dlv.driver?" · livreur "+esc(o.dlv.driver):""}${(o.shipments||[]).length>1||((o.shipments||[]).length&&!o.delivered)?`<div class="muted" style="font-size:12px;margin-top:4px">${o.shipments.map(sh=>esc(sh.date)+" : "+sh.lines.map(l=>{ const p=S.products.find(p=>p.id===l.productId); return packsOf(p).length?esc(packSplit(p,l.qty)+" de "+p.name):l.qty+"× "+esc(prodName(l.productId)); }).join(", ")+(sh.driver?" ("+esc(sh.driver)+")":"")).join("<br>")}</div>`:""}${((o.dlv&&o.dlv.history)||[]).filter(h=>h.state==="echouee"||h.state==="reportee").length?`<div class="muted" style="font-size:12px;margin-top:4px">${o.dlv.history.filter(h=>h.state==="echouee"||h.state==="reportee").map(h=>esc(String(h.ts||"").slice(0,10))+" · "+(h.state==="echouee"?"échec":"report au "+frDate(h.planned))+" — "+esc(h.motif||"")).join("<br>")}</div>`:""}</div></div>
     ${isInv?`<div class="recfield"><div class="reclbl">N° de facture</div><div class="recval"><b style="color:var(--bleu)">${esc(o.invoiceNum)}</b></div></div>`:""}
     ${o.blNum?`<div class="recfield"><div class="reclbl">Bon de livraison</div><div class="recval">${esc(o.blNum)}</div></div>`:""}
     ${o.status==="cancelled"&&o.cancelReason?`<div class="recfield"><div class="reclbl">Motif d'annulation</div><div class="recval" style="color:var(--rouge)">${esc(o.cancelReason)}</div></div>`:""}
@@ -7587,11 +7951,11 @@ function recClientPage(id){
 
   const canEditP = can("clients_edit")||can("clients_manage");
   const cp = c.customPrices||{};
-  const keys = Object.keys(cp).filter(pid=>S.products.some(p=>p.id===+pid));
-  const cpRows = keys.map(pid=>{ const p=S.products.find(p=>p.id===+pid); const cat=+p.price||0; const net=+cp[pid]; const pct=cat?Math.round((cat-net)/cat*100):0; return `<tr><td>${esc(p.name)}</td><td class="num muted">${fmt(cat)}</td><td class="num"><b style="color:var(--vert)">${fmt(net)}</b></td><td class="num">${pct>0?"−"+pct+" %":(pct<0?"+"+(-pct)+" %":"—")}</td>${canEditP?`<td><button class="del" data-cp-rm="${pid}" title="Retirer">✕</button></td>`:""}</tr>`; }).join("");
+  const keys = Object.keys(cp).filter(cpParse);
+  const cpRows = keys.map(pid=>{ const { p, pack }=cpParse(pid); const cat=pack?+pack.price||0:+p.price||0; const net=+cp[pid]; const pct=cat?Math.round((cat-net)/cat*100):0; return `<tr><td>${esc(fmtName(p,pack))}</td><td class="num muted">${fmt(cat)}</td><td class="num"><b style="color:var(--vert)">${fmt(net)}</b></td><td class="num">${pct>0?"−"+pct+" %":(pct<0?"+"+(-pct)+" %":"—")}</td>${canEditP?`<td><button class="del" data-cp-rm="${pid}" title="Retirer">✕</button></td>`:""}</tr>`; }).join("");
   const negSection = `${keys.length?`<div class="tablewrap"><table><tr><th>Produit</th><th class="num">Catalogue</th><th class="num">Prix négocié</th><th class="num">Écart</th>${canEditP?"<th></th>":""}</tr>${cpRows}</table></div>`:`<p class="muted" style="margin:0 0 6px">Aucun prix négocié.${canEditP?" Ajoutez-en un ci-dessous : il sera prioritaire sur la catégorie tarifaire pour ce client.":""}</p>`}
     ${canEditP&&S.products.length?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
-      <select id="cp-prod" style="flex:1;min-width:220px">${S.products.map(p=>`<option value="${p.id}">${esc(p.name)} — catalogue ${fmt(p.price)}</option>`).join("")}</select>
+      <select id="cp-prod" style="flex:1;min-width:220px">${cpOptions()}</select>
       <input id="cp-price" type="number" min="0" placeholder="Prix net (F)" style="width:160px">
       <button class="btn sm b" id="cp-add">Définir</button>
     </div>`:""}`;
@@ -7718,7 +8082,7 @@ function recSupplierPage(id){
   const prodAgg={}; pu.forEach(p=>(p.lines||[]).forEach(l=>{ const k=l.productId; const x=prodAgg[k]||(prodAgg[k]={qty:0,amt:0,last:"",lastCost:0}); x.qty+=(+l.qty||0); x.amt+=(+l.qty||0)*(+l.cost||0); if(String(p.date)>=x.last){ x.last=p.date; x.lastCost=+l.cost||0; } }));
   const prodRows=Object.entries(prodAgg).sort((a,b)=>b[1].amt-a[1].amt);
   const badge=p=>`<span class="badge ${p.status==="Reçu"?"ok":p.status==="En transit"?"delivered":"pending"}">${esc(p.status||"—")}</span>`;
-  const rows = pu.length? pu.map(p=>`<tr><td><b>${esc(p.num)}</b></td><td>${esc(p.date||"")}</td><td class="muted">${esc(p.ref||"")}</td><td class="muted">${(p.lines||[]).map(l=>(+l.qty||0)+"× "+esc(prodName(l.productId))).join(", ")||"—"}</td><td class="num">${fmt(p.amount)}</td><td>${badge(p)}</td><td>${esc(p.receivedAt||"—")}</td></tr>`).join("")
+  const rows = pu.length? pu.map(p=>`<tr><td><b>${esc(p.num)}</b></td><td>${esc(p.date||"")}</td><td class="muted">${esc(p.ref||"")}</td><td class="muted">${(p.lines||[]).map(l=>esc(lineTxt(l))).join(", ")||"—"}</td><td class="num">${fmt(p.amount)}</td><td>${badge(p)}</td><td>${esc(p.receivedAt||"—")}</td></tr>`).join("")
     : `<tr><td colspan="7" class="empty">Aucun achat.</td></tr>`;
   const F=(l,v)=>`<div class="recfield"><div class="reclbl">${l}</div><div class="recval">${v}</div></div>`;
   const infoSection = `<div class="recgrid">
@@ -7775,7 +8139,7 @@ function recProductPage(id){
   const stockLow = (+p.stock||0)<=(+p.alert||0);
   const F=(l,v)=>`<div class="recfield"><div class="reclbl">${l}</div><div class="recval">${v}</div></div>`;
   const alerts=[];
-  if(stockLow) alerts.push(`Stock bas : ${p.stock} en stock pour un seuil de ${p.alert||0}.`);
+  if(stockLow && p.active!==false) alerts.push(`Stock bas : ${p.stock} en stock pour un seuil de ${p.alert||0}.`);
   if(availableQty(p)<0) alerts.push(`Plus de réservations (${reservedQty(p)}) que de stock (${p.stock}) : des commandes ne pourront pas être livrées sans réapprovisionnement.`);
   if(st.cover!=null && st.cover<14 && !stockLow) alerts.push(`Risque de rupture : ${st.cover} jours de couverture au rythme des 90 derniers jours (${(Math.round(st.perDay*10)/10).toString().replace(".",",")} / jour).`);
   if(st.dormant) alerts.push(`Produit dormant : ${p.stock} en stock et aucune vente ${st.last?"depuis "+st.lastAgo+" jours":"enregistrée"}${vVal?` (valeur immobilisée ${fmt((+p.stock||0)*(+p.cost||0))})`:""}.`);
@@ -7783,11 +8147,11 @@ function recProductPage(id){
   if(vCout && p.price>0 && margePct<10) alerts.push(`Marge faible : ${margePct} % (coût ${fmt(p.cost||0)}, prix ${fmt(p.price)}).`);
   if(st.cover!=null && st.perDay>0){ const target=Math.ceil(st.perDay*45); const need=Math.max(0,target-Math.max(0,availableQty(p))); if(need>0) alerts.push(`Suggestion de réapprovisionnement : ${need} unité(s) pour couvrir 45 jours de ventes au rythme actuel.`); }
 
-  const infoSection = `${p.img?`<div style="text-align:center;margin:0 0 14px"><img src="${esc(p.img)}" alt="" style="max-width:220px;max-height:220px;object-fit:contain;border-radius:12px;border:1px solid var(--ds-border)"></div>`:""}
+  const infoSection = `${closedNotice(p)}${p.img?`<div style="text-align:center;margin:0 0 14px"><img src="${esc(p.img)}" alt="" style="max-width:220px;max-height:220px;object-fit:contain;border-radius:12px;border:1px solid var(--ds-border)"></div>`:""}
   <div class="recgrid">
-    ${F("Référence interne",esc(p.sku||"—"))}${F("Code-barres",esc(p.barcode||"—"))}${F("Famille",esc(p.family||"—"))}${F("Marque",esc(p.brand||"—"))}${F("Unité",esc(p.unit||"—"))}
-    ${F("Prix de vente (TTC)",`<b>${fmt(p.price)}</b>`)}${!vCout?"":F("Coût d'achat (moyen pondéré)",fmt(p.cost||0))+F("Marge unitaire",`<b style="color:${margePct<10?"var(--ds-danger)":"var(--ds-success)"}">${margePct} %</b> (${fmt(marge)})`)}
-    ${F("Seuil d'alerte",String(p.alert||0))}${F("Stock maximum",p.maxStock?String(p.maxStock):"—")}
+    ${F("Référence interne",esc(p.sku||"—"))}${F("Code-barres",esc(p.barcode||"—"))}${F("Famille",esc(p.family||"—"))}${F("Marque",esc(p.brand||"—"))}${F(packsOf(p).length?"Unité de base":"Unité",esc(p.unit||"—"))}
+    ${F("Prix de vente (TTC)",`<b>${fmt(p.price)}</b>`)}${!vCout?"":F("Coût d'achat (moyen pondéré)",fmtU(p.cost||0))+F("Marge unitaire",`<b style="color:${margePct<10?"var(--ds-danger)":"var(--ds-success)"}">${margePct} %</b> (${fmtU(marge)})`)}
+    ${F("Seuil d'alerte",String(Math.max(0,+p.alert||0)))}${F("Stock maximum",p.maxStock?String(p.maxStock):"—")}
   </div>${p.description?`<p style="margin-top:12px">${esc(p.description)}</p>`:""}
   ${alerts.length?`<div class="alertbox" style="margin-top:14px">${alerts.map(x=>"• "+x).join("<br>")}</div>`:""}`;
   const rotSection = `<div class="recgrid">
@@ -7797,26 +8161,27 @@ function recProductPage(id){
   const months=[]; { const d=new Date(today()); d.setDate(1); for(let i=5;i>=0;i--){ const x=new Date(d); x.setMonth(d.getMonth()-i); months.push(x.toISOString().slice(0,7)); } }
   const mx=Math.max(1,...months.map(m=>st.byMonth[m]||0));
   const monthsSection = `<div class="ds-bars" role="img" aria-label="Quantités vendues sur les 6 derniers mois">${months.map(m=>`<div class="ds-bar"><div class="ds-bar-v">${st.byMonth[m]||0}</div><div class="ds-bar-c"><span style="height:${Math.round((st.byMonth[m]||0)/mx*100)}%"></span></div><div class="ds-bar-l">${esc(new Date(m+"-01").toLocaleDateString("fr-FR",{month:"short"}))}</div></div>`).join("")}</div>`;
-  const rows = recent.length? recent.map(({o,l})=>`<tr style="cursor:pointer" data-rec-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${o.date}</td><td>${esc(clientName(o.clientId))}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.price)}</td><td class="num">${fmt(lineAmt(l))}</td><td>${o.delivered?"Livrée":"À livrer"}</td></tr>`).join("") : `<tr><td colspan="7" class="empty">Aucune vente.</td></tr>`;
+  const rows = recent.length? recent.map(({o,l})=>`<tr style="cursor:pointer" data-rec-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${o.date}</td><td>${esc(clientName(o.clientId))}</td><td class="num">${lineN(l)}${lineSub(l)}</td><td class="num">${fmtU(lineUP(l))}</td><td class="num">${fmt(lineAmt(l))}</td><td>${o.delivered?"Livrée":"À livrer"}</td></tr>`).join("") : `<tr><td colspan="7" class="empty">Aucune vente.</td></tr>`;
   const histSection = `<div class="tablewrap"><table><tr><th>N°</th><th>Date</th><th>Client</th><th class="num">Qté</th><th class="num">P.U.</th><th class="num">Montant</th><th>État</th></tr>${rows}</table></div>`;
   const buys=[]; S.purchases.forEach(pu=>(pu.lines||[]).forEach(l=>{ if(l.productId===p.id) buys.push({pu,l}); })); buys.sort((a,b)=>String(b.pu.date).localeCompare(String(a.pu.date)));
   const sups={}; buys.forEach(({pu,l})=>{ const k=pu.supplierId; const x=sups[k]||(sups[k]={qty:0,last:"",lastCost:0,n:0}); x.qty+=(+l.qty||0); x.n++; if(String(pu.date)>=x.last){ x.last=pu.date; x.lastCost=+l.cost||0; } });
   const buySection = `${Object.keys(sups).length?`<h4 class="ds-subh">Fournisseurs</h4><div class="tablewrap"><table><tr><th>Fournisseur</th><th class="num">Achats</th><th class="num">Quantité</th>${vCout?`<th class="num">Dernier coût</th>`:""}<th>Dernier achat</th></tr>
-      ${Object.entries(sups).map(([sid,x])=>`<tr><td><a href="${recordHref("supplier",sid)}">${esc((S.suppliers.find(z=>z.id===+sid)||{}).name||"—")}</a></td><td class="num">${x.n}</td><td class="num">${x.qty}</td>${vCout?`<td class="num">${fmt(x.lastCost)}</td>`:""}<td>${esc(x.last)}</td></tr>`).join("")}</table></div>`:""}
+      ${Object.entries(sups).map(([sid,x])=>`<tr><td><a href="${recordHref("supplier",sid)}">${esc((S.suppliers.find(z=>z.id===+sid)||{}).name||"—")}</a></td><td class="num">${x.n}</td><td class="num">${x.qty}</td>${vCout?`<td class="num">${fmtU(x.lastCost)}</td>`:""}<td>${esc(x.last)}</td></tr>`).join("")}</table></div>`:""}
     <h4 class="ds-subh">Achats</h4>${buys.length?`<div class="tablewrap"><table><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th class="num">Qté</th>${vCout?`<th class="num">Coût unitaire</th>`:""}<th>Statut</th></tr>
-      ${buys.map(({pu,l})=>`<tr><td><b>${esc(pu.num)}</b></td><td>${esc(pu.date)}</td><td>${esc((S.suppliers.find(z=>z.id===pu.supplierId)||{}).name||"—")}</td><td class="num">${+l.qty||0}${l.rcvQty!=null&&+l.rcvQty!==+l.qty?` (reçu ${+l.rcvQty})`:""}</td>${vCout?`<td class="num">${fmt(+l.cost||0)}</td>`:""}<td>${esc(pu.status||"")}</td></tr>`).join("")}</table></div>`
+      ${buys.map(({pu,l})=>`<tr><td><b>${esc(pu.num)}</b></td><td>${esc(pu.date)}</td><td>${esc((S.suppliers.find(z=>z.id===pu.supplierId)||{}).name||"—")}</td><td class="num">${+l.qty||0}${l.rcvQty!=null&&+l.rcvQty!==+l.qty?` (reçu ${+l.rcvQty})`:""}</td>${vCout?`<td class="num">${fmtU(+l.cost||0)}</td>`:""}<td>${esc(pu.status||"")}</td></tr>`).join("")}</table></div>`
       :`<p class="empty">Aucun achat enregistré avec ce produit.</p>`}`;
   const priceHist=(p.history||[]).filter(h=>h.ch.some(c=>c[0]==="price"||(vCout&&c[0]==="cost"))).slice().reverse();
   const priceSection = priceHist.length ? `<div class="tablewrap"><table><tr><th>Date</th><th>Par</th><th>Prix de vente</th>${vCout?"<th>Coût</th>":""}</tr>
-    ${priceHist.map(h=>{ const g=k=>{ const c=h.ch.find(c=>c[0]===k); return c?fmt(+c[1]||0)+" → <b>"+fmt(+c[2]||0)+"</b>":"—"; }; return `<tr><td class="muted">${esc(frDateTime(h.ts))}</td><td>${esc(h.by)}</td><td>${g("price")}</td>${vCout?`<td>${g("cost")}</td>`:""}</tr>`; }).join("")}</table></div>`
+    ${priceHist.map(h=>{ const g=k=>{ const c=h.ch.find(c=>c[0]===k); return c?fmtU(+c[1]||0)+" → <b>"+fmtU(+c[2]||0)+"</b>":"—"; }; return `<tr><td class="muted">${esc(frDateTime(h.ts))}</td><td>${esc(h.by)}</td><td>${g("price")}</td>${vCout?`<td>${g("cost")}</td>`:""}</tr>`; }).join("")}</table></div>`
     : `<p class="empty">Aucun changement de prix enregistré. Les prochains changements (fiche produit, grille tarifaire) apparaîtront ici.${vCout?" Le coût moyen recalculé à chaque réception est visible dans l'onglet Achats.":""}</p>`;
 
   const A=[];
   if(can("products_manage")) A.push(`<button class="btn ghost" onclick="openProductEdit(${p.id})">Modifier le produit</button>`);
+  if(can("products_manage") && p.replacedBy==null) A.push(`<button class="btn ghost" onclick="openPacks(${p.id})">Formats et prix</button>`);
   A.push(`<button class="btn ghost" onclick="openLabels(${p.id})">Étiquettes</button>`);
   const byWh = stockByWh(p), resv = reservedQty(p);
   const whSection = `<div class="recgrid">${warehouses().map(w=>F(esc(w.name),`<b>${byWh[w.id]||0}</b>`)).join("")}
-    ${F("Physique (total)",`<b>${p.stock}</b>`)}${F("Réservé (commandes à livrer)",String(resv))}${F("Disponible à la vente",`<b style="color:${availableQty(p)<0?"var(--ds-danger)":"var(--ds-success)"}">${availableQty(p)}</b>`)}${!vVal?"":F("Valeur du stock (au coût)",fmt((+p.stock||0)*(+p.cost||0)))}</div>
+    ${F("Physique (total)",`<b>${p.stock}</b>${packsOf(p).length?`<div class="muted ln-fmt">${esc(packSplit(p,p.stock))}</div>`:""}`)}${F("Réservé (commandes à livrer)",String(resv))}${F("Disponible à la vente",`<b style="color:${availableQty(p)<0?"var(--ds-danger)":"var(--ds-success)"}">${availableQty(p)}</b>${packsOf(p).length&&availableQty(p)>=0?`<div class="muted ln-fmt">${esc(packSplit(p,availableQty(p)))}</div>`:""}`)}${!vVal?"":F("Valeur du stock (au coût)",fmt((+p.stock||0)*(+p.cost||0)))}</div>
     ${(can("products_manage")||can("stock_receive"))?`<div class="row" style="margin-top:12px;gap:8px"><button class="btn sm" onclick="openInventory(${p.id})">Inventaire / ajustement</button><button class="btn sm ghost" onclick="openTransfer(${p.id})">Transfert entre entrepôts</button></div>`:""}`;
   const movesSection = movesTableHTML((S.stockMoves||[]).filter(m=>m.productId===p.id).sort((a,b)=>String(b.ts||b.date).localeCompare(String(a.ts||a.date))).slice(0,150), false);
   const sum=[
@@ -7824,10 +8189,10 @@ function recProductPage(id){
     {k:"Couverture", v:st.cover==null?"—":st.cover+" j"}, ...(vVal?[{k:"Valeur du stock", v:fmt((+p.stock||0)*(+p.cost||0))}]:[]),
     {k:"Quantité vendue", v:String(qtyVendue)}, {k:"CA généré", v:fmt(caGen), cls:"total"}, ...(vMarge?[{k:"Marge générée", v:fmt(margeGen), cls:"paid"}]:[]),
   ];
-  const pstatus = stockLow ? {label:"Stock bas", kind:"bad"} : st.dormant ? {label:"Dormant", kind:"warn"} : {label:"En stock", kind:"ok"};
+  const pstatus = p.active===false ? {label:"Fermée à la vente", kind:"warn"} : stockLow ? {label:"Stock bas", kind:"bad"} : st.dormant ? {label:"Dormant", kind:"warn"} : {label:"En stock", kind:"ok"};
   return recShell({ type:"product", id:p.id, title:p.name, sub:esc([p.sku,p.family].filter(Boolean).join(" · ")), status:pstatus, actions:A,
     tabCounts:{"Ventes":recent.length,"Achats":buys.length,"Notes":(p.notes||[]).length},
-    sections:[ {tab:"Synthèse", title:"Informations principales", html:infoSection}, {tab:"Synthèse", title:"Rotation et couverture", html:rotSection},
+    sections:[ {tab:"Synthèse", title:"Informations principales", html:infoSection}, {tab:"Synthèse", title:"Formats et prix", html:packsSection(p)}, {tab:"Synthèse", title:"Rotation et couverture", html:rotSection},
       {tab:"Stock", title:"Stock par entrepôt", html:whSection}, {tab:"Stock", title:"Mouvements de stock", html:movesSection},
       {tab:"Ventes", title:"Quantités vendues — 6 derniers mois", html:monthsSection}, {tab:"Ventes", title:"Ventes récentes", html:histSection},
       {tab:"Achats", title:"Achats et fournisseurs", html:buySection}, {tab:"Prix", title:"Historique des prix", html:priceSection},
@@ -7838,6 +8203,7 @@ function recProductPage(id){
 function openProductEdit(id){
   if(!can("products_manage")) return toast("Droit insuffisant");
   const p=S.products.find(x=>x.id===id); if(!p) return;
+  if(p.replacedBy!=null) return toast("Cette fiche est fermée : modifiez la nouvelle fiche");
   const fams=[...new Set(S.products.map(x=>x.family).filter(Boolean).concat(typeof FAMILIES!=="undefined"?FAMILIES:[]))];
   const I=(id,l,v,t="text",x="")=>`<div><label for="${id}">${l}</label><input id="${id}" type="${t}" value="${esc(v==null?"":v)}" ${x}></div>`;
   openModal(`<div class="row" style="justify-content:space-between"><h3>Modifier — ${esc(p.name)}</h3><button class="x" onclick="closeModal()" aria-label="Fermer">×</button></div>
@@ -7845,12 +8211,12 @@ function openProductEdit(id){
       ${I("pe-name","Désignation",p.name)}
       <div><label for="pe-fam">Famille</label><select id="pe-fam">${fams.map(f=>`<option ${f===p.family?"selected":""}>${esc(f)}</option>`).join("")}</select></div>
       ${I("pe-sku","Référence interne",p.sku||"","text",'placeholder="ex. GOB-8OZ-1000"')}<div><label for="pe-barcode">Code-barres (EAN)</label><div class="bc-field"><input id="pe-barcode" inputmode="numeric" autocomplete="off" value="${esc(p.barcode||"")}"><button type="button" class="btn ghost" onclick="scanToField('pe-barcode')">Scanner</button></div></div>
-      ${I("pe-brand","Marque",p.brand||"")}${I("pe-unit","Unité de vente",p.unit||"","text",'placeholder="carton de 1000, paquet de 50…"')}
-      ${I("pe-price","Prix de vente TTC (F)",p.price,"number",'min="0" step="1"')}${I("pe-cost","Coût d'achat (F)",p.cost||0,"number",'min="0" step="1"')}
+      ${I("pe-brand","Marque",p.brand||"")}${I("pe-unit",packsOf(p).length?"Unité de base (la plus petite vendue)":"Unité de vente",p.unit||"","text",'maxlength="60" placeholder="carton de 1000, paquet de 50…"')}
+      ${I("pe-price","Prix de vente TTC (F)",p.price,"number",'min="0" step="1"')}${I("pe-cost","Coût d'achat (F)",p.cost||0,"number",'min="0" step="any"')}
       ${I("pe-alert","Seuil d'alerte",p.alert||0,"number",'min="0" step="1"')}${I("pe-max","Stock maximum (surstock)",p.maxStock||"","number",'min="0" step="1" placeholder="facultatif"')}
     </div>
     <label for="pe-desc">Description</label><textarea id="pe-desc" rows="3">${esc(p.description||"")}</textarea>
-    <p class="muted" style="font-size:12.5px;margin-top:8px">Le stock ne se modifie pas ici : il change par les réceptions, livraisons, retours, transferts et inventaires, tous tracés. Le coût est recalculé à chaque réception (moyenne pondérée).</p>
+    <p class="muted" style="font-size:12.5px;margin-top:8px">Le stock ne se modifie pas ici : il change par les réceptions, livraisons, retours, transferts et inventaires, tous tracés. Le coût est recalculé à chaque réception (moyenne pondérée). Les prix du paquet ou du carton se règlent dans « Formats et prix ».</p>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="pe-ok">Enregistrer</button></div>`);
   el("pe-ok").onclick=async ()=>{
     const v=k=>el(k).value.trim(), n=k=>el(k).value===""?"":+el(k).value;
@@ -7860,12 +8226,13 @@ function openProductEdit(id){
     if(S.products.some(x=>x.id!==p.id && normName(x.name)===normName(name))) return bad("pe-name","Un autre produit porte déjà ce nom");
     if(sku && S.products.some(x=>x.id!==p.id && x.sku && x.sku.toUpperCase()===sku.toUpperCase())) return bad("pe-sku","Référence déjà utilisée par un autre produit");
     if(bcProblem(bc, p.id)) return bad("pe-barcode",bcProblem(bc, p.id));
+    if(packsOf(p).length && !v("pe-unit")) return bad("pe-unit","Ce produit a plusieurs formats : son unité de base doit garder un nom");
     if(!(price>=0) || price==="") return bad("pe-price","Prix invalide");
     if(!(cost>=0) || cost==="") return bad("pe-cost","Coût invalide");
     if(!(Number.isInteger(+alert) && +alert>=0)) return bad("pe-alert","Seuil : nombre entier positif");
     if(mx!=="" && !(Number.isInteger(+mx) && +mx>=+alert)) return bad("pe-max","Stock maximum : entier supérieur ou égal au seuil");
     if(price>0 && cost>price && !confirm("Le prix de vente ("+fmt(price)+") est inférieur au coût ("+fmt(cost)+"). Enregistrer quand même ?")) return;
-    const ch=applyChanges(p, { name, family:el("pe-fam").value, sku, barcode:bc, brand:v("pe-brand"), unit:v("pe-unit"), price:Math.round(+price), cost:Math.round(+cost), alert:+alert, maxStock:mx===""?"":+mx, description:v("pe-desc") }, "Produit "+name);
+    const ch=applyChanges(p, { name, family:el("pe-fam").value, sku, barcode:bc, brand:v("pe-brand"), unit:v("pe-unit"), price:Math.round(+price), cost:packsOf(p).length?+cost:Math.round(+cost), alert:+alert, maxStock:mx===""?"":+mx, description:v("pe-desc") }, "Produit "+name);
     if(!ch.length){ closeModal(); return toast("Aucun changement"); }
     await save(); closeModal(); render(); toast("Produit mis à jour ✓");
   };
@@ -7884,7 +8251,7 @@ function recQuotePage(id){
   else if(q.status==="refusé") st={label:"Refusé", kind:"bad"};
   else st={label: expired?"Expiré":"En attente", kind: expired?"bad":"warn"};
 
-  const lignes = q.lines.map(l=>`<tr><td>${esc(prodName(l.productId)||l.name||"")}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.price)}</td><td class="num">${fmt(l.qty*l.price)}</td></tr>`).join("");
+  const lignes = q.lines.map(l=>`<tr><td>${esc(lineName(l))}${lineSub(l)}</td><td class="num">${lineN(l)}</td><td class="num">${fmtU(lineUP(l))}</td><td class="num">${fmt(lineAmt(l))}</td></tr>`).join("");
   const infoSection = `<div class="recgrid">
     <div class="recfield"><div class="reclbl">Client</div><div class="recval"><a href="${recordHref("client",q.clientId)}" style="color:var(--bleu);font-weight:700;text-decoration:none">${esc(c.name||"—")}</a></div></div>
     <div class="recfield"><div class="reclbl">Date</div><div class="recval">${frDate(q.date)}</div></div>
@@ -7957,9 +8324,9 @@ function bindRecordPage(r){
   const no=Q("[data-md-neworder]"); if(no) no.onclick=()=>{ exitRecord(); startNewOrderFor(+no.dataset.mdNeworder); };
   const ce=Q("[data-md-cedit]"); if(ce) ce.onclick=()=>{ exitRecord(); editClientId=+ce.dataset.mdCedit; tab="clients"; render(); window.scrollTo(0,0); };
   const cpAdd=Q("#cp-add"); if(cpAdd) cpAdd.onclick=async ()=>{
-    const pid=+el("cp-prod").value; const price=+el("cp-price").value;
+    const pid=el("cp-prod").value; const price=+el("cp-price").value;
     if(!pid||!(price>0)) return toast("Choisissez un produit et un prix valide");
-    if(c){ c.customPrices=c.customPrices||{}; c.customPrices[pid]=Math.round(price); log("Prix négocié : "+(S.products.find(p=>p.id===pid)?.name||"")+" → "+fmt(price)+" ("+c.name+")"); await save(); render(); }
+    if(c){ c.customPrices=c.customPrices||{}; c.customPrices[pid]=Math.round(price); log("Prix négocié : "+cpLabel(pid)+" → "+fmt(price)+" ("+c.name+")"); await save(); render(); }
   };
   QA("[data-cp-rm]").forEach(b=> b.onclick=async ()=>{ const pid=b.dataset.cpRm; if(c&&c.customPrices) delete c.customPrices[pid]; log("Prix négocié retiré ("+(c?c.name:"")+")"); await save(); render(); });
 
@@ -7982,7 +8349,7 @@ function openOrderDetail(id){
   const o = S.orders.find(o=>o.id===id); if(!o) return;
   const c = S.clients.find(c=>c.id===o.clientId)||{};
   const due = orderDue(o), paid = orderPaid(o);
-  const lignes = o.lines.map(l=>`<tr><td>${esc(prodName(l.productId))}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.price)}</td><td class="num">${fmt(l.qty*l.price)}</td></tr>`).join("");
+  const lignes = o.lines.map(l=>`<tr><td>${esc(lineName(l))}${lineSub(l)}</td><td class="num">${lineN(l)}</td><td class="num">${fmtU(lineUP(l))}</td><td class="num">${fmt(lineAmt(l))}</td></tr>`).join("");
   const pays = (o.payments||[]).length ? o.payments.map(p=>payRowHTML(o,p)).join("") : `<tr><td colspan="5" class="empty">Aucun versement.</td></tr>`;
   const overdue = o.payMode==="credit" && o.dueDate && due>0 && o.dueDate<today();
   openModal(`<div class="row" style="justify-content:space-between"><h3>Commande ${esc(o.num)}</h3><button class="x" onclick="closeModal()">×</button></div>
@@ -8051,12 +8418,12 @@ function openClientDetail(id){
     ${(()=>{
       const canEditP = can("clients_edit")||can("clients_manage");
       const cp = c.customPrices||{};
-      const keys = Object.keys(cp).filter(pid=>S.products.some(p=>p.id===+pid));
-      const rows = keys.map(pid=>{ const p=S.products.find(p=>p.id===+pid); const cat=+p.price||0; const net=+cp[pid]; const pct=cat?Math.round((cat-net)/cat*100):0; return `<tr><td>${esc(p.name)}</td><td class="num muted">${fmt(cat)}</td><td class="num"><b style="color:var(--vert)">${fmt(net)}</b></td><td class="num">${pct>0?"−"+pct+" %":(pct<0?"+"+(-pct)+" %":"—")}</td>${canEditP?`<td><button class="del" data-cp-rm="${pid}" title="Retirer">✕</button></td>`:""}</tr>`; }).join("");
+      const keys = Object.keys(cp).filter(cpParse);
+      const rows = keys.map(pid=>{ const { p, pack }=cpParse(pid); const cat=pack?+pack.price||0:+p.price||0; const net=+cp[pid]; const pct=cat?Math.round((cat-net)/cat*100):0; return `<tr><td>${esc(fmtName(p,pack))}</td><td class="num muted">${fmt(cat)}</td><td class="num"><b style="color:var(--vert)">${fmt(net)}</b></td><td class="num">${pct>0?"−"+pct+" %":(pct<0?"+"+(-pct)+" %":"—")}</td>${canEditP?`<td><button class="del" data-cp-rm="${pid}" title="Retirer">✕</button></td>`:""}</tr>`; }).join("");
       return `<h4 style="margin:12px 0 4px;color:var(--bleu)">Prix négociés (spécifiques à ce client)</h4>
         ${keys.length?`<div class="tablewrap"><table><tr><th>Produit</th><th class="num">Catalogue</th><th class="num">Prix négocié</th><th class="num">Écart</th>${canEditP?"<th></th>":""}</tr>${rows}</table></div>`:`<p class="muted" style="margin:0 0 6px">Aucun prix négocié.${canEditP?" Ajoutez-en un ci-dessous : il sera prioritaire sur la catégorie tarifaire pour ce client.":""}</p>`}
         ${canEditP&&S.products.length?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">
-          <select id="cp-prod" style="flex:1;min-width:150px">${S.products.map(p=>`<option value="${p.id}">${esc(p.name)} — catalogue ${fmt(p.price)}</option>`).join("")}</select>
+          <select id="cp-prod" style="flex:1;min-width:150px">${cpOptions()}</select>
           <input id="cp-price" type="number" min="0" placeholder="Prix net (F)" style="width:150px">
           <button class="btn sm b" id="cp-add">Définir</button>
         </div>`:""}`;
@@ -8073,10 +8440,10 @@ function openClientDetail(id){
   const no=el("modal").querySelector("[data-md-neworder]"); if(no) no.onclick=()=>startNewOrderFor(+no.dataset.mdNeworder);
   const ce=el("modal").querySelector("[data-md-cedit]"); if(ce) ce.onclick=()=>{ closeModal(); editClientId=+ce.dataset.mdCedit; tab="clients"; render(); window.scrollTo(0,0); };
   const cpAdd=el("cp-add"); if(cpAdd) cpAdd.onclick=async ()=>{
-    const pid=+el("cp-prod").value; const price=+el("cp-price").value;
+    const pid=el("cp-prod").value; const price=+el("cp-price").value;
     if(!pid||!(price>0)) return toast("Choisissez un produit et un prix valide");
     c.customPrices=c.customPrices||{}; c.customPrices[pid]=Math.round(price);
-    log("Prix négocié : "+(S.products.find(p=>p.id===pid)?.name||"")+" → "+fmt(price)+" ("+c.name+")");
+    log("Prix négocié : "+cpLabel(pid)+" → "+fmt(price)+" ("+c.name+")");
     await save(); openClientDetail(id);
   };
   el("modal").querySelectorAll("[data-cp-rm]").forEach(b=> b.onclick=async ()=>{ const pid=b.dataset.cpRm; if(c.customPrices) delete c.customPrices[pid]; log("Prix négocié retiré ("+c.name+")"); await save(); openClientDetail(id); });
@@ -8114,21 +8481,20 @@ function openProductDetail(id){
   let qtyVendue=0, caGen=0, margeGen=0;
   const recent=[];
   S.orders.filter(o=>o.status!=="cancelled").sort((a,b)=>b.id-a.id).forEach(o=>{
-    const l=o.lines.find(l=>l.productId===id);
-    if(l){ if(o.delivered){ qtyVendue+=l.qty; caGen+=l.qty*l.price; margeGen+=l.qty*(l.price-(p.cost||0)); }
-      if(recent.length<8) recent.push({o,l}); }
+    o.lines.filter(l=>l.productId===id).forEach(l=>{ if(o.delivered){ qtyVendue+=l.qty; caGen+=lineAmt(l); margeGen+=l.qty*(l.price-(p.cost||0)); }
+      if(recent.length<8) recent.push({o,l}); });
   });
   const marge = p.price-(p.cost||0);
   const margePct = p.price? Math.round(marge/p.price*100):0;
   const stockLow = p.stock<=(p.alert||0);
-  const rows = recent.length? recent.map(({o,l})=>`<tr style="cursor:pointer" data-md-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${o.date}</td><td>${esc(clientName(o.clientId))}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.qty*l.price)}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucune vente.</td></tr>`;
+  const rows = recent.length? recent.map(({o,l})=>`<tr style="cursor:pointer" data-md-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${o.date}</td><td>${esc(clientName(o.clientId))}</td><td class="num">${lineN(l)}${lineSub(l)}</td><td class="num">${fmt(lineAmt(l))}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucune vente.</td></tr>`;
   openModal(`<div class="row" style="justify-content:space-between"><h3>${esc(p.name)}</h3><button class="x" onclick="closeModal()">×</button></div>
     ${p.img?`<div style="text-align:center;margin:8px 0"><img src="${p.img}" style="max-width:200px;max-height:200px;border-radius:12px;border:1px solid #eee"></div>`:""}
-    <p class="muted">${esc(p.family||"—")}</p>
+    <p class="muted">${esc(p.family||"—")}</p>${closedNotice(p)}
     <div class="cards" style="margin:10px 0">
       <div class="card ${stockLow?'t':''}"><div class="v" style="font-size:16px">${p.stock}</div><div class="l">En stock${stockLow?" ":""}</div></div>
       <div class="card"><div class="v" style="font-size:16px">${fmt(p.price)}</div><div class="l">Prix de vente</div></div>
-      ${voitChiffre("cout")?`<div class="card"><div class="v" style="font-size:16px">${fmt(p.cost||0)}</div><div class="l">Coût d'achat</div></div>`:""}
+      ${voitChiffre("cout")?`<div class="card"><div class="v" style="font-size:16px">${fmtU(p.cost||0)}</div><div class="l">Coût d'achat</div></div>`:""}
       ${voitChiffre("cout")?`<div class="card g"><div class="v" style="font-size:16px">${margePct}%</div><div class="l">Marge unitaire</div></div>`:""}
     </div>
     <div class="cards" style="margin-bottom:6px">
@@ -8138,7 +8504,8 @@ function openProductDetail(id){
       ${voitChiffre("prix")?`<div class="card"><div class="v" style="font-size:16px">${fmt(p.stock*(p.cost||0))}</div><div class="l">Valeur du stock</div></div>`:""}
     </div>
     ${stockLow?`<div class="alertbox">Stock bas (seuil d'alerte : ${p.alert||0}). Pensez à réapprovisionner.</div>`:""}
-    <h4 style="margin:8px 0 4px;color:var(--bleu)">Ventes récentes</h4>
+    <h4 style="margin:8px 0 4px;color:var(--bleu)">Formats et prix</h4>${packsOf(p).length?`<p class="muted" style="margin:0 0 6px">En stock : ${esc(packSplit(p,p.stock))}</p>`:""}${packsSection(p)}
+    <h4 style="margin:12px 0 4px;color:var(--bleu)">Ventes récentes</h4>
     <div class="tablewrap"><table><tr><th>N°</th><th>Date</th><th>Client</th><th class="num">Qté</th><th class="num">Montant</th></tr>${rows}</table></div>
     <div class="row" style="margin-top:14px">
       ${can("products_manage")?`<button class="btn ghost" data-md-pedit="${p.id}">Modifier le produit</button>`:""}
@@ -8314,10 +8681,10 @@ function pdfInvoice(o){
   y+=8; doc.setTextColor(40,40,40); doc.setFont("helvetica","normal"); doc.setFontSize(9);
   o.lines.forEach((l,i)=>{
     if(y>250){ doc.addPage(); y=20; }
-    const lineTTC=l.qty*l.price; const puHT=tva>0?l.price/(1+tvaRate()/100):l.price; const lineHT=tva>0?lineTTC/(1+tvaRate()/100):lineTTC;
+    const lineTTC=lineAmt(l); const puHT=tva>0?lineUP(l)/(1+tvaRate()/100):lineUP(l); const lineHT=tva>0?lineTTC/(1+tvaRate()/100):lineTTC;
     if(i%2){ doc.setFillColor(245,241,232); doc.rect(14,y,W-28,7,"F"); }
-    doc.text(String(prodName(l.productId)||l.name||"").slice(0,52), 16, y+5);
-    doc.text(String(l.qty), W-78, y+5, {align:"right"});
+    doc.text(pdfLineName(l,52), 16, y+5);
+    doc.text(String(lineN(l)), W-78, y+5, {align:"right"});
     doc.text(pdfMoney(puHT), W-48, y+5, {align:"right"});
     doc.text(pdfMoney(lineHT), W-16, y+5, {align:"right"});
     y+=7;
@@ -8622,8 +8989,16 @@ function openPOS(){
   });
 }
 function posClient(){ return posState.clientId ? S.clients.find(c=>c.id===posState.clientId) : null; }
-function posPrice(p){ const c=posClient(); return c ? clientPrice(p, c) : (+p.price||0); }
-function posTotal(){ return posState.lines.reduce((s,l)=>{ const p=S.products.find(x=>x.id===l.productId); return s+(p?posPrice(p)*l.qty:0); },0); }
+/* Caisse : la ligne garde { productId, qty (unité de base), pack } ; le prix d'un format est toujours recalculé (client, quantité) */
+const posN = l => Math.round(l.qty/lineSize(l));
+function posLineUP(l){ const p=lineProd(l); return p ? priceFor(p, posClient(), l.pack, posN(l)).price : 0; }
+const posAmt = l => Math.round(posLineUP(l)*posN(l));
+/* format ajouté d'un geste : celui proposé en premier, ou l'unité de base s'il ne reste pas un format entier */
+function posDefPack(p){ const k=defPackOf(p); return k && availableQty(p)>=k.size ? k : null; }
+function posPrice(p){ const k=posDefPack(p); return priceFor(p, posClient(), k, 1).price; }
+function posAdd(p, pack){ const k = pack===undefined ? posDefPack(p) : pack; let l=posState.lines.find(l=>l.productId===p.id && samePack(l,k));
+  if(l) l.qty+=lineSize(l); else { l={ productId:p.id, qty:k?+k.size:1 }; if(k) l.pack=packSnap(k); posState.lines.push(l); } posState.paid=null; return l; }
+function posTotal(){ return posState.lines.reduce((s,l)=>s+posAmt(l),0); }
 let _posRendering=false, _posAgain=false;
 function posRender(){
   if(_posRendering){ _posAgain=true; return; }       // pas de rendu imbriqué (blur → change pendant un clic)
@@ -8640,16 +9015,16 @@ function _posRenderNow(){
   const total=posTotal();
   const paid = posState.method==="Crédit" ? 0 : (posState.paid==null ? total : Math.min(posState.paid,total));
   const narrow = window.innerWidth<=820;
-  const nItems = posState.lines.reduce((a,l)=>a+l.qty,0);
+  const nItems = posState.lines.reduce((a,l)=>a+posN(l),0);
   root.innerHTML = `<div class="pos ${narrow?"pos-m pos-v-"+(posState.view||"products"):""}">
     <div class="pos-l">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><h3 style="margin:0">Vente comptoir</h3><button class="x pos-x" onclick="closeModal()">×</button></div>
       <div class="c2-search" style="width:100%">${mIco("search")}<input id="pos-q" placeholder="Rechercher un produit…" value="${esc(posState.q)}" autocomplete="off"></div>
       <button class="btn ghost full" id="pos-scan" style="margin-top:8px" onclick="openScan('pos')">Scanner les articles</button>
       <div class="pos-fams"><button class="${!posState.fam?"on":""}" data-pfam="">Tout</button>${fams.map(f=>`<button class="${posState.fam===f?"on":""}" data-pfam="${esc(f)}">${esc(f)}</button>`).join("")}</div>
-      <div class="pos-grid">${prods.map(p=>{ const inC=posState.lines.find(l=>l.productId===p.id); const out=(+p.stock||0)<=0;
+      <div class="pos-grid">${prods.map(p=>{ const inL=posState.lines.filter(l=>l.productId===p.id), inC=inL.length?{ qty:inL.reduce((a,l)=>a+posN(l),0) }:null, dk=posDefPack(p); const out=(+p.stock||0)<=0;
         return `<button class="pt ${inC?"in":""} ${out?"out":""}" data-padd="${p.id}" ${out?"disabled":""}>
-          <span class="pt-n">${esc(p.name)}</span><span class="pt-p">${fmt(posPrice(p))}</span><span class="pt-s">${out?"rupture":"stock "+(+p.stock||0)}</span>${inC?`<span class="pt-q">${inC.qty}</span>`:""}</button>`; }).join("") || `<p class="empty">Aucun produit.</p>`}</div>
+          <span class="pt-n">${esc(p.name)}</span><span class="pt-p">${fmt(posPrice(p))}</span><span class="pt-s">${packsOf(p).length?esc(dk?dk.name:unitOf(p))+" · ":""}${out?"rupture":"stock "+(dk?Math.floor(p.stock/dk.size):(+p.stock||0))}</span>${inC?`<span class="pt-q">${inC.qty}</span>`:""}</button>`; }).join("") || `<p class="empty">Aucun produit.</p>`}</div>
     </div>
     ${narrow&&posState.view!=="cart"?`<button class="pos-bar" id="pos-tocart" ${nItems?"":"disabled"}><span>${nItems?nItems+" article(s)":"Panier vide"}</span><b>${fmt(total)}</b><span>Panier & paiement ›</span></button>`:""}
     <div class="pos-r">
@@ -8658,10 +9033,10 @@ function _posRenderNow(){
       <div class="row" style="gap:6px"><input id="pos-cli" list="pos-clis" placeholder="Client comptoir (non identifié)" value="${c?esc(c.name):""}" autocomplete="off" style="flex:1">${c?`<button class="btn sm ghost" id="pos-cli-x">×</button>`:""}</div>
       <datalist id="pos-clis">${S.clients.filter(x=>!x.walkin).map(x=>`<option value="${esc(x.name)}">${esc(x.matricule||"")} ${esc(x.phone||"")}</option>`).join("")}</datalist>
       ${c?`<div class="muted" style="font-size:12px;margin-top:4px">Tarif : <b>${esc(clientTariffLabel(c))}</b>${orderDueClient(c)>0?` · doit déjà <b style="color:var(--terra)">${fmt(orderDueClient(c))}</b>`:""}</div>`:""}
-      <div class="pos-cart">${posState.lines.length?posState.lines.map((l,i)=>{ const p=S.products.find(x=>x.id===l.productId)||{}; const over=l.qty>(+p.stock||0);
-        return `<div class="pc"><div class="pc-n">${esc(p.name||"?")}<div class="muted">${fmt(posPrice(p))}${over?` · <b style="color:var(--rouge)">stock ${+p.stock||0}</b>`:""}</div></div>
-          <div class="qty"><button data-pq="${i}|-1">−</button><input type="number" min="1" inputmode="numeric" value="${l.qty}" data-pqv="${i}"><button data-pq="${i}|1">+</button></div>
-          <div class="pc-t">${fmt(posPrice(p)*l.qty)}</div><button class="del" data-pdel="${i}">✕</button></div>`; }).join(""):`<p class="muted" style="text-align:center;padding:18px 0">Touchez un produit pour l'ajouter.</p>`}</div>
+      <div class="pos-cart">${posState.lines.length?posState.lines.map((l,i)=>{ const p=S.products.find(x=>x.id===l.productId)||{}; const need=posState.lines.reduce((a,x)=>a+(x.productId===l.productId?x.qty:0),0), over=need>(+p.stock||0), pr=priceFor(p, posClient(), l.pack, posN(l));
+        return `<div class="pc"><div class="pc-n">${esc(p.name||"?")}${packSelect(l,`data-ppk="${i}"`)}<div class="muted">${fmt(pr.price)}${pr.why==="palier"?` · <span class="pk-ok">prix dès ${pr.min}</span>`:""}${pr.next?` · dès ${pr.next.min} : ${fmt(pr.next.price)}`:""}${over?` · <b style="color:var(--rouge)">stock ${+p.stock||0}</b>`:""}</div></div>
+          <div class="qty"><button data-pq="${i}|-1">−</button><input type="number" min="1" inputmode="numeric" value="${posN(l)}" data-pqv="${i}" aria-label="Quantité"><button data-pq="${i}|1">+</button></div>
+          <div class="pc-t">${fmt(posAmt(l))}</div><button class="del" data-pdel="${i}">✕</button></div>`; }).join(""):`<p class="muted" style="text-align:center;padding:18px 0">Touchez un produit pour l'ajouter.</p>`}</div>
       <div class="pos-tot"><span>Total</span><b>${fmt(total)}</b></div>
       ${posState.lines.length?`
       <label>Paiement</label>${payMethodsHTML(posState.method, !!c)}
@@ -8675,9 +9050,10 @@ function _posRenderNow(){
   // liaisons
   const qi=el("pos-q"); qi.oninput=()=>{ posState.q=qi.value; const pos=qi.selectionStart; posRender(); const n=el("pos-q"); n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} };
   root.querySelectorAll("[data-pfam]").forEach(b=> b.onclick=()=>{ posState.fam=b.dataset.pfam; posRender(); });
-  root.querySelectorAll("[data-padd]").forEach(b=> b.onclick=()=>{ const id=+b.dataset.padd; const ex=posState.lines.find(l=>l.productId===id); if(ex) ex.qty++; else posState.lines.push({productId:id, qty:1}); posState.paid=null; posRender(); });
-  root.querySelectorAll("[data-pq]").forEach(b=> b.onclick=()=>{ const [i,d]=b.dataset.pq.split("|").map(Number); posState.lines[i].qty=Math.max(1,posState.lines[i].qty+d); posState.paid=null; posRender(); });
-  root.querySelectorAll("[data-pqv]").forEach(inp=> inp.onchange=()=>{ posState.lines[+inp.dataset.pqv].qty=Math.max(1,Math.round(+inp.value||1)); posState.paid=null; posRender(); });
+  root.querySelectorAll("[data-padd]").forEach(b=> b.onclick=()=>{ const id=+b.dataset.padd; const p=S.products.find(p=>p.id===id); if(!p) return; posAdd(p); posRender(); });
+  root.querySelectorAll("[data-ppk]").forEach(s=> s.onchange=()=>{ const l=posState.lines[+s.dataset.ppk], n=posN(l), k=packOf(lineProd(l), s.value); if(k) l.pack=packSnap(k); else delete l.pack; l.qty=n*lineSize(l); posState.paid=null; posRender(); });
+  root.querySelectorAll("[data-pq]").forEach(b=> b.onclick=()=>{ const [i,d]=b.dataset.pq.split("|").map(Number); const l=posState.lines[i]; l.qty=Math.max(1,posN(l)+d)*lineSize(l); posState.paid=null; posRender(); });
+  root.querySelectorAll("[data-pqv]").forEach(inp=> inp.onchange=()=>{ const l=posState.lines[+inp.dataset.pqv]; l.qty=Math.max(1,Math.round(+inp.value||1))*lineSize(l); posState.paid=null; posRender(); });
   root.querySelectorAll("[data-pdel]").forEach(b=> b.onclick=()=>{ posState.lines.splice(+b.dataset.pdel,1); posState.paid=null; posRender(); });
   const ci=el("pos-cli"); if(ci) ci.onchange=()=>{ const v=normName(ci.value);
     const cur=posClient(); if((cur && v===normName(cur.name)) || (!cur && !v)) return;   /* inchangé : ne pas redessiner (le clic en cours reste valide) */
@@ -8698,12 +9074,13 @@ let _posBusy=false;
 async function posValidate(){
   if(_posBusy || !posState || !posState.lines.length) return;
   for(const l of posState.lines){ const p=S.products.find(x=>x.id===l.productId); if(!p) return toast("Produit introuvable");
-    if(availableQty(p)<l.qty) return toast("Stock insuffisant : "+p.name+" ("+Math.max(0,availableQty(p))+" disponibles, "+reservedQty(p)+" réservés pour des commandes à livrer)"); }
+    const need=posState.lines.reduce((a,x)=>a+(x.productId===l.productId?x.qty:0),0);
+    if(availableQty(p)<need) return toast("Stock insuffisant : "+p.name+" ("+Math.max(0,availableQty(p))+" disponibles, "+reservedQty(p)+" réservés pour des commandes à livrer)"); }
   _posBusy=true;
   try{
     const c = posClient() || walkinClient();
-    const lines = posState.lines.map(l=>{ const p=S.products.find(x=>x.id===l.productId); return { productId:p.id, qty:l.qty, price:posPrice(p) }; });
-    const total = lines.reduce((s,l)=>s+l.qty*l.price,0);
+    const lines = posState.lines.map(l=>{ const p=S.products.find(x=>x.id===l.productId); return { productId:p.id, qty:l.qty, price:posLineUP(l)/lineSize(l), ...(l.pack?{ pack:l.pack }:{}) }; });
+    const total = lines.reduce((s,l)=>s+lineAmt(l),0);
     const credit = posState.method==="Crédit";
     const paid = credit ? 0 : (posState.paid==null ? total : Math.min(posState.paid,total));
     if(!posClient() && paid<total){ _posBusy=false; return toast("Client non identifié : le paiement doit être complet"); }
@@ -8754,7 +9131,7 @@ function waReceiptURL(o, pay){
   const c=S.clients.find(x=>x.id===o.clientId)||{};
   const num=((c.dial||"+221")+(c.local||"")).replace(/[^\d]/g,"");
   if(!c.local || num.length<9) return null;
-  const lines=o.lines.map(l=>"• "+l.qty+" × "+lineName(l)+" : "+fmt(l.qty*l.price)).join("\n");
+  const lines=o.lines.map(l=>"• "+lineN(l)+" × "+lineName(l)+(lineFmt(l)?" ("+lineFmt(l)+")":"")+" : "+fmt(lineAmt(l))).join("\n");
   const msg="Bonjour "+(c.name||"")+",\n\nMerci pour votre achat chez DISTRIVIA.\n\nCommande "+o.num+" du "+frDate(o.date)+"\n"+lines+"\n\nTotal : "+fmt(orderTotal(o))
     +(pay?"\nPayé ("+pay.method+") : "+fmt(pay.amount):"")+(orderDue(o)>0?"\nReste à payer : "+fmt(orderDue(o)):"\nCommande soldée ✓")+(o.trackToken?"\nSuivi de votre commande : "+portalTrackURL(o):"")+"\n\nDISTRIVIA Distribution Group — Dakar";
   return "https://wa.me/"+num+"?text="+encodeURIComponent(msg);
@@ -8769,7 +9146,7 @@ function printTicket(o, pay){
     <div style="border-top:1px dashed #000;margin:6px 0"></div>
     <div>Commande <b>${esc(o.num)}</b><br>${frDateTime(pay&&pay.ts||now())}<br>Client : ${esc(c.name||"")}</div>
     <div style="border-top:1px dashed #000;margin:6px 0"></div>
-    ${o.lines.map(l=>`<div>${esc(lineName(l))}</div><div style="display:flex;justify-content:space-between"><span>${l.qty} × ${fmt(l.price)}</span><b>${fmt(l.qty*l.price)}</b></div>`).join("")}
+    ${o.lines.map(l=>`<div>${esc(lineName(l))}${lineFmt(l)?" ("+esc(lineFmt(l))+")":""}</div><div style="display:flex;justify-content:space-between"><span>${lineN(l)} × ${fmtU(lineUP(l))}</span><b>${fmt(lineAmt(l))}</b></div>`).join("")}
     <div style="border-top:1px dashed #000;margin:6px 0"></div>
     <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:900"><span>TOTAL</span><span>${fmt(orderTotal(o))}</span></div>
     ${tva>0?`<div style="display:flex;justify-content:space-between;font-size:9px"><span>dont TVA ${tvaRate()} %</span><span>${fmt(tva)}</span></div>`:""}
@@ -8785,7 +9162,7 @@ function printTicket(o, pay){
    revendables, puis : diminue le reste dû ; l'excédent éventuel est remboursé (sortie de caisse) ou laissé en avoir. */
 function returnsTableHTML(o){
   return `<div class="tablewrap"><table><tr><th>Avoir</th><th>Date</th><th>Articles</th><th>Stock</th><th class="num">Montant</th><th>Règlement</th><th>Motif</th><th>Par</th></tr>
-  ${(o.returns||[]).map(r=>`<tr><td><b>${esc(r.num)}</b></td><td>${esc(r.date)}</td><td>${(r.lines||[]).map(x=>x.qty+"× "+esc(prodName((o.lines[x.i]||{}).productId))).join(", ")}</td>
+  ${(o.returns||[]).map(r=>`<tr><td><b>${esc(r.num)}</b></td><td>${esc(r.date)}</td><td>${(r.lines||[]).map(x=>{ const l=o.lines[x.i]||{}; return esc(l.pack?lineTxt({ ...l, qty:x.qty }):x.qty+"× "+prodName(l.productId)); }).join(", ")}</td>
     <td>${r.restock?'<span class="badge ok">Remis en stock</span>':'<span class="badge pending">Non revendable</span>'}</td><td class="num">${fmt(r.amount)}</td>
     <td>${+r.refund>0?"Remboursé "+fmt(r.refund)+" ("+esc(r.refundMethod||"Espèces")+")":(+r.credit>0?"Avoir client "+fmt(r.credit):"Déduit du reste dû")}</td><td class="muted">${esc(r.reason||"")}</td><td class="muted">${esc(r.by||"")}</td></tr>`).join("")}
   </table></div>`;
@@ -8800,7 +9177,7 @@ function openReturn(oid){
   openModal(`<div class="row" style="justify-content:space-between"><h3>Retour client — ${esc(o.num)}</h3><button class="x" onclick="closeModal()" aria-label="Fermer">×</button></div>
     <p class="muted">Indiquez les quantités rapportées. Un avoir est créé ; le stock et le solde du client sont mis à jour.</p>
     <div class="tablewrap"><table data-nosort><tr><th>Article</th><th class="num">Livré</th><th class="num">Déjà retourné</th><th class="num">P.U.</th><th class="num" style="width:110px">Quantité rapportée</th></tr>
-    ${o.lines.map((l,i)=>`<tr><td>${esc(prodName(l.productId))}</td><td class="num">${l.qty}</td><td class="num">${lineReturned(o,i)}</td><td class="num">${fmt(l.price)}</td>
+    ${o.lines.map((l,i)=>`<tr><td>${esc(prodName(l.productId))}${l.pack?`<div class="muted ln-fmt">${esc(l.pack.name)} · comptez en ${esc(plur(2,unitOf(lineProd(l))))}</div>`:""}</td><td class="num">${l.qty}</td><td class="num">${lineReturned(o,i)}</td><td class="num">${fmtU(l.price)}</td>
       <td class="num"><input type="number" min="0" max="${NL[i].qty}" step="1" value="0" data-rti="${i}" ${NL[i].qty>0?"":"disabled"} aria-label="Quantité rapportée — ${esc(prodName(l.productId))}" style="width:90px;text-align:right"></td></tr>`).join("")}
     </table></div>
     <div class="grid2" style="margin-top:6px">
@@ -8815,7 +9192,7 @@ function openReturn(oid){
   let refundMethod="Espèces"; bindPayMethods(m=>{ refundMethod=m; });
   const calc=()=>{ const L=[]; let amt=0, bad=false;
     document.querySelectorAll("[data-rti]").forEach(inp=>{ const i=+inp.dataset.rti, max=NL[i].qty; let q=+inp.value; if(inp.value==="") q=0;
-      if(!Number.isInteger(q)||q<0||q>max){ bad=true; inp.setAttribute("aria-invalid","true"); } else { inp.removeAttribute("aria-invalid"); if(q>0){ L.push({i, qty:q}); amt+=Math.round(q*(+o.lines[i].price||0)); } } });
+      if(!Number.isInteger(q)||q<0||q>max){ bad=true; inp.setAttribute("aria-invalid","true"); } else { inp.removeAttribute("aria-invalid"); if(q>0){ L.push({i, qty:q}); const done=lineReturned(o,i), u=+o.lines[i].price||0; amt+=Math.round((done+q)*u)-Math.round(done*u); } } });
     const due=orderDue(o), excess=Math.max(0, amt-due);
     el("rt-sum").innerHTML = L.length&&!bad ? `<span>Avoir <b>${fmt(amt)}</b></span><span>Reste dû actuel <b>${fmt(due)}</b> → <b>${fmt(Math.max(0,due-amt))}</b></span>${excess?`<span>Excédent payé <b>${fmt(excess)}</b></span>`:""}` : (bad?`<span style="color:var(--ds-danger)">Quantité invalide (entier entre 0 et la quantité livrée non retournée).</span>`:`<span>Saisissez au moins une quantité.</span>`);
     el("rt-refund-box").style.display = excess>0&&!bad ? "" : "none";
@@ -8860,7 +9237,7 @@ function openPayment(oid, opts){
     const due=orderDue(o); let method=opts.method||"Espèces";
     openModal(`<div class="row" style="justify-content:space-between"><h3>Encaisser</h3><button class="x" onclick="closeModal()">×</button></div>
       <div class="pay-sum"><div><b>${esc(o.num)}</b> · ${esc(c.name||"")}<div class="muted">${frDate(o.date)} · ${o.delivered?"livrée":"non livrée — paiement d'acompte"}</div>
-        <div class="muted" style="font-size:12px;margin-top:4px">${o.lines.map(l=>l.qty+"× "+esc(lineName(l))).join(", ")}</div></div>
+        <div class="muted" style="font-size:12px;margin-top:4px">${o.lines.map(l=>esc(lineTxt(l))).join(", ")}</div></div>
         <div style="text-align:right"><div class="muted">Reste dû</div><div style="font-size:22px;font-weight:900;color:var(--terra)">${fmt(due)}</div>${orderPaid(o)>0?`<div class="muted" style="font-size:12px">déjà payé ${fmt(orderPaid(o))} / ${fmt(orderTotal(o))}</div>`:""}</div></div>
       <label>Moyen de paiement</label>${payMethodsHTML(method,false,clientCreditAvail(o.clientId))}
       ${clientCreditAvail(o.clientId)>0?`<p class="muted" style="margin:6px 0 0">Avoir disponible pour ce client : <b>${fmt(clientCreditAvail(o.clientId))}</b></p>`:""}
@@ -9150,10 +9527,10 @@ function orderTrackURL(o){
 }
 function orderReceiptHTML(o){
   const c = S.clients.find(c=>c.id===o.clientId)||{};
-  const rows = o.lines.map(l=>`<tr><td style="padding:4px 6px;border-bottom:1px solid #eee">${esc(prodName(l.productId))}</td>
-    <td style="padding:4px 6px;text-align:right;border-bottom:1px solid #eee">${l.qty}</td>
-    <td style="padding:4px 6px;text-align:right;border-bottom:1px solid #eee">${fmt(l.price)}</td>
-    <td style="padding:4px 6px;text-align:right;border-bottom:1px solid #eee">${fmt(l.qty*l.price)}</td></tr>`).join("");
+  const rows = o.lines.map(l=>`<tr><td style="padding:4px 6px;border-bottom:1px solid #eee">${esc(lineName(l))}${lineSub(l)}</td>
+    <td style="padding:4px 6px;text-align:right;border-bottom:1px solid #eee">${lineN(l)}</td>
+    <td style="padding:4px 6px;text-align:right;border-bottom:1px solid #eee">${fmtU(lineUP(l))}</td>
+    <td style="padding:4px 6px;text-align:right;border-bottom:1px solid #eee">${fmt(lineAmt(l))}</td></tr>`).join("");
   const pays = payEvents(o).map(p=>`<div style="font-size:12px;color:#2E6B3E">Versement du ${p.date} : ${fmt(p.amount)} (${esc(p.by||"")})</div>`).join("");
   return `<div style="max-width:420px;margin:0 auto;font-family:Arial,sans-serif;color:#1A1A1A;font-size:13px">
     ${receiptHeader()}
@@ -9183,12 +9560,12 @@ function invoiceHTML(o){
   const num = o.num;
   const ttc=orderTotal(o), tva=orderTVA(o), ht=ttc-tva, paid=orderPaid(o), due=orderDue(o);
   const rows = o.lines.map(l=>{
-    const puTTC=l.price, lineTTC=l.qty*l.price;
+    const puTTC=lineUP(l), lineTTC=lineAmt(l);
     const puHT = tva>0 ? puTTC/(1+tvaRate()/100) : puTTC;
     const lineHT = tva>0 ? lineTTC/(1+tvaRate()/100) : lineTTC;
     return `<tr>
-      <td style="padding:8px 10px;border-bottom:1px solid #eee">${esc(prodName(l.productId))}</td>
-      <td style="padding:8px 10px;border-bottom:1px solid #eee;text-align:right">${l.qty}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid #eee">${esc(lineName(l))}${lineSub(l)}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid #eee;text-align:right">${lineN(l)}</td>
       <td style="padding:8px 10px;border-bottom:1px solid #eee;text-align:right">${fmt(puHT)}</td>
       <td style="padding:8px 10px;border-bottom:1px solid #eee;text-align:right">${fmt(lineHT)}</td></tr>`;
   }).join("");
@@ -9358,9 +9735,9 @@ function exportData(kind, format, from, to){
   const inRange = d => (!from || d>=from) && (!to || d<=to);
   const periodLabel = (from||to) ? (" ("+(from||"…")+" → "+(to||"…")+")") : "";
   if(kind==="orders"){
-    rows = [["N°","Date","Client","Téléphone","Produit","Qté","P.U.","Total ligne","Paiement","Échéance","Livrée","Statut","Payé (cmd)","Reste dû (cmd)"]];
+    rows = [["N°","Date","Client","Téléphone","Produit","Qté","P.U.","Total ligne","Paiement","Échéance","Livrée","Statut","Payé (cmd)","Reste dû (cmd)","Vendu en"]];
     S.orders.filter(o=>inRange(o.date)).forEach(o=>{ const c=S.clients.find(c=>c.id===o.clientId)||{};
-      o.lines.forEach((l,i)=> rows.push([o.num,o.date,clientName(o.clientId),c.phone||"",prodName(l.productId),l.qty,l.price,l.qty*l.price,o.payMode,o.dueDate||"",o.delivered?"Oui":"Non",o.status,i===0?orderPaid(o):"",i===0?orderDue(o):""])); });
+      o.lines.forEach((l,i)=> rows.push([o.num,o.date,clientName(o.clientId),c.phone||"",prodName(l.productId),l.qty,Math.round(l.price*1e4)/1e4,lineAmt(l),o.payMode,o.dueDate||"",o.delivered?"Oui":"Non",o.status,i===0?orderPaid(o):"",i===0?orderDue(o):"",lineSold(l)])); });
     name="distrivia-commandes-"+today();
   } else if(kind==="clients"){
     rows = [["Nom","Type","Zone","Téléphone","CA total","Crédit en cours","Nb commandes"]];
@@ -9377,7 +9754,7 @@ function exportData(kind, format, from, to){
   } else if(kind==="purchases"){
     rows = [["N°","Date","Fournisseur","Référence","Statut","Produits","Montant (F CFA)","Réceptionné le","Entré en stock"]];
     S.purchases.filter(p=>inRange(p.date)).sort((a,b)=>String(b.date).localeCompare(String(a.date))).forEach(p=>{ const sp=S.suppliers.find(x=>x.id===p.supplierId)||{};
-      rows.push([p.num,p.date,sp.name||"",p.ref||"",p.status||"",(p.lines||[]).map(l=>(+l.qty||0)+"× "+prodName(l.productId)).join(", "),+p.amount||0,p.receivedAt||"",p.stockApplied?"Oui":"Non"]); });
+      rows.push([p.num,p.date,sp.name||"",p.ref||"",p.status||"",(p.lines||[]).map(lineTxt).join(", "),+p.amount||0,p.receivedAt||"",p.stockApplied?"Oui":"Non"]); });
     name="distrivia-achats-"+today();
   } else if(kind==="accounting"){
     const E = buildEntries(from,to);
@@ -9448,7 +9825,7 @@ function vSuppliers(){
       :`<tr><td colspan="7" class="empty">Aucun fournisseur.</td></tr>`}
     </table></div></div>
   <div class="panel"><h3>Enregistrer un achat / approvisionnement</h3>
-    ${S.suppliers.length?(()=>{ const PD = purchaseDraft || (purchaseDraft=freshPurchaseDraft()); const linesSub=(PD.lines||[]).reduce((a,l)=>a+(+l.qty||0)*(+l.cost||0),0); return `<div class="grid2">
+    ${S.suppliers.length?(()=>{ const PD = purchaseDraft || (purchaseDraft=freshPurchaseDraft()); const linesSub=(PD.lines||[]).reduce((a,l)=>a+Math.round((+l.qty||0)*(+l.cost||0)),0); return `<div class="grid2">
       <div><label>Fournisseur</label><select id="pu-sup">${S.suppliers.map(s=>`<option value="${s.id}" ${s.id==PD.supplierId?"selected":""}>${esc(s.name)}</option>`).join("")}</select></div>
       <div><label>Référence / description</label><input id="pu-ref" value="${esc(PD.ref||"")}" placeholder="Ex. Conteneur 20' boîtes kraft"></div>
       <div><label>Date</label><input id="pu-date" type="date" value="${PD.date||today()}"></div>
@@ -9457,9 +9834,9 @@ function vSuppliers(){
     <div style="margin-top:12px"><div class="row" style="justify-content:space-between;align-items:center"><label style="margin:0">Produits réceptionnés <span class="muted">(optionnel — alimente le stock)</span></label><button class="btn sm ghost" id="pu-addline">+ Ligne produit</button></div>
       ${(PD.lines||[]).length?`<div class="tablewrap" style="margin-top:6px"><table><tr><th>Produit</th><th style="width:90px">Quantité</th><th style="width:140px">Coût unit. rendu</th><th></th></tr>
         ${PD.lines.map((l,i)=>`<tr>
-          <td><select data-pl-prod="${i}">${S.products.map(p=>`<option value="${p.id}" ${p.id==l.productId?"selected":""}>${esc(p.name)}</option>`).join("")}</select></td>
-          <td><input type="number" min="1" data-pl-qty="${i}" value="${l.qty||1}" style="width:80px"></td>
-          <td><input type="number" min="0" data-pl-cost="${i}" value="${l.cost||0}" style="width:120px"></td>
+          <td><select data-pl-prod="${i}" aria-label="Produit">${S.products.filter(p=>p.active!==false||p.id==l.productId).map(p=>`<option value="${p.id}" ${p.id==l.productId?"selected":""}>${esc(p.name)}</option>`).join("")}</select>${packSelect(l,`data-pl-pack="${i}"`)}</td>
+          <td><input type="number" min="1" data-pl-qty="${i}" aria-label="Quantité" value="${lineN(l)||1}" style="width:80px"></td>
+          <td><input type="number" min="0" step="any" data-pl-cost="${i}" aria-label="Coût unitaire rendu" value="${lineCostUP(l)}" style="width:120px"></td>
           <td><button class="del" data-pl-del="${i}">✕</button></td></tr>`).join("")}
       </table></div>
       <div class="muted" style="margin-top:4px">Sous-total lignes : <b>${fmt(linesSub)}</b> · le passage au statut <b>« Reçu »</b> ajoute ces quantités au stock (coût moyen pondéré).</div>`:`<div class="muted" style="margin-top:6px">Sans ligne produit, l'achat reste une simple écriture comptable (comme avant). Ajoutez des lignes pour alimenter le stock automatiquement à la réception.</div>`}
@@ -9567,7 +9944,7 @@ function vLogistics(){
   </div>
   ${deliveryHistoryPanel()}
   <div class="panel"><h3>État du stock</h3><div class="tablewrap"><table><tr><th>Produit</th><th>Famille</th><th class="num">Stock</th><th class="num">Seuil</th><th>État</th></tr>
-    ${S.products.length?S.products.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td class="muted">${esc(p.family)}</td><td class="num">${p.stock}</td><td class="num">${p.alert}</td>
+    ${S.products.length?sellable().map(p=>`<tr><td><b>${esc(p.name)}</b></td><td class="muted">${esc(p.family)}</td><td class="num">${p.stock}${packsOf(p).length?`<div class="muted ln-fmt">${esc(packSplit(p,p.stock))}</div>`:""}</td><td class="num">${p.alert}</td>
       <td>${(+p.stock||0)<=(+(p.alert??p.min)||0)?'<span class="badge alert">RÉASSORT</span>':'<span class="badge ok">OK</span>'}</td></tr>`).join(""):`<tr><td colspan="5" class="empty">Aucun produit.</td></tr>`}
     </table></div></div>
   <div class="panel"><h3>Approvisionnements en cours</h3><div class="tablewrap"><table><tr><th>N°</th><th>Fournisseur</th><th>Référence</th><th>Statut</th>${voitChiffre("cout")?`<th class="num">Montant</th>`:""}</tr>
@@ -9578,7 +9955,7 @@ function vLogistics(){
     <div class="tablewrap"><table><tr><th>Date</th><th>N°</th><th>Fournisseur</th><th>Référence</th><th>Produits reçus</th><th>Stock</th>${voitChiffre("cout")?`<th class="num">Montant</th>`:""}</tr>
     ${rec.length?rec.map(p=>{const s=S.suppliers.find(x=>x.id===p.supplierId); const L=Array.isArray(p.lines)?p.lines:[];
       return `<tr><td>${esc(String(p.receivedAt||p.date||"").slice(0,10))}</td><td><b>${esc(p.num)}</b></td><td>${esc(s?s.name:"—")}</td><td class="muted">${esc(p.ref||"")}</td>
-      <td class="muted">${L.length?L.map(l=>(+l.qty||0)+"× "+esc((S.products.find(x=>x.id==l.productId)||{}).name||"?")).join(", "):"—"}</td>
+      <td class="muted">${L.length?L.map(l=>esc(lineTxt(l))).join(", "):"—"}</td>
       <td>${L.length?(p.stockApplied?'<span class="badge ok">Entré en stock</span>':'<span class="badge credit">À réceptionner</span>'):'<span class="badge pending">Sans lignes</span>'}</td>
       ${voitChiffre("cout")?`<td class="num">${fmt(p.amount)}</td>`:""}</tr>`;}).join(""):`<tr><td colspan="7" class="empty">Aucune réception enregistrée. Passez un achat au statut « Reçu » dans Fournisseurs.</td></tr>`}
     </table></div></div>`; })()}`;
@@ -9766,11 +10143,12 @@ function csvDownload(filename, rows){
 function tariffGridRows(){
   const tiers = priceTiers();
   const head = ["Produit","Famille"].concat(tiers.map(t=>t.name+((+t.discount)?" (−"+t.discount+" %)":"")));
-  const body = [...S.products].sort((a,b)=>(a.family+a.name).localeCompare(b.family+b.name)).map(p=>{
-    return [p.name, p.family].concat(tiers.map(t=>{
-      const d=+t.discount||0; return d? Math.round((+p.price||0)*(1-d/100)) : (+p.price||0);
-    }));
-  });
+  const net=(pr,t)=>{ const d=+t.discount||0; return d? Math.round(pr*(1-d/100)) : pr; };
+  // une ligne par format, puis une par prix selon la quantité (le client a le plus bas des deux)
+  const body = sellable().sort((a,b)=>(a.family+a.name).localeCompare(b.family+b.name)).flatMap(p=>[null,...packsOf(p)].flatMap(k=>{
+    const pr=k?+k.price||0:+p.price||0, n=k?fmtName(p,k):p.name+(packsOf(p).length?" — "+unitOf(p):"");
+    return [[n, p.family].concat(tiers.map(t=>net(pr,t)))].concat((p.tiers||[]).filter(x=>(x.u||"")===(k?k.id:"")).map(x=>[n+", dès "+x.min, p.family].concat(tiers.map(t=>Math.min(x.price, net(pr,t))))));
+  }));
   return {tiers, head, body};
 }
 function openTariffGrid(){
@@ -10444,7 +10822,7 @@ function discountsPanel(live){
   live.forEach(o=>{
     netLines(o).forEach(l=>{
       const p=S.products.find(p=>p.id===l.productId); if(!p) return;
-      const cat=(+p.price||0)*l.qty, net=(+l.price||0)*l.qty;
+      const cat=refUnitPrice(p,l)*l.qty, net=(+l.price||0)*l.qty;   // tarif du format et de la quantité vendus
       totalCat+=cat; totalNet+=net;
       if(cat>net){ const b=(byClient[o.clientId]=byClient[o.clientId]||{cat:0,net:0}); b.cat+=cat; b.net+=net; }
     });
@@ -10717,7 +11095,7 @@ function vMarketing(){
       <div class="grid2">
         <div><label for="pr-target">Cible</label><select id="pr-target"><option value="all">Tout le catalogue</option>
           <optgroup label="Par famille">${FAMILIES.map(f=>`<option value="fam:${esc(f)}">${esc(f)}</option>`).join("")}</optgroup>
-          <optgroup label="Par produit">${S.products.map(p=>`<option value="prod:${p.id}">${esc(p.name)}</option>`).join("")}</optgroup></select></div>
+          <optgroup label="Par produit">${sellable().map(p=>`<option value="prod:${p.id}">${esc(p.name)}</option>`).join("")}</optgroup></select></div>
         <div><label for="pr-pct">Réduction (%)</label><input id="pr-pct" type="number" min="1" max="90" placeholder="Ex. 15"></div>
         <div><label for="pr-label">Étiquette (optionnel)</label><input id="pr-label" placeholder="Ex. Soldes Tabaski"></div>
         <div><label for="pr-expire">Expire le (optionnel)</label><input id="pr-expire" type="date"></div>
@@ -11231,8 +11609,8 @@ function bindApp(){
     if(already){ toast("Déjà dans Gestion : "+already.num); syncWebOrderStatuses(); return; }
     const cli = findWebClient(wo);
     const { srcQuote, lines, unknown } = webOrderLines(wo, cli);
-    const total = lines.reduce((a,l)=>a+l.qty*l.price,0);
-    const rows = lines.map(l=>`<tr><td>${esc(l.name)}${l.productId==null?' <span class="badge off">non reconnu</span>':''}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.price)}</td><td class="num"><b>${fmt(l.qty*l.price)}</b></td></tr>`).join("");
+    const total = lines.reduce((a,l)=>a+lineAmt(l),0);
+    const rows = lines.map(l=>`<tr><td>${esc(l.name)}${lineSub(l)}${l.productId==null?' <span class="badge off">non reconnu</span>':''}</td><td class="num">${lineN(l)}</td><td class="num">${fmtU(lineUP(l))}</td><td class="num"><b>${fmt(lineAmt(l))}</b></td></tr>`).join("");
     const msg = `<div style="margin-bottom:8px">Client : <b>${esc(wo.client_name||"")}</b> ${cli?`<span class="badge paid">client existant · ${esc(clientTariffLabel(cli))}</span>`:'<span class="badge pending">nouveau client (créé automatiquement)</span>'}</div>
       <div class="tablewrap"><table><tr><th>Article</th><th class="num">Qté</th><th class="num">Prix</th><th class="num">Total</th></tr>${rows}
       <tr><td colspan="3" style="text-align:right"><b>Total</b></td><td class="num"><b>${fmt(total)}</b></td></tr></table></div>
@@ -11305,7 +11683,7 @@ function bindApp(){
   // ===== Demandes de devis (portail) → pré-remplissage de l'éditeur de devis =====
   document.querySelectorAll("[data-webdevis]").forEach(b=> b.onclick = ()=>{
     const dv = webDevis.find(d=>d._id===b.dataset.webdevis); if(!dv) return;
-    const known=(dv.items||[]).filter(it=>S.products.some(p=>p.name===it.name)).length, asked0=(dv.items||[]).length;
+    const known=(dv.items||[]).filter(matchWebItem).length, asked0=(dv.items||[]).length;
     confirmAction({title:"Prendre en charge la demande "+dv.ref, message:`Client : <b>${esc(dv.client_name||"")}</b><br>Articles : ${(dv.items||[]).map(i=>(+i.qty||1)+"× "+esc(i.name||"")).join(", ")}<br><span class="muted">${known}/${asked0} article(s) reconnu(s) au catalogue · l'éditeur de devis sera pré-rempli au tarif du client.</span>`, okLabel:"Créer le devis"}, async ()=>{ await _takeWebDevis(dv); });
   });
   async function _takeWebDevis(dv){
@@ -11318,7 +11696,7 @@ function bindApp(){
       S.clients.push(cli);
     }
     // 2) pré-remplir les lignes du devis avec les articles demandés (au tarif du client)
-    const lines = (dv.items||[]).map(it=>{ const prod=S.products.find(p=>p.name===it.name); return prod?{ productId:prod.id, qty:it.qty||1, price:clientPrice(prod, cli) }:null; }).filter(Boolean);
+    const lines = (dv.items||[]).map(it=>{ const prod=matchWebItem(it); if(!prod) return null; const l=webItemLine(it, prod, cli); delete l.name; return l; }).filter(Boolean);
     const matched=lines.length, asked=(dv.items||[]).length;
     quoteDraft = { clientId:cli.id, date:today(), validity:(()=>{const d=new Date();d.setDate(d.getDate()+30);return d.toISOString().slice(0,10);})(), lines, tvaApplicable:true, webDevisRef:dv.ref, webDevisId:dv._id };
     log("Devis préparé depuis demande portail : "+dv.ref);
@@ -11372,7 +11750,7 @@ function bindApp(){
     if(prc>0 && cst>prc && !confirm("Le prix de vente ("+fmt(prc)+") est inférieur au coût ("+fmt(cst)+"). Continuer ?")) return;
     const bc=el("p-barcode").value.trim(), bcPb=bcProblem(bc); if(bcPb) return toast(bcPb);
     const imgUrl = (el("p-imgurl")&&el("p-imgurl").value.trim())||"";
-    S.products.push({ id:nid(), name, family:el("p-fam").value, cost:+el("p-cost").value||0, price:+el("p-price").value||0, stock:0, alert:+el("p-alert").value||0, img: pendingImg || imgUrl || null, ...(bc?{ barcode:bc }:{}) });
+    S.products.push({ id:nid(), name, family:el("p-fam").value, cost:+el("p-cost").value||0, price:+el("p-price").value||0, stock:0, alert:+el("p-alert").value||0, img: pendingImg || imgUrl || null, ...(bc?{ barcode:bc }:{}), ...(el("p-unit").value.trim()?{ unit:el("p-unit").value.trim() }:{}) });
     { const np=S.products[S.products.length-1], q0=+el("p-stock").value||0; if(q0) stockMove(np, q0, "creation", "", "Stock initial à la création"); }
     log("Produit créé : "+name);
     await save(); render(); toast("Produit ajouté ✓");
@@ -11414,6 +11792,7 @@ function bindApp(){
   document.querySelectorAll("[data-delp]").forEach(b=> b.onclick = async ()=>{
     const id=+b.dataset.delp;
     if(S.orders.some(o=>o.lines.some(l=>l.productId===id))) return toast("Produit utilisé dans des commandes — suppression bloquée");
+    if(S.products.some(x=>x.replacedBy===id)) return toast("Ce produit remplace une ancienne fiche — suppression bloquée");
     if(!confirm("Supprimer ce produit ?")) return;
     const p=S.products.find(p=>p.id===id);
     S.products = S.products.filter(p=>p.id!==id);
@@ -11471,13 +11850,14 @@ function bindApp(){
     el("o-pay").onchange = e=>{ draft.payMode=e.target.value; const w=el("o-due-wrap"); if(w) w.style.display = e.target.value==="credit"?"":"none"; };
     const oDue = el("o-due"); if(oDue) oDue.onchange = e=>{ draft.dueDate=e.target.value; };
     const oTva = el("o-tva"); if(oTva) oTva.onchange = e=>{ draft.tvaApplicable = e.target.value==="1"; };
-    el("o-addline").onclick = ()=>{ const p=S.products[0]; draft.lines.push({productId:p.id, qty:1, price:clientPrice(p, clientById(draft.clientId))}); render(); };
+    el("o-addline").onclick = ()=>{ draft.lines.push(newLine(sellable()[0]||S.products[0], clientById(draft.clientId))); render(); };
     document.querySelectorAll("[data-lprod]").forEach(s=> s.onchange = e=>{
       const i=+s.dataset.lprod, pid=+e.target.value, p=S.products.find(p=>p.id===pid);
-      draft.lines[i].productId=pid; draft.lines[i].price=clientPrice(p, clientById(draft.clientId)); render();
+      draft.lines[i]=newLine(p, clientById(draft.clientId), undefined, lineN(draft.lines[i])); render();
     });
-    document.querySelectorAll("[data-lqty]").forEach(inp=> inp.onchange = ()=>{ draft.lines[+inp.dataset.lqty].qty=Math.max(1,+inp.value||1); render(); });
-    document.querySelectorAll("[data-lprice]").forEach(inp=> inp.onchange = ()=>{ draft.lines[+inp.dataset.lprice].price=Math.max(0,+inp.value||0); render(); });
+    document.querySelectorAll("[data-lqty]").forEach(inp=> inp.onchange = ()=>{ setLineN(draft.lines[+inp.dataset.lqty], inp.value, clientById(draft.clientId)); render(); });
+    document.querySelectorAll("[data-lpack]").forEach(s=> s.onchange = ()=>{ setLinePack(draft.lines[+s.dataset.lpack], s.value, clientById(draft.clientId)); render(); });
+    document.querySelectorAll("[data-lprice]").forEach(inp=> inp.onchange = ()=>{ setLineUP(draft.lines[+inp.dataset.lprice], Math.max(0,+inp.value||0)); render(); });
     document.querySelectorAll("[data-lrm]").forEach(b=> b.onclick = ()=>{ draft.lines.splice(+b.dataset.lrm,1); render(); });
     el("o-save").onclick = async ()=>{
       if(!draft.lines.length) return;
@@ -11488,7 +11868,7 @@ function bindApp(){
         for(const pid in need){ const p=S.products.find(p=>p.id===+pid); if(!p) continue;
           const mine = editOrder ? (S.orders.find(o=>o.id===editOrder.id)||{lines:[]}).lines.filter(l=>l.productId===p.id).reduce((a,l)=>a+(+l.qty||0),0) : 0;
           const avail = availableQty(p) + mine;
-          if(need[pid]>avail){ return toast(p.name+" : "+Math.max(0,avail)+" disponible(s) ("+p.stock+" en stock, "+(reservedQty(p)-mine)+" déjà réservé(s) par d'autres commandes à livrer). Réduisez la quantité ou réapprovisionnez."); } }
+          if(need[pid]>avail){ return toast(p.name+" : "+qtyTxt(p,Math.max(0,avail))+" disponible(s) ("+p.stock+" en stock, "+(reservedQty(p)-mine)+" déjà réservé(s) par d'autres commandes à livrer). Réduisez la quantité ou réapprovisionnez."); } }
         for(const l of draft.lines){ if(!(Number.isInteger(+l.qty) && +l.qty>0)) return toast("Quantité invalide : nombre entier positif attendu."); if(!(+l.price>=0)) return toast("Prix invalide."); }
       }
       // Validation échéance crédit (max 3 mois)
@@ -11532,7 +11912,7 @@ function bindApp(){
           const sh=shippedQty(o), need={}; draft.lines.forEach(l=>{ need[l.productId]=(need[l.productId]||0)+(+l.qty||0); });
           for(const pid in sh){ if((need[pid]||0)<sh[pid]) return toast(prodName(+pid)+" : "+sh[pid]+" déjà livré(s) au client. Faites un retour plutôt que de réduire la commande."); }
         }
-        const before = { total:orderTotal(o), lines:o.lines.map(l=>l.qty+"× "+lineName(l)).join(", ") };
+        const before = { total:orderTotal(o), lines:o.lines.map(lineTxt).join(", ") };
         // Si déjà livrée : réajuster le stock (remettre l'ancien, retirer le nouveau)
         if(o.delivered){
           o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockMove(p, +l.qty, "correction", o.num, "annulation des anciennes lignes"); });
@@ -11543,14 +11923,14 @@ function bindApp(){
         refreshStatus(o);
         if(draft._motif || np>0){
           if(!Array.isArray(o.edits)) o.edits=[];
-          o.edits.push({ at:now(), by:me().name, motif:draft._motif||"", before, after:{ total:orderTotal(o), lines:o.lines.map(l=>l.qty+"× "+lineName(l)).join(", ") } });
+          o.edits.push({ at:now(), by:me().name, motif:draft._motif||"", before, after:{ total:orderTotal(o), lines:o.lines.map(lineTxt).join(", ") } });
           log("Commande PAYÉE modifiée : "+o.num+" — "+fmt(before.total)+" → "+fmt(orderTotal(o))+" — motif : "+(draft._motif||"")+(orderCredit(o)>0?" — avoir client "+fmt(orderCredit(o)):""));
         } else log("Commande modifiée : "+o.num);
         editOrder=null; draft=null; orderFormOpen=false; await save(); render(); toast("Commande "+o.num+" modifiée ✓");
       } else {
         const num = "CMD-" + String(S.orderSeq++).padStart(4,"0");
         S.orders.push({ id:nid(), num, date:draft.date, clientId:draft.clientId, payMode:draft.payMode, dueDate, lines:draft.lines, status:"pending", delivered:false, payments:[], createdBy:me().name, tvaApplicable: draft.tvaApplicable!==false });
-        log("Commande créée : "+num+" — "+clientName(draft.clientId)+" ("+fmt(draft.lines.reduce((a,l)=>a+l.qty*l.price,0))+")");
+        log("Commande créée : "+num+" — "+clientName(draft.clientId)+" ("+fmt(draft.lines.reduce((a,l)=>a+lineAmt(l),0))+")");
         draft=null; orderFormOpen=false; ordStage="deliver"; await save(); render(); toast("Commande "+num+" enregistrée ✓ — elle est dans « À livrer »");
       }
     };
@@ -11575,8 +11955,8 @@ function bindApp(){
   document.querySelectorAll("[data-oinvpdf]").forEach(b=> b.onclick=()=>{ const o=S.orders.find(x=>x.id===+b.dataset.oinvpdf); if(o) downloadInvoicePDF(o); });
   document.querySelectorAll("[data-oopen]").forEach(r=> r.onclick=(e)=>{ if(e.target.closest("button,a,details,summary,input")) return; openOrderDetail(+r.dataset.oopen); });
   document.querySelectorAll("[data-oweb]").forEach(r=> r.onclick=(e)=>{ if(e.target.closest("button,a,details,summary,input")) return; const b=r.querySelector("[data-webaccept],[data-webrestore]"); if(b) b.click(); });
-  const oas=el("o-addsearch"); if(oas){ const add=()=>{ const v=normName(oas.value); if(!v) return; const p=S.products.find(p=>normName(p.name)===v); if(!p) return; oas.value="";
-      const ex=draft.lines.find(l=>l.productId===p.id); if(ex) ex.qty++; else draft.lines.push({productId:p.id, qty:1, price:clientPrice(p, clientById(draft.clientId))});
+  const oas=el("o-addsearch"); if(oas){ const add=()=>{ const v=normName(oas.value); if(!v) return; const f=formatByLabel(v); if(!f) return; oas.value="";
+      addToLines(draft.lines, f.p, clientById(draft.clientId), f.pack);
       render(); setTimeout(()=>{ const n=el("o-addsearch"); if(n) n.focus(); }, 0); };
     oas.onchange=add; oas.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); add(); } }; }
 
@@ -11586,10 +11966,11 @@ function bindApp(){
     const qd=el("q-date"); if(qd) qd.onchange=e=>{ quoteDraft.date=e.target.value; };
     const qv=el("q-valid"); if(qv) qv.onchange=e=>{ quoteDraft.validity=e.target.value; };
     const qt=el("q-tva"); if(qt) qt.onchange=e=>{ quoteDraft.tvaApplicable = e.target.value==="1"; };
-    const qa=el("q-addline"); if(qa) qa.onclick=()=>{ const p=S.products[0]; quoteDraft.lines.push({productId:p.id, qty:1, price:clientPrice(p, clientById(quoteDraft.clientId))}); render(); };
-    document.querySelectorAll("[data-qlprod]").forEach(s=> s.onchange=e=>{ const i=+s.dataset.qlprod, p=S.products.find(p=>p.id===+e.target.value); quoteDraft.lines[i].productId=p.id; quoteDraft.lines[i].price=clientPrice(p, clientById(quoteDraft.clientId)); render(); });
-    document.querySelectorAll("[data-qlqty]").forEach(inp=> inp.onchange=()=>{ quoteDraft.lines[+inp.dataset.qlqty].qty=Math.max(1,+inp.value||1); render(); });
-    document.querySelectorAll("[data-qlprice]").forEach(inp=> inp.onchange=()=>{ quoteDraft.lines[+inp.dataset.qlprice].price=Math.max(0,+inp.value||0); render(); });
+    const qa=el("q-addline"); if(qa) qa.onclick=()=>{ quoteDraft.lines.push(newLine(sellable()[0]||S.products[0], clientById(quoteDraft.clientId))); render(); };
+    document.querySelectorAll("[data-qlprod]").forEach(s=> s.onchange=e=>{ const i=+s.dataset.qlprod, p=S.products.find(p=>p.id===+e.target.value); quoteDraft.lines[i]=newLine(p, clientById(quoteDraft.clientId), undefined, lineN(quoteDraft.lines[i])); render(); });
+    document.querySelectorAll("[data-qlpack]").forEach(s=> s.onchange=()=>{ setLinePack(quoteDraft.lines[+s.dataset.qlpack], s.value, clientById(quoteDraft.clientId)); render(); });
+    document.querySelectorAll("[data-qlqty]").forEach(inp=> inp.onchange=()=>{ setLineN(quoteDraft.lines[+inp.dataset.qlqty], inp.value, clientById(quoteDraft.clientId)); render(); });
+    document.querySelectorAll("[data-qlprice]").forEach(inp=> inp.onchange=()=>{ setLineUP(quoteDraft.lines[+inp.dataset.qlprice], Math.max(0,+inp.value||0)); render(); });
     document.querySelectorAll("[data-qlrm]").forEach(b=> b.onclick=()=>{ quoteDraft.lines.splice(+b.dataset.qlrm,1); render(); });
     const qs=el("q-save"); if(qs) qs.onclick=async ()=>{
       if(!quoteDraft.lines.length) return;
@@ -11605,7 +11986,7 @@ function bindApp(){
       if(webId && FB.updateDoc){
         const cli=S.clients.find(c=>c.id===newQ.clientId)||{};
         const ttc=quoteTotal(newQ), tva=quoteTVA(newQ);
-        const linesSummary=newQ.lines.map(l=>({name:prodName(l.productId)||l.name||"", qty:l.qty, price:l.price}));
+        const linesSummary=newQ.lines.map(l=>{ const x=publicLine(l); return { name:x.name, qty:x.qty, price:x.price }; });
         await FB.updateDoc("portal_devis", webId, {
           localQuoteNum:num, status:"processed", processedAt:Date.now(),
           quoteDate:newQ.date, quoteValidity:newQ.validity, quoteTva:newQ.tvaApplicable,
@@ -11832,20 +12213,21 @@ function bindApp(){
   const syncPU=()=>{ if(el("pu-sup")) PD.supplierId=+el("pu-sup").value; if(el("pu-ref")) PD.ref=el("pu-ref").value; if(el("pu-date")) PD.date=el("pu-date").value; if(el("pu-status")) PD.status=el("pu-status").value; if(el("pu-amount")) PD.amount=+el("pu-amount").value||0; };
   ["pu-sup","pu-ref","pu-date","pu-status","pu-amount"].forEach(id=>{ const e=el(id); if(e) e.onchange=syncPU; });
   const puAddLine=el("pu-addline");
-  if(puAddLine) puAddLine.onclick=()=>{ syncPU(); const p=S.products[0]; PD.lines.push({ productId:p?p.id:null, qty:1, cost:p?(+p.cost||0):0 }); render(); };
-  document.querySelectorAll("[data-pl-prod]").forEach(sel=> sel.onchange=()=>{ syncPU(); const i=+sel.dataset.plProd; PD.lines[i].productId=+sel.value; const prod=S.products.find(x=>x.id===+sel.value); if(prod && !(+PD.lines[i].cost>0)) PD.lines[i].cost=+prod.cost||0; render(); });
-  document.querySelectorAll("[data-pl-qty]").forEach(inp=> inp.onchange=()=>{ syncPU(); PD.lines[+inp.dataset.plQty].qty=Math.max(1,+inp.value||1); render(); });
-  document.querySelectorAll("[data-pl-cost]").forEach(inp=> inp.onchange=()=>{ syncPU(); PD.lines[+inp.dataset.plCost].cost=Math.max(0,+inp.value||0); render(); });
+  if(puAddLine) puAddLine.onclick=()=>{ syncPU(); PD.lines.push(purchLine(sellable()[0]||S.products[0], 1)); render(); };
+  document.querySelectorAll("[data-pl-prod]").forEach(sel=> sel.onchange=()=>{ syncPU(); const i=+sel.dataset.plProd, old=PD.lines[i], prod=S.products.find(x=>x.id===+sel.value); if(prod){ const l=purchLine(prod, lineN(old)); if(lineCostUP(old)>0 && !l.pack && !old.pack) l.cost=old.cost; PD.lines[i]=l; } render(); });
+  document.querySelectorAll("[data-pl-pack]").forEach(sel=> sel.onchange=()=>{ syncPU(); const l=PD.lines[+sel.dataset.plPack], n=lineN(l), k=packOf(lineProd(l), sel.value); if(k) l.pack=packSnap(k); else delete l.pack; l.qty=n*lineSize(l); render(); });
+  document.querySelectorAll("[data-pl-qty]").forEach(inp=> inp.onchange=()=>{ syncPU(); const l=PD.lines[+inp.dataset.plQty]; l.qty=Math.max(1,+inp.value||1)*lineSize(l); render(); });
+  document.querySelectorAll("[data-pl-cost]").forEach(inp=> inp.onchange=()=>{ syncPU(); const l=PD.lines[+inp.dataset.plCost]; l.cost=Math.max(0,+inp.value||0)/lineSize(l); render(); });
   document.querySelectorAll("[data-pl-del]").forEach(b=> b.onclick=()=>{ syncPU(); PD.lines.splice(+b.dataset.plDel,1); render(); });
   const puAdd = el("pu-add");
   if(puAdd) puAdd.onclick = async ()=>{
     syncPU();
     const sid=PD.supplierId, ref=(PD.ref||"").trim(), lines=(PD.lines||[]).filter(l=>l.productId&&(+l.qty>0));
-    const linesSub=lines.reduce((a,l)=>a+(+l.qty||0)*(+l.cost||0),0);
+    const linesSub=lines.reduce((a,l)=>a+Math.round((+l.qty||0)*(+l.cost||0)),0);
     const amount = (+PD.amount>0) ? +PD.amount : linesSub;
     if(!sid || (!amount && !lines.length)) return toast("Fournisseur et montant (ou lignes produit) requis");
     const num = "ACH-"+String(S.poSeq++).padStart(4,"0");
-    const purchase = { id:nid(), num, supplierId:sid, ref, amount, status:PD.status||"Commandé", date:PD.date||today(), by:me().name, lines:lines.map(l=>({productId:l.productId, qty:+l.qty, cost:+l.cost||0})), received:false, stockApplied:false };
+    const purchase = { id:nid(), num, supplierId:sid, ref, amount, status:PD.status||"Commandé", date:PD.date||today(), by:me().name, lines:lines.map(l=>({productId:l.productId, qty:+l.qty, cost:+l.cost||0, ...(l.pack?{ pack:l.pack }:{})})), received:false, stockApplied:false };
     let added=0;
     if(purchase.status==="Reçu" && purchase.lines.length) added=applyPurchaseStock(purchase);
     S.purchases.push(purchase);
@@ -12162,8 +12544,8 @@ function bindApp(){
       save();
     };
     el("bk-csv").onclick = ()=>{
-      const rows = [["N° commande","Date","Client","Produit","Qté","Prix unitaire","Total ligne","Paiement","Statut","Payé","Reste dû"]];
-      S.orders.forEach(o=> o.lines.forEach((l,i)=> rows.push([o.num, o.date, clientName(o.clientId), prodName(l.productId), l.qty, l.price, l.qty*l.price, o.payMode, o.status, i===0?orderPaid(o):"", i===0?orderDue(o):""])));
+      const rows = [["N° commande","Date","Client","Produit","Qté","Prix unitaire","Total ligne","Paiement","Statut","Payé","Reste dû","Vendu en"]];
+      S.orders.forEach(o=> o.lines.forEach((l,i)=> rows.push([o.num, o.date, clientName(o.clientId), prodName(l.productId), l.qty, Math.round(l.price*1e4)/1e4, lineAmt(l), o.payMode, o.status, i===0?orderPaid(o):"", i===0?orderDue(o):"", lineSold(l)])));
       const csv = rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(";")).join("\n");
       const a = document.createElement("a"); a.href=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv"}));
       a.download = "distrivia-commandes-"+today()+".csv"; a.click();
