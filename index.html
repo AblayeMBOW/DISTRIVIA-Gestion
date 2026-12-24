@@ -415,219 +415,8 @@ table tbody tr:hover, table tr:hover td { background: rgba(245,241,232,.55); }
 ::selection { background: rgba(200,94,45,.25); }
 
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-
-<!-- ============================================================
-     FIREBASE — base de donnees partagee entre tous les appareils
-     ============================================================
-     COLLEZ VOS CLES ci-dessous (console Firebase -> Parametres du projet
-     -> Vos applications -> Configuration du SDK -> "Configuration").
-     Tant que les cles ne sont pas remplies, l'application fonctionne
-     en local sur cet appareil uniquement. -->
-<script>
-/* Pré-production (A-15) : ?env=preprod → même application, mais base et comptes SIMULÉS dans ce navigateur.
-   Aucune lecture ni écriture sur la base réelle. Sortie : ?env=prod ou bouton du bandeau. */
-(function(){
-  var q = location.search;
-  try{ if(/[?&]env=preprod\b/.test(q)) sessionStorage.setItem("distrivia-env","preprod");
-       if(/[?&]env=prod\b/.test(q)) sessionStorage.removeItem("distrivia-env"); }catch(e){}
-  var pre = false; try{ pre = sessionStorage.getItem("distrivia-env")==="preprod"; }catch(e){}
-  window.DISTRIVIA_PREPROD = pre;
-})();
-</script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
-<script src="functions/habilitations.js"></script>
-<script>/* pré-production : le faux Firebase local (même origine) remplace le SDK réel, qui n'est jamais initialisé */
-if(window.DISTRIVIA_PREPROD) document.write('<script src="tests/fakefb.js"><\/script>');</script>
-<script>
-if(window.DISTRIVIA_PREPROD && window.firebase){
-  /* comptes de test : le premier essai de connexion crée le compte simulé */
-  (function(){ var A = firebase.auth(); var si = A.signInWithEmailAndPassword.bind(A);
-    A.signInWithEmailAndPassword = async function(e,p){ try{ return await si(e,p); }catch(x){ if(x && /user-not-found|invalid-credential/.test(x.code||"")){ try{ await A.createUserWithEmailAndPassword(e,p); }catch(y){ throw x; } return si(e,p); } throw x; } };
-  })();
-  document.addEventListener("DOMContentLoaded", function(){
-    var b = document.createElement("div"); b.id = "preprod-banner"; b.setAttribute("role","status");
-    b.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#8C6A1E;color:#fff;font:700 12.5px/1.3 system-ui,sans-serif;padding:7px 12px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap";
-    b.innerHTML = 'PRÉ-PRODUCTION — base de test sur cet appareil, rien n\'est envoyé à la base réelle. <a href="?env=prod" style="color:#fff;text-decoration:underline">Quitter</a> <a href="#" id="preprod-reset" style="color:#fff;text-decoration:underline">Vider la base de test</a>';
-    document.body.appendChild(b);
-    document.getElementById("preprod-reset").onclick = function(ev){ ev.preventDefault(); try{ localStorage.removeItem("__fakefs__"); localStorage.removeItem("__fakeauth__"); indexedDB.deleteDatabase("distrivia-gestion-preprod"); Object.keys(localStorage).filter(function(k){return k.indexOf("distrivia-erp-preprod")===0;}).forEach(function(k){localStorage.removeItem(k);}); }catch(e){} location.reload(); };
-  });
-}
-</script>
-<script>
-/* >>> 1. COLLEZ VOTRE firebaseConfig ENTRE LES ACCOLADES <<< */
-const firebaseConfig = {
-  apiKey: "AIzaSyCcl7rBRT1jiDwVR30_1dUND9HCKkq8sgg",
-  authDomain: "distrivia-group.firebaseapp.com",
-  projectId: "distrivia-group",
-  storageBucket: "distrivia-group.firebasestorage.app",
-  messagingSenderId: "379306867104",
-  appId: "1:379306867104:web:08d849ee32095d67a88cc5"
-};
-/* >>> 2. Ne touchez a rien d'autre. <<< */
-
-/* Mission P0 — cloisonnement par entreprise (SaaS). null = DISTRIVIA (base historique, collections à la racine).
-   Un compte d'entreprise cliente est rattaché par memberships/{uid} → tenants/{entreprise}/members/{uid} :
-   toutes ses données sont sous tenants/{entreprise}/…, et les règles + la fonction serveur interdisent tout le reste.
-   Les collections d'authentification restent globales. */
-window.DISTRIVIA_TENANT = null;
-const GLOBAL_COLS = ["staff","staff_directory","admins","memberships"];
-function colPath(name){ const t = window.DISTRIVIA_TENANT; return (t && !GLOBAL_COLS.includes(name)) ? "tenants/"+t+"/"+name : name; }
-function staffRef(uid){ const t = window.DISTRIVIA_TENANT; return firebase.firestore().doc(t ? "tenants/"+t+"/members/"+uid : "staff/"+uid); }
-/* Mission P0 — protection serveur : la base Gestion s'enregistre par la fonction erpCommit (Cloud Functions),
-   qui vérifie les droits de la fiche serveur et l'intégrité de chaque opération sensible. Tant que la fonction
-   n'est pas déployée (base DISTRIVIA seulement), l'ancien enregistrement direct reste utilisé. */
-const ERP_REGION = "europe-west1";
-
-const FB_OK = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
-let fbDoc = null;
-let fbUnsub = null;
-const FB_DOCID = "etat";
-
-if (FB_OK) {
-  try {
-    firebase.initializeApp(firebaseConfig);
-    fbDoc = firebase.firestore().collection(colPath("distrivia")).doc(FB_DOCID);
-    // Connexion : on restaure d'abord une éventuelle session admin (e-mail) persistée.
-    // L'anonyme n'est utilisé QUE s'il n'y a aucune session — sinon il l'écraserait.
-    // Phase 1 : plus de connexion anonyme. Les données ne sont lues qu'après connexion
-    // d'un compte du personnel (Firebase e-mail / mot de passe), voir bootStaff().
-  } catch(e){ console.error("Firebase init:", e); }
-}
-window.DISTRIVIA_FB = {
-  ok: FB_OK,
-  async ready(){
-    if(!FB_OK || !firebase.auth) return;
-    if(firebase.auth().currentUser) return;
-    await new Promise(res=>{
-      const to=setTimeout(res, 4000);
-      const unsub=firebase.auth().onAuthStateChanged(u=>{ if(u){ clearTimeout(to); unsub(); res(); } });
-    });
-  },
-  async get(){
-    if(!fbDoc) return null;
-    const snap = await fbDoc.get();
-    return snap.exists ? (snap.data().blob || null) : null;
-  },
-  // Lecture avec numéro de révision (base commune pour la fusion)
-  async getFull(){
-    if(!fbDoc) return null;
-    const snap = await fbDoc.get({ source:"server" });
-    if(!snap.exists) return { blob:null, rev:0 };
-    const d = snap.data()||{};
-    return { blob: d.blob || null, rev: +d.rev || 0 };
-  },
-  /* Écriture transactionnelle SANS écrasement :
-     si le serveur a changé depuis notre dernière lecture (base), on FUSIONNE nos modifications
-     avec les siennes (mergeFn) au lieu de les écraser. La transaction est rejouée automatiquement
-     par Firestore si un troisième appareil écrit pendant l'opération.
-     force=true : remplacement volontaire (restauration d'une sauvegarde, réinitialisation). */
-  async commit(blob, base, mergeFn, force){
-    if(!fbDoc) throw { code:"no-db" };
-    return await firebase.firestore().runTransaction(async t=>{
-      const snap = await t.get(fbDoc);
-      const d = snap.exists ? (snap.data()||{}) : null;
-      const remoteBlob = d && d.blob ? d.blob : null;
-      const remoteRev = d ? (+d.rev||0) : 0;
-      let out = blob, merged = false, info = null;
-      if(!force && remoteBlob && remoteBlob !== blob && remoteBlob !== (base && base.blob)){
-        if(!base || !base.blob) throw { code:"no-base" };      // jamais d'écriture à l'aveugle sur des données inconnues
-        const r = mergeFn(base.blob, blob, remoteBlob);
-        out = r.blob; merged = true; info = r.info;
-      }
-      const newRev = Math.max(remoteRev, +(base && base.rev) || 0) + 1;
-      t.set(fbDoc, { blob: out, rev: newRev, updated: Date.now() });
-      return { rev:newRev, blob:out, merged, info };
-    });
-  },
-  listen(cb){
-    if(!fbDoc) return;
-    if(fbUnsub) fbUnsub();
-    fbUnsub = fbDoc.onSnapshot(snap=>{
-      if(!snap.exists) return;
-      const d = snap.data();
-      if(d && d.blob){ cb(d.blob, snap.metadata.hasPendingWrites, +d.rev||0); }
-    }, err=>console.warn("Firestore listen:", err));
-  },
-  /* ---- Accès aux collections du PORTAIL clients/fournisseurs ---- */
-  async listCollection(name){
-    if(!FB_OK) return [];
-    try{
-      const fs = firebase.firestore();
-      const snap = await fs.collection(colPath(name)).get();
-      return snap.docs.map(d=>({ _id:d.id, ...d.data() }));
-    }catch(e){ console.warn("listCollection "+name+":", e); return []; }
-  },
-  listenCollection(name, cb){
-    if(!FB_OK) return;
-    try{
-      const fs = firebase.firestore();
-      return fs.collection(colPath(name)).onSnapshot(snap=>{
-        cb(snap.docs.map(d=>({ _id:d.id, ...d.data() })));
-      }, err=>console.warn("listen "+name+":", err));
-    }catch(e){ console.warn(e); }
-  },
-  async updateDoc(name, id, patch){
-    if(!FB_OK) return;
-    try{ await firebase.firestore().collection(colPath(name)).doc(id).update(patch); return true; }
-    catch(e){ console.warn("updateDoc:", e); return false; }
-  },
-  async setDoc(name, id, data){
-    if(!FB_OK) return;
-    try{ await firebase.firestore().collection(colPath(name)).doc(id).set(data); return true; }
-    catch(e){ console.warn("setDoc:", e); return false; }
-  },
-  async deleteDoc(name, id){
-    if(!FB_OK) return;
-    try{ await firebase.firestore().collection(colPath(name)).doc(id).delete(); }
-    catch(e){ console.warn("deleteDoc:", e); }
-  },
-  /* ---- Archive : document séparé (ne compte pas dans la limite du bloc principal) ---- */
-  async getArchive(){
-    if(!FB_OK) return null;
-    try{ const s = await firebase.firestore().collection(colPath("distrivia")).doc("archive").get(); return s.exists ? (s.data().blob || null) : null; }
-    catch(e){ console.warn("getArchive:", e); return null; }
-  },
-  async setArchive(blob){
-    if(!FB_OK) return;
-    try{ await firebase.firestore().collection(colPath("distrivia")).doc("archive").set({ blob, updated: Date.now() }); }
-    catch(e){ console.warn("setArchive:", e); }
-  },
-  /* ---- Archive SÛRE (phase 0, A-03) : aucune erreur avalée ----
-     getArchiveStrict : lit l'archive sur le SERVEUR ; lève une erreur au lieu de renvoyer « vide ».
-     appendArchiveVerified : ajoute dans une transaction qui refuse d'écrire si l'archive a changé
-     depuis la lecture, puis relit sur le serveur et vérifie que chaque commande y figure. */
-  async getArchiveStrict(){
-    if(!FB_OK) throw new Error("Firebase non configuré");
-    const s = await firebase.firestore().collection(colPath("distrivia")).doc("archive").get({ source:"server" });
-    return s.exists ? (s.data().blob || null) : null;
-  },
-  async appendArchiveVerified(expectedRaw, newRaw, ids){
-    if(!FB_OK) throw new Error("Firebase non configuré");
-    const fs = firebase.firestore(), ref = fs.collection(colPath("distrivia")).doc("archive");
-    await fs.runTransaction(async t=>{
-      const s = await t.get(ref);
-      const cur = s.exists ? (s.data().blob || null) : null;
-      if(cur !== expectedRaw) throw new Error("L'archive a été modifiée par un autre appareil pendant l'opération");
-      t.set(ref, { blob:newRaw, updated: Date.now() });
-    });
-    const back = await ref.get({ source:"server" });
-    const arr = JSON.parse((back.exists && back.data().blob) || "[]");
-    const have = new Set(arr.map(o=>String(o.id)));
-    const missing = ids.filter(id=>!have.has(String(id)));
-    if(missing.length) throw new Error(missing.length+" commande(s) absente(s) de l'archive après écriture");
-    return true;
-  }
-};
-</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..600&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..600&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
   /* ===== Phase 2 — charte (Montserrat + Inter) et navigation latérale groupée ===== */
   body{font-family:var(--ds-font-ui);}
@@ -1766,20 +1555,257 @@ td.muted{font-size:var(--ds-fs-cell);}
 </style>
 </head>
 <body>
-<div id="root"></div>
+<div id="root"><div class="loginpage" data-attente><div class="login" style="text-align:center"><div class="wordmark">DISTRIVIA</div><div class="bar"></div><p class="muted" style="margin-top:16px" role="status">Chargement…</p></div></div></div>
+<script>
+/* Ouverture : jamais d'attente muette. Tant que la carte « data-attente » est affichée, on dit ce qui se passe
+   (8 s : c'est lent ; 20 s : bouton Réessayer). Placé avant toute bibliothèque pour agir même si l'une ne répond pas.
+   Rien n'est effacé : Réessayer recharge la page, les saisies en attente restent sur l'appareil. */
+(function(){
+  var carte=null, t1=0, t2=0;
+  window.attenteOuverture = function(texte){
+    var r=document.getElementById("root");
+    if(texte) r.innerHTML='<div class="loginpage" data-attente><div class="login" style="text-align:center"><div class="wordmark">DISTRIVIA</div><div class="bar"></div><p class="muted" style="margin-top:16px" role="status">'+texte+'</p></div></div>';
+    clearTimeout(t1); clearTimeout(t2); carte=r.querySelector("[data-attente]");
+    t1=setTimeout(function(){ dire("La connexion est lente, encore un instant…"); }, 8000);
+    t2=setTimeout(function(){ window.ouvertureImpossible("La base DISTRIVIA ne répond pas encore. Vérifiez la connexion internet, puis réessayez. Vos données et vos saisies en attente sont conservées."); }, 20000);
+  };
+  function dire(m){ if(!carte || !carte.isConnected) return false; carte.querySelector("[role=status]").textContent=m; return true; }
+  /* sans effet si l'application s'est ouverte entre-temps ; si la réponse finit par arriver, l'ouverture continue */
+  window.ouvertureImpossible = function(m){
+    clearTimeout(t1); clearTimeout(t2);
+    if(!dire(m) || carte.querySelector("button")) return;
+    var b=document.createElement("button"); b.className="btn"; b.id="ouv-go"; b.style.cssText="width:100%;margin-top:14px"; b.textContent="Réessayer";
+    b.onclick=function(){ location.reload(); }; carte.querySelector(".login").appendChild(b);
+  };
+  window.addEventListener("online", function(){ if(carte && carte.isConnected && carte.querySelector("button")) location.reload(); });
+  window.attenteOuverture();
+})();
+</script>
 <div id="modal"></div>
 <div id="scanlayer"></div>
 <div id="confirm"></div>
 <div id="printarea" style="display:none"></div>
 <div id="toast"></div>
 
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" onload="window.graphiquesPrets&&graphiquesPrets()"></script>
+
+<!-- ============================================================
+     FIREBASE — base de donnees partagee entre tous les appareils
+     ============================================================
+     COLLEZ VOS CLES ci-dessous (console Firebase -> Parametres du projet
+     -> Vos applications -> Configuration du SDK -> "Configuration").
+     Tant que les cles ne sont pas remplies, l'application fonctionne
+     en local sur cet appareil uniquement. -->
+<script>
+/* Pré-production (A-15) : ?env=preprod → même application, mais base et comptes SIMULÉS dans ce navigateur.
+   Aucune lecture ni écriture sur la base réelle. Sortie : ?env=prod ou bouton du bandeau. */
+(function(){
+  var q = location.search;
+  try{ if(/[?&]env=preprod\b/.test(q)) sessionStorage.setItem("distrivia-env","preprod");
+       if(/[?&]env=prod\b/.test(q)) sessionStorage.removeItem("distrivia-env"); }catch(e){}
+  var pre = false; try{ pre = sessionStorage.getItem("distrivia-env")==="preprod"; }catch(e){}
+  window.DISTRIVIA_PREPROD = pre;
+})();
+</script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
+<script src="functions/habilitations.js"></script>
+<script>/* pré-production : le faux Firebase local (même origine) remplace le SDK réel, qui n'est jamais initialisé */
+if(window.DISTRIVIA_PREPROD) document.write('<script src="tests/fakefb.js"><\/script>');</script>
+<script>
+if(window.DISTRIVIA_PREPROD && window.firebase){
+  /* comptes de test : le premier essai de connexion crée le compte simulé */
+  (function(){ var A = firebase.auth(); var si = A.signInWithEmailAndPassword.bind(A);
+    A.signInWithEmailAndPassword = async function(e,p){ try{ return await si(e,p); }catch(x){ if(x && /user-not-found|invalid-credential/.test(x.code||"")){ try{ await A.createUserWithEmailAndPassword(e,p); }catch(y){ throw x; } return si(e,p); } throw x; } };
+  })();
+  document.addEventListener("DOMContentLoaded", function(){
+    var b = document.createElement("div"); b.id = "preprod-banner"; b.setAttribute("role","status");
+    b.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#8C6A1E;color:#fff;font:700 12.5px/1.3 system-ui,sans-serif;padding:7px 12px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap";
+    b.innerHTML = 'PRÉ-PRODUCTION — base de test sur cet appareil, rien n\'est envoyé à la base réelle. <a href="?env=prod" style="color:#fff;text-decoration:underline">Quitter</a> <a href="#" id="preprod-reset" style="color:#fff;text-decoration:underline">Vider la base de test</a>';
+    document.body.appendChild(b);
+    document.getElementById("preprod-reset").onclick = function(ev){ ev.preventDefault(); try{ localStorage.removeItem("__fakefs__"); localStorage.removeItem("__fakeauth__"); indexedDB.deleteDatabase("distrivia-gestion-preprod"); Object.keys(localStorage).filter(function(k){return k.indexOf("distrivia-erp-preprod")===0;}).forEach(function(k){localStorage.removeItem(k);}); }catch(e){} location.reload(); };
+  });
+}
+</script>
+<script>
+/* >>> 1. COLLEZ VOTRE firebaseConfig ENTRE LES ACCOLADES <<< */
+const firebaseConfig = {
+  apiKey: "AIzaSyCcl7rBRT1jiDwVR30_1dUND9HCKkq8sgg",
+  authDomain: "distrivia-group.firebaseapp.com",
+  projectId: "distrivia-group",
+  storageBucket: "distrivia-group.firebasestorage.app",
+  messagingSenderId: "379306867104",
+  appId: "1:379306867104:web:08d849ee32095d67a88cc5"
+};
+/* >>> 2. Ne touchez a rien d'autre. <<< */
+
+/* Mission P0 — cloisonnement par entreprise (SaaS). null = DISTRIVIA (base historique, collections à la racine).
+   Un compte d'entreprise cliente est rattaché par memberships/{uid} → tenants/{entreprise}/members/{uid} :
+   toutes ses données sont sous tenants/{entreprise}/…, et les règles + la fonction serveur interdisent tout le reste.
+   Les collections d'authentification restent globales. */
+window.DISTRIVIA_TENANT = null;
+const GLOBAL_COLS = ["staff","staff_directory","admins","memberships"];
+function colPath(name){ const t = window.DISTRIVIA_TENANT; return (t && !GLOBAL_COLS.includes(name)) ? "tenants/"+t+"/"+name : name; }
+function staffRef(uid){ const t = window.DISTRIVIA_TENANT; return firebase.firestore().doc(t ? "tenants/"+t+"/members/"+uid : "staff/"+uid); }
+/* Mission P0 — protection serveur : la base Gestion s'enregistre par la fonction erpCommit (Cloud Functions),
+   qui vérifie les droits de la fiche serveur et l'intégrité de chaque opération sensible. Tant que la fonction
+   n'est pas déployée (base DISTRIVIA seulement), l'ancien enregistrement direct reste utilisé. */
+const ERP_REGION = "europe-west1";
+
+const FB_OK = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
+let fbDoc = null;
+let fbUnsub = null;
+const FB_DOCID = "etat";
+
+if (FB_OK) {
+  try {
+    firebase.initializeApp(firebaseConfig);
+    fbDoc = firebase.firestore().collection(colPath("distrivia")).doc(FB_DOCID);
+    // Connexion : on restaure d'abord une éventuelle session admin (e-mail) persistée.
+    // L'anonyme n'est utilisé QUE s'il n'y a aucune session — sinon il l'écraserait.
+    // Phase 1 : plus de connexion anonyme. Les données ne sont lues qu'après connexion
+    // d'un compte du personnel (Firebase e-mail / mot de passe), voir bootStaff().
+  } catch(e){ console.error("Firebase init:", e); }
+}
+window.DISTRIVIA_FB = {
+  ok: FB_OK,
+  async ready(){
+    if(!FB_OK || !firebase.auth) return;
+    if(firebase.auth().currentUser) return;
+    await new Promise(res=>{
+      const to=setTimeout(res, 4000);
+      const unsub=firebase.auth().onAuthStateChanged(u=>{ if(u){ clearTimeout(to); unsub(); res(); } });
+    });
+  },
+  async get(){
+    if(!fbDoc) return null;
+    const snap = await fbDoc.get();
+    return snap.exists ? (snap.data().blob || null) : null;
+  },
+  // Lecture avec numéro de révision (base commune pour la fusion)
+  async getFull(){
+    if(!fbDoc) return null;
+    const snap = await fbDoc.get({ source:"server" });
+    if(!snap.exists) return { blob:null, rev:0 };
+    const d = snap.data()||{};
+    return { blob: d.blob || null, rev: +d.rev || 0 };
+  },
+  /* Écriture transactionnelle SANS écrasement :
+     si le serveur a changé depuis notre dernière lecture (base), on FUSIONNE nos modifications
+     avec les siennes (mergeFn) au lieu de les écraser. La transaction est rejouée automatiquement
+     par Firestore si un troisième appareil écrit pendant l'opération.
+     force=true : remplacement volontaire (restauration d'une sauvegarde, réinitialisation). */
+  async commit(blob, base, mergeFn, force){
+    if(!fbDoc) throw { code:"no-db" };
+    return await firebase.firestore().runTransaction(async t=>{
+      const snap = await t.get(fbDoc);
+      const d = snap.exists ? (snap.data()||{}) : null;
+      const remoteBlob = d && d.blob ? d.blob : null;
+      const remoteRev = d ? (+d.rev||0) : 0;
+      let out = blob, merged = false, info = null;
+      if(!force && remoteBlob && remoteBlob !== blob && remoteBlob !== (base && base.blob)){
+        if(!base || !base.blob) throw { code:"no-base" };      // jamais d'écriture à l'aveugle sur des données inconnues
+        const r = mergeFn(base.blob, blob, remoteBlob);
+        out = r.blob; merged = true; info = r.info;
+      }
+      const newRev = Math.max(remoteRev, +(base && base.rev) || 0) + 1;
+      t.set(fbDoc, { blob: out, rev: newRev, updated: Date.now() });
+      return { rev:newRev, blob:out, merged, info };
+    });
+  },
+  listen(cb){
+    if(!fbDoc) return;
+    if(fbUnsub) fbUnsub();
+    fbUnsub = fbDoc.onSnapshot(snap=>{
+      if(!snap.exists) return;
+      const d = snap.data();
+      if(d && d.blob){ cb(d.blob, snap.metadata.hasPendingWrites, +d.rev||0); }
+    }, err=>console.warn("Firestore listen:", err));
+  },
+  /* ---- Accès aux collections du PORTAIL clients/fournisseurs ---- */
+  async listCollection(name){
+    if(!FB_OK) return [];
+    try{
+      const fs = firebase.firestore();
+      const snap = await fs.collection(colPath(name)).get();
+      return snap.docs.map(d=>({ _id:d.id, ...d.data() }));
+    }catch(e){ console.warn("listCollection "+name+":", e); return []; }
+  },
+  listenCollection(name, cb){
+    if(!FB_OK) return;
+    try{
+      const fs = firebase.firestore();
+      return fs.collection(colPath(name)).onSnapshot(snap=>{
+        cb(snap.docs.map(d=>({ _id:d.id, ...d.data() })));
+      }, err=>console.warn("listen "+name+":", err));
+    }catch(e){ console.warn(e); }
+  },
+  async updateDoc(name, id, patch){
+    if(!FB_OK) return;
+    try{ await firebase.firestore().collection(colPath(name)).doc(id).update(patch); return true; }
+    catch(e){ console.warn("updateDoc:", e); return false; }
+  },
+  async setDoc(name, id, data){
+    if(!FB_OK) return;
+    try{ await firebase.firestore().collection(colPath(name)).doc(id).set(data); return true; }
+    catch(e){ console.warn("setDoc:", e); return false; }
+  },
+  async deleteDoc(name, id){
+    if(!FB_OK) return;
+    try{ await firebase.firestore().collection(colPath(name)).doc(id).delete(); }
+    catch(e){ console.warn("deleteDoc:", e); }
+  },
+  /* ---- Archive : document séparé (ne compte pas dans la limite du bloc principal) ---- */
+  async getArchive(){
+    if(!FB_OK) return null;
+    try{ const s = await firebase.firestore().collection(colPath("distrivia")).doc("archive").get(); return s.exists ? (s.data().blob || null) : null; }
+    catch(e){ console.warn("getArchive:", e); return null; }
+  },
+  async setArchive(blob){
+    if(!FB_OK) return;
+    try{ await firebase.firestore().collection(colPath("distrivia")).doc("archive").set({ blob, updated: Date.now() }); }
+    catch(e){ console.warn("setArchive:", e); }
+  },
+  /* ---- Archive SÛRE (phase 0, A-03) : aucune erreur avalée ----
+     getArchiveStrict : lit l'archive sur le SERVEUR ; lève une erreur au lieu de renvoyer « vide ».
+     appendArchiveVerified : ajoute dans une transaction qui refuse d'écrire si l'archive a changé
+     depuis la lecture, puis relit sur le serveur et vérifie que chaque commande y figure. */
+  async getArchiveStrict(){
+    if(!FB_OK) throw new Error("Firebase non configuré");
+    const s = await firebase.firestore().collection(colPath("distrivia")).doc("archive").get({ source:"server" });
+    return s.exists ? (s.data().blob || null) : null;
+  },
+  async appendArchiveVerified(expectedRaw, newRaw, ids){
+    if(!FB_OK) throw new Error("Firebase non configuré");
+    const fs = firebase.firestore(), ref = fs.collection(colPath("distrivia")).doc("archive");
+    await fs.runTransaction(async t=>{
+      const s = await t.get(ref);
+      const cur = s.exists ? (s.data().blob || null) : null;
+      if(cur !== expectedRaw) throw new Error("L'archive a été modifiée par un autre appareil pendant l'opération");
+      t.set(ref, { blob:newRaw, updated: Date.now() });
+    });
+    const back = await ref.get({ source:"server" });
+    const arr = JSON.parse((back.exists && back.data().blob) || "[]");
+    const have = new Set(arr.map(o=>String(o.id)));
+    const missing = ids.filter(id=>!have.has(String(id)));
+    if(missing.length) throw new Error(missing.length+" commande(s) absente(s) de l'archive après écriture");
+    return true;
+  }
+};
+</script>
+
 <script>
 "use strict";
 /* ===== Graphiques : un canevas réutilisé (double rendu rapproché) détruit d'abord l'ancien graphique
    — évite l'erreur Chart.js « Canvas is already in use » et les graphiques figés. ===== */
-(function(){
+function preparerGraphiques(){
   try{
-    const _C = window.Chart; if(!_C || !_C.getChart) return;
+    const _C = window.Chart; if(!_C || !_C.getChart || _C.__distrivia) return;
     const W = function(item, cfg){
       try{ const ex=_C.getChart(item); if(ex) ex.destroy(); }catch(e){}
       try{
@@ -1791,9 +1817,21 @@ td.muted{font-size:var(--ds-fs-cell);}
       }catch(e){}
       return new _C(item, cfg);
     };
-    Object.setPrototypeOf(W, _C); W.prototype = _C.prototype; window.Chart = W;
+    Object.setPrototypeOf(W, _C); W.prototype = _C.prototype; W.__distrivia = true; window.Chart = W;
   }catch(e){}
-})();
+}
+preparerGraphiques();
+/* appelé quand Chart.js arrive : prépare la bibliothèque puis redessine l'écran déjà ouvert, sans toucher à une saisie en cours */
+window.graphiquesPrets = function(){
+  preparerGraphiques();
+  try{ applyTheme(); if(document.querySelector("#root canvas") && me() && !modalContent && !(document.activeElement && document.activeElement.matches("input,select,textarea"))) render(); }catch(e){}
+};
+/* jsPDF : message clair s'il n'est pas (encore) arrivé, et nouvelle tentative de chargement */
+function pdfLib(){
+  if(window.jspdf) return window.jspdf;
+  const s=document.createElement("script"); s.src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"; document.body.appendChild(s);
+  toast("Le module PDF se charge encore : réessayez dans quelques secondes."); throw new Error("jsPDF pas encore chargé");
+}
 /* ===== Garde universelle anti double-clic (anti-doublon) =====
    Bloque un second clic sur le MÊME bouton pendant 1,2 s, en phase capture,
    avant tout gestionnaire. Complète les verrous spécifiques des formulaires. */
@@ -2980,13 +3018,20 @@ if(FB.ok){
 }
 /* ================== PERSISTANCE ================== */
 let fbSyncing = false;   // true pendant qu'on applique une mise à jour distante
+/* Une lecture du serveur ne doit jamais bloquer l'ouverture sans fin */
+function delaiMax(p, ms){ let t; return Promise.race([p, new Promise((_, non)=>{ t=setTimeout(()=>non({ code:"timeout" }), ms||12000); })]).finally(()=>clearTimeout(t)); }
 async function loadAll(){
   if (FB.ok && FB.ready){ try{ await FB.ready(); }catch(e){} }
   let firstUse = false;
   if (FB.ok && FB.getFull){
     let full = null;
-    try{ full = await FB.getFull(); }catch(e){ console.warn("FB getFull:", e); full = null; }
     const cache = await readLocalJSON(KEY_CACHE);
+    // Copie locale disponible : au plus 12 s d'attente, puis ouverture sur la copie (même chemin que hors connexion : les
+    // enregistrements sont fusionnés, l'écoute temps réel met à jour). Sans copie, on attend la vraie base.
+    const lecture = FB.getFull();
+    try{ full = await (cache && cache.blob ? delaiMax(lecture) : lecture); }
+    catch(e){ console.warn("FB getFull:", e); full = null;
+      lecture.then(async f=>{ if(f && f.blob && _netState==="offline" && !_savingNow && !(await readLocalJSON(KEY_PENDING))) setNetState("ok"); }).catch(()=>{}); }
     if(full && full.blob){ S = JSON.parse(full.blob); setBase(full.blob, full.rev); }
     else if(full && !full.blob){ firstUse = true; }
     else if(cache && cache.blob){ S = JSON.parse(cache.blob); _base = { blob:cache.blob, rev:+cache.rev||0 }; setNetState("offline"); }
@@ -3014,6 +3059,10 @@ async function loadAll(){
         }
       }catch(e){ console.warn("pending:", e); }
     }
+  }
+  // Ni serveur ni copie locale : surtout pas l'écran de première utilisation, qui ferait croire à une base vide
+  if (FB.ok && !firstUse && !_base.blob && !(S.users||[]).length){
+    ouvertureImpossible("La base DISTRIVIA ne répond pas. Vérifiez la connexion internet, puis réessayez. Aucune donnée n'est perdue."); return false;
   }
   // Toute première utilisation (base Firebase vide) : on y écrit l'état initial
   if (FB.ok && firstUse){ try{ await save(); }catch(e){} }
@@ -5018,7 +5067,7 @@ function vQuotes(){
 }
 // PDF DEVIS (réutilise l'identité de la facture)
 function pdfQuote(q){
-  const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:"mm",format:"a4"});
+  const { jsPDF } = pdfLib(); const doc = new jsPDF({unit:"mm",format:"a4"});
   const W = doc.internal.pageSize.getWidth();
   const c = S.clients.find(c=>c.id===q.clientId)||{};
   const ttc=quoteTotal(q), tva=quoteTVA(q), ht=ttc-tva;
@@ -5095,7 +5144,7 @@ async function convertQuoteToOrder(id){
 }
 // PDF BON DE LIVRAISON (quantités, sans prix)
 function pdfDeliveryNote(o){
-  const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:"mm",format:"a4"});
+  const { jsPDF } = pdfLib(); const doc = new jsPDF({unit:"mm",format:"a4"});
   const W = doc.internal.pageSize.getWidth();
   const c = S.clients.find(c=>c.id===o.clientId)||{};
   pdfBrandHeader(doc, {});
@@ -8276,7 +8325,7 @@ function pdfFooter(doc, note){
 }
 // FACTURE en PDF téléchargeable
 function pdfInvoice(o){
-  const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:"mm",format:"a4"});
+  const { jsPDF } = pdfLib(); const doc = new jsPDF({unit:"mm",format:"a4"});
   const W = doc.internal.pageSize.getWidth();
   const c = S.clients.find(c=>c.id===o.clientId)||{};
   const num = o.num || "—";
@@ -8349,7 +8398,7 @@ function downloadInvoicePDF(o){ const doc=pdfInvoice(o); doc.save((o.num||"comma
 
 // REÇU DE VERSEMENT en PDF (avec logo)
 function pdfPaymentReceipt(o, p){
-  const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:"mm",format:"a5"});
+  const { jsPDF } = pdfLib(); const doc = new jsPDF({unit:"mm",format:"a5"});
   const W = doc.internal.pageSize.getWidth();
   const c = S.clients.find(c=>c.id===o.clientId)||{};
   let y = pdfBrandHeader(doc, {title:"REÇU DE VERSEMENT", subtitle:"N° "+(p.id||"")+" · "+frDate(p.date)});
@@ -8378,7 +8427,7 @@ function downloadReceiptPDF(o, p){ const doc=pdfPaymentReceipt(o,p); doc.save("r
 
 // REÇU DE DÉPENSE en PDF (avec logo)
 function pdfExpenseReceipt(e){
-  const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:"mm",format:"a5"});
+  const { jsPDF } = pdfLib(); const doc = new jsPDF({unit:"mm",format:"a5"});
   const W = doc.internal.pageSize.getWidth();
   let y = pdfBrandHeader(doc, {title:"REÇU DE DÉPENSE", subtitle:"N° "+(e.id||"")+" · "+frDate(e.date)});
   y+=4;
@@ -9063,7 +9112,7 @@ function closeCashSession(){
 window.openCashSession=openCashSession; window.closeCashSession=closeCashSession; window.openPOS=openPOS; window.openPayment=openPayment;
 // ARRÊTÉ DE CAISSE en PDF
 function pdfCashClosing(s){
-  const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:"mm",format:"a4"});
+  const { jsPDF } = pdfLib(); const doc = new jsPDF({unit:"mm",format:"a4"});
   const W = doc.internal.pageSize.getWidth();
   pdfBrandHeader(doc, {title:"ARRÊTÉ DE CAISSE", subtitle:"Session du "+frDateTime(s.openedAt)+" au "+frDateTime(s.closedAt)});
   let y=56;
@@ -9407,7 +9456,7 @@ function exportData(kind, format, from, to){
     const ws = XLSX.utils.aoa_to_sheet(rows); const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, kind.slice(0,28)); XLSX.writeFile(wb, name+".xlsx"); log("Export Excel : "+kind);
   } else { // pdf
-    const { jsPDF } = window.jspdf; const doc = new jsPDF({orientation:"landscape", unit:"mm", format:"a4"});
+    const { jsPDF } = pdfLib(); const doc = new jsPDF({orientation:"landscape", unit:"mm", format:"a4"});
     doc.setFillColor(15,42,74); doc.rect(0,0,297,16,"F");
     doc.setTextColor(255); doc.setFont("helvetica","bold"); doc.setFontSize(13); doc.text("DISTRIVIA", 12, 11);
     doc.setFontSize(9); doc.setTextColor(200,210,225); doc.text(titles[kind]+periodLabel+" · édité le "+today(), 60, 11);
@@ -9790,7 +9839,7 @@ function openTariffGrid(){
 }
 function tariffGridPDF(){
   const {head, body} = tariffGridRows();
-  const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:"mm", format:"a4", orientation: head.length>5?"landscape":"portrait"});
+  const { jsPDF } = pdfLib(); const doc = new jsPDF({unit:"mm", format:"a4", orientation: head.length>5?"landscape":"portrait"});
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
   const M=12; let y=M;
   const drawHeader=()=>{
@@ -9850,7 +9899,7 @@ function exportGrandLivreCSV(){
 // PDF générique pour journal / balance / grand-livre
 function pdfAccountingDoc(title, head, body, opts){
   opts=opts||{};
-  const { jsPDF } = window.jspdf; const doc = new jsPDF({orientation:opts.landscape?"landscape":"portrait",unit:"mm",format:"a4"});
+  const { jsPDF } = pdfLib(); const doc = new jsPDF({orientation:opts.landscape?"landscape":"portrait",unit:"mm",format:"a4"});
   const W=doc.internal.pageSize.getWidth();
   pdfBrandHeader(doc, {title:title, subtitle:periodLabelStr()});
   let y=54;
@@ -9923,7 +9972,7 @@ function closingData(from, to){
 }
 function pdfClosing(from, to, kind, label){
   const d=closingData(from,to);
-  const { jsPDF } = window.jspdf; const doc=new jsPDF({unit:"mm",format:"a4"});
+  const { jsPDF } = pdfLib(); const doc=new jsPDF({unit:"mm",format:"a4"});
   const W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight();
   // ---- PAGE DE GARDE ----
   doc.setFillColor(15,42,74); doc.rect(0,0,W,H,"F");
@@ -12317,24 +12366,27 @@ function showStaffLogin(msg){
   };
 }
 async function enterAsStaff(u){
-  el("root").innerHTML = `<div class="loginpage"><div class="login" style="text-align:center"><div class="wordmark">DISTRIVIA</div><div class="bar"></div><p class="muted" style="margin-top:16px">Chargement sécurisé…</p></div></div>`;
+  attenteOuverture("Chargement sécurisé…");
   const email = String(u.email||"").toLowerCase();
   window.DISTRIVIA_TENANT = null;
-  let doc = await readStaffDoc(u.uid);
+  // serveur muet ou injoignable ≠ « pas de fiche » : on ne déconnecte pas l'employé pour une panne de réseau
+  let doc = null, reseau = false;
+  const lire = async ref=>{ try{ const s = await delaiMax(ref.get({ source:"server" })); return s.exists ? s.data() : null; }
+    catch(e){ console.warn("ouverture:", e && e.code); if(!e || e.code!=="permission-denied") reseau = true; return null; } };
+  doc = await lire(staffRef(u.uid));
   if(doc && doc.tenantId) doc = null;                      // une fiche staff ne donne jamais accès à la base DISTRIVIA pour un compte d'entreprise
-  if(!doc){
-    try{
-      const ms = await firebase.firestore().collection("memberships").doc(u.uid).get({ source:"server" });
-      if(ms.exists && ms.data().tenantId){ window.DISTRIVIA_TENANT = String(ms.data().tenantId); doc = await readStaffDoc(u.uid); if(!doc) window.DISTRIVIA_TENANT = null; }
-    }catch(e){ console.warn("memberships:", e && e.code); window.DISTRIVIA_TENANT = null; }
+  if(!doc && !reseau){
+    const ms = await lire(firebase.firestore().collection("memberships").doc(u.uid));
+    if(ms && ms.tenantId){ window.DISTRIVIA_TENANT = String(ms.tenantId); doc = await lire(staffRef(u.uid)); if(!doc) window.DISTRIVIA_TENANT = null; }
   }
   const owner = OWNER_EMAILS.includes(email) && !window.DISTRIVIA_TENANT;
   if(doc && doc.active===false){ try{ await firebase.auth().signOut(); }catch(e){} return showStaffLogin("Accès désactivé — voir l'administrateur."); }
+  if(!doc && !owner && reseau) return ouvertureImpossible("Vos droits n'ont pas pu être vérifiés : le serveur ne répond pas. Vérifiez la connexion internet, puis réessayez.");
   if(!doc && !owner){ try{ await firebase.auth().signOut(); }catch(e){} return showStaffLogin("Ce compte n'a pas accès à Gestion."); }
   staffAuth = { user:u, doc };
   watchStaffAuth();
   window.__staffSession = (doc && doc.userId!=null) ? { userId:doc.userId } : null;
-  await loadAll();
+  if(await loadAll()===false) return;                          // base injoignable : message et bouton Réessayer déjà affichés
   if(!S.users.length){ render(); return; }                     // première utilisation (propriétaire)
   if(!me() && owner){
     // propriétaire sans fiche : rattaché à son utilisateur administrateur
@@ -12418,7 +12470,7 @@ async function bootStaff(){
   await enterAsStaff(u);
 }
 
-bootStaff();
+bootStaff().catch(e=>{ console.error("ouverture:", e); ouvertureImpossible("Gestion n'a pas pu s'ouvrir ("+((e&&(e.code||e.message))||"erreur")+"). Réessayez ; vos données sont conservées."); });
 if("serviceWorker" in navigator){
   // Enregistrement + mise à jour forcée : évite qu'une PWA installée reste figée sur une ancienne version en cache
   navigator.serviceWorker.register("sw.js").then(reg=>{ try{ const u=reg.update(); if(u&&u.catch) u.catch(()=>{}); }catch(e){} }).catch(()=>{});
