@@ -14,7 +14,7 @@ PROBE = r"""(tag)=>{
  const add=(kind,e,extra)=>{ if(!vis(e)) return; const cs=getComputedStyle(e), r=e.getBoundingClientRect();
    out.push(Object.assign({tag,kind,font:fam(cs.fontFamily),fs:parseFloat(cs.fontSize),fw:+cs.fontWeight,h:Math.round(r.height),rad:parseFloat(cs.borderTopLeftRadius),px:parseFloat(cs.paddingLeft),tt:cs.textTransform,
      sel:(e.id?'#'+e.id:'')+(e.className&&typeof e.className==='string'?'.'+e.className.trim().split(/\s+/).slice(0,3).join('.'):''), txt:(e.innerText||e.value||'').trim().slice(0,30)},extra||{})); };
- document.querySelectorAll('button, a.btn, .btn').forEach(e=>{ if(e.closest('.gside nav, nav.bottomnav, .mg-tabs, .tabbar, .seg, .rectabs, .cs-subnav, .tabs, .acct-tabs')) return; add('button',e); });
+ document.querySelectorAll('button, a.btn, .btn').forEach(e=>{ if(e.closest('.gside nav, .sb-nav, nav.bottomnav, .mg-tabs, .tabbar, .seg, .rectabs, .cs-subnav, .tabs, .acct-tabs')) return; add('button',e); });
  document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not([type=range]), select, textarea').forEach(e=>add(e.tagName==='TEXTAREA'?'textarea':'input',e));
  document.querySelectorAll('label').forEach(e=>add('label',e));
  document.querySelectorAll('th').forEach(e=>add('th',e));
