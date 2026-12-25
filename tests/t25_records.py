@@ -37,7 +37,7 @@ async def main():
         tabs = await E("()=>[...document.querySelectorAll('[data-rectab]')].map(b=>b.dataset.rectab)")
         chk("Fiche client en onglets", tabs[:4]==["Synthèse","Commandes","Paiements","Avoirs"] and "Notes" in tabs and "Historique" in tabs, str(tabs))
         txt = (await g.inner_text("main")).replace(" "," ").replace("\xa0"," ")
-        chk("Indicateurs : CA 150 000, marge 60 000 (40 %)", "150 000" in txt and "60 000" in txt and "(40 %)" in txt)
+        chk("Indicateurs : CA 150 000, marge hors TVA 37 119 (29 %)", "150 000" in txt and "37 119" in txt and "(29 %)" in txt)
         chk("Fréquence d'achat calculée (tous les 28 jours)", "tous les 28 jours" in txt)
         chk("Ponctualité : 1 crédit sur 2 payé à l'échéance (50 %)", "50 %" in txt and "1/2" in txt)
         await g.click("[data-rectab='Paiements']"); await g.wait_for_timeout(150)

@@ -13,10 +13,13 @@
      et remboursements déduits, à leur date ; commandes annulées comprises (l'argent a bougé).
    - Reste dû = net − (encaissé − remboursé), commandes non annulées.
    - Créance = reste dû sur la marchandise LIVRÉE : commande livrée → reste dû ; livrée en partie →
-     max(0, livré net − encaissé net) ; pas encore livrée → aucune créance (un acompte n'est pas une dette du client). */
+     max(0, livré net − encaissé net) ; pas encore livrée → aucune créance (un acompte n'est pas une dette du client).
+   Règle demandée par la Direction le 25/12/2026 :
+   - Marge = chiffre d'affaires HORS TVA − coût des marchandises. La TVA comprise dans les prix revient à l'État : ce n'est
+     pas un gain. Le chiffre d'affaires reste affiché TVA comprise ; le taux de marge se calcule sur le hors TVA. */
 var DistriviaCalcul = (function(){
   "use strict";
-  const VERSION = "2026-12-22-2";
+  const VERSION = "2026-12-25-1";
   const num = v => (+v || 0);
   const lineAmt       = l => Math.round(num(l.qty) * num(l.price));
   const orderGross    = o => ((o && o.lines) || []).reduce((a, l) => a + lineAmt(l), 0);
@@ -56,9 +59,16 @@ var DistriviaCalcul = (function(){
     return q;
   }
 
-  /* Écritures de chiffre d'affaires d'une commande : [{ date, amount, cost, kind }]
-     costOf(productId) → coût unitaire (facultatif). */
-  function revenueEvents(o, costOf){
+  /* TVA comprise dans les prix. taux en %, 0 si l'entreprise n'est pas assujettie ; une commande peut en être dispensée. */
+  const tauxTVA = settings => (settings && settings.tvaEnabled !== false && +settings.tvaEnabled !== 0) ? num(settings.tvaRate) : 0;
+  const horsTVA = (ttc, taux, o) => (num(taux) > 0 && !(o && o.tvaApplicable === false)) ? num(ttc) / (1 + num(taux) / 100) : num(ttc);
+
+  /* Écritures de chiffre d'affaires d'une commande : [{ date, amount, ht, cost, kind }]
+     costOf(productId) → coût unitaire (facultatif) ; taux → TVA en % (facultatif : sans lui, ht = amount). */
+  function revenueEvents(o, costOf, taux){
+    return ecritures(o, costOf).map(e => Object.assign(e, { ht: e.amount - Math.round(e.amount - horsTVA(e.amount, taux, o)) }));
+  }
+  function ecritures(o, costOf){
     if (!o || o.status === "cancelled") return [];
     const cu = pid => (costOf ? num(costOf(pid)) : 0);
     const lines = o.lines || [];
@@ -120,13 +130,13 @@ var DistriviaCalcul = (function(){
   const inRange = (d, from, to) => { const s = String(d || "").slice(0, 10); return (!from || s >= from) && (!to || s <= to); };
 
   /* Chiffre d'affaires sur une période (bornes « AAAA-MM-JJ » incluses, vides = sans borne) */
-  function revenue(orders, from, to, costOf){
-    let ca = 0, cost = 0; const ids = new Set();
-    (orders || []).forEach(o => revenueEvents(o, costOf).forEach(e => {
+  function revenue(orders, from, to, costOf, taux){
+    let ca = 0, ht = 0, cost = 0; const ids = new Set();
+    (orders || []).forEach(o => revenueEvents(o, costOf, taux).forEach(e => {
       if (!inRange(e.date, from, to)) return;
-      ca += e.amount; cost += e.cost; if (e.kind !== "retour") ids.add(o.id);
+      ca += e.amount; ht += e.ht; cost += e.cost; if (e.kind !== "retour") ids.add(o.id);
     }));
-    return { ca, cost, marge: ca - cost, orders: ids.size };
+    return { ca, ht, cost, marge: ht - cost, orders: ids.size };
   }
   /* Commandes prises sur la période (date de commande, non annulées) */
   function ordersTaken(orders, from, to){
@@ -158,14 +168,14 @@ var DistriviaCalcul = (function(){
     return { due, orders: n };
   }
   /* Revenus par mois « AAAA-MM » */
-  function revenueByMonth(orders, months, costOf){
-    const m = {}; months.forEach(k => { m[k] = { ca: 0, cost: 0 }; });
-    (orders || []).forEach(o => revenueEvents(o, costOf).forEach(e => { const k = String(e.date || "").slice(0, 7); if (m[k]){ m[k].ca += e.amount; m[k].cost += e.cost; } }));
-    return months.map(k => ({ month: k, ca: m[k].ca, cost: m[k].cost, marge: m[k].ca - m[k].cost }));
+  function revenueByMonth(orders, months, costOf, taux){
+    const m = {}; months.forEach(k => { m[k] = { ca: 0, ht: 0, cost: 0 }; });
+    (orders || []).forEach(o => revenueEvents(o, costOf, taux).forEach(e => { const k = String(e.date || "").slice(0, 7); if (m[k]){ m[k].ca += e.amount; m[k].ht += e.ht; m[k].cost += e.cost; } }));
+    return months.map(k => ({ month: k, ca: m[k].ca, ht: m[k].ht, cost: m[k].cost, marge: m[k].ht - m[k].cost }));
   }
 
   return { VERSION, lineAmt, lineReturned, orderGross, orderReturned, orderRefunded, orderTotal, payResolution, payEvents,
-           orderPaid, orderNetPaid, orderDue, orderCredit, returnedByProduct, revenueEvents, revenue, ordersTaken, collected,
+           orderPaid, orderNetPaid, orderDue, orderCredit, returnedByProduct, tauxTVA, horsTVA, revenueEvents, revenue, ordersTaken, collected,
            orderReceivable, receivables, revenueByMonth, orderedQty, shippedQty, remainingQty, deliveryState, inRange };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = DistriviaCalcul;

@@ -2514,11 +2514,11 @@ function distriviaAlerts(st, todayStr){
     add(e.due>=500000 || day(e.oldest)>30 ? "crit":"warn","Encaissement","Impayé échu : "+cname(cid), fmtF(e.due)+" sur "+e.n+" commande(s), depuis "+Math.max(0,day(e.oldest))+" j.", {type:"client", id:cid});
   });
   // --- Prix : ventes à perte, remises inhabituelles (30 derniers jours) ---
-  const loss=[], disc=[];
+  const loss=[], disc=[], taux=DistriviaCalcul.tauxTVA(st.settings), net=(o,l)=>DistriviaCalcul.horsTVA(l.price, taux, o);   // un coût se compare à un prix hors TVA
   orders.forEach(o=>{ if(!o.date || day(o.date)>30) return; netLines(o).forEach(l=>{ const p=P.get(l.productId); if(!p) return;
-    if(+p.cost>0 && +l.price>0 && +l.price < +p.cost) loss.push({o,p,l});
+    if(+p.cost>0 && +l.price>0 && net(o,l) < +p.cost-.005) loss.push({o,p,l});
     else if(+p.price>0 && +l.price>0 && +l.price < 0.75*refUnitPrice(p,l,l.promo)) disc.push({o,p,l}); }); });
-  if(loss.length) add("warn","Prix", loss.length+" vente(s) sous le coût d'achat (30 j)", loss.slice(0,4).map(x=>x.o.num+" : "+x.p.name+" à "+fmtF(x.l.price*lineSize(x.l))+" (coût "+fmtF(x.p.cost*lineSize(x.l))+")").join(" · "), {type:"order", id:loss[0].o.id});
+  if(loss.length) add("warn","Prix", loss.length+" vente(s) sous le coût d'achat (30 j)", loss.slice(0,4).map(x=>x.o.num+" : "+x.p.name+" à "+fmtF(net(x.o,x.l)*lineSize(x.l))+(taux?" hors TVA":"")+" (coût "+fmtF(x.p.cost*lineSize(x.l))+")").join(" · "), {type:"order", id:loss[0].o.id});
   if(disc.length) add("info","Prix", disc.length+" remise(s) de plus de 25 % (30 j)", disc.slice(0,4).map(x=>x.o.num+" : "+x.p.name+" "+Math.round((1-x.l.price/refUnitPrice(x.p,x.l))*100)+" %").join(" · "), {type:"order", id:disc[0].o.id});
   // --- Caisse ---
   (st.cashSessions||[]).filter(s=>s.closedAt && day(s.closedAt)<=30 && Math.abs(+s.gap||0)>=1000).forEach(s=>{
@@ -4106,10 +4106,13 @@ function phoneExists(dial, local, exceptId){
      et remboursements déduits, à leur date ; commandes annulées comprises (l'argent a bougé).
    - Reste dû = net − (encaissé − remboursé), commandes non annulées.
    - Créance = reste dû sur la marchandise LIVRÉE : commande livrée → reste dû ; livrée en partie →
-     max(0, livré net − encaissé net) ; pas encore livrée → aucune créance (un acompte n'est pas une dette du client). */
+     max(0, livré net − encaissé net) ; pas encore livrée → aucune créance (un acompte n'est pas une dette du client).
+   Règle demandée par la Direction le 25/12/2026 :
+   - Marge = chiffre d'affaires HORS TVA − coût des marchandises. La TVA comprise dans les prix revient à l'État : ce n'est
+     pas un gain. Le chiffre d'affaires reste affiché TVA comprise ; le taux de marge se calcule sur le hors TVA. */
 var DistriviaCalcul = (function(){
   "use strict";
-  const VERSION = "2026-12-22-2";
+  const VERSION = "2026-12-25-1";
   const num = v => (+v || 0);
   const lineAmt       = l => Math.round(num(l.qty) * num(l.price));
   const orderGross    = o => ((o && o.lines) || []).reduce((a, l) => a + lineAmt(l), 0);
@@ -4149,9 +4152,16 @@ var DistriviaCalcul = (function(){
     return q;
   }
 
-  /* Écritures de chiffre d'affaires d'une commande : [{ date, amount, cost, kind }]
-     costOf(productId) → coût unitaire (facultatif). */
-  function revenueEvents(o, costOf){
+  /* TVA comprise dans les prix. taux en %, 0 si l'entreprise n'est pas assujettie ; une commande peut en être dispensée. */
+  const tauxTVA = settings => (settings && settings.tvaEnabled !== false && +settings.tvaEnabled !== 0) ? num(settings.tvaRate) : 0;
+  const horsTVA = (ttc, taux, o) => (num(taux) > 0 && !(o && o.tvaApplicable === false)) ? num(ttc) / (1 + num(taux) / 100) : num(ttc);
+
+  /* Écritures de chiffre d'affaires d'une commande : [{ date, amount, ht, cost, kind }]
+     costOf(productId) → coût unitaire (facultatif) ; taux → TVA en % (facultatif : sans lui, ht = amount). */
+  function revenueEvents(o, costOf, taux){
+    return ecritures(o, costOf).map(e => Object.assign(e, { ht: e.amount - Math.round(e.amount - horsTVA(e.amount, taux, o)) }));
+  }
+  function ecritures(o, costOf){
     if (!o || o.status === "cancelled") return [];
     const cu = pid => (costOf ? num(costOf(pid)) : 0);
     const lines = o.lines || [];
@@ -4213,13 +4223,13 @@ var DistriviaCalcul = (function(){
   const inRange = (d, from, to) => { const s = String(d || "").slice(0, 10); return (!from || s >= from) && (!to || s <= to); };
 
   /* Chiffre d'affaires sur une période (bornes « AAAA-MM-JJ » incluses, vides = sans borne) */
-  function revenue(orders, from, to, costOf){
-    let ca = 0, cost = 0; const ids = new Set();
-    (orders || []).forEach(o => revenueEvents(o, costOf).forEach(e => {
+  function revenue(orders, from, to, costOf, taux){
+    let ca = 0, ht = 0, cost = 0; const ids = new Set();
+    (orders || []).forEach(o => revenueEvents(o, costOf, taux).forEach(e => {
       if (!inRange(e.date, from, to)) return;
-      ca += e.amount; cost += e.cost; if (e.kind !== "retour") ids.add(o.id);
+      ca += e.amount; ht += e.ht; cost += e.cost; if (e.kind !== "retour") ids.add(o.id);
     }));
-    return { ca, cost, marge: ca - cost, orders: ids.size };
+    return { ca, ht, cost, marge: ht - cost, orders: ids.size };
   }
   /* Commandes prises sur la période (date de commande, non annulées) */
   function ordersTaken(orders, from, to){
@@ -4251,14 +4261,14 @@ var DistriviaCalcul = (function(){
     return { due, orders: n };
   }
   /* Revenus par mois « AAAA-MM » */
-  function revenueByMonth(orders, months, costOf){
-    const m = {}; months.forEach(k => { m[k] = { ca: 0, cost: 0 }; });
-    (orders || []).forEach(o => revenueEvents(o, costOf).forEach(e => { const k = String(e.date || "").slice(0, 7); if (m[k]){ m[k].ca += e.amount; m[k].cost += e.cost; } }));
-    return months.map(k => ({ month: k, ca: m[k].ca, cost: m[k].cost, marge: m[k].ca - m[k].cost }));
+  function revenueByMonth(orders, months, costOf, taux){
+    const m = {}; months.forEach(k => { m[k] = { ca: 0, ht: 0, cost: 0 }; });
+    (orders || []).forEach(o => revenueEvents(o, costOf, taux).forEach(e => { const k = String(e.date || "").slice(0, 7); if (m[k]){ m[k].ca += e.amount; m[k].ht += e.ht; m[k].cost += e.cost; } }));
+    return months.map(k => ({ month: k, ca: m[k].ca, ht: m[k].ht, cost: m[k].cost, marge: m[k].ht - m[k].cost }));
   }
 
   return { VERSION, lineAmt, lineReturned, orderGross, orderReturned, orderRefunded, orderTotal, payResolution, payEvents,
-           orderPaid, orderNetPaid, orderDue, orderCredit, returnedByProduct, revenueEvents, revenue, ordersTaken, collected,
+           orderPaid, orderNetPaid, orderDue, orderCredit, returnedByProduct, tauxTVA, horsTVA, revenueEvents, revenue, ordersTaken, collected,
            orderReceivable, receivables, revenueByMonth, orderedQty, shippedQty, remainingQty, deliveryState, inRange };
 })();
 /*<</DISTRIVIA-CALCUL>>*/
@@ -4292,14 +4302,14 @@ function clientCreditAvail(cid){
 function tvaRate(){ return (S.settings && S.settings.tvaEnabled) ? (S.settings.tvaRate||0) : 0; }
 // Pour une commande : décompose le TTC en HT + TVA (si la commande est assujettie)
 function orderTVA(o){
-  if(!o.tvaApplicable || !tvaRate()) return 0;
+  if(o.tvaApplicable===false || !tvaRate()) return 0;
   const ttc = orderTotal(o);
   const ht = ttc / (1 + tvaRate()/100);
   return ttc - ht;
 }
 function orderHT(o){
   const ttc = orderTotal(o);
-  return (o.tvaApplicable && tvaRate()) ? ttc/(1+tvaRate()/100) : ttc;
+  return prixHT(ttc, o);
 }
 // Pour un achat : TVA déductible incluse dans le montant (TTC)
 function purchaseTVA(p){ return ACH.tvaBiens(p); }   // marchandise seule ; la TVA des frais est à part (ACH.tvaFrais)
@@ -4588,8 +4598,8 @@ async function packsSave(){
   tiers.sort((a,b)=>a.u.localeCompare(b.u)||a.min-b.min);
   const wrong=tiers.find((t,i)=>i && tiers[i-1].u===t.u && t.price>=tiers[i-1].price);
   if(wrong) return toast("Prix selon la quantité : plus la quantité est grande, plus le prix doit baisser (vérifiez « dès "+wrong.min+" »)");
-  const cost=+p.cost||0, low=[...packs.filter(k=>k.price<cost*k.size).map(k=>k.name), ...(price<cost?[pkUnit()]:[]), ...tiers.filter(t=>t.price<cost*((packs.find(k=>k.id===t.u)||{}).size||1)).map(t=>"dès "+t.min)];
-  if(cost>0 && low.length && !confirm("Prix sous le coût d'achat : "+low.join(", ")+". Enregistrer quand même ?")) return;
+  const cost=+p.cost||0, low=[...packs.filter(k=>prixHT(k.price)<cost*k.size).map(k=>k.name), ...(prixHT(price)<cost?[pkUnit()]:[]), ...tiers.filter(t=>prixHT(t.price)<cost*((packs.find(k=>k.id===t.u)||{}).size||1)).map(t=>"dès "+t.min)];
+  if(cost>0 && low.length && !confirm("Prix"+mLib()+" sous le coût d'achat : "+low.join(", ")+". Enregistrer quand même ?")) return;
   // un format dont le contenu change devient un autre format : les commandes et prix négociés de l'ancien ne le concernent pas
   packs.forEach(k=>{ const old=packOf(p,k.id); if(old && +old.size!==k.size){ const id=k.id+"-"+k.size; tiers.forEach(t=>{ if(t.u===k.id) t.u=id; }); if(PK.def===k.id) PK.def=id; k.id=id; } });
   const was={ packs:packsTxt(p.packs), tiers:tiersTxt(p, p.tiers) };
@@ -4691,7 +4701,7 @@ function packsSection(p){
   const pm=can("products_manage") && p.replacedBy==null, vc=voitChiffre("cout"), K=[null,...packsOf(p)], many=K.length>1 || (p.tiers||[]).length;
   const rows=K.map(k=>{ const s=k?k.size:1, pr=k?+k.price||0:+p.price||0, u=pr/s, d=p.price>0&&k?Math.round((1-u/p.price)*100):0, T=(p.tiers||[]).filter(t=>(t.u||"")===(k?k.id:""));
     return `<tr><td><b>${esc(k?k.name:unitOf(p))}</b>${many&&((defPackOf(p)||{}).id||"")===(k?k.id:"")?` <span class="badge ok">proposé en premier</span>`:""}</td><td class="num">${qn(s)}</td><td class="num"><b>${fmt(pr)}</b>${T.map(t=>`<div class="muted">dès ${qn(t.min)} : ${fmt(t.price)}</div>`).join("")}</td>
-      <td class="num">${fmtU(u)}${d>0?`<div class="pk-ok">−${d} %</div>`:""}</td>${vc?`<td class="num">${pr?Math.round((pr-(+p.cost||0)*s)/pr*100):0} %</td>`:""}<td class="num">${qn(Math.floor(Math.max(0,availableQty(p))/s))}</td><td class="muted">${esc((k?k.barcode:p.barcode)||"—")}</td></tr>`; }).join("");
+      <td class="num">${fmtU(u)}${d>0?`<div class="pk-ok">−${d} %</div>`:""}</td>${vc?`<td class="num">${mTaux(prixHT(pr)-(+p.cost||0)*s, prixHT(pr))} %</td>`:""}<td class="num">${qn(Math.floor(Math.max(0,availableQty(p))/s))}</td><td class="muted">${esc((k?k.barcode:p.barcode)||"—")}</td></tr>`; }).join("");
   return `<div class="tablewrap"><table data-nosort><tr><th>Vendu par</th><th class="num">Contient</th><th class="num">Prix</th><th class="num">Prix par ${esc(unitOf(p))}</th>${vc?`<th class="num">Marge</th>`:""}<th class="num">Disponible</th><th>Code-barres</th></tr>${rows}</table></div>
     ${pm?`<div class="row" style="margin-top:12px"><button class="btn sm" onclick="openPacks(${p.id})">${many?"Modifier les formats et prix":"Vendre aussi par paquet, carton ou pièce"}</button></div>`:""}`;
 }
@@ -4814,14 +4824,18 @@ function payLabel(o){
   return '<span class="badge pending">Impayée</span>';
 }
 /* ===== Chiffre d'affaires (P1-2, définition validée le 22/12) : marchandise LIVRÉE, nette des retours =====
-   caRows(du, au) → [{ o, ca, cost }] : pour chaque commande, ce qui tombe dans la période (envois à leur date,
+   caRows(du, au) → [{ o, ca, ht, cost }] : pour chaque commande, ce qui tombe dans la période (envois à leur date,
    retours à leur date ; commandes livrées avant le 22/12 en entier à la date de commande). Bornes « AAAA-MM-JJ ». */
+/* Marge (règle du 25/12/2026) : toujours prix HORS TVA − coût. prixHT(prix TTC, commande) ; mTaux(marge, ca HT) en %. */
+const prixHT = (ttc, o) => DistriviaCalcul.horsTVA(ttc, tvaRate(), o);
+const mTaux = (marge, ht) => ht ? Math.round(marge/ht*100) : 0;
+const mLib = () => tvaRate() ? " hors TVA" : "";
 const costOfProduct = pid => { const p=S.products.find(p=>p.id===pid); return p ? (+p.cost||0) : 0; };
 function caRows(from, to){
   const rows=[];
-  S.orders.forEach(o=>{ let ca=0, cost=0, hit=false;
-    DistriviaCalcul.revenueEvents(o, costOfProduct).forEach(e=>{ if(DistriviaCalcul.inRange(e.date, from, to)){ ca+=e.amount; cost+=e.cost; hit=true; } });
-    if(hit) rows.push({ o, ca, cost }); });
+  S.orders.forEach(o=>{ let ca=0, ht=0, cost=0, hit=false;
+    DistriviaCalcul.revenueEvents(o, costOfProduct, tvaRate()).forEach(e=>{ if(DistriviaCalcul.inRange(e.date, from, to)){ ca+=e.amount; ht+=e.ht; cost+=e.cost; hit=true; } });
+    if(hit) rows.push({ o, ca, ht, cost }); });
   return rows;
 }
 const monthBounds = mk => [mk+"-01", mk+"-31"];
@@ -4834,7 +4848,7 @@ function kpis(){
   const delivered = live.filter(o=>o.status!=="pending");
   const R = caRows(...monthBounds(m));
   const caMonth = sumRows(R,"ca");
-  const margeMonth = caMonth - sumRows(R,"cost");
+  const margeMonth = sumRows(R,"ht") - sumRows(R,"cost");
   // encaissé = tous les versements reçus, comme la Caisse (A14 : ceux des commandes annulées depuis comptent aussi)
   let encMonth=0, cashIn=0;
   S.orders.forEach(o=>payEvents(o).forEach(p=>{ cashIn+=p.amount; if(monthKey(p.date)===m) encMonth+=p.amount; }));
@@ -5354,7 +5368,7 @@ function kpisPrevMonth(){
   const delivered = live.filter(o=>o.status!=="pending");
   const R = caRows(...monthBounds(m));
   const ca = sumRows(R,"ca");
-  const marge = ca - sumRows(R,"cost");
+  const marge = sumRows(R,"ht") - sumRows(R,"cost");
   let enc=0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(monthKey(p.date)===m) enc+=p.amount; }));
   return {ca, marge, enc};
 }
@@ -5377,7 +5391,7 @@ function vDash(){
   <div class="ord-head"><div><h2 style="margin:0">Tableau de bord</h2><div class="muted">${esc(new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}))}${vCa||vCaisse?" · indicateurs du mois en cours, comparés au mois précédent":""}</div></div></div>
   <div class="cards">
     ${vCa?`<div class="card nav-card" data-gotab="accounting"><div class="v">${fmt(k.caMonth)}</div><div class="l">CA du mois (livré) ›</div>${deltaBadge(k.caMonth, kp.ca)}</div>`:""}
-    ${vMarge?`<div class="card g nav-card" data-gotab="control"><div class="v">${fmt(k.margeMonth)}</div><div class="l">Marge brute du mois ›</div>${deltaBadge(k.margeMonth, kp.marge)}</div>`:""}
+    ${vMarge?`<div class="card g nav-card" data-gotab="control"><div class="v">${fmt(k.margeMonth)}</div><div class="l">Marge brute${mLib()} du mois ›</div>${deltaBadge(k.margeMonth, kp.marge)}</div>`:""}
     ${vCaisse?`<div class="card nav-card" data-gotab="cash"><div class="v">${fmt(k.encMonth)}</div><div class="l">Encaissé ce mois ›</div>${deltaBadge(k.encMonth, kp.enc)}</div>`:""}
     ${vDu?`<div class="card t nav-card" data-gotab="orders"><div class="v">${fmt(k.credit)}</div><div class="l">Crédit client en cours ›</div></div>`:""}
     ${vPrix?`<div class="card nav-card" data-gotab="products"><div class="v">${fmt(k.stockValue)}</div><div class="l">Valeur du stock (coût) ›</div></div>`:""}
@@ -5449,7 +5463,7 @@ function vProducts(){
     <div class="grid2">
       <div><label>Nom du produit</label><input id="p-name" placeholder="Ex. Boîte kraft 1000 ml (carton de 300)"></div>
       <div><label>Famille</label><select id="p-fam">${FAMILIES.map(f=>`<option>${f}</option>`).join("")}</select></div>
-      <div><label for="p-cost">Coût de revient (FCFA)</label><input id="p-cost" type="number" min="0" placeholder="9500"></div>
+      <div><label for="p-cost">Coût de revient${mLib()} (FCFA)</label><input id="p-cost" type="number" min="0" placeholder="9500"></div>
       <div><label for="p-price">Prix de vente (FCFA)</label><input id="p-price" type="number" min="0" placeholder="12500"></div>
       <div><label for="p-stock">Stock initial</label><input id="p-stock" type="number" min="0" value="0"></div>
       <div><label>Seuil d'alerte</label><input id="p-alert" type="number" min="0" value="20"></div>
@@ -5468,14 +5482,14 @@ function vProducts(){
     <div class="row" style="margin-top:10px"><button class="btn" id="p-add">Ajouter le produit</button>
     
     
-    <span class="muted">Coût de revient = rendu entrepôt Dakar (achat + fret + douane).</span></div>
+    <span class="muted">Coût de revient = rendu entrepôt Dakar (achat + fret + douane)${tvaRate()?", sans la TVA récupérable. Marge = prix sans TVA − coût":""}.</span></div>
   </div>`:""}
   ${ACHV.panneau()}
   ${scanPanelHTML()}
   <div class="panel"><div class="row" style="margin-bottom:10px">${tblFilterHTML("tbl-products","Rechercher un produit, une famille…")}</div><div class="tablewrap"><table id="tbl-products" class="t-cartes">
     <tr><th>Photo</th><th>Produit</th>${vCout?`<th class="num">Coût</th>`:""}<th class="num">Prix</th>${vCout?`<th class="num">Marge</th>`:""}<th class="num">Stock</th><th>État</th>${sr?"<th>Réception</th>":""}${pm?"<th></th>":""}</tr>
     ${S.products.length? S.products.map(p=>{
-      const mg = p.price? Math.round((p.price-p.cost)/p.price*100):0;
+      const ht = prixHT(p.price), mg = mTaux(ht-(+p.cost||0), ht);
       return `<tr><td>${p.img?`<img src="${p.img}" style="width:42px;height:42px;object-fit:cover;border-radius:8px;cursor:pointer" data-pdetail="${p.id}">`:`<div style="width:42px;height:42px;border-radius:8px;background:var(--creme);display:flex;align-items:center;justify-content:center;color:#6B6B64;font-size:18px"></div>`}</td>
       <td class="prod-n"><b><a href="#" data-pdetail="${p.id}" style="color:var(--bleu);cursor:pointer">${esc(p.name)}</a></b><div class="muted prod-fam">${esc(p.family)}</div>${pm&&p.replacedBy==null?`<button class="prod-f" onclick="openPacks(${p.id})" aria-label="Formats et prix de ${esc(p.name)}">Formats et prix</button>`:""}</td>
       ${vCout?`<td class="num" data-l="Coût">${fmtU(p.cost)}</td>`:""}<td class="num" data-l="Prix">${fmt(p.price)}${packsOf(p).length?` <span class="muted ln-fmt">/ ${esc(unitOf(p))}</span>`:""}${packsOf(p).map(k=>`<div class="muted ln-fmt">${esc(k.name)} : ${fmt(k.price)}</div>`).join("")}</td>${vCout?`<td class="num" data-l="Marge">${mg} %</td>`:""}
@@ -5598,7 +5612,7 @@ function openNegoDialog(id){
   // le Portail négocie le format qu'il affiche : celui proposé en premier
   const npk=prod?defPackOf(prod):null, ncat=prod?priceFor(prod,null,npk,1).price:0, ncost=prod?(+prod.cost||0)*(npk?npk.size:1):0, nunit=npk?npk.name:(prod&&prod.unit)||"unité";
   const cli=findClientForNego(d);
-  const asked=parseNegoUnitPrice(d);
+  const asked=parseNegoUnitPrice(d), askedHT=asked!=null?prixHT(asked):null;
   const curNet = (prod&&cli)?priceFor(prod,cli,npk,1).price:null;
   openModal(`<div class="row" style="justify-content:space-between"><h3>Négociation ${esc(d.ref||"")}</h3><button class="x" onclick="closeModal()">×</button></div>
     <p><b>${esc(d.client_name||"")}</b> propose un prix pour <b>${esc(it.name||"?")}</b>${it.qty>1?` (volume envisagé : ${it.qty} ${esc(plur(it.qty,nunit))})`:""}.</p>
@@ -5607,7 +5621,7 @@ function openNegoDialog(id){
       <div class="card"><div class="v">${prod?fmt(ncat):"—"}</div><div class="l">Prix catalogue</div></div>
       <div class="card"><div class="v">${curNet!=null?fmt(curNet):"—"}</div><div class="l">Prix actuel de ce client</div></div>
       <div class="card t"><div class="v">${asked!=null?fmt(asked):"—"}</div><div class="l">Prix proposé par le client</div></div>
-      ${prod&&voitChiffre("cout")?`<div class="card ${asked!=null&&asked<ncost?'r':'g'}"><div class="v">${asked!=null?fmt(asked-ncost):"—"}</div><div class="l">Marge par ${esc(nunit)} au prix proposé${asked!=null&&asked<ncost?" ⚠ À PERTE":""}</div></div>`:""}
+      ${prod&&voitChiffre("cout")?`<div class="card ${asked!=null&&askedHT<ncost?'r':'g'}"><div class="v">${asked!=null?fmt(askedHT-ncost):"—"}</div><div class="l">Marge${mLib()} par ${esc(nunit)} au prix proposé${asked!=null&&askedHT<ncost?" ⚠ À PERTE":""}</div></div>`:""}
     </div>
     ${!prod?`<p class="muted" style="color:var(--rouge)">⚠ Produit introuvable dans le catalogue (« ${esc(it.name||"")} »). Vous pouvez seulement refuser cette demande.</p>`:""}
     ${prod&&!cli?`<label>Associer au client</label><select id="ng-client"><option value="">— Choisir le client —</option>${S.clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select><p class="muted" style="font-size:12px">Le compte portail « ${esc(d.client_name||"")} » n'a pas été trouvé automatiquement dans vos clients.</p>`:""}
@@ -6132,7 +6146,7 @@ function vtLineNote(l){
     ? `<span class="vt-ko">Stock insuffisant : ${esc(vtStockTxt(p,av))} disponible(s)${reservedQty(p)>0?", le reste est réservé à d'autres commandes":""}.</span>${fit>0?`<button class="vt-link" data-vt-fit="${i}|${fit}">Mettre ${qn(fit)}</button>`:""}`
     : `<span class="vt-warn">À réapprovisionner : ${esc(vtStockTxt(p,av))} disponible(s) aujourd'hui.</span>`);
   if(!vtAuto(l,c)) out.push(`<span>Prix saisi à la main.</span><button class="vt-link" data-vt-tarif="${i}">Remettre ${fmtU(priceFor(p,c,l.pack,l.qty/s,l.promo).price)}</button>`);
-  if(voitChiffre("cout") && +p.cost>0 && +l.price<+p.cost) out.push(`<span class="vt-warn">Sous le coût d'achat (${fmtU(p.cost*s)}).</span>`);
+  if(voitChiffre("cout") && +p.cost>0 && prixHT(l.price,d)<+p.cost-.005) out.push(`<span class="vt-warn">${tvaRate()&&d.tvaApplicable!==false?`${fmtU(prixHT(l.price,d)*s)} hors TVA : sous`:"Sous"} le coût d'achat (${fmtU(p.cost*s)}).</span>`);
   const h=priceHint(l,c); if(h) out.push(h); else if(linePk(l)) out.push(`<span class="muted">${qn(l.qty)} ${esc(plur(l.qty,unitOf(p)))}</span>`);
   return out.join("");
 }
@@ -6830,13 +6844,13 @@ function rpData(from, to){
   const inR = d => d && d>=from && d<=to;
   // P1-2 : le chiffre d'affaires = livré, net des retours, à la date de livraison (écritures datées)
   const ev=[], per=new Map();
-  S.orders.forEach(o=>DistriviaCalcul.revenueEvents(o, costOfProduct).forEach(e=>{ if(!inR(e.date)) return;
-    ev.push({ o, date:e.date, ca:e.amount, cost:e.cost, kind:e.kind });
-    const r=per.get(o.id)||{ o, ca:0, cost:0, first:e.date, last:e.date }; r.ca+=e.amount; r.cost+=e.cost; if(e.date<r.first) r.first=e.date; if(e.date>r.last) r.last=e.date; per.set(o.id, r); }));
+  S.orders.forEach(o=>DistriviaCalcul.revenueEvents(o, costOfProduct, tvaRate()).forEach(e=>{ if(!inR(e.date)) return;
+    ev.push({ o, date:e.date, ca:e.amount, ht:e.ht, cost:e.cost, kind:e.kind });
+    const r=per.get(o.id)||{ o, ca:0, ht:0, cost:0, first:e.date, last:e.date }; r.ca+=e.amount; r.ht+=e.ht; r.cost+=e.cost; if(e.date<r.first) r.first=e.date; if(e.date>r.last) r.last=e.date; per.set(o.id, r); }));
   const orders = [...per.values()].map(r=>r.o);
-  const evFirst = [...per.values()].map(r=>({ o:r.o, date:r.first, ca:r.ca, cost:r.cost }));
+  const evFirst = [...per.values()].map(r=>({ o:r.o, date:r.first, ca:r.ca, ht:r.ht, cost:r.cost }));
   const cancelled = S.orders.filter(o=>o.status==="cancelled" && inR(o.date));
-  const ca = ev.reduce((a,e)=>a+e.ca,0), cost = ev.reduce((a,e)=>a+e.cost,0);
+  const ca = ev.reduce((a,e)=>a+e.ca,0), ht = ev.reduce((a,e)=>a+e.ht,0), cost = ev.reduce((a,e)=>a+e.cost,0);
   const taken = DistriviaCalcul.ordersTaken(S.orders, from, to);   // commandes prises (livrées ou non)
   const pays=[]; S.orders.forEach(o=>{ if(o.status==="cancelled") return; payEvents(o).forEach(p=>{ if(inR(p.date)) pays.push({ o, p }); }); });
   const enc = pays.reduce((a,x)=>a+(+x.p.amount||0),0);
@@ -6849,7 +6863,7 @@ function rpData(from, to){
     const ch=orderChannel(o); byCh[ch].ca+=r.ca; byCh[ch].n++;
     const c=S.clients.find(x=>x.id===o.clientId)||{};
     const bc=byCli[o.clientId]=byCli[o.clientId]||{ id:o.clientId, name:c.name||"—", ca:0, n:0, margin:0, last:"" };
-    bc.ca+=r.ca; bc.n++; bc.margin+=r.ca-r.cost; if(r.last>bc.last) bc.last=r.last;
+    bc.ca+=r.ca; bc.n++; bc.margin+=r.ht-r.cost; if(r.last>bc.last) bc.last=r.last;
     const t=c.walkin?"Comptoir (non identifié)":(c.type||"Non renseigné"); byType[t]=(byType[t]||0)+r.ca;
     const z=c.walkin?"Comptoir":(c.zone||"Non renseignée"); byZone[z]=(byZone[z]||0)+r.ca;
     // par produit : part de la commande tombée dans la période (1 pour une commande livrée en entier)
@@ -6857,15 +6871,15 @@ function rpData(from, to){
     const tot=orderGross(o), f = r.ca===orderTotal(o) ? 1 : (tot ? r.ca/tot : 0);
     o.lines.forEach(l=>{
       const p=S.products.find(x=>x.id===l.productId); const k=p?p.id:"x:"+(l.name||"?");
-      const bp=byProd[k]=byProd[k]||{ id:p?p.id:null, name:p?p.name:(l.name||"Article"), fam:p?(p.family||"Autres"):"Autres", qty:0, ca:0, margin:0 };
-      const q=l.qty*f, lv=q*l.price; bp.qty+=Math.round(q); bp.ca+=lv; bp.margin+=lv-(p?(+p.cost||0)*q:0);
+      const bp=byProd[k]=byProd[k]||{ id:p?p.id:null, name:p?p.name:(l.name||"Article"), fam:p?(p.family||"Autres"):"Autres", qty:0, ca:0, ht:0, margin:0 };
+      const q=l.qty*f, lv=q*l.price; bp.qty+=Math.round(q); bp.ca+=lv; bp.ht+=prixHT(lv,o); bp.margin+=prixHT(lv,o)-(p?(+p.cost||0)*q:0);
       byFam[bp.fam]=(byFam[bp.fam]||0)+lv;
     });
   });
   const firstOrder={}; S.orders.forEach(o=>{ if(o.status==="cancelled") return; if(!firstOrder[o.clientId]||o.date<firstOrder[o.clientId]) firstOrder[o.clientId]=o.date; });
   const clientsActive=Object.keys(byCli).length;
   const newClients=Object.keys(byCli).filter(id=>firstOrder[id] && inR(firstOrder[id])).length;
-  return { from, to, orders, ev, evFirst, taken, cancelled, ca, cost, margin:ca-cost, n:orders.length, avg:orders.length?ca/orders.length:0,
+  return { from, to, orders, ev, evFirst, taken, cancelled, ca, ht, cost, margin:ht-cost, n:orders.length, avg:orders.length?ca/orders.length:0,
     enc, encByMethod, pays, dep, depByCat, exps, byProd, byFam, byCli, byType, byZone, byCh, clientsActive, newClients };
 }
 // P1-2 : séries agrégées sur des écritures datées. f(e) → valeur, e = { o, date, ca, cost }.
@@ -6956,13 +6970,13 @@ function rpCtx(){
 function rpPage(k, X, pfx){
   const { D, Dp, B, Bp } = X; const id=s=>pfx+"-"+k+"-"+s;
   const topN=(obj,n)=>Object.entries(obj).sort((a,b)=>b[1]-a[1]).slice(0,n);
-  const marginPct = D.ca? Math.round(D.margin/D.ca*100):0, marginPctP = Dp.ca? Math.round(Dp.margin/Dp.ca*100):0;
+  const marginPct = mTaux(D.margin,D.ht), marginPctP = mTaux(Dp.margin,Dp.ht);
   if(k==="synth"){
     const C=rpCredit(); const fams=topN(D.byFam,6); const cliTop=Object.values(D.byCli).sort((a,b)=>b.ca-a.ca);
     const top1=cliTop[0]; const famTop=fams[0];
     const ins=[
       D.ca ? `Chiffre d'affaires de <b>${fmt(D.ca)}</b> sur ${D.n} commande(s)${Dp.ca?`, soit <b>${rpPct(D.ca,Dp.ca)>0?"+":""}${String(rpPct(D.ca,Dp.ca)).replace(".",",")} %</b> par rapport à la période précédente (${fmt(Dp.ca)})`:""}.` : `Aucune vente sur la période.`,
-      D.ca ? `Marge brute de <b>${marginPct} %</b>${Dp.ca?(marginPct===marginPctP?" (stable)":` (${marginPct>marginPctP?"en hausse":"en baisse"} de ${Math.abs(marginPct-marginPctP)} pt)`):""} — ${fmt(D.margin)} dégagés après coût des marchandises.` : "",
+      D.ca ? `Marge brute${mLib()} de <b>${marginPct} %</b>${Dp.ca?(marginPct===marginPctP?" (stable)":` (${marginPct>marginPctP?"en hausse":"en baisse"} de ${Math.abs(marginPct-marginPctP)} pt)`):""} — ${fmt(D.margin)} dégagés après coût des marchandises.` : "",
       famTop ? `La famille <b>${esc(famTop[0])}</b> pèse <b>${rpShare(famTop[1],D.ca)} %</b> des ventes.` : "",
       top1 && D.ca ? `Premier client : <b>${esc(top1.name)}</b> avec ${rpShare(top1.ca,D.ca)} % du CA${rpShare(top1.ca,D.ca)>30?" — <b>forte dépendance</b> à surveiller":""}.` : "",
       D.enc ? `<b>${fmt(D.enc)}</b> encaissés sur la période (${rpShare(D.enc,D.ca||D.enc)} % du CA facturé de la période).` : "",
@@ -6970,7 +6984,7 @@ function rpPage(k, X, pfx){
     ];
     return `<div class="rp-kpis">
       ${rpKpi("Chiffre d'affaires", fmt(D.ca), D.ca, Dp.ca)}
-      ${rpKpi("Marge brute", fmt(D.margin), D.margin, Dp.margin, marginPct+" % du CA")}
+      ${rpKpi("Marge brute"+mLib(), fmt(D.margin), D.margin, Dp.margin, marginPct+" % du CA"+mLib())}
       ${rpKpi("Commandes", D.n, D.n, Dp.n, "panier moyen "+fmt(D.avg))}
       ${rpKpi("Commandes prises", fmt(D.taken.amount), D.taken.amount, Dp.taken.amount, D.taken.orders+" commande(s), livrées ou non")}
       ${rpKpi("Encaissé", fmt(D.enc), D.enc, Dp.enc)}
@@ -7001,7 +7015,7 @@ function rpPage(k, X, pfx){
       ${rpKpi("Chiffre d'affaires", fmt(D.ca), D.ca, Dp.ca)}
       ${rpKpi("Commandes", D.n, D.n, Dp.n)}
       ${rpKpi("Panier moyen", fmt(D.avg), D.avg, Dp.avg)}
-      ${rpKpi("Marge brute", marginPct+" %", marginPct, marginPctP, fmt(D.margin))}
+      ${rpKpi("Marge brute"+mLib(), marginPct+" %", marginPct, marginPctP, fmt(D.margin))}
       ${rpKpi("Ventes / jour", fmt(perDay), perDay, Dp.ca/Math.max(1,X.P.days))}
     </div>
     ${rpInsights(ins)}
@@ -7010,29 +7024,29 @@ function rpPage(k, X, pfx){
       ${rpChart(id("n"), "Nombre de commandes", "", cfgTrend(B.labels, nbS, rpShift(D,Dp,B,Bp,()=>1,"first"), "Commandes"), 230)}
       ${rpChart(id("wd"), "Ventes par jour de la semaine", "cumul de la période", cfgVBar(wd, [{ label:"Chiffre d'affaires", data:byWd.map(Math.round), backgroundColor:RPAL[0] }]), 230)}
     </div>
-    <div class="rp-grid">${rpTable("Ventes par période", "Détail par "+({day:"jour",week:"semaine",month:"mois"})[B.gran], ["Période","Commandes","Chiffre d'affaires","Marge"],
-      B.keys.map((kk,i)=>{ const es=D.ev.filter(e=>B.key(e.date)===kk); const c=es.reduce((a,e)=>a+e.ca,0), mg=c-es.reduce((a,e)=>a+e.cost,0); return [B.labels[i], D.evFirst.filter(e=>B.key(e.date)===kk).length, {v:Math.round(c), t:fmt(c)}, {v:Math.round(mg), t:fmt(mg)}]; }).filter(r=>r[1]>0).reverse(),
+    <div class="rp-grid">${rpTable("Ventes par période", "Détail par "+({day:"jour",week:"semaine",month:"mois"})[B.gran], ["Période","Commandes","Chiffre d'affaires","Marge"+mLib()],
+      B.keys.map((kk,i)=>{ const es=D.ev.filter(e=>B.key(e.date)===kk); const c=es.reduce((a,e)=>a+e.ca,0), mg=es.reduce((a,e)=>a+e.ht,0)-es.reduce((a,e)=>a+e.cost,0); return [B.labels[i], D.evFirst.filter(e=>B.key(e.date)===kk).length, {v:Math.round(c), t:fmt(c)}, {v:Math.round(mg), t:fmt(mg)}]; }).filter(r=>r[1]>0).reverse(),
       { num:[1,2,3], wide:true, max:40 })}</div>`;
   }
   if(k==="products"){
     const prods=Object.values(D.byProd).sort((a,b)=>b.ca-a.ca);
     let cum=0; const pareto=prods.map(p=>{ cum+=p.ca; return Object.assign({ cum:rpShare(cum,D.ca) }, p); });
     const n80=pareto.findIndex(p=>p.cum>=80)+1;
-    const byMargin=[...prods].filter(p=>p.ca>0).sort((a,b)=>b.margin/b.ca-a.margin/a.ca);
-    const lowM=byMargin.filter(p=>p.ca>0 && p.margin/p.ca<0.1);
+    const byMargin=[...prods].filter(p=>p.ca>0).sort((a,b)=>b.margin/b.ht-a.margin/a.ht);
+    const lowM=byMargin.filter(p=>p.ca>0 && p.margin/p.ht<0.1);
     const sold=new Set(prods.map(p=>p.id)); const dormant=S.products.filter(p=>p.active!==false && (+p.stock||0)>0 && !sold.has(p.id));
     const fams=Object.entries(D.byFam).sort((a,b)=>b[1]-a[1]);
     const ins=[
       prods.length ? `<b>${n80||prods.length} produit(s)</b> sur ${prods.length} vendus font 80 % du chiffre d'affaires — concentrez les achats et le stock sur eux.` : "Aucun produit vendu sur la période.",
       prods[0] ? `Produit n°1 : <b>${esc(prods[0].name)}</b> (${fmt(prods[0].ca)}, ${prods[0].qty} unités, ${rpShare(prods[0].ca,D.ca)} % du CA).` : "",
-      byMargin[0] ? `Meilleure marge : <b>${esc(byMargin[0].name)}</b> (${Math.round(byMargin[0].margin/byMargin[0].ca*100)} %).` : "",
+      byMargin[0] ? `Meilleure marge : <b>${esc(byMargin[0].name)}</b> (${mTaux(byMargin[0].margin,byMargin[0].ht)} %).` : "",
       lowM.length ? `<b style="color:var(--rouge)">${lowM.length} produit(s) vendus avec moins de 10 % de marge</b> : ${lowM.slice(0,3).map(p=>esc(p.name)).join(", ")}${lowM.length>3?"…":""} — revoir prix ou fournisseur.` : "",
       dormant.length ? `${dormant.length} produit(s) en stock ne se sont pas vendus sur la période (${fmt(dormant.reduce((a,p)=>a+(+p.stock||0)*(+p.cost||0),0))} immobilisés au coût).` : ""
     ];
     return `<div class="rp-kpis">
       ${rpKpi("Références vendues", prods.length, prods.length, Object.keys(Dp.byProd).length)}
       ${rpKpi("Unités vendues", prods.reduce((a,p)=>a+p.qty,0).toLocaleString("fr-FR"), prods.reduce((a,p)=>a+p.qty,0), Object.values(Dp.byProd).reduce((a,p)=>a+p.qty,0))}
-      ${rpKpi("Marge brute", marginPct+" %", marginPct, marginPctP)}
+      ${rpKpi("Marge brute"+mLib(), marginPct+" %", marginPct, marginPctP)}
       ${rpKpi("Produits dormants", dormant.length, dormant.length, null, "en stock, non vendus", true)}
     </div>
     ${rpInsights(ins)}
@@ -7040,8 +7054,8 @@ function rpPage(k, X, pfx){
       ${rpChart(id("top"), "Top 12 produits", "chiffre d'affaires de la période", cfgHBar(prods.slice(0,12).map(p=>p.name), prods.slice(0,12).map(p=>Math.round(p.ca)), RPAL[0]), Math.max(240, Math.min(12,prods.length)*26+40))}
       ${rpChart(id("fam"), "Chiffre d'affaires par famille", "", cfgHBar(fams.map(f=>f[0]), fams.map(f=>Math.round(f[1])), RPAL[1]), Math.max(240, fams.length*30+40))}
     </div>
-    <div class="rp-grid">${rpTable("Produits", "Analyse produits (classement ABC)", ["Produit","Famille","Qté","Chiffre d'affaires","Marge","Marge %","Cumul CA","Classe"],
-      pareto.map(p=>[esc(p.name), esc(p.fam), p.qty, {v:Math.round(p.ca), t:fmt(p.ca), bar:rpShare(p.ca,prods[0]?prods[0].ca:1)}, {v:Math.round(p.margin), t:fmt(p.margin)}, {v:p.ca?Math.round(p.margin/p.ca*100):0, t:(p.ca?Math.round(p.margin/p.ca*100):0)+" %"}, {v:p.cum, t:String(p.cum).replace(".",",")+" %"}, p.cum<=80?"<b style='color:var(--vert)'>A</b>":p.cum<=95?"<b style='color:#B57F00'>B</b>":"<b style='color:#6B6B64'>C</b>"]),
+    <div class="rp-grid">${rpTable("Produits", "Analyse produits (classement ABC)", ["Produit","Famille","Qté","Chiffre d'affaires","Marge"+mLib(),"Marge %","Cumul CA","Classe"],
+      pareto.map(p=>[esc(p.name), esc(p.fam), p.qty, {v:Math.round(p.ca), t:fmt(p.ca), bar:rpShare(p.ca,prods[0]?prods[0].ca:1)}, {v:Math.round(p.margin), t:fmt(p.margin)}, {v:mTaux(p.margin,p.ht), t:mTaux(p.margin,p.ht)+" %"}, {v:p.cum, t:String(p.cum).replace(".",",")+" %"}, p.cum<=80?"<b style='color:var(--vert)'>A</b>":p.cum<=95?"<b style='color:#B57F00'>B</b>":"<b style='color:#6B6B64'>C</b>"]),
       { num:[2,3,4,5,6], wide:true, max:40, sub:"A = 80 % du CA · B = 15 % suivants · C = le reste" })}</div>`;
   }
   if(k==="clients"){
@@ -7071,7 +7085,7 @@ function rpPage(k, X, pfx){
       ${rpChart(id("zone"), "Par zone", "", cfgHBar(zones.map(z=>z[0]), zones.map(z=>Math.round(z[1])), RPAL[2]), Math.max(220, zones.length*28+40), true)}
     </div>
     <div class="rp-grid">
-      ${rpTable("Clients", "Classement clients", ["Client","Commandes","Chiffre d'affaires","Part","Marge","Dernière commande"],
+      ${rpTable("Clients", "Classement clients", ["Client","Commandes","Chiffre d'affaires","Part","Marge"+mLib(),"Dernière commande"],
         cl.map(c=>[esc(c.name), c.n, {v:Math.round(c.ca), t:fmt(c.ca), bar:rpShare(c.ca,cl[0].ca)}, {v:rpShare(c.ca,D.ca), t:String(rpShare(c.ca,D.ca)).replace(".",",")+" %"}, {v:Math.round(c.margin), t:fmt(c.margin)}, frDate(c.last)]), { num:[1,2,3,4], max:25 })}
       ${rpTable("Clients à relancer", "Clients à relancer", ["Client","CA période préc.","Dernière commande"], lost.map(c=>[esc(c.name), {v:Math.round(c.ca), t:fmt(c.ca)}, frDate(c.last)]), { num:[1], max:15, sub:"actifs la période précédente, aucune commande sur celle-ci" })}
     </div>`;
@@ -7120,7 +7134,7 @@ function rpPage(k, X, pfx){
     const topVal=[...cov].sort((a,b)=>b.val-a.val).slice(0,10);
     const sleep=cov.filter(c=>c.sold===0 && (+c.p.stock||0)>0).sort((a,b)=>b.val-a.val);
     const ins=[
-      `Valeur du stock : <b>${fmt(value)}</b> au coût d'achat, <b>${fmt(valueSale)}</b> au prix de vente (marge potentielle ${fmt(valueSale-value)}).`,
+      `Valeur du stock : <b>${fmt(value)}</b> au coût d'achat, <b>${fmt(valueSale)}</b> au prix de vente (marge potentielle${mLib()} ${fmt(prixHT(valueSale)-value)}).`,
       out.length ? `<b style="color:var(--rouge)">${out.length} produit(s) en rupture</b> : ${out.slice(0,4).map(p=>esc(p.name)).join(", ")}${out.length>4?"…":""}.` : "Aucune rupture de stock.",
       soon.length ? `<b>${soon.length} produit(s) seront épuisés sous 14 jours</b> au rythme actuel : ${soon.slice(0,3).map(c=>esc(c.p.name)+" ("+c.cover+" j)").join(", ")}.` : "",
       low.length ? `${low.length} produit(s) sous le seuil d'alerte.` : "",
@@ -7255,7 +7269,7 @@ function repExportXLSX(){
   const X=rpCtx(); repTables=[]; repSpecs=[];
   RP_PAGES.forEach(([k])=> rpPage(k, X, "xl"));
   const wb=XLSX.utils.book_new(); const used=new Set();
-  const D=X.D; const synth=[["DISTRIVIA — Rapport d'activité"],["Période", repFrom+" → "+repTo],["Chiffre d'affaires", Math.round(D.ca)],["Marge brute", Math.round(D.margin)],["Commandes", D.n],["Panier moyen", Math.round(D.avg)],["Encaissé", Math.round(D.enc)],["Sorties", Math.round(D.dep)],["Clients actifs", D.clientsActive],["Nouveaux clients", D.newClients]];
+  const D=X.D; const synth=[["DISTRIVIA — Rapport d'activité"],["Période", repFrom+" → "+repTo],["Chiffre d'affaires", Math.round(D.ca)],["Marge brute"+mLib(), Math.round(D.margin)],["Commandes", D.n],["Panier moyen", Math.round(D.avg)],["Encaissé", Math.round(D.enc)],["Sorties", Math.round(D.dep)],["Clients actifs", D.clientsActive],["Nouveaux clients", D.newClients]];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(synth), "Synthèse");
   repTables.forEach(tb=>{ let n=tb.name.replace(/[\\\/\?\*\[\]:]/g,"").slice(0,31); let k=n, i=2; while(used.has(k)) k=n.slice(0,28)+" "+(i++); used.add(k);
     const strip=v=>typeof v==="string"?v.replace(/<[^>]+>/g,"").replace(/&amp;/g,"&").replace(/&#39;/g,"'").replace(/&quot;/g,'"'):v;
@@ -7304,13 +7318,13 @@ function repBody(){
 }
 function repSales(){
   const R=caRows(repFrom, repTo), os=R.map(r=>r.o);   // P1-2 : livré, net des retours
-  const ca=sumRows(R,"ca"), cost=sumRows(R,"cost");
+  const ca=sumRows(R,"ca"), ht=sumRows(R,"ht"), cost=sumRows(R,"cost");
   let enc=0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(inRep(p.date)) enc+=p.amount; }));
   const byDay={}; R.forEach(r=>{ const d=r.o.deliveredDate||r.o.date; (byDay[d]=byDay[d]||{n:0,ca:0}); byDay[d].n++; byDay[d].ca+=r.ca; });
   const byMode={}; R.forEach(r=>{ const m=r.o.payMode||"—"; byMode[m]=(byMode[m]||0)+r.ca; });
   return `<div class="cards">
     <div class="card"><div class="v">${fmt(ca)}</div><div class="l">Chiffre d'affaires</div></div>
-    <div class="card g"><div class="v">${fmt(ca-cost)}</div><div class="l">Marge brute (${ca?Math.round((ca-cost)/ca*100):0} %)</div></div>
+    <div class="card g"><div class="v">${fmt(ht-cost)}</div><div class="l">Marge brute${mLib()} (${mTaux(ht-cost,ht)} %)</div></div>
     <div class="card"><div class="v">${os.length}</div><div class="l">Commandes · panier moy. ${fmt(os.length?Math.round(ca/os.length):0)}</div></div>
     <div class="card t"><div class="v">${fmt(enc)}</div><div class="l">Encaissé sur la période</div></div>
   </div>
@@ -7326,15 +7340,15 @@ function repSales(){
 function repProducts(){
   const agg={};
   S.orders.filter(o=>o.status!=="cancelled" && inRep(o.date)).forEach(o=>netLines(o).forEach(l=>{
-    const a=(agg[l.productId]=agg[l.productId]||{qty:0,ca:0,cost:0});
+    const a=(agg[l.productId]=agg[l.productId]||{qty:0,ca:0,ht:0,cost:0});
     const p=S.products.find(x=>x.id===l.productId);
-    a.qty+=l.qty; a.ca+=l.qty*l.price; a.cost+=l.qty*((p&&p.cost)||0);
+    a.qty+=l.qty; a.ca+=l.qty*l.price; a.ht+=prixHT(l.qty*l.price,o); a.cost+=l.qty*((p&&p.cost)||0);
   }));
-  const rows=Object.entries(agg).map(([id,a])=>({id:+id, name:prodName(+id)||"(supprimé)", ...a, marge:a.ca-a.cost})).sort((a,b)=>b.ca-a.ca);
+  const rows=Object.entries(agg).map(([id,a])=>({id:+id, name:prodName(+id)||"(supprimé)", ...a, marge:a.ht-a.cost})).sort((a,b)=>b.ca-a.ca);
   const dormants=S.products.filter(p=>(+p.stock||0)>0 && !agg[p.id]);
   return `<div class="panel"><h3>Performance des produits (par CA)</h3><div class="tablewrap"><table>
     <tr><th>#</th><th>Produit</th><th class="num">Qté vendue</th><th class="num">CA</th><th class="num">Marge</th><th class="num">Taux</th></tr>
-    ${rows.map((r,i)=>`<tr><td>${i+1}</td><td><b>${esc(r.name)}</b></td><td class="num">${r.qty}</td><td class="num">${fmt(r.ca)}</td><td class="num">${fmt(r.marge)}</td><td class="num">${r.ca?Math.round(r.marge/r.ca*100):0} %</td></tr>`).join("")||"<tr><td colspan=6 class='muted'>Aucune vente sur la période.</td></tr>"}
+    ${rows.map((r,i)=>`<tr><td>${i+1}</td><td><b>${esc(r.name)}</b></td><td class="num">${r.qty}</td><td class="num">${fmt(r.ca)}</td><td class="num">${fmt(r.marge)}</td><td class="num">${mTaux(r.marge,r.ht)} %</td></tr>`).join("")||"<tr><td colspan=6 class='muted'>Aucune vente sur la période.</td></tr>"}
   </table></div></div>
   ${dormants.length?`<div class="panel"><h3>Produits dormants (en stock, zéro vente sur la période)</h3><div class="tablewrap"><table>
     <tr><th>Produit</th><th class="num">Stock</th><th class="num">Valeur immobilisée</th></tr>
@@ -8959,8 +8973,8 @@ function recClientPage(id){
 
   /* --- indicateurs calculés sur les opérations enregistrées --- */
   const dd = d => d ? Math.round((new Date(today())-new Date(d))/864e5) : null;
-  const marge = S.orders.filter(o=>String(o.clientId)===String(id)).reduce((a,o)=>a+DistriviaCalcul.revenueEvents(o, costOfProduct).reduce((x,e)=>x+e.amount-e.cost,0),0);
-  const margePct = caTotal ? Math.round(marge/caTotal*100) : 0;
+  const mEv = S.orders.filter(o=>String(o.clientId)===String(id)).flatMap(o=>DistriviaCalcul.revenueEvents(o, costOfProduct, tvaRate()));
+  const marge = mEv.reduce((a,e)=>a+e.ht-e.cost,0), margePct = mTaux(marge, mEv.reduce((a,e)=>a+e.ht,0));
   const encours = co.reduce((a,o)=>a+orderDue(o),0);
   const echu = overdue.reduce((a,o)=>a+orderDue(o),0);
   const avoir = clientCreditAvail(c.id);
@@ -8998,7 +9012,7 @@ function recClientPage(id){
     ${F("Délai de paiement accordé",c.payTerms?esc(c.payTerms)+" jours":"—")}${F("Remise",(+c.remise||0)+" %")}
   </div>`;
   const kpiSection = `<div class="recgrid">
-    ${F("CA livré (net des avoirs)",`<b>${fmt(caTotal)}</b>`)}${!voitChiffre("marge")?"":F("Marge brute",fmt(marge)+` <span class="muted">(${margePct} %)</span>`)}
+    ${F("CA livré (net des avoirs)",`<b>${fmt(caTotal)}</b>`)}${!voitChiffre("marge")?"":F("Marge brute"+mLib(),fmt(marge)+` <span class="muted">(${margePct} %)</span>`)}
     ${F("Commandes",String(nbCmd))}${F("Panier moyen",fmt(panier))}
     ${F("Fréquence d'achat",freq?("tous les "+freq+" jours"):"—")}${F("Dernière commande",lastDate==="—"?"—":esc(frDate(lastDate))+(lastAgo!=null?` <span class="muted">(il y a ${lastAgo} j)</span>`:""))}
     ${F("Encours (reste à payer)",fmt(encours))}${F("Dont échu",echu?`<b style="color:var(--ds-danger)">${fmt(echu)}</b>`:fmt(0))}
@@ -9128,11 +9142,11 @@ function recProductPage(id){
   let qtyVendue=0, caGen=0, margeGen=0; const recent=[];
   S.orders.filter(o=>o.status!=="cancelled").sort((a,b)=>b.id-a.id).forEach(o=>{
     netLines(o).forEach(l=>{ if(l.productId!==+id) return;
-      if(o.delivered){ qtyVendue+=l.qty; caGen+=lineAmt(l); margeGen+=l.qty*(l.price-(p.cost||0)); } if(recent.length<20) recent.push({o,l}); });
+      if(o.delivered){ qtyVendue+=l.qty; caGen+=lineAmt(l); margeGen+=l.qty*(prixHT(l.price,o)-(p.cost||0)); } if(recent.length<20) recent.push({o,l}); });
   });
   const st=productStats(p), vCout=voitChiffre("cout"), vVal=voitChiffre("prix"), vMarge=voitChiffre("marge");
-  const marge = p.price-(p.cost||0);
-  const margePct = p.price? Math.round(marge/p.price*100):0;
+  const marge = prixHT(p.price)-(p.cost||0);
+  const margePct = mTaux(marge, prixHT(p.price));
   const stockLow = (+p.stock||0)<=(+p.alert||0);
   const F=(l,v)=>`<div class="recfield"><div class="reclbl">${l}</div><div class="recval">${v}</div></div>`;
   const alerts=[];
@@ -9141,13 +9155,13 @@ function recProductPage(id){
   if(st.cover!=null && st.cover<14 && !stockLow) alerts.push(`Risque de rupture : ${st.cover} jours de couverture au rythme des 90 derniers jours (${(Math.round(st.perDay*10)/10).toString().replace(".",",")} / jour).`);
   if(st.dormant) alerts.push(`Produit dormant : ${p.stock} en stock et aucune vente ${st.last?"depuis "+st.lastAgo+" jours":"enregistrée"}${vVal?` (valeur immobilisée ${fmt((+p.stock||0)*(+p.cost||0))})`:""}.`);
   if(st.overstock) alerts.push(`Surstock : ${+p.maxStock>0&&p.stock>+p.maxStock?"au-dessus du stock maximum ("+p.maxStock+")":"plus de 6 mois de couverture ("+st.cover+" jours)"}.`);
-  if(vCout && p.price>0 && margePct<10) alerts.push(`Marge faible : ${margePct} % (coût ${fmt(p.cost||0)}, prix ${fmt(p.price)}).`);
+  if(vCout && p.price>0 && margePct<10) alerts.push(`Marge faible : ${margePct} % (coût ${fmt(p.cost||0)}, prix${mLib()} ${fmt(prixHT(p.price))}).`);
   { const x=PREVV.phrase(p); if(x) alerts.push(x); }
 
   const infoSection = `${closedNotice(p)}${p.img?`<div style="text-align:center;margin:0 0 14px"><img src="${esc(p.img)}" alt="" style="max-width:220px;max-height:220px;object-fit:contain;border-radius:12px;border:1px solid var(--ds-border)"></div>`:""}
   <div class="recgrid">
     ${F("Référence interne",esc(p.sku||"—"))}${F("Code-barres",esc(p.barcode||"—"))}${F("Famille",esc(p.family||"—"))}${F("Marque",esc(p.brand||"—"))}${F("Emplacement en entrepôt",esc(p.place||"—"))}${F(packsOf(p).length?"Unité de base":"Unité",esc(p.unit||"—"))}
-    ${F("Prix de vente (TTC)",`<b>${fmt(p.price)}</b>`)}${!vCout?"":F("Coût d'achat (moyen pondéré)",fmtU(p.cost||0))+F("Marge unitaire",`<b style="color:${margePct<10?"var(--ds-danger)":"var(--ds-success)"}">${margePct} %</b> (${fmtU(marge)})`)}
+    ${F("Prix de vente (TTC)",`<b>${fmt(p.price)}</b>`)}${!vCout?"":F("Coût d'achat (moyen pondéré)",fmtU(p.cost||0))+F("Marge unitaire"+mLib(),`<b style="color:${margePct<10?"var(--ds-danger)":"var(--ds-success)"}">${margePct} %</b> (${fmtU(marge)})`)}
     ${F("Seuil d'alerte",String(Math.max(0,+p.alert||0)))}${F("Stock maximum",p.maxStock?String(p.maxStock):"—")}
   </div>${p.description?`<p style="margin-top:12px">${esc(p.description)}</p>`:""}
   ${alerts.length?`<div class="alertbox" style="margin-top:14px">${alerts.map(x=>"• "+x).join("<br>")}</div>`:""}`;
@@ -9182,7 +9196,7 @@ function recProductPage(id){
   const sum=[
     {k:"En stock", v:String(p.stock), cls:stockLow?"due":""}, {k:"Réservé", v:String(resv)}, {k:"Disponible", v:String(availableQty(p)), cls:availableQty(p)<0?"due":""},
     {k:"Couverture", v:st.cover==null?"—":st.cover+" j"}, ...(vVal?[{k:"Valeur du stock", v:fmt((+p.stock||0)*(+p.cost||0))}]:[]),
-    {k:"Quantité vendue", v:String(qtyVendue)}, {k:"CA généré", v:fmt(caGen), cls:"total"}, ...(vMarge?[{k:"Marge générée", v:fmt(margeGen), cls:"paid"}]:[]),
+    {k:"Quantité vendue", v:String(qtyVendue)}, {k:"CA généré", v:fmt(caGen), cls:"total"}, ...(vMarge?[{k:"Marge générée"+mLib(), v:fmt(margeGen), cls:"paid"}]:[]),
   ];
   const pstatus = p.active===false ? {label:"Fermée à la vente", kind:"warn"} : stockLow ? {label:"Stock bas", kind:"bad"} : st.dormant ? {label:"Dormant", kind:"warn"} : {label:"En stock", kind:"ok"};
   return recShell({ type:"product", id:p.id, title:p.name, sub:esc([p.sku,p.family].filter(Boolean).join(" · ")), status:pstatus, actions:A,
@@ -9207,7 +9221,7 @@ function openProductEdit(id){
       <div><label for="pe-fam">Famille</label><select id="pe-fam">${fams.map(f=>`<option ${f===p.family?"selected":""}>${esc(f)}</option>`).join("")}</select></div>
       ${I("pe-sku","Référence interne",p.sku||"","text",'placeholder="ex. GOB-8OZ-1000"')}<div><label for="pe-barcode">Code-barres (EAN)</label><div class="bc-field"><input id="pe-barcode" inputmode="numeric" autocomplete="off" value="${esc(p.barcode||"")}"><button type="button" class="btn ghost" onclick="scanToField('pe-barcode')">Scanner</button></div></div>
       ${I("pe-place","Emplacement en entrepôt",p.place||"","text",'maxlength="30" placeholder="ex. A-03, allée 2 étagère 4"')}${I("pe-brand","Marque",p.brand||"")}${I("pe-unit",packsOf(p).length?"Unité de base (la plus petite vendue)":"Unité de vente",p.unit||"","text",'maxlength="60" placeholder="carton de 1000, paquet de 50…"')}
-      ${I("pe-price","Prix de vente TTC (F)",p.price,"number",'min="0" step="1"')}${I("pe-cost","Coût d'achat (F)",p.cost||0,"number",'min="0" step="any"')}
+      ${I("pe-price","Prix de vente TTC (F)",p.price,"number",'min="0" step="1"')}${I("pe-cost","Coût d'achat"+mLib()+" (F)",p.cost||0,"number",'min="0" step="any"')}
       ${I("pe-alert","Seuil d'alerte",p.alert||0,"number",'min="0" step="1"')}${I("pe-max","Stock maximum (surstock)",p.maxStock||"","number",'min="0" step="1" placeholder="facultatif"')}
     </div>
     <label for="pe-desc">Description</label><textarea id="pe-desc" rows="3">${esc(p.description||"")}</textarea>
@@ -9478,11 +9492,11 @@ function openProductDetail(id){
   let qtyVendue=0, caGen=0, margeGen=0;
   const recent=[];
   S.orders.filter(o=>o.status!=="cancelled").sort((a,b)=>b.id-a.id).forEach(o=>{
-    o.lines.filter(l=>l.productId===id).forEach(l=>{ if(o.delivered){ qtyVendue+=l.qty; caGen+=lineAmt(l); margeGen+=l.qty*(l.price-(p.cost||0)); }
+    o.lines.filter(l=>l.productId===id).forEach(l=>{ if(o.delivered){ qtyVendue+=l.qty; caGen+=lineAmt(l); margeGen+=l.qty*(prixHT(l.price,o)-(p.cost||0)); }
       if(recent.length<8) recent.push({o,l}); });
   });
-  const marge = p.price-(p.cost||0);
-  const margePct = p.price? Math.round(marge/p.price*100):0;
+  const marge = prixHT(p.price)-(p.cost||0);
+  const margePct = mTaux(marge, prixHT(p.price));
   const stockLow = p.stock<=(p.alert||0);
   const rows = recent.length? recent.map(({o,l})=>`<tr style="cursor:pointer" data-md-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${frDate(o.date)}</td><td>${esc(clientName(o.clientId))}</td><td class="num">${lineN(l)}${lineSub(l)}</td><td class="num">${fmt(lineAmt(l))}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucune vente.</td></tr>`;
   openModal(`<div class="row" style="justify-content:space-between"><h3>${esc(p.name)}</h3><button class="x" onclick="closeModal()">×</button></div>
@@ -9492,12 +9506,12 @@ function openProductDetail(id){
       <div class="card ${stockLow?'t':''}"><div class="v" style="font-size:16px">${p.stock}</div><div class="l">En stock${stockLow?" ":""}</div></div>
       <div class="card"><div class="v" style="font-size:16px">${fmt(p.price)}</div><div class="l">Prix de vente</div></div>
       ${voitChiffre("cout")?`<div class="card"><div class="v" style="font-size:16px">${fmtU(p.cost||0)}</div><div class="l">Coût d'achat</div></div>`:""}
-      ${voitChiffre("cout")?`<div class="card g"><div class="v" style="font-size:16px">${margePct}%</div><div class="l">Marge unitaire</div></div>`:""}
+      ${voitChiffre("cout")?`<div class="card g"><div class="v" style="font-size:16px">${margePct}%</div><div class="l">Marge unitaire${mLib()}</div></div>`:""}
     </div>
     <div class="cards" style="margin-bottom:6px">
       <div class="card"><div class="v" style="font-size:16px">${qtyVendue}</div><div class="l">Quantité vendue</div></div>
       <div class="card"><div class="v" style="font-size:16px">${fmt(caGen)}</div><div class="l">CA généré</div></div>
-      ${voitChiffre("marge")?`<div class="card g"><div class="v" style="font-size:16px">${fmt(margeGen)}</div><div class="l">Marge générée</div></div>`:""}
+      ${voitChiffre("marge")?`<div class="card g"><div class="v" style="font-size:16px">${fmt(margeGen)}</div><div class="l">Marge générée${mLib()}</div></div>`:""}
       ${voitChiffre("prix")?`<div class="card"><div class="v" style="font-size:16px">${fmt(p.stock*(p.cost||0))}</div><div class="l">Valeur du stock</div></div>`:""}
     </div>
     ${stockLow?`<div class="alertbox">Stock bas (seuil d'alerte : ${p.alert||0}). Pensez à réapprovisionner.</div>`:""}
@@ -11067,7 +11081,7 @@ function buildEntries(from, to){
   // Ventes (à la livraison) : 411 Clients D (TTC) / 701 Ventes C (HT) / 443 TVA facturée C
   S.orders.filter(o=>o.status!=="cancelled" && o.delivered).forEach(o=>{
     if(inRange(o.date)){
-      const ttc=orderGross(o); const tva=(o.tvaApplicable&&tvaRate())?Math.round(ttc-ttc/(1+tvaRate()/100)):0; const ht=ttc-tva;
+      const ttc=orderGross(o); const tva=(o.tvaApplicable!==false&&tvaRate())?Math.round(ttc-ttc/(1+tvaRate()/100)):0; const ht=ttc-tva;
       const lines=[{account:"411",label:"Client "+clientName(o.clientId),debit:ttc,credit:0},
                    {account:"701",label:"Ventes marchandises",debit:0,credit:ht}];
       if(tva>0) lines.push({account:"443",label:"TVA facturée",debit:0,credit:tva});
@@ -11075,7 +11089,7 @@ function buildEntries(from, to){
     }
     // Avoirs (retours) : 701 D (HT) / 443 D (TVA) / 411 C ; remboursements : 411 D / 571-521 C
     (o.returns||[]).forEach(r=>{ if(!inRange(r.date)) return;
-      const ttc=+r.amount||0, tva=(o.tvaApplicable&&tvaRate())?Math.round(ttc-ttc/(1+tvaRate()/100)):0;
+      const ttc=+r.amount||0, tva=(o.tvaApplicable!==false&&tvaRate())?Math.round(ttc-ttc/(1+tvaRate()/100)):0;
       const L=[{account:"701",label:"Retour sur ventes",debit:ttc-tva,credit:0}]; if(tva>0) L.push({account:"443",label:"TVA sur avoir",debit:tva,credit:0});
       L.push({account:"411",label:"Client "+clientName(o.clientId),debit:0,credit:ttc});
       E.push({date:r.date, journal:"VE", num:r.num, label:"Avoir "+r.num+" sur "+o.num, lines:L});
@@ -11394,7 +11408,7 @@ function closingData(from, to){
   const ca=sumRows(R,"ca");
   const cogs=sumRows(R,"cost");
   // HT : la TVA d'une commande se répartit au prorata de ce qui tombe dans la période
-  const ventesHT=R.reduce((a,r)=>{ const t=orderTotal(r.o); return a+r.ca-(t?Math.round(orderTVA(r.o)*r.ca/t):0); },0);
+  const ventesHT=sumRows(R,"ht");
   let encaisse=0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(inR(p.date)) encaisse+=p.amount; }));
   // les frais d'achat payés en caisse sont dans le coût des produits : ils ne comptent pas une seconde fois
   const lie=ACH.liees(), charge=e=>e.amount-((lie.get(e.id)||{}).m||0);
@@ -11505,7 +11519,7 @@ function monthActuals(mk){
   const inM = d => monthKey(d)===mk;
   const R = caRows(...monthBounds(mk));
   const ca = sumRows(R,"ca");
-  const marge = ca - sumRows(R,"cost");
+  const marge = sumRows(R,"ht") - sumRows(R,"cost");
   const orders = R.filter(r=>r.ca>0).length;
   let encaissement = 0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(inM(p.date)) encaissement+=p.amount; }));
   const newClients = S.clients.filter(c=>c.created && inM(c.created)).length;
@@ -11540,16 +11554,16 @@ function varCell(actual, target){
 function controlKpis(f, t){
   const inR=d=>(!f||d>=f)&&(!t||d<=t);
   const R=caRows(f, t), live=R.map(r=>r.o);
-  const ca=sumRows(R,"ca");
+  const ca=sumRows(R,"ca"), ht=sumRows(R,"ht");
   const cost=sumRows(R,"cost");
-  const marge=ca-cost;
+  const marge=ht-cost;
   const lie=ACH.liees(), charges=S.expenses.filter(e=>inR(e.date)).reduce((a,e)=>a+e.amount-((lie.get(e.id)||{}).m||0),0);   // hors frais déjà dans le coût des produits
   const resultat=marge-charges;
   const nbCmd=live.length;
   const panier=nbCmd?ca/nbCmd:0;
   const achats=S.purchases.filter(p=>inR(p.date)).reduce((a,p)=>a+p.amount,0);
   let encaisse=0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(inR(p.date)) encaisse+=p.amount; }));
-  return { live, ca, cost, marge, charges, resultat, nbCmd, panier, achats, encaisse };
+  return { live, ca, ht, tva:ca-ht, cost, marge, charges, resultat, nbCmd, panier, achats, encaisse };
 }
 /** période précédente de même durée (jours inclus), uniquement si la période est complète (du … au …) */
 function periodePrecedente(f, t){
@@ -11597,7 +11611,7 @@ function vControlKpis(K, f, t){
   const P = prevP ? controlKpis(prevP.from, prevP.to) : null;
   const pv = k => P ? P[k] : null;
   const signe = v => Math.round(v) > 0 ? "pos" : Math.round(v) < 0 ? "neg" : "zero";
-  const taux = K.ca ? Math.round(K.marge / K.ca * 100) : null;
+  const taux = K.ht ? mTaux(K.marge, K.ht) : null;
   const poids = K.ca ? Math.round(K.charges / K.ca * 100) : null;
   const nature = { pos:"Bénéfice d'exploitation", neg:"Perte d'exploitation", zero:"Résultat à l'équilibre" }[signe(K.resultat)];
   const cards = [
@@ -11605,7 +11619,7 @@ function vControlKpis(K, f, t){
       sub:`Ventes livrées · ${numText(K.nbCmd)} commande${K.nbCmd>1?"s":""}`, delta:kpDelta(K.ca, pv("ca"), 1) },
     { k:"resultat", lab:"Résultat d'exploitation", tone:signe(K.resultat), rank:"primary", val:moneyHTML(K.resultat), raw:K.resultat,
       sub:`<b>${nature}</b> · marge brute − charges`, delta:kpDelta(K.resultat, pv("resultat"), 1, true) },
-    { k:"marge", lab:"Marge brute", tone:signe(K.marge), val:moneyHTML(K.marge), raw:K.marge,
+    { k:"marge", lab:"Marge brute"+mLib(), tone:signe(K.marge), val:moneyHTML(K.marge), raw:K.marge,
       sub: taux==null ? "Taux de marge : —" : `Taux de marge <b>${taux}\u00a0%</b>`, delta:kpDelta(K.marge, pv("marge"), 1, true) },
     { k:"charges", lab:"Charges (dépenses)", tone:"cost", val:moneyHTML(K.charges), raw:K.charges,
       sub: poids==null ? "Dépenses de la période" : `<b>${poids}\u00a0%</b> du chiffre d'affaires`, delta:kpDelta(K.charges, pv("charges"), -1) },
@@ -11726,9 +11740,9 @@ function dxChartOpts(legend, extra){ return Object.assign(chartOpts(legend), { m
 function vControl(){
   const f=ctrlFrom(), t=ctrlTo();
   const K = controlKpis(f, t);
-  const { live, ca, cost, marge, charges, resultat, encaisse } = K;
+  const { live, ca, ht, tva, cost, marge, charges, resultat, encaisse } = K;
   // marge par famille
-  const fam={}; live.forEach(o=>netLines(o).forEach(l=>{const p=S.products.find(p=>p.id===l.productId);const f2=p?p.family:"Autre";const m=(fam[f2]=fam[f2]||{ca:0,marge:0});m.ca+=l.qty*l.price;m.marge+=l.qty*(l.price-(p?p.cost:0));}));
+  const fam={}; live.forEach(o=>netLines(o).forEach(l=>{const p=S.products.find(p=>p.id===l.productId);const f2=p?p.family:"Autre";const m=(fam[f2]=fam[f2]||{ca:0,ht:0,marge:0});m.ca+=l.qty*l.price;m.ht+=prixHT(l.qty*l.price,o);m.marge+=l.qty*(prixHT(l.price,o)-(p?+p.cost||0:0));}));
   // Objectifs : mois de la période + cumul
   const months = periodMonths(f,t);
   const obj = S.objectives||{};
@@ -11747,14 +11761,14 @@ function vControl(){
   const pc = (a, o) => +o ? Math.round(a / +o * 100) : null;
   const moisLib = new Date(curMonth+"-01T00:00:00Z").toLocaleDateString("fr-FR", { month:"long", year:"numeric", timeZone:"UTC" });
   const budget = [
-    ["Chiffre d'affaires", am.ca, co.ca, true], ["Marge brute", am.marge, co.marge, true], ["Encaissements", am.encaissement, co.encaissement, true],
+    ["Chiffre d'affaires", am.ca, co.ca, true], ["Marge brute"+mLib(), am.marge, co.marge, true], ["Encaissements", am.encaissement, co.encaissement, true],
     ["Commandes livrées", am.orders, co.orders, false], ["Nouveaux clients", am.newClients, co.newClients, false]
   ].map(([l, a, o, m]) => dxProgress(l, m ? `<b>${numText(a)}</b> / ${+o?numText(o):"—"} FCFA` : `<b>${numText(a)}</b> / ${+o?numText(o):"—"}`, pc(a, o))).join("");
   // cascade de rentabilité (compte de résultat simplifié) : largeurs proportionnelles au chiffre d'affaires
   const W = v => ca ? Math.max(2, Math.min(100, Math.abs(v) / ca * 100)) : 0;
   const ligne = (lab, v, cls, op) => `<div class="dx-wf ${cls}"><div class="dx-wf-l">${op?`<span class="dx-wf-op">${op}</span>`:""}${lab}</div><div class="dx-wf-bar"><span style="width:${W(v)}%"></span></div><div class="dx-wf-v">${moneyHTML(v)}</div></div>`;
   const famRows = Object.entries(fam).sort((a,b)=>b[1].ca-a[1].ca);
-  const tauxMax = Math.max(1, ...famRows.map(([,m])=>m.ca?m.marge/m.ca*100:0));
+  const tauxMax = Math.max(1, ...famRows.map(([,m])=>m.ht?m.marge/m.ht*100:0));
   return `<div class="dx-page dx-controle" data-layout="finance">
   ${dxHero({ espace:"controle", ico:"landmark", kicker:"Finance & performance", title:"Contrôle de gestion",
     desc:"Rentabilité, budget et écarts : la lecture financière de l'activité, calculée sur les ventes livrées, les dépenses et les achats enregistrés.",
@@ -11790,23 +11804,24 @@ function vControl(){
   <div class="dx-split r1-1" data-zone="rentabilite">
     <section class="dx-panel dx-accent-navy">${dxSection("charges","Compte de résultat simplifié","Du chiffre d'affaires au résultat d'exploitation")}
       <div class="dx-wfall">
-        ${ligne("Chiffre d'affaires", ca, "dx-wf-ca")}
+        ${ligne("Chiffre d'affaires"+(tva?" TVA comprise":""), ca, "dx-wf-ca")}
+        ${tva?ligne("TVA à reverser à l'État", tva, "dx-wf-out", "−"):""}
         ${ligne("Coût d'achat des marchandises vendues", cost, "dx-wf-out", "−")}
         ${ligne("Marge brute", marge, marge<0?"dx-wf-neg dx-wf-sub":"dx-wf-pos dx-wf-sub", "=")}
         ${ligne("Charges d'exploitation", charges, "dx-wf-out", "−")}
         ${ligne("Résultat d'exploitation", resultat, resultat<0?"dx-wf-neg dx-wf-tot":"dx-wf-pos dx-wf-tot", "=")}
       </div>
       <div class="dx-stats c3" style="margin-top:16px">
-        ${dxStat("marge","Taux de marge", `${ca?Math.round(marge/ca*100):0}\u00a0%`, "marge brute ÷ CA", "green")}
-        ${dxStat("target","Point mort estimé", marge>0&&ca?moneyHTML(Math.round(charges/(marge/ca))):"—", "CA couvrant les charges", "ocre")}
+        ${dxStat("marge","Taux de marge", `${mTaux(marge,ht)}\u00a0%`, "marge brute ÷ CA"+mLib(), "green")}
+        ${dxStat("target","Point mort estimé", marge>0&&ca?moneyHTML(Math.round(charges/(marge/ca))):"—", "CA"+(tva?" TVA comprise":"")+" couvrant les charges", "ocre")}
         ${dxStat("encaisse","Taux de recouvrement", `${ca?Math.round(encaisse/ca*100):0}\u00a0%`, "encaissé ÷ CA", "brand")}
       </div></section>
-    <section class="dx-panel">${dxSection("pie","Marge par famille de produits","Marge brute réalisée sur la période")}${dxChart("ct-fam", 340)}</section>
+    <section class="dx-panel">${dxSection("pie","Marge par famille de produits","Marge brute"+mLib()+" réalisée sur la période")}${dxChart("ct-fam", 340)}</section>
   </div>
-  <section class="dx-panel" data-zone="familles">${dxSection("package","Détail par famille","Chiffre d'affaires, marge et taux de marge")}
+  <section class="dx-panel" data-zone="familles">${dxSection("package","Détail par famille","Chiffre d'affaires, marge et taux de marge"+mLib())}
     <div class="dx-tw"><table class="dx-table">
       <tr><th>Famille</th><th class="num">CA</th><th class="num">Marge</th><th>Taux de marge</th></tr>
-      ${famRows.length?famRows.map(([f2,m])=>{ const tx=m.ca?Math.round(m.marge/m.ca*100):0; return `<tr><td><b>${esc(f2)}</b></td><td class="num">${moneyHTML(m.ca)}</td><td class="num">${moneyHTML(m.marge)}</td>
+      ${famRows.length?famRows.map(([f2,m])=>{ const tx=mTaux(m.marge,m.ht); return `<tr><td><b>${esc(f2)}</b></td><td class="num">${moneyHTML(m.ca)}</td><td class="num">${moneyHTML(m.marge)}</td>
         <td style="min-width:180px"><div class="dx-inline-bar"><span style="width:${Math.max(0,tx)/tauxMax*100}%"></span><b>${tx}\u00a0%</b></div></td></tr>`; }).join("")
         :`<tr><td colspan="4">${dxEmpty("package","Aucune vente livrée sur la période")}</td></tr>`}
     </table></div></section>
@@ -11814,7 +11829,7 @@ function vControl(){
   ${can("control")?`<section class="dx-panel dx-soft" data-zone="fixer">${dxSection("target",`Fixer les objectifs du mois (${curMonth})`,"Ils alimentent le budget, le suivi des écarts et les alertes.")}
     <div class="dx-obj-grid">
       <div><label for="ob-ca">Objectif CA (FCFA)</label><input type="number" min="0" id="ob-ca" value="${co.ca||""}" placeholder="ex. 2000000"></div>
-      <div><label for="ob-marge">Objectif marge (FCFA)</label><input type="number" min="0" id="ob-marge" value="${co.marge||""}" placeholder="ex. 600000"></div>
+      <div><label for="ob-marge">Objectif marge${mLib()} (FCFA)</label><input type="number" min="0" id="ob-marge" value="${co.marge||""}" placeholder="ex. 600000"></div>
       <div><label for="ob-orders">Objectif nb commandes</label><input type="number" min="0" id="ob-orders" value="${co.orders||""}" placeholder="ex. 40"></div>
       <div><label for="ob-enc">Objectif encaissements (FCFA)</label><input type="number" min="0" id="ob-enc" value="${co.encaissement||""}" placeholder="ex. 1800000"></div>
       <div><label for="ob-newcli">Objectif nouveaux clients</label><input type="number" min="0" id="ob-newcli" value="${co.newClients||""}" placeholder="ex. 8"></div>
@@ -11836,8 +11851,8 @@ function topProductsPanel(live){
   const agg={};
   live.forEach(o=>netLines(o).forEach(l=>{
     const p=S.products.find(p=>p.id===l.productId); if(!p) return;
-    const a=(agg[p.id]=agg[p.id]||{p, qty:0, ca:0, marge:0});
-    a.qty+=l.qty; a.ca+=l.qty*l.price; a.marge+=l.qty*(l.price-p.cost);
+    const a=(agg[p.id]=agg[p.id]||{p, qty:0, ca:0, ht:0, marge:0});
+    a.qty+=l.qty; a.ca+=l.qty*l.price; a.ht+=prixHT(l.qty*l.price,o); a.marge+=l.qty*(prixHT(l.price,o)-(+p.cost||0));
   }));
   const top=Object.values(agg).sort((a,b)=>b.ca-a.ca).slice(0,10);
   const soldIds=new Set(Object.keys(agg).map(Number));
@@ -11847,7 +11862,7 @@ function topProductsPanel(live){
   <div class="grid2">
     <div class="panel"><h3>Top 10 produits (période)</h3><div class="tablewrap"><table>
       <tr><th>#</th><th>Produit</th><th class="num">Qté</th><th class="num">CA</th><th class="num">Marge</th><th class="num">Taux</th></tr>
-      ${top.length?top.map((a,i)=>`<tr><td class="muted">${i+1}</td><td><b>${esc(a.p.name)}</b><div class="muted" style="font-size:11px">${esc(a.p.family)}</div></td><td class="num">${a.qty}</td><td class="num">${fmt(a.ca)}</td><td class="num">${fmt(a.marge)}</td><td class="num">${a.ca?Math.round(a.marge/a.ca*100):0} %</td></tr>`).join(""):`<tr><td colspan="6" class="empty">Aucune vente sur la période.</td></tr>`}
+      ${top.length?top.map((a,i)=>`<tr><td class="muted">${i+1}</td><td><b>${esc(a.p.name)}</b><div class="muted" style="font-size:11px">${esc(a.p.family)}</div></td><td class="num">${a.qty}</td><td class="num">${fmt(a.ca)}</td><td class="num">${fmt(a.marge)}</td><td class="num">${mTaux(a.marge,a.ht)} %</td></tr>`).join(""):`<tr><td colspan="6" class="empty">Aucune vente sur la période.</td></tr>`}
     </table></div></div>
     <div class="panel"><h3>Produits dormants — en stock, aucune vente sur la période</h3>
       ${dormants.length?`<p class="muted" style="margin-bottom:8px">Valeur immobilisée : <b style="color:var(--terra)">${fmt(dormVal)}</b> — pensez promotion, mise en avant portail ou déstockage.</p>
@@ -11957,7 +11972,7 @@ function drawControlCharts(){
   if(typeof Chart==="undefined") return;
   const f=ctrlFrom(), t=ctrlTo(); const inR=d=>(!f||d>=f)&&(!t||d<=t);
   const live=S.orders.filter(o=>o.status!=="cancelled"&&o.delivered&&inR(o.date));
-  const fam={}; live.forEach(o=>netLines(o).forEach(l=>{const p=S.products.find(p=>p.id===l.productId);const f2=p?p.family:"Autre";fam[f2]=(fam[f2]||0)+l.qty*(l.price-(p?p.cost:0));}));
+  const fam={}; live.forEach(o=>netLines(o).forEach(l=>{const p=S.products.find(p=>p.id===l.productId);const f2=p?p.family:"Autre";fam[f2]=(fam[f2]||0)+l.qty*(prixHT(l.price,o)-(p?+p.cost||0:0));}));
   const famE = Object.entries(fam).sort((a,b)=>b[1]-a[1]);
   const ctx=el("ct-fam"); if(ctx&&famE.length) new Chart(ctx,{type:"bar",data:{labels:famE.map(x=>x[0]),datasets:[{label:"Marge",data:famE.map(x=>x[1]),backgroundColor:famE.map(x=>x[1]<0?"#A33B3B":"#2E6B3E"),borderRadius:6,maxBarThickness:26}]},options:{indexAxis:"y",...dxChartOpts()}});
   // Réalisé (barres) face à l'objectif (repère) : lisible même pour un seul mois
@@ -13674,10 +13689,10 @@ function bindApp(){
     };
     const bkPro = el("bk-csv-products");
     if(bkPro) bkPro.onclick = ()=>{
-      const rows = [["Produit","Famille","Coût de revient","Prix de vente","Marge unitaire","Stock","Seuil alerte","Valeur stock (coût)","Ventes 30 j (unités)"]];
+      const rows = [["Produit","Famille","Coût de revient","Prix de vente","Marge unitaire"+mLib(),"Stock","Seuil alerte","Valeur stock (coût)","Ventes 30 j (unités)"]];
       S.products.forEach(p=>{
         const v30=Math.round(salesVelocity30(p.id)*30);
-        rows.push([p.name||"", p.family||"", p.cost||0, p.price||0, (p.price||0)-(p.cost||0), p.stock||0, p.alert||0, (p.stock||0)*(p.cost||0), v30]);
+        rows.push([p.name||"", p.family||"", p.cost||0, p.price||0, Math.round((prixHT(p.price)-(p.cost||0))*100)/100, p.stock||0, p.alert||0, (p.stock||0)*(p.cost||0), v30]);
       });
       const csv = rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(";")).join("\n");
       const a = document.createElement("a"); a.href=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv"}));

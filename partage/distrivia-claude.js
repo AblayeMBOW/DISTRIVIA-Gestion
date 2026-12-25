@@ -30,7 +30,7 @@
       const [du, au] = bornes(a), C = ctx.calcul, st = ctx.etat, orders = st.orders || [];
       const P = new Map((st.products || []).map(p => [String(p.id), p])), N = new Map((st.clients || []).map(c => [String(c.id), c.name]));
       const cout = pid => num((P.get(String(pid)) || {}).cost);
-      const r = C.revenue(orders, du, au, cout), pris = C.ordersTaken(orders, du, au), enc = C.collected(orders, du, au), cr = C.receivables(orders);
+      const r = C.revenue(orders, du, au, cout, C.tauxTVA(st.settings)), pris = C.ordersTaken(orders, du, au), enc = C.collected(orders, du, au), cr = C.receivables(orders);
       const parClient = new Map(), parProduit = new Map();
       orders.forEach(o => {
         C.revenueEvents(o).forEach(e => { if (C.inRange(e.date, du, au)) parClient.set(String(o.clientId), (parClient.get(String(o.clientId)) || 0) + e.amount); });
@@ -42,7 +42,7 @@
       });
       const dep = (st.expenses || []).filter(e => C.inRange(e.date, du, au)).reduce((s, e) => s + num(e.amount), 0);
       return {
-        periode: { du, au }, chiffre_affaires_livre: r.ca, marge_brute: r.marge,
+        periode: { du, au }, chiffre_affaires_livre: r.ca, chiffre_affaires_hors_tva: r.ht, marge_brute: r.marge,
         produits_sans_cout_dachat: (st.products || []).filter(p => !num(p.cost)).length,
         commandes_prises: { nombre: pris.orders, montant: pris.amount },
         encaisse: { recu: enc.received, rembourse: enc.refunds, net: enc.net }, depenses_caisse: dep,

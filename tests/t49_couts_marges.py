@@ -11,7 +11,7 @@ PROFILS = { "livreur": (["orders_deliver", "logistics"], ""), "vendeur": (["orde
     "caissier": (["cash_view"], ""), "superviseur": (["monitoring"], ""), "acheteur": (["suppliers"], "cout"),
     "gestionnaire": (["products_manage"], "cout prix"), "comptable": (["accounting", "logistics"], "cout prix marge"), "controleur": (["control"], "cout prix marge") }
 # Montants uniques : coût 1 737, dernier achat 1 777, ancien coût 1 717, achat 88 850, valeur du stock 1737 x 40 = 69 480,
-# marge du produit et du client (3000-1737) x 10 = 12 630, marge unitaire 1 263 (42 %).
+# marge du produit et du client (3000-1737) x 10 = 12 630 (commande dispensée de TVA) ; marge unitaire au catalogue hors TVA 3000/1,18 - 1737 = 805 (32 %).
 SEED = r"""async()=>{ const p={id:nid(),name:'Barquette',family:'Restauration',price:3000,cost:1737,stock:0,alert:5}; S.products.push(p); stockMove(p,50,'creation','','init');
   p.history=[{ts:now(),by:'Ablaye',ch:[['cost',1717,1737]]},{ts:now(),by:'Ablaye',ch:[['price',2900,3000]]}];
   const c={id:nid(),matricule:nextMatricule(),name:'Boutique Test',dial:'+221',local:'771234567',tier:'detail',remise:0,customPrices:{},created:today(),zone:'Médina',address:'Rue 1'}; S.clients.push(c);
@@ -36,10 +36,10 @@ def nb(t): return re.sub(r"[\s\u00a0\u202f]", "", t)
 async def verifier(g, nom, vus):
     o = await g.evaluate(LIRE); col = o.pop("colonnes"); o = {k: nb(v) for k, v in o.items()}
     cout, prix, marge = "cout" in vus, "prix" in vus, "marge" in vus
-    att = [("liste", "1737", cout), ("liste", "42%", cout), ("liste", "valeurdustock", prix),
-        ("fiche", "1737", cout), ("fiche", "1717", cout), ("fiche", "1777", cout), ("fiche", "1263", cout), ("fiche", "69480", prix), ("fiche", "12630", marge),
-        ("mobile", "1737", cout), ("mobile", "42%", cout), ("mobile", "69480", prix), ("mobile", "12630", marge),
-        ("client", "12630", marge), ("client", "Margebrute", marge), ("logistique", "88850", cout), ("recherche", "88850", cout), ("nego", "Margepar", cout)]
+    att = [("liste", "1737", cout), ("liste", "32%", cout), ("liste", "valeurdustock", prix),
+        ("fiche", "1737", cout), ("fiche", "1717", cout), ("fiche", "1777", cout), ("fiche", "805", cout), ("fiche", "69480", prix), ("fiche", "12630", marge),
+        ("mobile", "1737", cout), ("mobile", "32%", cout), ("mobile", "69480", prix), ("mobile", "12630", marge),
+        ("client", "12630", marge), ("client", "Margebrute", marge), ("logistique", "88850", cout), ("recherche", "88850", cout), ("nego", "MargehorsTVApar", cout)]
     faux = [(e, t, "attendu" if v else "en trop") for e, t, v in att if (t in o[e]) != v]
     chk(f"{nom} : voit {vus or 'aucun coût ni marge'}", not faux, str(faux))
     rest = [(e, t) for e, t in [("liste", "Barquette"), ("liste", "3000"), ("fiche", "3000"), ("fiche", "2900"), ("fiche", "ACH-0001"), ("mobile", "3000"), ("client", "BoutiqueTest"), ("logistique", "ACH-0001"), ("nego", "Prixcatalogue")] if t not in o[e]]
