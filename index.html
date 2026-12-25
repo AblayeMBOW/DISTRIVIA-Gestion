@@ -47,29 +47,31 @@
   function adresse(b) { return location.pathname + "?base=" + b; }
 
   /* Bascule d'une base à l'autre : Mon profil (menu du nom dans le Workspace) et écran de connexion.
-     Le vrai Portail est ouvert à de vrais clients : elle n'y paraît que sur un appareil de l'équipe, c'est-à-dire où
-     Gestion ou le Workspace a déjà montré cette bascule ou ouvert les essais. */
-  var EQUIPE = "distrivia-equipe";
+     Côté réel, elle n'est montrée qu'aux personnes autorisées par l'administrateur (droit « base_essais » de Gestion).
+     Gestion et le Workspace l'annoncent par autoriser(), une fois la personne connue ; l'appareil le retient jusqu'à sa
+     déconnexion, pour l'écran de connexion et pour le Portail, où un vrai client ne voit donc jamais la bascule.
+     Dans les essais, elle est toujours là : c'est le chemin du retour.
+     Affichage seulement : ce qui protège la base d'essais, ce sont ses propres comptes. */
+  var EQUIPE = "distrivia-equipe", permis = false;
+  try { permis = localStorage.getItem(EQUIPE) === "1"; } catch (e) {}
   function surPortail() { return /portail/i.test(document.documentElement.getAttribute("data-app") || ""); }
-  function appareilEquipe() { try { return localStorage.getItem(EQUIPE) === "1"; } catch (e) { return false; } }
-  function noterEquipe() { if (!surPortail()) try { localStorage.setItem(EQUIPE, "1"); } catch (e) {} }
+  function autoriser(oui) {
+    if (essais || !prete || !!oui === permis) return;
+    permis = !!oui;
+    try { if (permis) localStorage.setItem(EQUIPE, "1"); else localStorage.removeItem(EQUIPE); } catch (e) {}
+  }
   function bascule() {
-    if (!prete) return "";
-    noterEquipe();
-    if (surPortail() && !essais && !appareilEquipe()) return "";
+    if (!prete || !(essais || permis)) return "";
     var choix = [["reelle", surPortail() ? "Vrai site" : "Base réelle"], ["essais", surPortail() ? "Site d'essai" : "Base d'essais"]];
     return '<nav class="dv-bases" aria-label="Changer de base">' + choix.map(function (c) {
       return c[0] === nom ? '<span aria-current="true">' + c[1] + "</span>" : '<a href="' + adresse(c[0]) + '">' + c[1] + "</a>";
     }).join("") + "</nav>";
   }
-  // à la connexion : seulement là où les essais servent déjà, pour revenir sur ses pas sans connaître l'adresse
-  function basculeConnexion() { return prete && (essais || appareilEquipe()) ? bascule() : ""; }
 
   window.DISTRIVIA_FIREBASE = BASES[nom];
-  window.DISTRIVIA_BASE = { nom: nom, prete: prete, essais: essais, lien: lien, adresse: adresse, bascule: bascule, basculeConnexion: basculeConnexion };
+  window.DISTRIVIA_BASE = { nom: nom, prete: prete, essais: essais, lien: lien, adresse: adresse, bascule: bascule, autoriser: autoriser };
 
   if (prete) document.addEventListener("DOMContentLoaded", function () {
-    if (essais) noterEquipe();
     var st = document.createElement("style");
     st.textContent = ".dv-bases{display:flex;gap:3px;padding:3px;border-radius:9px;background:var(--ds-sunken);border:1px solid var(--ds-border);font-size:13px;font-weight:600;line-height:1.3}"
       + ".dv-bases>*{flex:1;display:flex;align-items:center;justify-content:center;min-height:38px;padding:0 12px;border-radius:7px;text-align:center;text-decoration:none;color:var(--ds-text);white-space:nowrap}"
@@ -1924,7 +1926,7 @@ td.muted{font-size:var(--ds-fs-cell);}
 if(!window.PJ) window.PJ={ vueListe:function(){ return '<div class="panel"><p class="empty">Les projets n\'ont pas pu être chargés. Rechargez la page.</p></div>'; }, vueFiche:function(){ return this.vueListe(); }, nom:function(){ return ""; }, lien:function(){ return "—"; } };</script>
 <script src="bases/catalogue.js"></script>
 <script>/* fichier non reçu : tout le reste de Gestion s'ouvre quand même */
-if(typeof CATB==="undefined") window.CATB={ panneau:()=>"", brancher(){}, profil:()=>"" };</script>
+if(typeof CATB==="undefined") window.CATB={ panneau:()=>"", brancher(){}, profil:()=>"", brancherProfil(){} };</script>
 <script src="achats/achats.js"></script>
 <script src="achats/ecrans.js"></script>
 <script src="previsions/previsions.js"></script>
@@ -2186,6 +2188,8 @@ const PERMS = [
   ["marketing","Voir et gérer le marketing"],
   ["hr","Voir et gérer les ressources humaines"],
   ["monitoring","Voir le monitoring et les objectifs"],
+  // seul le droit donné dans la vraie base compte : il décide qui voit la bascule vers les essais
+  ...(DISTRIVIA_BASE.nom==="reelle" ? [["base_essais","Voir la base d'essais"]] : []),
 ];
 const COUNTRY_CODES = [
   ["+221","Sénégal"],["+223","Mali"],["+225","Côte d'Ivoire"],["+222","Mauritanie"],
@@ -12531,6 +12535,7 @@ function navPlacer(){           // rattache l'écran demandé à l'historique, a
 function navGarde(){ const st=history.state; history.replaceState({ ...st, i:-1, garde:1, prev:"" }, ""); history.pushState(st, ""); }
 function render(){
   if(!session || !me() || (FB.ok && !(staffAuth && staffAuth.user))){ navCur=null; return renderEcran(); }
+  DISTRIVIA_BASE.autoriser(can("base_essais"));
   const st=history.state;
   if(!navCur && !new URLSearchParams(location.search).get("fac")){
     if(st && st.nav && st.u===session.userId){ tab=st.tab in MG_LABELS ? st.tab : "dash"; flowTab=st.flow||""; }   // page actualisée : même écran
@@ -12920,6 +12925,7 @@ async function seDeconnecter(){
   const b=el("logout"); if(b){ b.disabled=true; b.lastChild.textContent="Déconnexion…"; }
   log("Déconnexion"); await save(); session=null; await saveSession();
   tab="dash"; flowTab=""; try{ history.replaceState(null, "", location.pathname+location.search); }catch(e){}      // la prochaine connexion ne revient pas sur Mon profil
+  DISTRIVIA_BASE.autoriser(false);
   if(FB.ok){ try{ await firebase.auth().signOut(); }catch(e){} staffAuth={user:null,doc:null}; window.__staffSession=null; return showStaffLogin(); }
   render(); }
 function bindApp(){
@@ -13745,7 +13751,7 @@ function bindApp(){
     await save(); render(); toast("Coordonnées enregistrées ✓ — appliquées à Gestion et au portail");
   };
   const bkE = el("bk-export");
-  CATB.brancher();
+  CATB.brancher(); CATB.brancherProfil();
   if(bkE){
     bkE.onclick = ()=>{
       const blob = new Blob([JSON.stringify({ ...S, base:DISTRIVIA_BASE.nom },null,2)],{type:"application/json"});
@@ -13877,7 +13883,7 @@ function vStaffLogin(msg){
     <div id="sl-fb" style="margin-top:10px;text-align:center">${msg?`<div class="alertbox">${esc(msg)}</div>`:""}</div>
     <p class="muted" style="margin-top:12px;text-align:center"><a href="#" id="sl-forgot" style="color:var(--terra)">Mot de passe oublié ?</a></p>
     <p class="muted" style="margin-top:4px;text-align:center;font-size:12px">Accès créé par l'administrateur dans Gestion → Utilisateurs.</p>
-    ${window.DISTRIVIA_TENANT?"":DISTRIVIA_BASE.basculeConnexion()}
+    ${window.DISTRIVIA_TENANT?"":DISTRIVIA_BASE.bascule()}
   </div><div class="footnote">DISTRIVIA Distribution Group · Dakar · Sénégal</div></div>`;
 }
 async function resolveStaffEmail(id){
