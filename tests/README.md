@@ -31,6 +31,7 @@ python3 run_all.py
 | t55_formats_portail | Choix du format sur le Portail : mêmes prix que Gestion, stock commun aux formats, panier, commande, devis, renouvellement, catalogue sans formats |
 | t53_taches_auto | Tâches automatiques du Workspace : retards, stock bas, client sans réponse, réclamation ; fermeture seule, aucun doublon entre appareils, droits, réglages, téléphone |
 | t57_projets_rappels | Projets, rappels et historique du Workspace : modèles, avancement en direct, phrase → rappel, répétition, rappel pour un collègue, vie privée, journal réservé à l'administrateur, droits, saisie conservée, téléphone |
+| t62_tout_retrouver | Recherche unique du Workspace (fautes, sons, numéros, phrases, droits par profil, actions, clavier, 8 000 messages, sans réseau) et « Depuis votre dernière visite » (absence, deux appareils, onglet resté ouvert), téléphone, contraste |
 | t55_design_workspace | Design du Workspace : accueil, menu, contrastes, aucun débordement de 390 à 1440 px, navigation sur téléphone |
 | t53_portail_habillage | Portail : illustrations par type de produit, unités jamais inventées, ajout au panier sur place, rappel du panier à la connexion, contact transmis, suivi, langues, 360 à 1440 px |
 | t58_creation_ventes | Création de commandes et de devis : recherche du client et du produit au clavier, client ajouté pendant la vente, prix saisis gardés, stock réservé, crédit, brouillon repris, commande ↔ devis, modification et reprise d'un devis, droits, téléphone |
