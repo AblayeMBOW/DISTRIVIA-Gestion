@@ -103,10 +103,9 @@ async def telephone(pw, log):
         d = await p.evaluate("()=>{ const t=document.querySelector('.mg-ttl b'); return { coupe:t.scrollHeight>t.clientHeight+2||t.scrollWidth>t.clientWidth+1, h:document.querySelector('.mg-top').offsetHeight, l:document.documentElement.scrollWidth-innerWidth }; }")
         chk(f"Titre entier dans l'en-tête : {t}", not d["coupe"] and d["l"] <= 1, str(d))
     await p.evaluate("()=>{ tab='logistics'; render(); }")
-    lignes = "()=>document.querySelectorAll('#deliv-history tr:not(.pg-hidden)').length"   # posé par une minuterie après l'affichage
-    try: await until(lambda: p.evaluate(f"()=>({lignes})()===51"))
-    except Exception: pass
-    n = await p.evaluate(lignes); chk("Longs tableaux limités à 50 lignes sur téléphone", n == 51, str(n))
+    lignes = "()=>document.querySelectorAll('#deliv-history tr:not(.pg-hidden)').length"   # la pagination est posée par une minuterie après l'affichage
+    await until(lambda: p.evaluate(f"()=>({lignes})()===51")); n = await p.evaluate(lignes)
+    chk("Longs tableaux limités à 50 lignes sur téléphone", n == 51, str(n))
     await p.set_viewport_size({"width": 844, "height": 390}); await p.evaluate("()=>render()"); await p.wait_for_timeout(300)
     chk("Téléphone couché : l'écran n'est pas vide", await p.evaluate("()=>{ const a=document.querySelector('.mg-app'); return !!a && a.offsetHeight>300; }"))
     await b.close()
