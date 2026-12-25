@@ -20,6 +20,7 @@ python3 run_all.py
 | t13_v2, t14_race | Base découpée : migration sans perte, croissance, concurrence entre postes |
 | t70_lire_nouveautes | Lecture des seuls blocs récents dans Gestion et le Workspace : écrans identiques au serveur après fusions, suppressions, coupures, copies refusées et opérations au hasard ; lectures comptées |
 | t71_photos | Photos des produits rangées à part : sorties des fiches une seule fois, réseau coupé puis revenu, refus du serveur, appareil sans mémoire, Portail (photos visibles seulement), fichier vers la vraie base |
+| t72_anciennes_operations | Opérations de plus de 90 jours rangées en gros blocs : aucune donnée changée, mêmes écrans et calculs, moins de lectures, rangement pendant une modification ailleurs, copie d'une ancienne version, Workspace |
 | t15_tables | Tri et pagination des tableaux |
 | t16_phase3 | Mouvements de stock, entrepôts, hors ligne, carnet d'adresses, décisions |
 | t17_alerts | Alertes intelligentes et détection d'anomalies |

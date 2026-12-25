@@ -81,7 +81,9 @@
       return { violations: V, evenements: [{ type: "creation_base" }] };
     }
     const A = avant.sections || {}, B = apres.sections || {};
-    const sec = name => ({ old: mapOf(A[name]), neu: mapOf(B[name]), touched: (name in A) || (name in B) });
+    // « bloc » dit seulement dans quel gros bloc une ancienne opération est rangée (StoreV2.ranger) : ce n'est pas une modification
+    const sansBloc = l => (Array.isArray(l) ? l : []).map(it => { if (!isObj(it) || it.bloc === undefined) return it; const c = Object.assign({}, it); delete c.bloc; return c; });
+    const sec = name => ({ old: mapOf(sansBloc(A[name])), neu: mapOf(sansBloc(B[name])), touched: (name in A) || (name in B) });
 
     /* ---------- Commandes et versements ---------- */
     const O = sec("orders");

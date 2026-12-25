@@ -3051,7 +3051,10 @@ var DistriviaMerge = (function(){
    Si un autre appareil a écrit entre-temps : les identifiants et numéros créés ici sont décalés au-delà
    de ceux du serveur, puis les blocs touchés sont fusionnés à trois voies (même moteur DistriviaMerge
    qu'avant : versements, stock, anti double encaissement).
-   Migration automatique au premier chargement : distrivia/etat est recopié, puis GELÉ (gardé en secours). */
+   Migration automatique au premier chargement : distrivia/etat est recopié, puis GELÉ (gardé en secours).
+   Opérations anciennes (chantier 4, étape 3) : regroupées par gros blocs d'environ 500 Ko, clé "<section>.a<n°>", au lieu de 50 par
+   bloc. L'enregistrement porte le nom de son gros bloc (champ « bloc ») ; pour tout le reste de l'application rien ne change :
+   il est toujours dans S, modifiable, avec les mêmes chiffres. Seule sa place sur le serveur change. */
 var StoreV2 = (function(){
   const SECTIONS = ["orders","clients","products","suppliers","purchases","expenses","quotes","campaigns","employees","announcements","promos","cashMoves","cashSessions","stockMoves"];
   const BUCKET = { products:10 };
@@ -3069,6 +3072,18 @@ var StoreV2 = (function(){
     let h=0; const t=String(id); for(let i=0;i<t.length;i++) h=(h*31+t.charCodeAt(i))|0; return "s"+(Math.abs(h)%20);
   }
   const shardKey = (sec,id) => sec+"."+bucketOf(sec,id);
+  const GROS = { orders:1, stockMoves:1, cashMoves:1, expenses:1 }, estGros = k => /^\w+\.a\d/.test(k);   // sections rangées en gros blocs
+  const cleDe = (sec,it,id) => GROS[sec] && typeof it.bloc==="string" && /^a\d\w*$/.test(it.bloc) ? sec+"."+it.bloc : shardKey(sec,id);
+  /* Blocs d'une section → enregistrements, chacun une seule fois. « bloc » dit toujours où l'enregistrement se trouve vraiment.
+     Une version plus ancienne de l'application peut avoir recopié dans un petit bloc une opération déjà rangée : le petit bloc,
+     écrit après, fait foi. */
+  function joindre(sec, cles, shards){
+    if(!GROS[sec] || !cles.some(estGros)) return [].concat(...cles.map(k=>shards[k]||[]));
+    const vu = new Map();
+    cles.filter(estGros).forEach(k=>(shards[k]||[]).forEach(it=>{ const b=k.slice(k.indexOf(".")+1); vu.set(it.id, it.bloc===b ? it : Object.assign({}, it, { bloc:b })); }));
+    cles.filter(k=>!estGros(k)).forEach(k=>(shards[k]||[]).forEach(it=>{ if(it && it.bloc!==undefined){ it=Object.assign({}, it); delete it.bloc; } vu.set(it.id, it); }));
+    return [...vu.values()];
+  }
   const byId = (a,b) => (typeof a.id==="number" && typeof b.id==="number") ? a.id-b.id : String(a.id).localeCompare(String(b.id));
   /* état → { core, shards:{clé:[…]} } */
   function split(state){
@@ -3077,7 +3092,7 @@ var StoreV2 = (function(){
     SECTIONS.forEach(sec=>{
       (Array.isArray(state[sec])?state[sec]:[]).forEach(it=>{
         const id = isObj(it) && it.id!=null ? it.id : ("x"+JSON.stringify(it).length);
-        const k = shardKey(sec, id); (shards[k]=shards[k]||[]).push(it);
+        const k = isObj(it) ? cleDe(sec, it, id) : shardKey(sec, id); (shards[k]=shards[k]||[]).push(it);
       });
     });
     Object.keys(shards).forEach(k=>shards[k].sort(byId));
@@ -3086,8 +3101,8 @@ var StoreV2 = (function(){
   /* { core, shards } → état canonique (sections triées par identifiant) */
   function assemble(core, shards){
     const st = Object.assign({}, core||{});
-    SECTIONS.forEach(sec=>{ st[sec]=[]; });
-    Object.keys(shards||{}).sort().forEach(k=>{ const sec=k.slice(0,k.indexOf(".")); if(SECTIONS.includes(sec)) st[sec]=st[sec].concat(shards[k]||[]); });
+    const cles = {}; Object.keys(shards||{}).sort().forEach(k=>{ const sec=k.slice(0,k.indexOf(".")); (cles[sec]=cles[sec]||[]).push(k); });
+    SECTIONS.forEach(sec=>{ st[sec]=joindre(sec, cles[sec]||[], shards); });
     SECTIONS.forEach(sec=>st[sec].sort(byId));
     return st;
   }
@@ -3349,7 +3364,13 @@ var StoreV2 = (function(){
       });
       const remoteShards = {};
       for(const k of touched){ const s = await t.get(SHARDS().doc(k)); remoteShards[k] = s.exists ? JSON.parse(s.data().items||"[]") : []; }
-      const pick = (core, shards)=>{ const st = Object.assign({}, core); SECTIONS.forEach(sec=>st[sec]=[]); touched.forEach(k=>{ const sec=k.slice(0,k.indexOf(".")); st[sec]=st[sec].concat(shards[k]||[]); }); return st; };
+      // une opération que nous modifions vient d'être rangée par un autre poste : son gros bloc entre dans la fusion
+      for(const sec of Object.keys(GROS)){
+        const la = new Set(), cles = [...touched].filter(k=>k.startsWith(sec+".")); cles.forEach(k=>(remoteShards[k]||[]).forEach(x=>la.add(x.id)));
+        if(!cles.some(k=>(bp.shards[k]||[]).some(x=>!la.has(x.id)))) continue;
+        for(const k of Object.keys(index)) if(k.startsWith(sec+".") && estGros(k) && !bp.shards[k] && !touched.has(k)){ const s = await t.get(SHARDS().doc(k)); if(s.exists){ remoteShards[k] = JSON.parse(s.data().items||"[]"); touched.add(k); } }
+      }
+      const pick = (core, shards)=>assemble(core, Object.fromEntries([...touched].map(k=>[k, shards[k]||[]])));
       const mb = pick(bp.core, bp.shards), ml = pick(lq.core, lq.shards), mr = pick(R0core, remoteShards);
       const r = DistriviaMerge.mergeStates(mb, ml, mr);
       info.conflicts += r.conflicts; info.remapped += r.remapped; info.renumbered += r.renumbered; info.rejectedPayments = r.rejectedPayments||[];
@@ -3402,6 +3423,30 @@ var StoreV2 = (function(){
       gotShards = true; fire();
     }, e=>console.warn("shards:", e && e.code)));
   }
+  /* Choisit les anciennes opérations à regrouper : sans mouvement depuis « avant » (AAAA-MM-JJ). Marque chaque
+     enregistrement choisi et rend leur nombre ; l'appelant enregistre. Au plus « max » gros blocs par passage. */
+  const GROS_TAILLE = 500*1024, GROS_MIN = 200;
+  function ranger(state, avant, max){
+    let n = 0, reste = max||3;
+    for(const sec of Object.keys(GROS)){
+      const L = (state[sec]||[]).filter(it=>isObj(it) && typeof it.id==="number" && !it.bloc && dernierJour(it)<avant).sort(byId);
+      if(L.length<GROS_MIN) continue;
+      const pris = new Set((state[sec]||[]).map(it=>it && it.bloc).filter(Boolean));
+      let i = 0;
+      while(i<L.length && reste>0){
+        let nom = "a"+L[i].id, taille = 2; while(pris.has(nom)) nom += "b"; pris.add(nom); const debut = i;
+        while(i<L.length){ const t = bytes(JSON.stringify(L[i]))+30; if(taille+t>GROS_TAILLE) break; taille += t; L[i].bloc = nom; n++; i++; }
+        if(i===debut) i++;                                   // enregistrement énorme : laissé dans son petit bloc
+        else reste--;
+      }
+    }
+    return n;
+  }
+  /* jour du dernier mouvement : toute date écrite dans l'enregistrement, échéance comprise */
+  function dernierJour(v){
+    let j = ""; const voir = x=>{ if(typeof x==="string"){ const m=/^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(x); if(m && m[1]>j) j=m[1]; } else if(x && typeof x==="object") Object.values(x).forEach(voir); };
+    voir(v); return j || "9999";
+  }
   /* Santé : plus gros bloc par rapport à la limite d'un document */
   function health(state){
     const { core, shards } = split(state);
@@ -3409,7 +3454,7 @@ var StoreV2 = (function(){
     Object.keys(shards).forEach(k=>{ const b = bytes(JSON.stringify(shards[k])); if(b>max){ max=b; where=k; } });
     return { bytes:max, where, count:Object.keys(shards).length, total:bytes(JSON.stringify(state)) };
   }
-  return { essais:v=>{ if(v) essais=v; return essais; }, getFull, commit, listen, health, split, assemble, canon, isActive:()=>active, SECTIONS };
+  return { essais:v=>{ if(v) essais=v; return essais; }, getFull, commit, listen, health, split, assemble, canon, ranger, isActive:()=>active, SECTIONS };
 })();
 
 /* Branchement : en mode Firebase, la couche d'accès passe au stockage v2 (le reste de l'application est inchangé) */
@@ -3673,6 +3718,21 @@ async function _doSaveInner(opts){
   return _lastSaveOk;
 }
 let _lastSaveOk = false;
+/* Anciennes opérations regroupées en gros blocs (StoreV2.ranger) : après l'ouverture, au calme, quelques blocs par passage.
+   Seule la date du dernier mouvement compte, même pour une commande non soldée : quelques-unes laissées de côté suffiraient à
+   garder tous les petits blocs. Rien ne disparaît des écrans, et une opération rangée reste modifiable. */
+const RANGER_JOURS = 90;
+async function rangerAnciennes(jours=RANGER_JOURS){
+  if(!FB.ok || !StoreV2.isActive() || !session || !isAdmin() || _accesCopie || window.DISTRIVIA_TENANT) return 0;
+  let total = 0;
+  for(let tour=0; tour<40; tour++){
+    await _saveChain; if(modalContent || _savingNow || _netState!=="ok" || navigator.onLine===false || pendingRemoteBlob) break;
+    const n = StoreV2.ranger(S, new Date(Date.now()-jours*864e5).toISOString().slice(0,10), 3); if(!n) break;
+    if(!(await save())) break;
+    total += n; await new Promise(r=>setTimeout(r, 300));
+  }
+  return total;
+}
 
 /* ===== SÉCURITÉ — catalogue public assaini =====
    Le portail ne doit JAMAIS lire le blob complet (clients, commandes, finances).
@@ -14002,7 +14062,7 @@ async function enterAsStaff(u){
   if(!me() || me().active===false){ try{ await firebase.auth().signOut(); }catch(e){} staffAuth={user:null,doc:null}; return showStaffLogin("Compte non rattaché à un utilisateur actif de Gestion."); }
   // Phase 3 : reprise du stock existant en soldes d'ouverture (une seule fois, par un administrateur)
   try{ if(!(S.settings && S.settings.stockMovesInit) && isAdmin()){ ensureStockMoves(); log("Mouvements de stock : reprise des soldes d'ouverture"); await save(); } }catch(e){ console.warn("stockMoves:", e); }
-  log("Connexion"); render(); podFlush(); photosAPart();
+  log("Connexion"); render(); podFlush(); photosAPart(); setTimeout(rangerAnciennes, 20000);
   if(window.DISTRIVIA_TENANT){ try{ fnCall("noterConnexion", { tenant: window.DISTRIVIA_TENANT }).catch(()=>{}); }catch(e){} }
   watchStaffAuth();
   syncAllStaffDocs();
