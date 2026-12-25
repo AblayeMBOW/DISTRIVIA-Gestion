@@ -1925,6 +1925,7 @@ td.muted{font-size:var(--ds-fs-cell);}
 <script>/* fichier des projets non reçu : tout le reste de Gestion s'ouvre quand même */
 if(!window.PJ) window.PJ={ vueListe:function(){ return '<div class="panel"><p class="empty">Les projets n\'ont pas pu être chargés. Rechargez la page.</p></div>'; }, vueFiche:function(){ return this.vueListe(); }, nom:function(){ return ""; }, lien:function(){ return "—"; } };</script>
 <script src="bases/catalogue.js"></script>
+<script src="partage/distrivia-photos.js"></script>
 <script>/* fichier non reçu : tout le reste de Gestion s'ouvre quand même */
 if(typeof CATB==="undefined") window.CATB={ panneau:()=>"", brancher(){}, profil:()=>"", brancherProfil(){} };</script>
 <script src="achats/achats.js"></script>
@@ -3708,7 +3709,7 @@ async function publishPublicCatalog(force){
     const cat = buildPublicCatalog();
     const sig = JSON.stringify(Object.assign({}, cat, { updated:0 }));
     if(!force && sig === _lastCatalogSig) return;   // rien n'a changé : on évite ~100 Ko d'écriture à chaque enregistrement
-    await FB.setDoc("portal_public", "catalog", cat);
+    if(!(await FB.setDoc("portal_public", "catalog", cat))) throw new Error("catalogue public refusé");   // non noté : on réessaie au prochain enregistrement
     _lastCatalogSig = sig;
   }
   catch(e){ console.warn("publishPublicCatalog:", e); }
@@ -5579,7 +5580,7 @@ function vProducts(){
     <tr><th>Photo</th><th>Produit</th>${vCout?`<th class="num">Coût</th>`:""}<th class="num">Prix</th>${vCout?`<th class="num">Marge</th>`:""}<th class="num">Stock</th><th>État</th>${sr?"<th>Réception</th>":""}${pm?"<th></th>":""}</tr>
     ${S.products.length? S.products.map(p=>{
       const ht = prixHT(p.price), mg = mTaux(ht-(+p.cost||0), ht);
-      return `<tr><td>${p.img?`<img src="${p.img}" style="width:42px;height:42px;object-fit:cover;border-radius:8px;cursor:pointer" data-pdetail="${p.id}">`:`<div style="width:42px;height:42px;border-radius:8px;background:var(--creme);display:flex;align-items:center;justify-content:center;color:#6B6B64;font-size:18px"></div>`}</td>
+      return `<tr><td>${p.img?`<img src="${esc(PHOTOS.src(p.img))}" style="width:42px;height:42px;object-fit:cover;border-radius:8px;cursor:pointer" data-pdetail="${p.id}">`:`<div style="width:42px;height:42px;border-radius:8px;background:var(--creme);display:flex;align-items:center;justify-content:center;color:#6B6B64;font-size:18px"></div>`}</td>
       <td class="prod-n"><b><a href="#" data-pdetail="${p.id}" style="color:var(--bleu);cursor:pointer">${esc(p.name)}</a></b><div class="muted prod-fam">${esc(p.family)}</div>${pm&&p.replacedBy==null?`<button class="prod-f" onclick="openPacks(${p.id})" aria-label="Formats et prix de ${esc(p.name)}">Formats et prix</button>`:""}</td>
       ${vCout?`<td class="num" data-l="Coût">${fmtU(p.cost)}</td>`:""}<td class="num" data-l="Prix">${fmt(p.price)}${packsOf(p).length?` <span class="muted ln-fmt">/ ${esc(unitOf(p))}</span>`:""}${packsOf(p).map(k=>`<div class="muted ln-fmt">${esc(k.name)} : ${fmt(k.price)}</div>`).join("")}</td>${vCout?`<td class="num" data-l="Marge">${mg} %</td>`:""}
       <td class="num" data-l="Stock"><b>${p.stock}</b>${packsOf(p).length?`<div class="muted ln-fmt">${esc(packSplit(p,p.stock))}</div>`:""}</td>
@@ -7872,7 +7873,7 @@ function guideQty(id, q){ const p=scanProd(id)||{}; return packsOf(p).length?pac
 function guideStepHTML(){
   const id=guideCur(), ids=guideSteps(), e=SCAN_MODES.guide.expected()[id], p=scanProd(id)||{}, q=(scanLine(id)||{}).qty||0, n=ids.filter(guideDone).length, stk=+p.stock||0;
   return `<div class="gd-top"><span>Article ${ids.indexOf(id)+1} sur ${ids.length}</span><span>${n} fait${n>1?"s":""}</span></div><div class="gd-bar"><i style="width:${Math.round(n/ids.length*100)}%"></i></div>
-    <div class="gd-item">${p.img?`<img src="${esc(p.img)}" alt="">`:""}<div style="min-width:0">${p.place?`<span class="gd-place">${esc(p.place)}</span>`:""}<div class="gd-name">${esc(p.name||prodName(+id)||"Produit supprimé")}</div>
+    <div class="gd-item">${p.img?`<img src="${esc(PHOTOS.src(p.img))}" alt="">`:""}<div style="min-width:0">${p.place?`<span class="gd-place">${esc(p.place)}</span>`:""}<div class="gd-name">${esc(p.name||prodName(+id)||"Produit supprimé")}</div>
       <div class="gd-qty">${esc(guideQty(id,e))}</div><div class="gd-sub">${packsOf(p).length?qn(e)+" "+esc(plur(e,unitOf(p)))+" en tout · ":""}${stk<e?`<b class="gd-miss">stock enregistré : ${qn(stk)}</b>`:"stock enregistré : "+qn(stk)}</div></div></div>
     <div class="gd-take"><span class="gd-sub">Pris${packsOf(p).length?" (en "+esc(plur(2,unitOf(p)))+")":""}</span><div class="scan-q"><button data-scq="${esc(id)}|-1" aria-label="Retirer 1">−</button><input type="number" min="0" step="1" inputmode="numeric" value="${q}" data-scv="${esc(id)}" aria-label="Quantité prise"><button data-scq="${esc(id)}|1" aria-label="Ajouter 1">+</button></div></div>
     ${guideListHTML(id)}`;
@@ -8621,6 +8622,18 @@ async function podFlush(){
   finally{ _podRun=false; if(_podWait){ clearTimeout(podFlush.t); podFlush.t=setTimeout(podFlush,60000); } }
 }
 window.addEventListener("online", ()=>podFlush());
+/* Photos des produits rangées à part (partage/distrivia-photos.js) */
+PHOTOS.brancher({
+  lire: async id=>{ if(!FB.ok) return null; const s=await delaiMax(firebase.firestore().collection(colPath("portal_public")).doc(id).get()); return s.exists?s.data():null; },
+  ecrire: (id, d)=>FB.ok ? delaiMax(FB.setDoc("portal_public", id, d), 30000) : false });
+/* Envoie les photos en attente, puis sort de la base celles qui y sont encore écrites (une seule fois par photo) */
+async function photosAPart(){
+  await PHOTOS.envoyer();
+  if(!FB.ok || !session || !can("products_manage") || _netState!=="ok") return;
+  const L=await PHOTOS.sortir(S.products).catch(()=>[]); let n=0;
+  L.forEach(x=>{ const p=S.products.find(p=>p.id===x.id); if(p && p.img===x.avant){ p.img=x.apres; n++; } });
+  if(n){ log(n+" photo"+(n>1?"s":"")+" de produit rangée"+(n>1?"s":"")+" à part"); await save(); }
+}
 function podWaitHTML(){ return _podWait?`<div class="infobox" id="pod-wait">${_podWait} preuve${_podWait>1?"s":""} de livraison attend${_podWait>1?"ent":""} le réseau sur cet appareil. ${_podWait>1?"Elles partiront toutes seules":"Elle partira toute seule"} ; ne videz pas les données du navigateur avant.</div>`:`<span id="pod-wait"></span>`; }
 /* → { doc, ok } ; ok : true = empreinte identique, false = document modifié, null = non vérifiable. Rejette si introuvable. */
 async function podLoad(p){
@@ -9247,7 +9260,7 @@ function recProductPage(id){
   if(vCout && p.price>0 && margePct<10) alerts.push(`Marge faible : ${margePct} % (coût ${fmt(p.cost||0)}, prix${mLib()} ${fmt(prixHT(p.price))}).`);
   { const x=PREVV.phrase(p); if(x) alerts.push(x); }
 
-  const infoSection = `${closedNotice(p)}${p.img?`<div style="text-align:center;margin:0 0 14px"><img src="${esc(p.img)}" alt="" style="max-width:220px;max-height:220px;object-fit:contain;border-radius:12px;border:1px solid var(--ds-border)"></div>`:""}
+  const infoSection = `${closedNotice(p)}${p.img?`<div style="text-align:center;margin:0 0 14px"><img src="${esc(PHOTOS.src(p.img))}" alt="" style="max-width:220px;max-height:220px;object-fit:contain;border-radius:12px;border:1px solid var(--ds-border)"></div>`:""}
   <div class="recgrid">
     ${F("Référence interne",esc(p.sku||"—"))}${F("Code-barres",esc(p.barcode||"—"))}${F("Famille",esc(p.family||"—"))}${F("Marque",esc(p.brand||"—"))}${F("Emplacement en entrepôt",esc(p.place||"—"))}${F(packsOf(p).length?"Unité de base":"Unité",esc(p.unit||"—"))}
     ${F("Prix de vente (TTC)",`<b>${fmt(p.price)}</b>`)}${!vCout?"":F("Coût d'achat (moyen pondéré)",fmtU(p.cost||0))+F("Marge unitaire"+mLib(),`<b style="color:${margePct<10?"var(--ds-danger)":"var(--ds-success)"}">${margePct} %</b> (${fmtU(marge)})`)}
@@ -9589,7 +9602,7 @@ function openProductDetail(id){
   const stockLow = p.stock<=(p.alert||0);
   const rows = recent.length? recent.map(({o,l})=>`<tr style="cursor:pointer" data-md-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${frDate(o.date)}</td><td>${esc(clientName(o.clientId))}</td><td class="num">${lineN(l)}${lineSub(l)}</td><td class="num">${fmt(lineAmt(l))}</td></tr>`).join("") : `<tr><td colspan="5" class="empty">Aucune vente.</td></tr>`;
   openModal(`<div class="row" style="justify-content:space-between"><h3>${esc(p.name)}</h3><button class="x" onclick="closeModal()">×</button></div>
-    ${p.img?`<div style="text-align:center;margin:8px 0"><img src="${p.img}" style="max-width:200px;max-height:200px;border-radius:12px;border:1px solid #eee"></div>`:""}
+    ${p.img?`<div style="text-align:center;margin:8px 0"><img src="${esc(PHOTOS.src(p.img))}" style="max-width:200px;max-height:200px;border-radius:12px;border:1px solid #eee"></div>`:""}
     <p class="muted">${esc(p.family||"—")}</p>${closedNotice(p)}
     <div class="cards" style="margin:10px 0">
       <div class="card ${stockLow?'t':''}"><div class="v" style="font-size:16px">${p.stock}</div><div class="l">En stock${stockLow?" ":""}</div></div>
@@ -13091,10 +13104,11 @@ function bindApp(){
     if(prc>0 && cst>prc && !confirm("Le prix de vente ("+fmt(prc)+") est inférieur au coût ("+fmt(cst)+"). Continuer ?")) return;
     const bc=el("p-barcode").value.trim(), bcPb=bcProblem(bc); if(bcPb) return toast(bcPb);
     const imgUrl = (el("p-imgurl")&&el("p-imgurl").value.trim())||"";
-    S.products.push({ id:nid(), name, family:el("p-fam").value, cost:+el("p-cost").value||0, price:+el("p-price").value||0, stock:0, alert:+el("p-alert").value||0, img: pendingImg || imgUrl || null, ...(bc?{ barcode:bc }:{}), ...(el("p-unit").value.trim()?{ unit:el("p-unit").value.trim() }:{}) });
+    let photo = null; if(pendingImg) try{ photo = await PHOTOS.ranger(pendingImg); }catch(e){ return toast("La photo n'a pas pu être gardée. Réessayez avec du réseau, ou ajoutez le produit sans photo."); }
+    S.products.push({ id:nid(), name, family:el("p-fam").value, cost:+el("p-cost").value||0, price:+el("p-price").value||0, stock:0, alert:+el("p-alert").value||0, img: photo || imgUrl || null, ...(bc?{ barcode:bc }:{}), ...(el("p-unit").value.trim()?{ unit:el("p-unit").value.trim() }:{}) });
     { const np=S.products[S.products.length-1], q0=+el("p-stock").value||0; if(q0) stockMove(np, q0, "creation", "", "Stock initial à la création"); }
     log("Produit créé : "+name);
-    await save(); render(); toast("Produit ajouté ✓");
+    await save(); PHOTOS.envoyer(); render(); toast("Produit ajouté ✓");
   };
   const pImport = el("p-import");
   if(pImport) pImport.onclick = ()=> openImportProducts();
@@ -13105,7 +13119,7 @@ function bindApp(){
     const id=+b.dataset.pimg;
     const inp=document.createElement("input"); inp.type="file"; inp.accept="image/*";
     inp.onchange=async (e)=>{ const f=e.target.files[0]; if(!f) return;
-      try{ const img=await compressImage(f,500,.72); const p=S.products.find(p=>p.id===id); p.img=img; log("Photo mise à jour : "+p.name); await save(); render(); toast("Photo enregistrée ✓"); }
+      try{ const img=await PHOTOS.ranger(await compressImage(f,500,.72)); const p=S.products.find(p=>p.id===id); p.img=img; log("Photo mise à jour : "+p.name); await save(); PHOTOS.envoyer(); render(); toast("Photo enregistrée ✓"); }
       catch(err){ toast("Image invalide"); } };
     inp.click();
   });
@@ -13116,7 +13130,7 @@ function bindApp(){
     openModal(`<h3>Lien image — ${esc(p.name)}</h3>
       <label>Adresse de l'image (URL)</label>
       <input id="pu-url" value="${esc(cur)}" placeholder="https://…">
-      <div id="pu-prev" style="margin-top:10px">${p.img?`<img src="${esc(p.img)}" style="max-height:120px;border-radius:8px">`:""}</div>
+      <div id="pu-prev" style="margin-top:10px">${p.img?`<img src="${esc(PHOTOS.src(p.img))}" style="max-height:120px;border-radius:8px">`:""}</div>
       <span class="muted" style="font-size:12px">Colle l'adresse d'une image en ligne (clic droit sur une image → « Copier l'adresse de l'image »). Laisse vide pour retirer.</span>
       <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn" id="pu-save">Enregistrer</button></div>`);
     const prev=el("pu-prev"), url=el("pu-url");
@@ -13985,7 +13999,7 @@ async function enterAsStaff(u){
   if(!me() || me().active===false){ try{ await firebase.auth().signOut(); }catch(e){} staffAuth={user:null,doc:null}; return showStaffLogin("Compte non rattaché à un utilisateur actif de Gestion."); }
   // Phase 3 : reprise du stock existant en soldes d'ouverture (une seule fois, par un administrateur)
   try{ if(!(S.settings && S.settings.stockMovesInit) && isAdmin()){ ensureStockMoves(); log("Mouvements de stock : reprise des soldes d'ouverture"); await save(); } }catch(e){ console.warn("stockMoves:", e); }
-  log("Connexion"); render(); podFlush();
+  log("Connexion"); render(); podFlush(); photosAPart();
   if(window.DISTRIVIA_TENANT){ try{ fnCall("noterConnexion", { tenant: window.DISTRIVIA_TENANT }).catch(()=>{}); }catch(e){} }
   watchStaffAuth();
   syncAllStaffDocs();

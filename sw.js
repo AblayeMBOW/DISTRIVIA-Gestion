@@ -2,7 +2,7 @@
    Cache propre à cette application (les 3 apps partagent le même domaine github.io).
    Réseau d'abord : chaque déploiement est servi immédiatement ; le cache ne sert qu'hors connexion.
    Pour forcer une mise à jour sur tous les appareils : changer VERSION. */
-const VERSION = "2026-12-25-12";
+const VERSION = "2026-12-25-13";
 const PREFIX = "distrivia-gestion-";
 const CACHE = PREFIX + VERSION;
 // lecteur de codes-barres (1 Mo, version figée dans le chemin) : cache à part, conservé d'une mise à jour à l'autre
@@ -12,7 +12,7 @@ const LIB = "vendor/zxing-wasm-3.1.9/", LIB_CACHE = PREFIX + "zxing-3.1.9";
 const EXT = /^https:\/\/(www\.gstatic\.com\/firebasejs\/|cdnjs\.cloudflare\.com\/ajax\/libs\/)/, EXT_CACHE = PREFIX + "bibliotheques-1";
 const ATTENTE_PAGE = 8000;   // serveur muet : la dernière version connue s'affiche après ce délai
 const LEGACY = ["distrivia-ws-v1", "distrivia-ws-v2"];   // ancien cache partagé entre les 3 apps
-const SHELL = ["./", "index.html", "manifest.json", "partage/distrivia-pannes.js", "partage/distrivia-pannes-suivi.js", "functions/habilitations.js", "projets/projets.js", "bases/catalogue.js", "manifest-essais.json", "projets/projets.css", "terrain/terrain.js", "terrain/terrain.css", "achats/achats.js", "achats/ecrans.js", "achats/achats.css", "previsions/previsions.js", "previsions/ecrans.js", "previsions/previsions.css"];
+const SHELL = ["./", "index.html", "manifest.json", "partage/distrivia-pannes.js", "partage/distrivia-pannes-suivi.js", "functions/habilitations.js", "projets/projets.js", "bases/catalogue.js", "partage/distrivia-photos.js", "manifest-essais.json", "projets/projets.css", "terrain/terrain.js", "terrain/terrain.css", "achats/achats.js", "achats/ecrans.js", "achats/achats.css", "previsions/previsions.js", "previsions/ecrans.js", "previsions/previsions.css"];
 
 self.addEventListener("install", e => {
   // tout ou rien : si un fichier n'arrive pas (réseau faible), l'ancienne version et son cache restent en service ;

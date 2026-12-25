@@ -46,8 +46,11 @@ const CATB = (function(){
   }
   function brancher(){
     const s = el("cb-sortir"), e = el("cb-entrer"), f = el("cb-fichier");
-    if(s) s.onclick = ()=>{
+    if(s) s.onclick = async ()=>{
       const d = extraire(S); if(!d.produits.length) return toast("Aucun produit à emporter");
+      // les photos restent dans la base d'essais : le fichier emporte les images elles-mêmes
+      try{ for(const p of d.produits) if(PHOTOS.estRepere(p.img)) p.img = await PHOTOS.donnees(p.img); }
+      catch(e){ return toast("Une photo n'a pas pu être lue. Vérifiez le réseau et recommencez."); }
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(d)], { type:"application/json" }));
       a.download = "distrivia-catalogue-"+today()+".json"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
       toast(pl(d.produits.length)+" dans le fichier ✓");
@@ -62,7 +65,7 @@ const CATB = (function(){
         message:`Stock à zéro pour tous : faites ensuite un inventaire. Les coûts viennent des essais, relisez-les${sans?` (${sans} sans coût)`:""}. Les réglages de l'entreprise sont repris aussi.` }, async ()=>{
         const y = refus(S, d); if(y) return toast(y);          // un autre appareil a pu commencer entre-temps
         appliquer(S, d, nid); migrate(); log("Catalogue repris de la base d'essais : "+pl(n));
-        await save(); render(); toast(pl(n)+" repris ✓");
+        await save(); render(); toast(pl(n)+" repris ✓"); photosAPart();
       });
     };
   }
