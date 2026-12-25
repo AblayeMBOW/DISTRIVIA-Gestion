@@ -33,8 +33,8 @@ const ACHV = (function(){
     return `<div class="ord2" id="ach-zone">
       <div class="ord-head"><div><h2 style="margin:0">Fournisseurs & achats</h2><div class="muted">Commander, recevoir, connaître le coût rendu de chaque produit</div></div>
         <div class="row" style="gap:8px"><button class="btn ghost" data-ach="fournisseur">Nouveau fournisseur</button><button class="btn" data-ach="nouveau">Nouvel achat</button></div></div>
-      <div class="seg ach-seg" role="group" aria-label="Partie affichée"><button class="${sec==="achats"?"on":""}" aria-pressed="${sec==="achats"}" data-ach="sec:achats">Achats (${S.purchases.length})</button><button class="${sec==="achats"?"":"on"}" aria-pressed="${sec!=="achats"}" data-ach="sec:fournisseurs">Fournisseurs (${S.suppliers.length})</button></div>
-      ${sec==="achats" ? achatsHTML() : fournisseursHTML()}</div>`;
+      <div class="seg ach-seg" role="group" aria-label="Partie affichée"><button class="${sec==="achats"?"on":""}" aria-pressed="${sec==="achats"}" data-ach="sec:achats">Achats (${S.purchases.length})</button><button class="${sec==="prevoir"?"on":""}" aria-pressed="${sec==="prevoir"}" data-ach="sec:prevoir">À commander</button><button class="${sec==="fournisseurs"?"on":""}" aria-pressed="${sec==="fournisseurs"}" data-ach="sec:fournisseurs">Fournisseurs (${S.suppliers.length})</button></div>
+      ${sec==="achats" ? achatsHTML() : sec==="prevoir" ? PREVV.vue() : fournisseursHTML()}</div>`;
   }
   function trouver(){
     const f = (VUES.find(v => v[0]===V.vue)||VUES[0])[4], q = normName(V.q);
@@ -475,6 +475,6 @@ const ACHV = (function(){
   });
 
   const saisieOuverte = () => V.saisie && tab==="suppliers" && !route;
-  return { vue, fiche, panneau, logistique, achatsProduit, recevoir, parScan, ajouter, saisieOuverte, fermerSaisie, fournisseurFait, nouveau, neuf, retard, arrivee, qte, etat:V };
+  return { vue, fiche, panneau, logistique, achatsProduit, recevoir, parScan, ajouter, saisieOuverte, fermerSaisie, fournisseurFait, nouveau, neuf, retard, arrivee, qte, dernierPrix, etat:V };
 })();
 window.ACHV = ACHV;
