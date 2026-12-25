@@ -103,7 +103,7 @@ async def ws_base(pw, log):
 async def ws_coupure(pw, log):
     b, ctx = await new_ctx(pw); await base(ctx); await (await ws_ouvrir(ctx)).close()
     # copie de l'appareil retirée : la base entière doit être relue
-    await ctx.add_init_script("indexedDB.deleteDatabase('distrivia-workspace-base')")
+    await ctx.add_init_script("['','reelle:'].forEach(p=>indexedDB.deleteDatabase(p+'distrivia-workspace-base'))")
     await ctx.add_init_script("Object.defineProperty(window,'firebase',{configurable:true,set(v){ const fs=v.firestore(), c=fs.collection; fs.collection=n=>{ const q=c(n); if(n==='erp_shards') q.get=async()=>{ throw {code:'unavailable'}; }; return q; }; Object.defineProperty(window,'firebase',{value:v,writable:true}); }});")
     w = await ctx.new_page(); await w.goto(url("workspace"))
     chk("Workspace, base coupée : Réessayer, sans déconnexion", await until(lambda: w.locator("#ouv-go").count(), 8000) and await w.evaluate("()=>!!fauth.currentUser"))
