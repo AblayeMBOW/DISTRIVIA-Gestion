@@ -10,6 +10,13 @@
   function applique(doc, p){ Object.keys(p).forEach(k=>{ const c=k.split("."), der=c.pop(); let o=doc; c.forEach(x=>{ if(!o[x] || typeof o[x]!=="object") o[x]={}; o=o[x]; });
     const v=p[k]; if(v && v.__union){ const a=Array.isArray(o[der])?o[der]:[]; o[der]=a.concat(v.__union.filter(x=>!a.includes(x))); } else if(v && v.__retrait) o[der]=(Array.isArray(o[der])?o[der]:[]).filter(x=>!v.__retrait.includes(x)); else o[der]=clone(v); }); }
   window.__fsWrites=[];
+  /* Coupure de réseau d'UN onglet, gardée si la page est rechargée : __reseau(false) puis __reseau(true).
+     __reponsePerdue() : la prochaine écriture est bien faite, mais sa réponse n'arrive pas et le serveur devient injoignable
+     (téléphone toujours « connecté », comme avec un réseau très faible). */
+  const ss=k=>{ try{ return sessionStorage.getItem(k)==="1"; }catch(e){ return false; } }, coupe=()=>ss("__fakefs_coupe__"), panne=()=>{ if(coupe()) throw {code:"unavailable"}; };
+  window.__reseau=on=>{ sessionStorage.setItem("__fakefs_coupe__", on?"0":"1"); sessionStorage.setItem("__fakefs_radio__", on?"0":"1"); if(on) setTimeout(notify,0); window.dispatchEvent(new Event(on?"online":"offline")); };
+  Object.defineProperty(navigator, "onLine", { configurable:true, get:()=>!ss("__fakefs_radio__") });
+  window.__reponsePerdue=()=>sessionStorage.setItem("__fakefs_perte__","1");
   function notify(){ listeners.forEach(l=>{ try{ l(); }catch(e){ console.error(e); } }); }
   window.addEventListener("storage", e=>{ if(e.key===KEY) notify(); });
   // un horodatage du serveur est relu comme un Timestamp (toDate, toMillis)
@@ -18,11 +25,11 @@
   function docRef(coll,id){
     return {
       id, _coll:coll, path: coll+"/"+id,
-      async get(){ const db=load(); return docSnap(coll,id,(db[coll]||{})[id]); },
-      async set(data,opt){ if(window.__fsHorsLigne) await window.__fsHorsLigne; const db=load(); db[coll]=db[coll]||{}; db[coll][id]= opt&&opt.merge ? Object.assign({},db[coll][id]||{},clone(data)) : clone(data); db.__ver=db.__ver||{}; db.__ver[coll+"/"+id]=(db.__ver[coll+"/"+id]||0)+1; save(db); window.__fsWrites.push(["set",coll,id]); setTimeout(notify,0); },
-      async update(p){ const db=load(); if(!db[coll]||!db[coll][id]) throw {code:"not-found"}; if(window.__fsRefus && window.__fsRefus(coll,id,p,db[coll][id])) throw {code:"permission-denied"}; applique(db[coll][id],p); db.__ver=db.__ver||{}; db.__ver[coll+"/"+id]=(db.__ver[coll+"/"+id]||0)+1; save(db); window.__fsWrites.push(["update",coll,id]); setTimeout(notify,0); },
+      async get(){ panne(); const db=load(); return docSnap(coll,id,(db[coll]||{})[id]); },
+      async set(data,opt){ if(coupe()) await new Promise(()=>{}); if(window.__fsHorsLigne) await window.__fsHorsLigne; const db=load(); db[coll]=db[coll]||{}; db[coll][id]= opt&&opt.merge ? Object.assign({},db[coll][id]||{},clone(data)) : clone(data); db.__ver=db.__ver||{}; db.__ver[coll+"/"+id]=(db.__ver[coll+"/"+id]||0)+1; save(db); window.__fsWrites.push(["set",coll,id]); setTimeout(notify,0); },
+      async update(p){ if(coupe()) await new Promise(()=>{}); const db=load(); if(!db[coll]||!db[coll][id]) throw {code:"not-found"}; if(window.__fsRefus && window.__fsRefus(coll,id,p,db[coll][id])) throw {code:"permission-denied"}; applique(db[coll][id],p); db.__ver=db.__ver||{}; db.__ver[coll+"/"+id]=(db.__ver[coll+"/"+id]||0)+1; save(db); window.__fsWrites.push(["update",coll,id]); setTimeout(notify,0); },
       async delete(){ const db=load(); if(db[coll]) delete db[coll][id]; db.__ver=db.__ver||{}; db.__ver[coll+"/"+id]=(db.__ver[coll+"/"+id]||0)+1; save(db); setTimeout(notify,0); },
-      onSnapshot(cb,err){ let last; const f=()=>{ const d=(load()[coll]||{})[id]; const s=JSON.stringify(d); if(s===last) return; last=s; cb(docSnap(coll,id,d)); }; listeners.add(f); setTimeout(f,0); return ()=>listeners.delete(f); },
+      onSnapshot(cb,err){ let last; const f=()=>{ if(coupe()) return; const d=(load()[coll]||{})[id]; const s=JSON.stringify(d); if(s===last) return; last=s; cb(docSnap(coll,id,d)); }; listeners.add(f); setTimeout(f,0); return ()=>listeners.delete(f); },
     };
   }
   function query(coll,filters,lim,tri,apres){
@@ -34,8 +41,8 @@
       limit(n){ return query(coll,filters,n,tri,apres); },
       orderBy(f,sens){ return query(coll,filters,lim,[f,sens||"asc"],apres); },
       startAfter(d){ return query(coll,filters,lim,tri,d.id); },
-      async get(){ if(window.__fsLecture) window.__fsLecture(coll); return run(); },
-      onSnapshot(cb,err){ let last, prev={}; const f=()=>{ const r=run(); const s=JSON.stringify(r.docs.map(d=>[d.id,d.data()])); if(s===last) return; last=s;
+      async get(){ panne(); if(window.__fsLecture) window.__fsLecture(coll); return run(); },
+      onSnapshot(cb,err){ let last, prev={}; const f=()=>{ if(coupe()) return; const r=run(); const s=JSON.stringify(r.docs.map(d=>[d.id,d.data()])); if(s===last) return; last=s;
           const cur={}; r.docs.forEach(d=>cur[d.id]=JSON.stringify(d.data()));
           const ch=[]; r.docs.forEach(d=>{ if(prev[d.id]!==cur[d.id]) ch.push({type:prev[d.id]===undefined?"added":"modified",doc:d}); });
           Object.keys(prev).forEach(id=>{ if(cur[id]===undefined) ch.push({type:"removed",doc:docSnap(coll,id,undefined)}); });
@@ -49,7 +56,7 @@
   }
   const docByPath = p => { const i=String(p).lastIndexOf("/"); return docRef(String(p).slice(0,i), String(p).slice(i+1)); };
   const fs={ collection, doc: docByPath, enablePersistence:()=>Promise.resolve(),
-    async runTransaction(fn){
+    async runTransaction(fn){ panne();
       // Concurrence optimiste comme Firestore : si un document lu a changé avant la validation, on rejoue.
       for(let attempt=0; attempt<8; attempt++){
         const reads={}, writes=[];
@@ -70,6 +77,7 @@
           save(db); return true; };
         const done = (navigator.locks && navigator.locks.request) ? await navigator.locks.request("__fakefb_tx__", async ()=>commitPhase()) : commitPhase();
         if(!done){ window.__txRetries=(window.__txRetries||0)+1; continue; }
+        if(ss("__fakefs_perte__")){ sessionStorage.removeItem("__fakefs_perte__"); sessionStorage.setItem("__fakefs_coupe__","1"); throw {code:"unavailable"}; }
         setTimeout(notify,0);
         window.__txCount=(window.__txCount||0)+1; window.__txWrites=(window.__txWrites||[]); window.__txWrites.push(writes.length);
         return out;
