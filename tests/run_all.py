@@ -19,6 +19,7 @@ SUITE = [
     ("t13_v2",     "Base découpée : migration, croissance, concurrence, suivi"),
     ("t14_race",   "Concurrence entre deux postes"),
     ("t70_lire_nouveautes", "Base au gros volume : seuls les blocs récents sont lus, fusions, suppressions, copies refusées, sans réseau, opérations au hasard sur trois écrans"),
+    ("t71_photos", "Photos des produits rangées à part : anciennes photos, réseau coupé, refus, Portail, fichier vers la vraie base"),
     ("t15_tables", "Tableaux : tri et pagination"),
     ("t16_phase3", "Phase 3 : stock, entrepôts, hors ligne, adresses, décisions"),
     ("t17_alerts", "Phase 4 : alertes intelligentes"),
