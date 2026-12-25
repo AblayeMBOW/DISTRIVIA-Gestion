@@ -20,11 +20,24 @@ LIBS = {
     "chart.umd.min.js": "node_modules/chart.js/dist/chart.umd.js",
 }
 
+# Base réelle : DISTRIVIA_REELLE=1 joue n'importe quelle campagne comme si elle était ouverte (projet simulé
+# « distrivia-reel »), avant même que sa configuration soit écrite dans l'application.
+REELLE = os.environ.get("DISTRIVIA_REELLE") == "1"
+SIMULE = "distrivia-reel"
+def avec_reelle(url):
+    app = re.search(r"/distrivia-(gestion|portail|workspace)/", url).group(1)
+    html = open(os.path.join(ROOT, "distrivia-" + app, "index.html"), encoding="utf-8").read()
+    out, n = re.subn(r"reelle: (null|\{[^}]*\})", 'reelle: { apiKey: "simulee", projectId: "%s" }' % SIMULE, html, count=1)
+    assert n == 1, "configuration des bases introuvable dans " + app
+    return out
+
 async def route(r):
     url = r.request.url
     if url.startswith(f"http://127.0.0.1:{PORT}/"):
         if url.endswith("sw.js"):
             return await r.fulfill(status=404, body="")
+        if REELLE and re.search(r"/distrivia-(gestion|portail|workspace)/(index\.html)?(\?|#|$)", url):
+            return await r.fulfill(body=avec_reelle(url), content_type="text/html; charset=utf-8")
         return await r.continue_()
     if "firebase-app-compat" in url:
         return await r.fulfill(path=str(AUD / "fakefb.js"), content_type="application/javascript")
@@ -59,7 +72,8 @@ async def new_ctx(pw, mobile=False, sw="block"):
         ctx = await b.new_context(viewport={"width": 1440, "height": 900}, service_workers=sw)
     await ctx.route("**/*", route)
     # le point du jour de l'assistant s'ouvre seul à la première visite : coupé ici, vérifié dans t51
-    await ctx.add_init_script("try{ if(!localStorage.getItem('distrivia-assistant-auto')) localStorage.setItem('distrivia-assistant-auto','non'); }catch(e){}")
+    # (les deux noms : un script de démarrage s'exécute avant le cloisonnement par base)
+    await ctx.add_init_script("try{ ['','reelle:'].forEach(p=>{ if(!localStorage.getItem(p+'distrivia-assistant-auto')) localStorage.setItem(p+'distrivia-assistant-auto','non'); }); }catch(e){}")
     await ctx.add_init_script("window.__OWNER=" + json.dumps(OWNER) + ";")
     # Jeux de test : le stock initial d'un produit est posé par un mouvement de stock, comme dans l'application
     # (la fonction serveur refuse tout stock sans mouvement correspondant, même pour un administrateur).
