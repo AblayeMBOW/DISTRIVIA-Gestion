@@ -239,3 +239,30 @@ test("étapes logistiques : échec et report exigent un motif ; l'historique ne 
   await refuse(save(ctx("livreur"), st => { order(st).dlv.history.shift(); }), /réécrit/);
   await refuse(save(ctx("vendeur"), st => { order(st).dlv.state = "preparee"; order(st).dlv.history.push(h("preparee")); }), /Suivi de livraison/);
 });
+
+/* ---------- achats : réception en plusieurs fois et coût rendu (chantier 16) ---------- */
+const achatDeTest = async () => {
+  DB.set("staff/magasin", { role: "staff", active: true, userId: 20, perms: { stock_receive: true } });
+  DB.set("staff/acheteur", { role: "staff", active: true, userId: 21, perms: { suppliers: true } });
+  await save(ctx("admin1"), s => { s.purchases.push({ id: 900, num: "ACH-0001", supplierId: 1, amount: 8000, status: "Commandé", lines: [{ k: "1", productId: 100, qty: 10, cost: 800 }], fees: [] }); s.products.push({ id: 101, name: "Autre", price: 500, cost: 100, stock: 0 }); });
+};
+const recevoir = (s, q, id) => { const p = s.purchases.find(x => x.id === 900), g = s.products.find(x => x.id === 100);
+  p.receipts = (p.receipts || []).concat([{ id, date: "2026-12-25", by: "X", lines: [{ k: "1", productId: 100, qty: q, unit: 800 }] }]); p.status = "Reçu en partie"; g.stock += q; g.cost = 700;
+  s.stockMoves.push({ id: 5000 + s.stockMoves.length, productId: 100, qty: q, type: "achat", ref: "ACH-0001", rcpId: id }); };
+test("réception d'un achat : le magasinier et l'acheteur reçoivent, le coût moyen suit", async () => {
+  await achatDeTest(); await save(ctx("magasin"), s => recevoir(s, 4, "r1")); await save(ctx("acheteur"), s => recevoir(s, 6, "r2"));
+  const s = load().st; assert.equal(s.products.find(p => p.id === 100).stock, 20); assert.equal(s.purchases[0].receipts.length, 2);
+});
+test("réception d'un achat : le magasinier ne touche ni aux prix, ni aux frais, ni aux réceptions passées, ni au coût d'un autre produit", async () => {
+  await achatDeTest(); await save(ctx("magasin"), s => recevoir(s, 4, "r1"));
+  await refuse(save(ctx("magasin"), s => { recevoir(s, 1, "r2"); s.purchases[0].amount = 1; }), /purchases/);
+  await refuse(save(ctx("magasin"), s => { recevoir(s, 1, "r2"); s.purchases[0].fees = [{ id: "f", amount: 5 }]; }), /purchases/);
+  await refuse(save(ctx("magasin"), s => { recevoir(s, 1, "r2"); s.purchases[0].receipts[0].lines[0].qty = 1; }), /purchases/);
+  await refuse(save(ctx("magasin"), s => { s.purchases[0].receipts = []; }), /purchases/);
+  await refuse(save(ctx("magasin"), s => { recevoir(s, 1, "r2"); s.products.find(p => p.id === 101).cost = 1; }), /Prix/);
+  await refuse(save(ctx("magasin"), s => { recevoir(s, 1, "r2"); s.products.find(p => p.id === 100).price = 1; }), /Prix/);
+  await refuse(save(ctx("magasin"), s => { s.products.find(p => p.id === 100).cost = 1; }), /Prix/);
+});
+test("réception d'un achat : ni vendeur, ni livreur", async () => {
+  await achatDeTest(); await refuse(save(ctx("vendeur"), s => recevoir(s, 4, "r1"))); await refuse(save(ctx("livreur"), s => recevoir(s, 4, "r1")));
+});
