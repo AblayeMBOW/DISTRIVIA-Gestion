@@ -69,12 +69,31 @@ const CATB = (function(){
 
   /* ---------- Mon profil ---------- */
   function profil(){
-    const B = DISTRIVIA_BASE; if(!B.prete || window.DISTRIVIA_TENANT) return "";
+    const B = DISTRIVIA_BASE; if(!B.prete || window.DISTRIVIA_TENANT || !(B.essais || can("base_essais"))) return "";
     const portail = ((S.settings&&S.settings.portalUrl)||"https://ablayembow.github.io/DISTRIVIA-PORTAIL/").replace(/\/?$/, "/"), q = "?base="+B.nom;
     const L = (h, t) => `<a class="btn ghost" href="${esc(h)}" target="_blank" rel="noopener">${t}</a>`;
     return `<section class="panel mp-large"><div class="mp-h"><h3>Base ouverte</h3><div style="flex:0 1 320px;min-width:min(100%,270px)">${B.bascule()}</div></div>
       <p class="muted">${B.essais ? "Vous êtes dans les essais : rien ici ne touche la vraie activité." : "Vous êtes dans la vraie base : ventes, stock et paiements comptent. Entraînez-vous dans la base d'essais."} Chaque base a ses propres comptes : la première fois, il faut s'y connecter.</p>
-      <div class="row" style="margin-top:10px;align-items:center"><span>Ouvrir aussi, dans la même base :</span>${L(new URL("../DISTRIVIA-WORKSPACE/"+q, location.href).href, "Workspace")}${L(portail+q, "Portail")}</div></section>`;
+      <div class="row" style="margin-top:10px;align-items:center"><span>Ouvrir aussi, dans la même base :</span>${L(new URL("../DISTRIVIA-WORKSPACE/"+q, location.href).href, "Workspace")}${L(portail+q, "Portail")}</div>${acces()}</section>`;
   }
-  return { extraire, refus, appliquer, vide, panneau, brancher, profil };
+  /* L'administrateur choisit qui voit la base d'essais. Même droit que la case de la fiche de l'employé. */
+  const employes = () => S.users.filter(u => u.role!=="admin" && u.active!==false);
+  function acces(){
+    if(DISTRIVIA_BASE.essais || !isAdmin()) return "";
+    const l = employes();
+    return `<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--ds-border)"><h4 id="cb-qui" style="margin:0 0 4px">Qui peut voir la base d'essais</h4>
+      ${l.length ? `<p class="muted">Les administrateurs la voient toujours. Cochez les autres personnes.</p>
+      <div class="perms" role="group" aria-labelledby="cb-qui">${l.map(u => `<label><input type="checkbox" data-cb-acces="${u.id}" ${u.perms&&u.perms.base_essais?"checked":""}> ${esc(u.name)}</label>`).join("")}</div>`
+      : `<p class="muted">Les administrateurs seulement. Vos employés paraîtront ici quand leurs comptes seront créés.</p>`}</div>`;
+  }
+  function brancherProfil(){
+    document.querySelectorAll("[data-cb-acces]").forEach(c => c.onchange = async ()=>{
+      const u = S.users.find(x => x.id===+c.dataset.cbAcces); if(!u || !isAdmin()) return render();
+      const oui = c.checked; c.disabled = true;
+      u.perms = Object.assign({}, u.perms, { base_essais:oui });
+      await syncStaffDoc(u); log((oui?"Base d'essais ouverte à ":"Base d'essais retirée à ")+u.name);
+      await save(); render(); toast(oui ? u.name+" peut voir la base d'essais ✓" : u.name+" ne voit plus la base d'essais ✓");
+    });
+  }
+  return { extraire, refus, appliquer, vide, panneau, brancher, profil, brancherProfil };
 })();

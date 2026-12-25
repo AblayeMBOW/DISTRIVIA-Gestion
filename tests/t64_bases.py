@@ -19,6 +19,24 @@ async def installer(p, qui):
 async def client(p, nom):
     await p.evaluate("(n)=>{ S.clients.push({id:nid(),matricule:nextMatricule(),name:n,tier:'detail',remise:0,customPrices:{}}); save(); }", nom); await p.wait_for_timeout(900)
 
+PROFIL = "()=>{ session={kind:'client',id:'c1',name:'Client',email:'client@acme.test'}; view='client'; acctTab='profile'; render(); }"
+async def APRES_ACCES(pw, log):
+    """Même base sur un appareil neuf : l'administrateur autorise Moussa, pas Awa ; chacun ouvre ensuite les trois applications."""
+    b, ctx = await new_ctx(pw); E = { "cases": 0, "apres": [] }; n = lambda p: p.locator(".dv-bases").count()
+    g = await ctx.new_page(); log.attach(g, "gestion"); await g.goto(url("gestion")); await g.wait_for_timeout(1200); await installer(g, "Admin")
+    await g.evaluate("""async()=>{ for(const l of ['awa','moussa']){ const u={id:nid(),name:l,login:l,role:'employee',perms:{orders_create:true,base_essais:l==='moussa'},active:true}; await provisionStaff(u,l+'2026'); S.users.push(u); } await save(); }"""); await g.wait_for_timeout(900)
+    for l in ("awa", "moussa"):
+        await deconnecter(g); await g.wait_for_selector("#sl-go"); await g.fill("#sl-id", l); await g.fill("#sl-pass", l + "2026"); await g.click("#sl-go"); await g.wait_for_function("()=>!!(session&&navCur)")
+        await g.evaluate("()=>openProfile()"); await g.wait_for_timeout(300); E[l] = [await n(g)]; E["cases"] += await g.locator("[data-cb-acces]").count(); await shot(g, "acces-" + l)
+        w = await ctx.new_page(); log.attach(w, "workspace"); await w.goto(url("workspace")); await w.wait_for_timeout(1200)
+        if await w.locator("#lg-login").count(): await w.fill("#lg-login", l); await w.fill("#lg-pass", l + "2026"); await w.click("#lg-go")
+        await w.wait_for_function("()=>!!session"); await w.wait_for_timeout(500); E[l].append(await n(w))
+        p = await ctx.new_page(); log.attach(p, "portail"); await p.goto(url("portail")); await p.wait_for_timeout(1000); await p.evaluate(PROFIL); await p.wait_for_timeout(300); E[l].append(await n(p))
+        if l == "moussa":
+            await deconnecter(g); await g.wait_for_selector("#sl-go"); await p.reload(); await p.wait_for_timeout(900); await p.evaluate(PROFIL); await p.wait_for_timeout(300); E["apres"] = [await n(g), await n(p)]
+        await w.close(); await p.close()
+    await b.close(); return E
+
 async def main():
     serve(); log = Log()
     # ---------- fichiers ----------
@@ -100,6 +118,14 @@ async def main():
         await g.evaluate("()=>openProfile()"); await g.wait_for_timeout(400)
         H = await g.evaluate("()=>[...document.querySelectorAll('a[href*=\"base=essais\"]')].map(a=>a.href)")
         chk("Mon profil : bascule vers les essais, base réelle marquée ouverte", len(H) == 1 and "Base réelle" in await g.inner_text(".dv-bases [aria-current]"), H); await shot(g, "reelle-profil")
+        # l'administrateur choisit qui voit la base d'essais
+        chk("Accès : sans employé, l'écran le dit", "Vos employés paraîtront ici" in await g.inner_text(".mp") and await g.evaluate("()=>PERMS.some(p=>p[0]==='base_essais')") and await e.evaluate("()=>!PERMS.some(p=>p[0]==='base_essais')"))
+        await g.evaluate("""async()=>{ for(const [n,l] of [['Awa Sarr','awa'],['Moussa Ndiaye','moussa']]){ const u={id:nid(),name:n,login:l,role:'employee',perms:{orders_create:true},active:true}; await provisionStaff(u,l+'2026'); S.users.push(u); } await save(); render(); }"""); await g.wait_for_timeout(500)
+        chk("Accès : personne n'est autorisé au départ, sauf l'administrateur", await g.locator("[data-cb-acces]").count() == 2 and await g.locator("[data-cb-acces]:checked").count() == 0)
+        await g.get_by_label("Moussa Ndiaye").check(); await g.wait_for_timeout(1300); await shot(g, "acces-admin")
+        fiche = await g.evaluate("()=>{ const f=JSON.parse(localStorage.getItem('__fakefs__')||'{}').staff||{}; return S.users.filter(u=>u.role!=='admin').map(u=>[u.login,!!(f[u.authUid]&&f[u.authUid].perms||{}).base_essais,!!u.perms.orders_create]); }")
+        chk("Accès : le droit coché est enregistré sur la fiche de la personne, les autres droits restent", fiche == [["awa", False, True], ["moussa", True, True]], fiche)
+        await g.evaluate("()=>{ tab='users'; render(); }"); await g.wait_for_timeout(300); await shot(g, "employes"); await g.evaluate("()=>openProfile()"); await g.wait_for_timeout(300)
         # l'onglet passe aux essais et en revient, sans changer d'adresse à la main
         await g.click(".dv-bases a"); await g.wait_for_timeout(1500)
         chk("Mon profil : la bascule ouvre les essais", await g.evaluate(PROJET) == "distrivia-group" and "base=essais" in g.url and await g.evaluate("()=>S.clients.length>0"), g.url)
@@ -122,9 +148,8 @@ async def main():
         await pe.evaluate("()=>pdOpen(catalogProducts[0].id)" if await pe.evaluate("()=>typeof pdOpen==='function'") else "()=>history.pushState(null,'','?produit=1')"); await pe.wait_for_timeout(300)
         chk("Portail d'essais : la fiche d'un produit garde la base", "produit=" in pe.url and "base=essais" in pe.url, pe.url)
         await shot(pe, "essais-portail")
-        PROFIL = "()=>{ session={kind:'client',id:'c1',name:'Client',email:'client@acme.test'}; view='client'; acctTab='profile'; render(); }"
         for p, nom in ((pr, "reel"), (pe, "essais")): await p.evaluate(PROFIL); await p.wait_for_timeout(500); await shot(p, f"profil-portail-{nom}")
-        chk("Portail, appareil de l'équipe : bascule dans Mon profil, des deux côtés", await pr.locator(".dv-bases a").count() == 1 and await pe.locator(".dv-bases a").count() == 1)
+        chk("Portail, appareil d'une personne autorisée : bascule dans Mon profil, des deux côtés", await pr.locator(".dv-bases a").count() == 1 and await pe.locator(".dv-bases a").count() == 1)
         b2, c2 = await new_ctx(pw); pc = await c2.new_page(); log.attach(pc, "portail"); await pc.goto(url("portail")); await pc.wait_for_timeout(1200)
         await pc.evaluate(PROFIL); await pc.wait_for_timeout(500); vu = await pc.locator(".acctnav").count(); dans = await pc.locator(".dv-bases").count()
         await pc.evaluate("()=>{ session=null; go('client-auth'); }"); await pc.wait_for_timeout(300)
@@ -135,12 +160,17 @@ async def main():
         await we.evaluate("()=>fdb.collection('ws_tasks').doc('T1').set({title:'Tâche d essai'})"); await we.wait_for_timeout(300); brut = await wr.evaluate(BRUT)
         chk("Workspace : une tâche d'essai reste aux essais", "Tâche d essai" in brut["__fakefs__:distrivia-group"] and "Tâche d essai" not in brut["__fakefs__"])
         await shot(we, "essais-workspace")
-        chk("Workspace, connexion : bascule proposée sur un appareil de l'équipe", await wr.locator(".dv-bases a").count() == 1); await shot(wr, "connexion-workspace")
+        chk("Workspace, connexion : bascule proposée à une personne autorisée", await wr.locator(".dv-bases a").count() == 1); await shot(wr, "connexion-workspace")
         # ---------- revenir ----------
         await e.click("#base-essais a"); await e.wait_for_timeout(1500)
         chk("« Ouvrir la vraie base » : base réelle, adresse nettoyée", await e.evaluate(PROJET) == SIMULE and "base=" not in e.url and await e.evaluate("()=>S.products.length===1"), e.url)
         await e.reload(); await e.wait_for_timeout(1000); chk("… et elle y reste", await e.evaluate(PROJET) == SIMULE)
         await b.close()
+        # ---------- employés, chacun sur son appareil : seul celui que l'administrateur a coché voit la bascule ----------
+        ETAT = await APRES_ACCES(pw, log)
+        chk("Employé non autorisé : aucune bascule dans Gestion, le Workspace ni le Portail", ETAT["awa"] == [0, 0, 0], ETAT)
+        chk("Employé autorisé : bascule dans Gestion, le Workspace et le Portail", ETAT["moussa"] == [1, 1, 1], ETAT)
+        chk("Employé : ne peut pas choisir qui voit les essais ; après déconnexion, la bascule disparaît", ETAT["cases"] == 0 and ETAT["apres"] == [0, 0], ETAT)
         # ---------- téléphone ----------
         b, ctx = await new_ctx(pw, mobile=True)
         for app in ("gestion", "portail", "workspace"):

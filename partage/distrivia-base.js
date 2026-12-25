@@ -41,29 +41,31 @@
   function adresse(b) { return location.pathname + "?base=" + b; }
 
   /* Bascule d'une base à l'autre : Mon profil (menu du nom dans le Workspace) et écran de connexion.
-     Le vrai Portail est ouvert à de vrais clients : elle n'y paraît que sur un appareil de l'équipe, c'est-à-dire où
-     Gestion ou le Workspace a déjà montré cette bascule ou ouvert les essais. */
-  var EQUIPE = "distrivia-equipe";
+     Côté réel, elle n'est montrée qu'aux personnes autorisées par l'administrateur (droit « base_essais » de Gestion).
+     Gestion et le Workspace l'annoncent par autoriser(), une fois la personne connue ; l'appareil le retient jusqu'à sa
+     déconnexion, pour l'écran de connexion et pour le Portail, où un vrai client ne voit donc jamais la bascule.
+     Dans les essais, elle est toujours là : c'est le chemin du retour.
+     Affichage seulement : ce qui protège la base d'essais, ce sont ses propres comptes. */
+  var EQUIPE = "distrivia-equipe", permis = false;
+  try { permis = localStorage.getItem(EQUIPE) === "1"; } catch (e) {}
   function surPortail() { return /portail/i.test(document.documentElement.getAttribute("data-app") || ""); }
-  function appareilEquipe() { try { return localStorage.getItem(EQUIPE) === "1"; } catch (e) { return false; } }
-  function noterEquipe() { if (!surPortail()) try { localStorage.setItem(EQUIPE, "1"); } catch (e) {} }
+  function autoriser(oui) {
+    if (essais || !prete || !!oui === permis) return;
+    permis = !!oui;
+    try { if (permis) localStorage.setItem(EQUIPE, "1"); else localStorage.removeItem(EQUIPE); } catch (e) {}
+  }
   function bascule() {
-    if (!prete) return "";
-    noterEquipe();
-    if (surPortail() && !essais && !appareilEquipe()) return "";
+    if (!prete || !(essais || permis)) return "";
     var choix = [["reelle", surPortail() ? "Vrai site" : "Base réelle"], ["essais", surPortail() ? "Site d'essai" : "Base d'essais"]];
     return '<nav class="dv-bases" aria-label="Changer de base">' + choix.map(function (c) {
       return c[0] === nom ? '<span aria-current="true">' + c[1] + "</span>" : '<a href="' + adresse(c[0]) + '">' + c[1] + "</a>";
     }).join("") + "</nav>";
   }
-  // à la connexion : seulement là où les essais servent déjà, pour revenir sur ses pas sans connaître l'adresse
-  function basculeConnexion() { return prete && (essais || appareilEquipe()) ? bascule() : ""; }
 
   window.DISTRIVIA_FIREBASE = BASES[nom];
-  window.DISTRIVIA_BASE = { nom: nom, prete: prete, essais: essais, lien: lien, adresse: adresse, bascule: bascule, basculeConnexion: basculeConnexion };
+  window.DISTRIVIA_BASE = { nom: nom, prete: prete, essais: essais, lien: lien, adresse: adresse, bascule: bascule, autoriser: autoriser };
 
   if (prete) document.addEventListener("DOMContentLoaded", function () {
-    if (essais) noterEquipe();
     var st = document.createElement("style");
     st.textContent = ".dv-bases{display:flex;gap:3px;padding:3px;border-radius:9px;background:var(--ds-sunken);border:1px solid var(--ds-border);font-size:13px;font-weight:600;line-height:1.3}"
       + ".dv-bases>*{flex:1;display:flex;align-items:center;justify-content:center;min-height:38px;padding:0 12px;border-radius:7px;text-align:center;text-decoration:none;color:var(--ds-text);white-space:nowrap}"
