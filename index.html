@@ -3087,11 +3087,28 @@ var StoreV2 = (function(){
     return st;
   }
   const canon = state => { const p=split(state); return assemble(p.core, p.shards); };
-  async function loadShards(){
-    const snap = await SHARDS().get({ source:"server" });
+  async function loadShards(depuis){
+    const snap = await (depuis ? SHARDS().where("rev",">",depuis) : SHARDS()).get({ source:"server" });
     const out = {}; snap.docs.forEach(d=>{ const v=d.data(); try{ out[d.id]=JSON.parse(v.items||"[]"); }catch(e){ out[d.id]=[]; } });
     return out;
   }
+  /* ---- Ne lire que les nouveautés (chantier 4, étape 1) ----
+     Chaque bloc porte la révision de sa dernière écriture. Un appareil qui connaît la base jusqu'à la révision « sur » ne
+     demande que les blocs écrits depuis ; les blocs supprimés se reconnaissent à leur absence de l'index de l'en-tête.
+     « sur » n'est PAS toujours « rev » : après une fusion, notre copie porte la nouvelle révision sans contenir les blocs
+     écrits ailleurs entre-temps. Elle reste alors sûre jusqu'à l'ancienne révision seulement.
+     Filets : quelques révisions relues en plus, relecture entière s'il manque un bloc ou après COMPLET_JOURS jours. */
+  const MARGE = 20, COMPLET_JOURS = 7;
+  const depuisDe = sur => Math.max(0, (+sur||0) - MARGE);
+  /* copie connue + blocs reçus, limités à l'index du serveur ; null s'il manque un bloc */
+  function completer(connus, recus, index){
+    if(!index) return Object.assign({}, connus, recus);
+    const out = {};
+    for(const k of Object.keys(index||{})){ const v = recus[k] || connus[k]; if(!v) return null; out[k] = v; }
+    Object.keys(recus).forEach(k=>{ out[k] = recus[k]; });          // écrit pendant la lecture : pas encore dans notre index
+    return out;
+  }
+  const copieUtilisable = (c, rev) => !!(c && c.blob && +c.sur>0 && +c.sur<=rev && (c.ent||null)===(window.DISTRIVIA_TENANT||null) && Math.abs(Date.now()-(+c.complet||0)) < COMPLET_JOURS*864e5);
   function checkSizes(coreStr, shardStrs){
     if(bytes(coreStr) > SHARD_MAX) throw { code:"invalid-argument", message:"En-tête trop volumineux ("+Math.round(bytes(coreStr)/1024)+" Ko)" };
     Object.keys(shardStrs).forEach(k=>{ if(bytes(shardStrs[k]) > SHARD_MAX) throw { code:"invalid-argument", message:"Bloc "+k+" trop volumineux ("+Math.round(bytes(shardStrs[k])/1024)+" Ko)" }; });
@@ -3140,7 +3157,7 @@ var StoreV2 = (function(){
     }
     throw new Error("Migration interrompue : la base change sans cesse. Réessayez.");
   }
-  async function getFull(){
+  async function getFull(copie){
     let m = await META().get({ source:"server" });
     if(!m.exists){
       const done = await migrate();
@@ -3149,9 +3166,15 @@ var StoreV2 = (function(){
     }
     active = true;
     const d = m.data();
-    const st = assemble(JSON.parse(d.core||"{}"), await loadShards());
+    let blocs = null, complet = Date.now();
+    if(d.shards && copieUtilisable(copie, +d.rev||0)){
+      let connus = null; try{ connus = split(JSON.parse(copie.blob)).shards; }catch(e){}
+      if(connus && depuisDe(copie.sur)>0) blocs = completer(connus, await loadShards(depuisDe(copie.sur)), d.shards);
+      if(blocs) complet = +copie.complet;
+    }
+    const st = assemble(JSON.parse(d.core||"{}"), blocs || await loadShards());
     lastRev = +d.rev||0;
-    return { blob:JSON.stringify(st), rev:lastRev };
+    return { blob:JSON.stringify(st), rev:lastRev, sur:lastRev, complet };
   }
   /* ---- Décalage des identifiants / numéros créés ici quand le serveur a avancé aussi ---- */
   function shiftNew(B, L, R, info){
@@ -3304,7 +3327,8 @@ var StoreV2 = (function(){
         });
         t.set(META(), { schema:2, rev:newRev, core:coreStr, shards:index, updated:Date.now() }, { merge:false });
         lastRev = newRev;
-        return { rev:newRev, blob:JSON.stringify(L0), merged:false, info };
+        // tout est connu si rien n'a été écrit ailleurs depuis une copie elle-même complète
+        return { rev:newRev, blob:JSON.stringify(L0), merged:false, info, entier:!!(force || !meta || (+(base && base.sur)||0)===baseRev) };
       }
       // ---- le serveur a changé depuis notre dernière lecture : fusion des seuls blocs touchés ----
       if(!B) throw { code:"no-base" };
@@ -3342,23 +3366,34 @@ var StoreV2 = (function(){
       return { rev:newRev, blob:JSON.stringify(assemble(full.core, full.shards)), merged:true, info };
     });
   }
-  /* ---- Temps réel : en-tête + blocs, réassemblés (les écritures sont atomiques côté serveur) ---- */
-  let unsubs = [];
-  function listen(cb, getBase){
+  /* ---- Temps réel : en-tête + blocs, réassemblés (les écritures sont atomiques côté serveur) ----
+     L'écoute part de la copie déjà lue : seuls les blocs écrits depuis arrivent. */
+  let unsubs = [], ecoute = 0;
+  function listen(cb, getBase, entier){
     unsubs.forEach(u=>{ try{ u(); }catch(e){} }); unsubs = [];
-    let core = null, rev = 0; const shards = {}; let timer = null, gotShards = false;
+    const no = ++ecoute, b0 = getBase ? getBase() : null;
+    let connus = {}, depuis = 0;
+    if(!entier && b0 && b0.blob && depuisDe(b0.sur)>0){ try{ connus = split(JSON.parse(b0.blob)).shards; depuis = depuisDe(b0.sur); }catch(e){ connus = {}; depuis = 0; } }
+    let core = null, rev = 0, index = null; const recus = {}; let timer = null, gotShards = false, manque = 0;
     const fire = ()=>{ clearTimeout(timer); timer = setTimeout(()=>{
-      if(core===null || !gotShards) return;
+      if(no!==ecoute || core===null || !gotShards) return;
       const b = getBase ? getBase() : { rev:0 };
       if(rev < (+b.rev||0)) return;
-      const json = JSON.stringify(assemble(core, shards));
-      if(json === b.blob) return;
+      let blocs = completer(connus, recus, index);
+      if(!blocs){                                      // l'en-tête précède ses blocs de peu ; sinon il en manque un : tout relire
+        if(++manque<8) return fire();
+        if(depuis) return listen(cb, getBase, true);
+        console.warn("blocs manquants dans la base"); blocs = completer(connus, recus, null);
+      }
+      manque = 0;
+      const json = JSON.stringify(assemble(core, blocs));
+      if(json === b.blob){ if(+b.rev===rev && (+b.sur||0)<rev) cb(json, false, rev, true); return; }
       cb(json, false, rev);
     }, 250); };
-    unsubs.push(META().onSnapshot(s=>{ if(!s.exists || s.metadata.hasPendingWrites) return; const d=s.data(); try{ core = JSON.parse(d.core||"{}"); }catch(e){ return; } rev = +d.rev||0; fire(); }, e=>console.warn("meta:", e && e.code)));
-    unsubs.push(SHARDS().onSnapshot(s=>{
+    unsubs.push(META().onSnapshot(s=>{ if(!s.exists || s.metadata.hasPendingWrites) return; const d=s.data(); try{ core = JSON.parse(d.core||"{}"); }catch(e){ return; } rev = +d.rev||0; index = d.shards||null; fire(); }, e=>console.warn("meta:", e && e.code)));
+    unsubs.push((depuis ? SHARDS().where("rev",">",depuis) : SHARDS()).onSnapshot(s=>{
       if(s.metadata.hasPendingWrites) return;
-      s.docChanges().forEach(ch=>{ if(ch.type==="removed") delete shards[ch.doc.id]; else { try{ shards[ch.doc.id]=JSON.parse(ch.doc.data().items||"[]"); }catch(e){} } });
+      s.docChanges().forEach(ch=>{ if(ch.type==="removed"){ delete recus[ch.doc.id]; delete connus[ch.doc.id]; } else { try{ recus[ch.doc.id]=JSON.parse(ch.doc.data().items||"[]"); }catch(e){} } });
       gotShards = true; fire();
     }, e=>console.warn("shards:", e && e.code)));
   }
@@ -3374,7 +3409,7 @@ var StoreV2 = (function(){
 
 /* Branchement : en mode Firebase, la couche d'accès passe au stockage v2 (le reste de l'application est inchangé) */
 if(FB.ok){
-  FB.getFull = ()=>StoreV2.getFull();
+  FB.getFull = copie=>StoreV2.getFull(copie);
   FB.get = async ()=>{ const f = await StoreV2.getFull(); return f.blob; };
   FB.commit = (blob, base, mergeFn, force)=>StoreV2.commit(blob, base, mergeFn, force);
   FB.listen = cb=>StoreV2.listen(cb, ()=>_base);
@@ -3393,13 +3428,13 @@ async function loadAll(){
     const cache = await readLocalJSON(KEY_CACHE);
     // Copie locale disponible : au plus 12 s d'attente, puis ouverture sur la copie (même chemin que hors connexion : les
     // enregistrements sont fusionnés, l'écoute temps réel met à jour). Sans copie, on attend la vraie base.
-    const lecture = FB.getFull();
+    const lecture = FB.getFull(cache);
     try{ full = await (cache && cache.blob ? delaiMax(lecture, _accesCopie ? 1500 : 12000) : lecture); }
     catch(e){ console.warn("FB getFull:", e); full = null;
       lecture.then(async f=>{ if(f && f.blob && _netState==="offline" && !_savingNow && !(await readLocalJSON(KEY_PENDING))) setNetState("ok"); }).catch(()=>{}); }
-    if(full && full.blob){ S = JSON.parse(full.blob); setBase(full.blob, full.rev); }
+    if(full && full.blob){ S = JSON.parse(full.blob); setBase(full.blob, full.rev, full.sur, full.complet); }
     else if(full && !full.blob){ firstUse = true; }
-    else if(cache && cache.blob){ S = JSON.parse(cache.blob); _base = { blob:cache.blob, rev:+cache.rev||0 }; _baseAt = +cache.at||0; setNetState("offline"); }
+    else if(cache && cache.blob){ S = JSON.parse(cache.blob); _base = { blob:cache.blob, rev:+cache.rev||0, sur:(cache.ent||null)===(window.DISTRIVIA_TENANT||null) ? +cache.sur||0 : 0 }; _complet = +cache.complet||0; _baseAt = +cache.at||0; setNetState("offline"); }
     else { setNetState("offline"); }
   } else {
     try{ const raw = await localStore.get(KEY); if(raw) S = JSON.parse(raw); }catch(e){}
@@ -3449,8 +3484,9 @@ async function loadAll(){
   }catch(e){}
   // Écoute temps réel : tout changement venu d'un autre appareil rafraîchit l'écran
   if (FB.ok){
-    FB.listen((blob, localWrite, rev)=>{
+    FB.listen((blob, localWrite, rev, confirme)=>{
       if (localWrite) return;                       // notre propre écriture en cours
+      if (confirme){ setBase(blob, rev, rev); return; }   // même contenu, désormais vérifié jusqu'à cette révision
       if (blob === _base.blob) return;              // écho de notre écriture : rien de nouveau
       if (typeof rev==="number" && rev>0 && rev < (+_base.rev||0)) return; // version plus ancienne que la nôtre
       if (modalContent){ pendingRemoteBlob = { blob, rev }; showSyncBanner(); return; } // formulaire ouvert : on préserve la saisie
@@ -3502,15 +3538,16 @@ function refreshWebBadge(){
    Hors connexion : la saisie est gardée sur l'appareil et renvoyée automatiquement au retour du réseau. */
 const KEY_CACHE   = KEY + "-cache";     // copie locale du dernier état serveur (base commune)
 const KEY_PENDING = KEY + "-pending";   // saisie non encore envoyée (hors connexion)
-let _base = { blob:null, rev:0 };
+let _base = { blob:null, rev:0, sur:0 };   // sur : révision jusqu'à laquelle la copie est complète (StoreV2)
+let _complet = 0;             // heure de la dernière lecture entière de la base
 let _saveChain = Promise.resolve();
 let _retryTimer = null, _retryDelay = 5000;
 let _netState = "ok";
 let _baseAt = 0;              // heure de la dernière version reçue du serveur
 async function readLocalJSON(k){ try{ const r = await localStore.get(k); return r ? JSON.parse(r) : null; }catch(e){ return null; } }
-function setBase(blob, rev){
-  _base = { blob, rev:+rev||0 }; _baseAt = Date.now();
-  try{ localStore.set(KEY_CACHE, JSON.stringify({ blob, rev:_base.rev, at:_baseAt })); }catch(e){}
+function setBase(blob, rev, sur, complet){
+  _base = { blob, rev:+rev||0, sur:+sur||0 }; _baseAt = Date.now(); if(complet) _complet = complet;
+  try{ localStore.set(KEY_CACHE, JSON.stringify({ blob, rev:_base.rev, sur:_base.sur, complet:_complet, ent:window.DISTRIVIA_TENANT||null, at:_baseAt })); }catch(e){}
 }
 function mergeBlobs(baseBlob, localBlob, remoteBlob){
   const r = DistriviaMerge.mergeStates(JSON.parse(baseBlob), JSON.parse(localBlob), JSON.parse(remoteBlob));
@@ -3574,8 +3611,8 @@ async function _doSaveInner(opts){
   if (!(FB.ok && StoreV2.isActive()) && bytes > BLOB_LIMIT - 2048){ await keepPending(); setNetState("full"); updateDbBanner(); return false; }
   try{
     _lastSaveOk = false;
-    const res = await FB.commit(snap, _base, mergeBlobs, !!opts.force);
-    setBase(res.blob, res.rev);
+    const sur0 = _base.sur, res = await FB.commit(snap, _base, mergeBlobs, !!opts.force);
+    setBase(res.blob, res.rev, res.entier ? res.rev : sur0);
     _lastSaveOk = true;
     const suite = JSON.stringify(S)!==snap;              // saisies faites pendant l'envoi : elles restent gardées jusqu'au leur
     if(!suite) try{ await localStore.del(KEY_PENDING); }catch(e){}
@@ -3605,7 +3642,7 @@ async function _doSaveInner(opts){
     if(e && e.serveur && (e.code==="permission-denied" || e.code==="invalid-argument")){
       // refus motivé de la fonction serveur : la modification est abandonnée (elle ne passera jamais), l'état serveur est rechargé
       console.warn("save refusé par le serveur:", e.message);
-      try{ const full = await FB.getFull(); if(full && full.blob){ setBase(full.blob, full.rev); S = JSON.parse(full.blob); migrate(); } }catch(x){ console.warn("rechargement:", x); }
+      try{ const full = await FB.getFull(); if(full && full.blob){ setBase(full.blob, full.rev, full.sur, full.complet); S = JSON.parse(full.blob); migrate(); } }catch(x){ console.warn("rechargement:", x); }
       try{ await localStore.del(KEY_PENDING); }catch(x){}
       window.__serverRefusal = { message: e.message, at: Date.now(), details: e.details || null };
       setNetState("ok"); render();
@@ -3898,7 +3935,7 @@ function applyRemoteBlob(blob, rev){
     } else {
       S = incoming;
     }
-    setBase(blob, rev);
+    setBase(blob, rev, rev);
     migrate();
     if (session && !me()) session = null;
     fbSyncing = true; render(); fbSyncing = false;

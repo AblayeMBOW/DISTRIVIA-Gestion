@@ -18,6 +18,7 @@ SUITE = [
     ("t11_phase1", "Phase 1 : connexion sécurisée, comptes, e-mail confirmé"),
     ("t13_v2",     "Base découpée : migration, croissance, concurrence, suivi"),
     ("t14_race",   "Concurrence entre deux postes"),
+    ("t70_lire_nouveautes", "Base au gros volume : seuls les blocs récents sont lus, fusions, suppressions, copies refusées, sans réseau, opérations au hasard sur trois écrans"),
     ("t15_tables", "Tableaux : tri et pagination"),
     ("t16_phase3", "Phase 3 : stock, entrepôts, hors ligne, adresses, décisions"),
     ("t17_alerts", "Phase 4 : alertes intelligentes"),
