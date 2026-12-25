@@ -3484,6 +3484,22 @@ async function invoiceKey(kind, value){
   const h = await crypto.subtle.digest("SHA-256", data);
   return Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,"0")).join("").slice(0,40);
 }
+/* Suivi de livraison montré au client dans son espace, dans SON document seulement (jamais dans le lien de suivi public).
+   Liste blanche : étapes et dates, quantités remises, nom de la personne qui a reçu et présence d'une signature ou d'une photo.
+   Restent internes : livreur, employé, motif d'échec ou de report, motif de remise sans preuve, image de la signature et photo. */
+function publicQty(o, pid, q){      // quantité en unités de base → dans le format commandé si elle tombe juste
+  const l=(o.lines||[]).find(l=>String(l.productId)===String(pid)); if(!l) return { name:prodName(isNaN(+pid)?pid:+pid), qty:q };
+  const x=publicLine(Object.assign({}, l, { qty:q })); return { name:x.name, qty:x.qty };
+}
+function clientDeliveryPayload(o){
+  const dv=o.dlv||{}, state=deliveryState(o), ships=o.shipments||[], left=o.status==="cancelled"?{}:remainingQty(o);
+  return { state,
+    planned: !o.delivered && o.status!=="cancelled" && ["reportee","expediee","preparee","echouee"].includes(state) ? dv.planned||"" : "",
+    track: (dv.history||[]).filter(h=>h && ["preparee","expediee","echouee","reportee"].includes(h.state)).slice(-20).map(h=>({ t:h.state, at:h.ts||"", ...(h.state==="reportee"&&h.planned?{ planned:h.planned }:{}) })),
+    ships: ships.map(sh=>({ date:sh.date||"", at:sh.ts||"", lines:(sh.lines||[]).map(l=>publicQty(o, l.productId, +l.qty||0)),
+      ...(sh.proof?{ by:sh.proof.name||"", sig:!!sh.proof.sig, photo:!!sh.proof.photo }:{}) })),
+    left: ships.length && !o.delivered ? Object.keys(left).map(pid=>publicQty(o, pid, left[pid])) : [] };
+}
 function clientInvoicesPayload(cli){
   const settings = S.settings||{};
   const mine = (S.orders||[]).filter(o=>o.clientId===cli.id);
@@ -3503,7 +3519,8 @@ function clientInvoicesPayload(cli){
     deliveredDate:o.deliveredDate||"", blNum:o.blNum||"", invoiceNum:"",
     deliveryMode:o.deliveryMode||"", total:orderTotal(o), paid:orderPaid(o), due:orderDue(o),
     payMode:o.payMode||"", dueDate:o.dueDate||null,
-    lines:(o.lines||[]).map(publicLine)
+    lines:(o.lines||[]).map(publicLine),
+    owed:orderReceivable(o), ...clientDeliveryPayload(o)
   })).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")) || String(b.num).localeCompare(String(a.num)));
   return {
     ownerEmail: String(cli.email||"").trim().toLowerCase(),   // phase 1 : seul ce compte (e-mail vérifié) peut lire ce document
@@ -4100,6 +4117,7 @@ const payEvents     = DistriviaCalcul.payEvents;
 const payPending = o => ((o&&o.payments)||[]).filter(p=>p && p.status==="pending" && payResolution(o,p).state==="pending");
 const orderPaid  = DistriviaCalcul.orderPaid;
 const orderDue   = DistriviaCalcul.orderDue;
+const orderReceivable = DistriviaCalcul.orderReceivable;   // dû sur la marchandise déjà livrée
 const orderCredit = DistriviaCalcul.orderCredit;   // avoir laissé au client
 const orderNetPaid = DistriviaCalcul.orderNetPaid;                                         // versé − remboursé
 /* Commande annulée alors qu'elle avait été payée : l'argent est soit laissé en avoir, soit remboursé (lot 2, A01) */
