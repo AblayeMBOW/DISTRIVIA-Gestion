@@ -4023,8 +4023,10 @@ function showSyncBanner(){
   el0.style.display="block";
 }
 function hideSyncBanner(){ const e=document.getElementById("syncbanner"); if(e) e.style.display="none"; }
+let _santeBase = { rev:-1, t:0, h:null };       // mesurer la base est long quand elle est grosse : une fois par enregistrement, ou par minute
 function updateDbBanner(){
-  const h=dbHealth();
+  const rev=_base&&_base.rev; if(!_santeBase.h || _santeBase.rev!==rev || Date.now()-_santeBase.t>6e4) _santeBase={ rev, t:Date.now(), h:dbHealth() };
+  const h=_santeBase.h;
   let el0=document.getElementById("dbbanner");
   if(h.level==="ok"){ if(el0) el0.style.display="none"; _lastDbLevel="ok"; return; }
   if(!el0){ el0=document.createElement("div"); el0.id="dbbanner"; document.body.appendChild(el0); }
@@ -5567,10 +5569,10 @@ function vDash(){
   </div>`:""}
   ${vDu&&toCollect.length?`<div class="panel"><h3>À encaisser (${toCollect.length})</h3><div class="tablewrap"><table>
     ${orderTableHead()}
-    ${toCollect.map(o=>orderRow(o)).join("")}</table></div></div>`:""}
+    ${lignesTableau(toCollect, orderRow)}</table></div></div>`:""}
   ${toDeliver.length?`<div class="panel"><h3>À livrer (${toDeliver.length})</h3><div class="tablewrap"><table>
     ${orderTableHead()}
-    ${toDeliver.map(o=>orderRow(o)).join("")}</table></div></div>`:""}
+    ${lignesTableau(toDeliver, orderRow)}</table></div></div>`:""}
   ${!S.products.length?`<div class="panel"><h3>Démarrage</h3><p>Créez vos produits (onglet <b>Produits & Stock</b>), puis vos clients, puis votre première commande.</p></div>`:""}`;
 }
 
@@ -11188,14 +11190,14 @@ function deliveryHistoryPanel(){
     </div>
     ${list.length?`<div class="ds-summary"><span><b>${fmt(tot)}</b> livrés</span><span><b>${fmt(due)}</b> restant à encaisser</span>${avg!==null?`<span>Délai moyen <b>${avg.toFixed(1).replace(".",",")} j</b> entre commande et livraison</span>`:""}</div>`:""}
     <div class="tablewrap"><table><tr><th>Livrée le</th><th>Commande</th><th>Client</th><th>Adresse / zone</th><th>Livreur</th><th class="num">Délai</th><th class="num">Montant</th><th>Paiement</th><th></th></tr>
-    ${list.length?list.map(o=>{ const c=S.clients.find(c=>c.id===o.clientId)||{}; const due=orderDue(o); const dd=daysBetween(o.date,o.deliveredDate);
+    ${list.length?lignesTableau(list, o=>{ const c=S.clients.find(c=>c.id===o.clientId)||{}; const due=orderDue(o); const dd=daysBetween(o.date,o.deliveredDate);
       return `<tr><td>${esc(frDate(o.deliveredDate||o.date))}</td>
         <td><a href="#" data-odetail="${o.id}">${esc(o.num)}</a>${o.blNum?`<div class="muted" style="font-size:11px">${esc(o.blNum)}</div>`:""}</td>
         <td>${esc(clientName(o.clientId))}<div class="muted" style="font-size:11px">${esc(o.deliveryPhone||c.phone||"")}</div></td>
         <td class="muted">${esc(deliveryZone(o))}</td><td>${esc(o.deliveredBy||"—")}</td>
         <td class="num">${dd===null?"—":dd+" j"}</td><td class="num">${fmt(orderTotal(o))}</td>
         <td>${due>0?`<span class="badge credit">Reste ${fmt(due)}</span>`:`<span class="badge paid">Soldée</span>`}</td>
-        <td><button class="btn sm ghost" data-obl="${o.id}" title="Télécharger le bon de livraison">BL${o.blNum?"":" ↓"}</button>${podVisible()&&(o.shipments||[]).some(sh=>sh.proof)?` <button class="btn sm ghost" onclick="openProof(${o.id})">Preuve</button>`:""}</td></tr>`; }).join("")
+        <td><button class="btn sm ghost" data-obl="${o.id}" title="Télécharger le bon de livraison">BL${o.blNum?"":" ↓"}</button>${podVisible()&&(o.shipments||[]).some(sh=>sh.proof)?` <button class="btn sm ghost" onclick="openProof(${o.id})">Preuve</button>`:""}</td></tr>`; })
       :`<tr><td colspan="9" class="empty">${all.length?"Aucune livraison ne correspond à ces filtres.":"Aucune livraison effectuée pour l'instant. Les commandes marquées « livrées » apparaîtront ici."}</td></tr>`}
     </table></div></div>`;
 }
@@ -12664,6 +12666,7 @@ window.addEventListener("popstate", e=>{
 });
 document.addEventListener("keydown", e=>{ if(e.key!=="Escape" || e.defaultPrevented || !session) return; const f=navOuvert(true); if(f){ e.preventDefault(); f(); } });
 function renderEcran(){
+  _suites = [];
   claudeSync(); assistantSync(); if(window.DistriviaPannesSuivi) DistriviaPannesSuivi.synchroniser();
   const root = el("root");
   if (FB.ok && !(staffAuth && staffAuth.user)) { if(!el("sl-go")) showStaffLogin(); return; }
@@ -12696,6 +12699,19 @@ function renderEcran(){
 /* ===== Phase 2 — tableaux professionnels (tri par colonne, pagination) + accessibilité =====
    S'applique à tous les tableaux des écrans, sans modifier leur code. */
 const PAGE_SIZE = 50;
+/* Très longue liste : seules les premières lignes sont écrites dans la page ; les suivantes le sont quand on les demande
+   (« Afficher de plus », tri, retour sur l'écran). « ligne » rend un <tr>. */
+let _suites = [];
+function lignesTableau(liste, ligne){
+  const h = liste.slice(0, PAGE_SIZE).map(x=>ligne(x)); if(liste.length<=PAGE_SIZE) return h.join("");
+  h[0] = h[0].replace("<tr", `<tr data-suite="${_suites.push({ liste, ligne, i:PAGE_SIZE })-1}"`);
+  return h.join("");
+}
+function ecrireLignes(tb, n){          // écrit les n lignes suivantes, avec leurs boutons
+  const s = tb._suite; if(!s || n<=0 || s.i>=s.liste.length) return;
+  tb.rows[tb.rows.length-1].parentNode.insertAdjacentHTML("beforeend", s.liste.slice(s.i, s.i+n).map(x=>s.ligne(x)).join("")); s.i += n;
+  bindApp();
+}
 function cellVal(td){
   const t = (td && td.innerText || "").trim();
   const n = t.replace(/\s/g,"").replace(/F(CFA)?$/i,"").replace(/%$/,"").replace(",",".");
@@ -12711,12 +12727,14 @@ function enhanceTable(tb){
   const body = rows.slice(1);
   if(body.some(r=>r.querySelector("th") || r.cells.length!==head.cells.length)) return;   // tableaux à sections : laissés tels quels
   tb.dataset.enh = "1";
+  const suite = tb.querySelector("tr[data-suite]"); if(suite) tb._suite = _suites[+suite.dataset.suite];
   [...head.cells].forEach((th, ci)=>{
     if(th.querySelector("input,select,button") || !th.textContent.trim()) return;
     th.classList.add("sortable"); th.tabIndex = 0; th.setAttribute("role","columnheader");
     const go = ()=>{
       const dir = th.classList.contains("asc") ? "desc" : "asc";
       [...head.cells].forEach(h=>h.classList.remove("asc","desc")); th.classList.add(dir);
+      ecrireLignes(tb, Infinity);
       const rs = [...tb.rows].slice(1);
       rs.sort((a,b)=>{ const x=cellVal(a.cells[ci]), y=cellVal(b.cells[ci]); let c;
         if(x.n!==null && y.n!==null) c = x.n-y.n; else c = String(x.t).localeCompare(String(y.t), "fr");
@@ -12733,15 +12751,15 @@ function paginate(tb){
   const wrap = tb.closest(".tablewrap") || tb.parentNode;
   const old = wrap.querySelector(":scope > .pg-more"); if(old) old.remove();
   if(tb.id && document.querySelector(`[data-tblfilter="${tb.id}"]`)) return;          // tableau filtrable : pas de pagination
-  const rs = [...tb.rows].slice(1);
-  const lim = +(tb.dataset.pglim || PAGE_SIZE);
+  const lim = +(tb.dataset.pglim || PAGE_SIZE); ecrireLignes(tb, lim-(tb.rows.length-1));
+  const rs = [...tb.rows].slice(1), total = tb._suite ? Math.max(rs.length, tb._suite.liste.length) : rs.length;
   rs.forEach((r,i)=>r.classList.toggle("pg-hidden", i>=lim));
-  if(rs.length > lim){
+  if(total > lim){
     const d = document.createElement("div"); d.className = "pg-more";
-    d.innerHTML = `<span>${lim} sur ${rs.length} lignes</span><button class="btn sm ghost">Afficher ${Math.min(PAGE_SIZE, rs.length-lim)} de plus</button><button class="btn sm ghost">Tout afficher</button>`;
+    d.innerHTML = `<span>${lim} sur ${total} lignes</span><button class="btn sm ghost">Afficher ${Math.min(PAGE_SIZE, total-lim)} de plus</button><button class="btn sm ghost">Tout afficher</button>`;
     const [more, all] = d.querySelectorAll("button");
     more.onclick = ()=>{ tb.dataset.pglim = lim + PAGE_SIZE; paginate(tb); };
-    all.onclick  = ()=>{ tb.dataset.pglim = rs.length; paginate(tb); };
+    all.onclick  = ()=>{ tb.dataset.pglim = total; paginate(tb); };
     wrap.appendChild(d);
   }
 }

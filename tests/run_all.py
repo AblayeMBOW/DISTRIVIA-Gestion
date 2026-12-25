@@ -21,6 +21,7 @@ SUITE = [
     ("t70_lire_nouveautes", "Base au gros volume : seuls les blocs récents sont lus, fusions, suppressions, copies refusées, sans réseau, opérations au hasard sur trois écrans"),
     ("t71_photos", "Photos des produits rangées à part : anciennes photos, réseau coupé, refus, Portail, fichier vers la vraie base"),
     ("t72_anciennes_operations", "Anciennes opérations rangées en gros blocs : mêmes écrans et mêmes calculs, deux postes, ancienne version, Workspace, opérations au hasard"),
+    ("t73_listes_longues", "Listes très longues : lignes écrites à la demande, tri, recherche et boutons sur toute la liste, téléphone"),
     ("t15_tables", "Tableaux : tri et pagination"),
     ("t16_phase3", "Phase 3 : stock, entrepôts, hors ligne, adresses, décisions"),
     ("t17_alerts", "Phase 4 : alertes intelligentes"),
