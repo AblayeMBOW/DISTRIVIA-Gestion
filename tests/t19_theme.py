@@ -5,7 +5,7 @@ from harness import *
 R = []
 def chk(n, ok, d=""): R.append((n, bool(ok))); print("OK  " if ok else "FAIL", n, d)
 CONTRAST = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "contrast.js")).read()
-TABS = ["dash","projects","weborders","quotes","orders","clients","products","suppliers","logistics","cash","accounting","control","reports","marketing","hr","monitoring","users","settings","backup"]
+TABS = ["dash","terrain","projects","weborders","quotes","orders","clients","products","suppliers","logistics","cash","accounting","control","reports","marketing","hr","monitoring","users","settings","backup"]
 VERBOSE = "-v" in sys.argv
 
 async def audit(page, label, store):
