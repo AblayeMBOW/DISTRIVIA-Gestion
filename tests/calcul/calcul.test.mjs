@@ -48,6 +48,18 @@ test("Versements : en attente compté à la confirmation, échec jamais", () => 
 test("Retours lus par rang de ligne (état « retournée »)", () => {
   assert.deepEqual(C.returnedByProduct(byId(101)), { 1: 1 });
 });
+test("Marge = chiffre d'affaires hors TVA − coût ; le chiffre d'affaires ne bouge pas", () => {
+  const o = { id: 1, date: "2026-12-10", status: "paid", delivered: true, lines: [{ productId: 1, qty: 10, price: 3540 }] }, cout = () => 1500;
+  const r = C.revenue([o], "", "", cout, 18);                       // 35 400 TTC = 30 000 + 5 400 de TVA
+  assert.deepEqual([r.ca, r.ht, r.cost, r.marge], [35400, 30000, 15000, 15000]);
+  assert.equal(C.revenue([{ ...o, tvaApplicable: false }], "", "", cout, 18).marge, 20400);      // commande dispensée de TVA
+  assert.equal(C.revenue([o], "", "", cout, 0).marge, 20400);                                    // entreprise non assujettie
+  assert.deepEqual(C.revenueByMonth([o], ["2026-12"], cout, 18), [{ month: "2026-12", ca: 35400, ht: 30000, cost: 15000, marge: 15000 }]);
+  const p = { ...o, shipments: [{ date: "2026-12-10", lines: [{ productId: 1, qty: 4 }] }, { date: "2026-12-11", lines: [{ productId: 1, qty: 6 }] }], returns: [{ date: "2026-12-12", amount: 3540, lines: [{ i: 0, qty: 1 }] }] };
+  assert.equal(C.revenue([p], "", "", cout, 18).marge, 13500);      // envois puis retour : 9 × 1 500
+  assert.equal(C.tauxTVA({ tvaEnabled: true, tvaRate: 18 }), 18); assert.equal(C.tauxTVA({ tvaEnabled: false, tvaRate: 18 }), 0); assert.equal(C.tauxTVA(undefined), 0);
+  assert.equal(C.revenueEvents({ ...o, status: "cancelled" }, cout, 18).length, 0);
+});
 test("Les copies du module dans Gestion et Workspace sont identiques à la source", () => {
   const apps = [new URL("../../index.html", import.meta.url).pathname];
   const ws = process.env.WORKSPACE_HTML || new URL("../../../w/index.html", import.meta.url).pathname;

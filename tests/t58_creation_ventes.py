@@ -58,7 +58,7 @@ async def main():
         chk("Après une frappe, trois appuis rapides sur + comptent tous", await val("[data-lqty='0']") == "23", await val("[data-lqty='0']"))
         await g.fill("[data-lprice='0']", "800"); await g.press("[data-lprice='0']", "Tab")
         note = await g.inner_text("[data-vt-line='0'] .vt-note")
-        chk("Prix saisi à la main signalé, sous le coût d'achat aussi", "saisi à la main" in note and "Sous le coût" in note, note)
+        chk("Prix saisi à la main signalé, sous le coût d'achat aussi", "saisi à la main" in note and "hors TVA : sous le coût" in note, note)
         await g.click("#o-client"); await g.fill("#o-clientq", "teranga"); await g.press("#o-clientq", "Enter"); await g.wait_for_timeout(100)
         chk("Changer de client garde le prix saisi et recalcule les autres", await val("[data-lprice='0']") == "800" and await val("[data-lprice='1']") == "12500" and await val("[data-lprice='2']") == "900")
         await g.click("[data-vt-tarif='0']"); chk("Le tarif se remet en un appui", await val("[data-lprice='0']") == "1500")

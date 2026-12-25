@@ -7,7 +7,7 @@ from harness import *
 R = []
 def chk(n, ok, d=""): R.append((n, bool(ok))); print("OK  " if ok else "FAIL", n, ("" if ok else d))
 MARQ = {  # chiffre : textes présents seulement avec le droit
-    "ca": ["CA du mois (livré)", "Répartition du CA par famille", "Top 5 clients (CA)"], "marge": ["Marge brute du mois"],
+    "ca": ["CA du mois (livré)", "Répartition du CA par famille", "Top 5 clients (CA)"], "marge": ["Marge brute hors TVA du mois"],
     "caisse": ["Solde de caisse", "Encaissé ce mois", "Encaissé vs Dépensé"], "creances": ["Crédit client en cours", "Relances clients", "À encaisser (", "crédit(s) échu(s)"],
     "prix": ["Valeur du stock (coût)"] }
 PROFILS = { "livreur": (["orders_deliver", "logistics"], []), "vendeur": (["orders_create"], ["creances"]),

@@ -58,11 +58,11 @@ async def main():
     bad = [n for n, ok in R if not ok]
     print(f"\n{len(R)-len(bad)}/{len(R)} réussis"); print("échecs:", len(bad))
 
-# Formules d'ORIGINE (copie exacte de vControl avant la refonte) : référence pour prouver que les calculs sont inchangés
+# Formules d'ORIGINE (copie de vControl avant la refonte) : référence pour prouver que les calculs sont inchangés ; seule la marge a changé, hors TVA depuis le 25/12/2026
 REF = """(p)=>{ const f=p.f, t=p.t; const inR=d=>(!f||d>=f)&&(!t||d<=t);
   const live=S.orders.filter(o=>o.status!=="cancelled" && o.delivered && inR(o.date));
   const ca=live.reduce((a,o)=>a+orderTotal(o),0); const cost=live.reduce((a,o)=>a+orderCost(o),0);
-  const marge=ca-cost; const charges=S.expenses.filter(e=>inR(e.date)).reduce((a,e)=>a+e.amount,0);
+  const ht=live.reduce((a,o)=>a+orderTotal(o)-Math.round(orderTVA(o)),0); const marge=ht-cost; const charges=S.expenses.filter(e=>inR(e.date)).reduce((a,e)=>a+e.amount,0);
   const resultat=marge-charges; const nbCmd=live.length; const panier=nbCmd?ca/nbCmd:0;
   const achats=S.purchases.filter(p=>inR(p.date)).reduce((a,p)=>a+p.amount,0);
   let encaisse=0; S.orders.forEach(o=>(o.payments||[]).forEach(p=>{ if(inR(p.date)) encaisse+=p.amount; }));
