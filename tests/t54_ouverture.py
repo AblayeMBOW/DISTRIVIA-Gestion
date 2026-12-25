@@ -86,7 +86,9 @@ async def base_sans_copie(pw, log):
     await b.close()
 
 async def employe(pw, log):
-    b, ctx = await new_ctx(pw); await (await preparer(ctx, True)).close(); await ctx.add_init_script(MUET % "'staff'")
+    # sans droits gardés sur l'appareil (ou gardés depuis plus de 7 jours) ; avec des droits récents : voir t61
+    b, ctx = await new_ctx(pw); p = await preparer(ctx, True)
+    await p.evaluate("()=>{ Object.keys(localStorage).filter(k=>k.startsWith('distrivia-gestion-acces-')).forEach(k=>localStorage.removeItem(k)); }"); await p.close(); await ctx.add_init_script(MUET % "'staff'")
     p = await ctx.new_page(); await p.goto(url("gestion"))
     chk("Employé, fiche muette : Réessayer, droits non vérifiés", await until(lambda: p.locator("#ouv-go").count(), 18000) and "droits" in await p.evaluate(CARTE), await p.evaluate(CARTE))
     chk("Employé non déconnecté et sans accès aux données", await p.evaluate("()=>!!firebase.auth().currentUser && !(S.clients||[]).length && !document.querySelector('[data-tab]')"))
