@@ -12,6 +12,8 @@
   function applique(doc, p){ Object.keys(p).forEach(k=>{ const c=k.split("."), der=c.pop(); let o=doc; c.forEach(x=>{ if(!o[x] || typeof o[x]!=="object") o[x]={}; o=o[x]; });
     const v=p[k]; if(v && v.__union){ const a=Array.isArray(o[der])?o[der]:[]; o[der]=a.concat(v.__union.filter(x=>!a.includes(x))); } else if(v && v.__retrait) o[der]=(Array.isArray(o[der])?o[der]:[]).filter(x=>!v.__retrait.includes(x)); else o[der]=clone(v); }); }
   window.__fsWrites=[];
+  // documents lus par collection, comptés comme Firestore les facture : un par document renvoyé ou modifié
+  window.__fsLus={}; const lus=(coll,n)=>{ window.__fsLus[coll]=(window.__fsLus[coll]||0)+n; };
   /* Coupure de réseau d'UN onglet, gardée si la page est rechargée : __reseau(false) puis __reseau(true).
      __reponsePerdue() : la prochaine écriture est bien faite, mais sa réponse n'arrive pas et le serveur devient injoignable
      (téléphone toujours « connecté », comme avec un réseau très faible). */
@@ -36,19 +38,19 @@
   }
   function query(coll,filters,lim,tri,apres){
     const val=x=>x && x.__ts ? x.__ts : x;
-    const run=()=>{ const all=load()[coll]||{}; let rows=Object.entries(all).filter(([id,d])=>filters.every(([f,op,v])=> op==="=="? d[f]===v : op==="array-contains"? (Array.isArray(d[f]) && d[f].includes(v)) : op==="in"? (Array.isArray(v) && v.includes(d[f])) : true)); if(tri) rows=rows.filter(([,d])=>d[tri[0]]!==undefined).sort(([,a],[,b])=>{ const x=val(a[tri[0]]), y=val(b[tri[0]]); return (x<y?-1:x>y?1:0)*(tri[1]==="desc"?-1:1); }); if(apres){ const i=rows.findIndex(([id])=>id===apres); rows=rows.slice(i+1); } if(lim) rows=rows.slice(0,lim);
+    const run=()=>{ const all=load()[coll]||{}; let rows=Object.entries(all).filter(([id,d])=>filters.every(([f,op,v])=> op==="=="? d[f]===v : op==="array-contains"? (Array.isArray(d[f]) && d[f].includes(v)) : op==="in"? (Array.isArray(v) && v.includes(d[f])) : op===">"? (typeof d[f]===typeof v && d[f]>v) : true)); if(tri) rows=rows.filter(([,d])=>d[tri[0]]!==undefined).sort(([,a],[,b])=>{ const x=val(a[tri[0]]), y=val(b[tri[0]]); return (x<y?-1:x>y?1:0)*(tri[1]==="desc"?-1:1); }); if(apres){ const i=rows.findIndex(([id])=>id===apres); rows=rows.slice(i+1); } if(lim) rows=rows.slice(0,lim);
       const docs=rows.map(([id,d])=>docSnap(coll,id,d)); return { docs, empty:!docs.length, size:docs.length, forEach:fn=>docs.forEach(fn), metadata:{hasPendingWrites:false}, docChanges:()=>docs.map(d=>({type:"added",doc:d})) }; };
     return {
       where(f,op,v){ return query(coll,filters.concat([[f,op,v]]),lim,tri,apres); },
       limit(n){ return query(coll,filters,n,tri,apres); },
       orderBy(f,sens){ return query(coll,filters,lim,[f,sens||"asc"],apres); },
       startAfter(d){ return query(coll,filters,lim,tri,d.id); },
-      async get(){ panne(); if(window.__fsLecture) window.__fsLecture(coll); return run(); },
+      async get(){ panne(); if(window.__fsLecture) window.__fsLecture(coll); const r=run(); lus(coll, r.docs.length||1); return r; },
       onSnapshot(cb,err){ let last, prev={}; const f=()=>{ if(coupe()) return; const r=run(); const s=JSON.stringify(r.docs.map(d=>[d.id,d.data()])); if(s===last) return; last=s;
           const cur={}; r.docs.forEach(d=>cur[d.id]=JSON.stringify(d.data()));
           const ch=[]; r.docs.forEach(d=>{ if(prev[d.id]!==cur[d.id]) ch.push({type:prev[d.id]===undefined?"added":"modified",doc:d}); });
           Object.keys(prev).forEach(id=>{ if(cur[id]===undefined) ch.push({type:"removed",doc:docSnap(coll,id,undefined)}); });
-          prev=cur; r.docChanges=()=>ch; cb(r); }; listeners.add(f); setTimeout(f,0); return ()=>listeners.delete(f); },
+          prev=cur; r.docChanges=()=>ch; lus(coll, ch.filter(c=>c.type!=="removed").length); cb(r); }; listeners.add(f); setTimeout(f,0); return ()=>listeners.delete(f); },
     };
   }
   function collection(name){

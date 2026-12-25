@@ -101,7 +101,7 @@ async def main():
         chk("Journal d'audit : entrées écrites avec le compte Firebase", len(al)>0 and all(x.get("uid") for x in al.values()), f"{len(al)} entrées")
         # Workspace
         w = await ctx.new_page(); log.attach(w,"workspace"); await w.goto(url("workspace"))
-        await until(lambda: w.evaluate("()=>typeof gestionState!=='undefined' && (gestionState.orders||[]).length>0"))
+        await until(lambda: w.evaluate("()=>typeof gestionState!=='undefined' && !!gestionState && (gestionState.orders||[]).length>0"))
         wc = await w.evaluate("()=>({s:!!session, o:(gestionState.orders||[]).length, c:(gestionState.clients||[]).length})")
         chk("Workspace : lit la base découpée", wc["s"] and wc["o"]==3202 and wc["c"]==300, json.dumps(wc))
         await b.close()

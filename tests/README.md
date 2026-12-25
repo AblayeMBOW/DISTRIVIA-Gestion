@@ -18,6 +18,7 @@ python3 run_all.py
 | t10_phase0 | Archivage sûr, anti double encaissement, devis réservé à son client, clé par nom |
 | t11_phase1 | Connexion du personnel, accès, désactivation, sessions forgées, e-mail confirmé |
 | t13_v2, t14_race | Base découpée : migration sans perte, croissance, concurrence entre postes |
+| t70_lire_nouveautes | Lecture des seuls blocs récents dans Gestion et le Workspace : écrans identiques au serveur après fusions, suppressions, coupures, copies refusées et opérations au hasard ; lectures comptées |
 | t15_tables | Tri et pagination des tableaux |
 | t16_phase3 | Mouvements de stock, entrepôts, hors ligne, carnet d'adresses, décisions |
 | t17_alerts | Alertes intelligentes et détection d'anomalies |

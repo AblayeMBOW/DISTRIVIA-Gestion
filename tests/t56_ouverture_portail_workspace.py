@@ -93,7 +93,7 @@ async def ws_fiche(pw, log):
     await b.close()
 
 async def ws_base(pw, log):
-    b, ctx = await new_ctx(pw); await base(ctx); await (await ws_ouvrir(ctx)).close(); await ctx.add_init_script(MUET % "'erp_shards'")
+    b, ctx = await new_ctx(pw); await base(ctx); await (await ws_ouvrir(ctx)).close(); await ctx.add_init_script(MUET % "'erp'")        # l'en-tête est toujours lu ; les blocs, seulement s'il y a du nouveau
     w = await ctx.new_page(); log.attach(w, "workspace"); await w.goto(url("workspace"))
     chk("Workspace, base muette : Réessayer après 20 s", await until(lambda: w.locator("#ouv-go").count(), 24000))
     await w.evaluate(REPRENDRE)
@@ -102,6 +102,8 @@ async def ws_base(pw, log):
 
 async def ws_coupure(pw, log):
     b, ctx = await new_ctx(pw); await base(ctx); await (await ws_ouvrir(ctx)).close()
+    # copie de l'appareil retirée : la base entière doit être relue
+    await ctx.add_init_script("['','reelle:'].forEach(p=>indexedDB.deleteDatabase(p+'distrivia-workspace-base'))")
     await ctx.add_init_script("Object.defineProperty(window,'firebase',{configurable:true,set(v){ const fs=v.firestore(), c=fs.collection; fs.collection=n=>{ const q=c(n); if(n==='erp_shards') q.get=async()=>{ throw {code:'unavailable'}; }; return q; }; Object.defineProperty(window,'firebase',{value:v,writable:true}); }});")
     w = await ctx.new_page(); await w.goto(url("workspace"))
     chk("Workspace, base coupée : Réessayer, sans déconnexion", await until(lambda: w.locator("#ouv-go").count(), 8000) and await w.evaluate("()=>!!fauth.currentUser"))
