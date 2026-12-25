@@ -28,7 +28,7 @@ async def egal(p, v="S", t=9000):
 async def main():
     serve(); log = Log()
     async with async_playwright() as pw:
-        b, ctx = await new_ctx(pw)
+        b, ctx = await new_ctx(pw, un_processus=True)
         await ctx.add_init_script("window.__calme=()=>{ publishPortalInvoices=function(){}; publishPublicCatalog=async function(){}; syncWebOrderStatuses=function(){}; };")
         async def gestion(poste="1"):
             # chaque poste garde sa propre copie locale, comme deux appareils (le serveur simulé, lui, est commun)
@@ -95,6 +95,14 @@ async def main():
         await g.evaluate("()=>__reseau(true)")
         chk("Retour du réseau : saisie envoyée, nouveautés reçues", await until(lambda: g.evaluate("()=>S.clients[61].zone==='Ouakam'"), 9000) and await egal(g) and await egal(a))
 
+        # ---------- mise à jour reçue pendant l'envoi, ou formulaire ouvert : même révision que notre fusion ----------
+        for nom, zone, js in [("pendant l'envoi", "Yoff", "const o=FB.commit; FB.commit=async(...x)=>{ const r=await o(...x), f=await StoreV2.getFull(); _remoteDuringSave={blob:f.blob,rev:f.rev}; FB.commit=o; return r; }; S.orders[2].note='envoi'; await save();"),
+                              ("formulaire ouvert", "Ouakam", "S.orders[2].note='formulaire'; await save(); const f=await StoreV2.getFull(); openModal('<p>Formulaire</p>'); pendingRemoteBlob={blob:f.blob,rev:f.rev}; closeModal();")]:
+            x = await gestion(); await x.evaluate("()=>StoreV2.listen(()=>{}, ()=>_base)"); await x.wait_for_timeout(400)
+            await a.evaluate("async z=>{ S.clients[7].zone=z; await save(); }", zone)
+            await x.evaluate("async()=>{ " + js + " }"); v = await x.evaluate("()=>S.clients[7].zone")
+            chk("Autre poste, " + nom + " : sa modification s'affiche sans attendre la suivante", v == zone and await egal(x), v); await x.close()
+
         # ---------- remplacement complet (restauration) ----------
         await g.evaluate("async()=>{ S.orders=S.orders.slice(0,400); await saveForce(); }")
         chk("Restauration : les autres postes suivent", await egal(a) and await egal(g)); await g.wait_for_timeout(400); await g.close(); g = await gestion(); chk("Restauration puis réouverture", await egal(g))
@@ -125,7 +133,7 @@ async def main():
         chk("Workspace : réseau coupé, les données affichées restent", avant == await w.evaluate(VU("gestionState"))); await w.evaluate("()=>__reseau(true)")
 
         # ---------- au hasard, avec fermetures ----------
-        rnd = random.Random(20261225); P = [g, a]; ecarts = []
+        rnd = random.Random(int(os.environ.get("GRAINE", "20261225"))); P = [g, a]; ecarts = []
         OPS = ["i=>{ S.orders[i%S.orders.length].note='h'+i; }", "i=>{ S.clients[i%S.clients.length].zone='z'+i; }", "i=>{ S.orders.push({id:nid(),uid:uidNeuf(),num:'CMD-'+String(S.orderSeq++).padStart(4,'0'),date:today(),clientId:S.clients[i%S.clients.length].id,payMode:'comptant',lines:[{productId:S.products[0].id,qty:1,price:900}],status:'pending',delivered:false,payments:[]}); }",
                "i=>{ stockMove(S.products[i%S.products.length], -1, 'inventaire', 'x'+i, ''); }", "i=>{ const x=S.orders[i%S.orders.length], b=Math.floor(x.id/50); if(S.orders.length>150) S.orders=S.orders.filter(o=>Math.floor(o.id/50)!==b); }"]
         for tour in range(8):
