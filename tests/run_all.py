@@ -55,6 +55,7 @@ SUITE = [
     ("t57_promos_web", "Promotions : le client du Portail paie le prix affiché (remise, prix négocié, prix par quantité, promotion arrêtée ou expirée, devis), écart signalé"),
     ("t59_paiement_partiel", "Paiement partiel : jamais plus que le montant remis, à la Caisse et au comptoir, reste dû identique sur le Portail et le Workspace"),
     ("t55_formats_portail", "Portail : choix pièce, paquet, carton et prix par quantité, mêmes prix que Gestion au franc près, stock commun, commande, devis, renouvellement"),
+    ("t62_conseiller", "Conseiller du Portail : commande selon l'activité, calculs, contenu jamais inventé, pas de vaisselle plastique jetable, stock, panier sans doublon, lien, retour, rappel, 4 langues, 360 à 1440 px"),
     ("t46_tableau_droits", "Tableau de bord, accueil mobile et alertes de Gestion : chiffres selon les droits (5 profils)"),
     ("t45_droits_workspace", "P1-7 : droits par module dans le Workspace (7 profils), données filtrées en mémoire, retrait et ajout de droit sans reconnexion"),
     ("t49_couts_marges", "Coûts, marges et valeur du stock selon les droits : produits, fiches produit et client, logistique, recherche, négociations"),
