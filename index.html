@@ -1589,6 +1589,7 @@ td.muted{font-size:var(--ds-fs-cell);}
 }
 </style>
 <link rel="stylesheet" href="projets/projets.css">
+<link rel="stylesheet" href="terrain/terrain.css">
 <style id="ds-nav">
 /* Navigation (bouton Retour, fil d'Ariane, en-tête et recherche du téléphone) et listes en cartes sur téléphone */
 .gmain .nav-back{display:inline-flex; align-items:center; gap:4px; flex:0 0 auto; max-width:190px; min-height:36px; padding:0 12px 0 6px; border:1px solid rgba(255,255,255,.28); border-radius:var(--ds-r-md); background:rgba(255,255,255,.08); color:#fff; font:500 var(--ds-fs-sm)/1 var(--ds-font-ui); cursor:pointer;}
@@ -1783,6 +1784,9 @@ td.muted{font-size:var(--ds-fs-cell);}
 <script src="projets/projets.js"></script>
 <script>/* fichier des projets non reçu : tout le reste de Gestion s'ouvre quand même */
 if(!window.PJ) window.PJ={ vueListe:function(){ return '<div class="panel"><p class="empty">Les projets n\'ont pas pu être chargés. Rechargez la page.</p></div>'; }, vueFiche:function(){ return this.vueListe(); }, nom:function(){ return ""; }, lien:function(){ return "—"; } };</script>
+<script src="terrain/terrain.js"></script>
+<script>/* fichier du mode Terrain non reçu : tout le reste de Gestion s'ouvre quand même */
+if(!window.TR) window.TR={ vue:function(){ return '<div class="panel"><p class="empty">Le mode Terrain n\'a pas pu être chargé. Rechargez la page.</p></div>'; }, brancher:function(){}, ouvert:function(){ return false; }, reseau:function(){}, visites:function(){ return "—"; } };</script>
 <script>/* pré-production : le faux Firebase local (même origine) remplace le SDK réel, qui n'est jamais initialisé */
 if(window.DISTRIVIA_PREPROD) document.write('<script src="tests/fakefb.js"><\/script>');</script>
 <script>
@@ -2009,6 +2013,7 @@ document.addEventListener("click", function(e){
   if(b.matches("[data-scq],[data-sc=ok],[data-sc=add],[data-gd]")) return;   // écran de scan : + et − se touchent vite ; la validation a son propre verrou
   if(b.matches("[data-tab],[data-mgtab],[data-rectab],.nav-back,.nav-liste,.mg-back,.mg-ico,.mg-x,.pg-more button")) return;   // navigation et affichage : rien n'est enregistré
   if(b.matches("[data-vt-step],[data-vt-add],[data-lrm]")) return;   // saisie d'une vente : ajouter vite, l'enregistrement garde son verrou
+  if(b.matches("[data-tr]:not([data-tr=ok],[data-tr=visite-ok],[data-tr=neuf-ok])")) return;   // Terrain : mêmes raisons ; Enregistrer garde son verrou
   if(b.closest(".da-pan")) return;   // assistant intégré : lecture seule, aucun enregistrement à protéger
   if(b.matches(".dc-go")) return;   // assistant : Envoyer / Arrêter, un seul envoi à la fois par construction
   if(b.__cooldown){ e.stopImmediatePropagation(); e.preventDefault(); return; }
@@ -2212,6 +2217,9 @@ function toast(msg){
   t.textContent = msg; t.classList.toggle("warn", warn); t.style.display = "block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none", warn?6000:2400);
 }
 function nid(){ return S.seq++; }
+/* Identifiant définitif, donné à la création sur l'appareil : « id » et le numéro peuvent changer à l'envoi, pas « uid ».
+   Il reconnaît une vente déjà reçue par le serveur quand la réponse s'est perdue en route (DistriviaMerge.dejaRecu). */
+function uidNeuf(){ const a=new Uint8Array(9); crypto.getRandomValues(a); return "u"+Array.from(a, b=>b.toString(36).padStart(2,"0")).join(""); }
 function nextMatricule(){ if(S.clientSeq===undefined) S.clientSeq=1; return "CLI-"+String(S.clientSeq++).padStart(4,"0"); }
 // Compresse/redimensionne une image en data-URL JPEG (pour le stockage léger)
 function compressImage(file, maxSize, quality){
@@ -2860,7 +2868,30 @@ var DistriviaMerge = (function(){
     });
     return out;
   }
-  return { mergeStates, stable, eq };
+  /* ===== Envoi déjà reçu (25/12/2026) =====
+     Réseau faible : le serveur enregistre la vente, mais la réponse se perd ; l'appareil la renvoie. Sans ce contrôle, elle
+     passait pour une nouvelle vente et était enregistrée deux fois. Les ventes et clients créés ici, reconnus sur le serveur par
+     leur « uid », prennent l'identifiant et le numéro du serveur et entrent dans la base commune. L'ancêtre est la version du
+     dernier envoi (essais) : ce qui a été changé depuis, ici ou au bureau, est gardé des deux côtés. Sans elle, le serveur l'emporte. */
+  const RECUS = { clients:"matricule", orders:"num" };
+  function dejaRecu(base, local, remote, essais){
+    const ids=new Map(), pris=[];
+    Object.keys(RECUS).forEach(sec=>{
+      const R=new Map((remote[sec]||[]).filter(x=>x && x.uid).map(x=>[x.uid,x])), bu=new Set((base[sec]||[]).map(x=>x && x.uid)); if(!R.size) return;
+      (local[sec]||[]).forEach(x=>{ if(!x || !x.uid || bu.has(x.uid) || !R.has(x.uid)) return;
+        const r=R.get(x.uid); pris.push({ sec, x, r }); if(sec==="clients" && r.id!==x.id) ids.set(x.id, r.id); });
+    });
+    if(!pris.length) return null;
+    const b=Object.assign({}, base), l=Object.assign({}, local), relier=o=>o && ids.has(o.clientId) ? Object.assign({}, o, { clientId:ids.get(o.clientId) }) : o;
+    pris.forEach(({ sec, x, r })=>{
+      const ident={ id:r.id, [RECUS[sec]]:r[RECUS[sec]] }, e=essais && essais[x.uid];
+      b[sec]=(b[sec]||[]).concat([ e ? Object.assign({}, relier(e), ident) : r ]);
+      l[sec]=l[sec].map(y=>y===x ? (e ? Object.assign({}, x, ident) : r) : y);
+    });
+    if(ids.size) ["orders","quotes"].forEach(sec=>{ if(Array.isArray(l[sec])) l[sec]=l[sec].map(relier); });
+    return { base:b, local:l, pris:pris.map(p=>({ sec:p.sec, id:p.r.id })) };
+  }
+  return { mergeStates, dejaRecu, RECUS, stable, eq };
 })();
 
 /* ================== STOCKAGE v2 — base découpée en blocs (phase 1, A-04) ==================
@@ -3082,6 +3113,24 @@ var StoreV2 = (function(){
       }
     }
   }
+  /* Ventes et clients créés ici et pas encore connus du serveur : version du dernier envoi, par uid (voir DistriviaMerge.dejaRecu) */
+  let essais = {};
+  function noterEssais(B, L){
+    const n = {};
+    Object.keys(DistriviaMerge.RECUS).forEach(sec=>{ const bu = new Set((B[sec]||[]).map(x=>x && x.uid)); (L[sec]||[]).forEach(x=>{ if(x && x.uid && !bu.has(x.uid)) n[x.uid] = JSON.parse(JSON.stringify(x)); }); });
+    essais = n;
+  }
+  /* Blocs du serveur où nos créations ont pu arriver : du premier identifiant créé ici au dernier du serveur */
+  async function dejaServeur(t, B, L, R0core, index){
+    const R = {};
+    for(const sec of Object.keys(DistriviaMerge.RECUS)){
+      const bu = new Set((B[sec]||[]).map(x=>x && x.uid)), neufs = (L[sec]||[]).filter(x=>x && x.uid && !bu.has(x.uid) && typeof x.id==="number"); if(!neufs.length) continue;
+      const de = Math.floor(Math.min(...neufs.map(x=>x.id))/(BUCKET[sec]||50)), a = Math.floor((+R0core.seq||1)/(BUCKET[sec]||50)); R[sec] = [];
+      for(const k of Object.keys(index)){ if(k.slice(0, k.indexOf("."))!==sec) continue; const n = +k.slice(k.indexOf(".")+1); if(!(n>=de && n<=a)) continue;
+        const s = await t.get(SHARDS().doc(k)); if(s.exists) R[sec] = R[sec].concat(JSON.parse(s.data().items||"[]")); }
+    }
+    return Object.keys(R).length ? DistriviaMerge.dejaRecu(B, L, R, essais) : null;
+  }
   async function commitOnce(blob, base, _mergeFn, force, seen){
     const fs = firebase.firestore();
     const callable = serverCallable();
@@ -3100,6 +3149,7 @@ var StoreV2 = (function(){
       if(force || remoteRev===baseRev || !meta){
         if(!force && !meta && remoteRev!==baseRev) throw { code:"no-base" };
         if(!force && !B && meta) throw { code:"no-base" };
+        noterEssais(B || {}, L0);
         const bp = B ? split(B) : { core:{}, shards:{} };
         const keys = new Set(Object.keys(lp.shards).concat(force ? Object.keys(index) : Object.keys(bp.shards)));
         const strs = {}; keys.forEach(k=>{ if(lp.shards[k] && lp.shards[k].length) strs[k]=JSON.stringify(lp.shards[k]); });
@@ -3118,9 +3168,11 @@ var StoreV2 = (function(){
       // ---- le serveur a changé depuis notre dernière lecture : fusion des seuls blocs touchés ----
       if(!B) throw { code:"no-base" };
       const R0core = JSON.parse(meta.core||"{}");
-      const L = canon(shiftNew(B, L0, R0core, info));
-      const bp = split(B), lq = split(L);
-      const touched = new Set();
+      const vus = await dejaServeur(t, B, L0, R0core, index), B1 = vus ? canon(vus.base) : B, L1 = vus ? canon(vus.local) : L0;
+      noterEssais(B1, L1);
+      const L = canon(shiftNew(B1, L1, R0core, info));
+      const bp = split(B1), lq = split(L);
+      const touched = new Set((vus ? vus.pris : []).map(p=>shardKey(p.sec, p.id)));
       Object.keys(lq.shards).concat(Object.keys(bp.shards)).forEach(k=>{
         const l = lq.shards[k] ? JSON.stringify(lq.shards[k]) : "", b = bp.shards[k] ? JSON.stringify(bp.shards[k]) : "";
         if(l!==b) touched.add(k);
@@ -3176,7 +3228,7 @@ var StoreV2 = (function(){
     Object.keys(shards).forEach(k=>{ const b = bytes(JSON.stringify(shards[k])); if(b>max){ max=b; where=k; } });
     return { bytes:max, where, count:Object.keys(shards).length, total:bytes(JSON.stringify(state)) };
   }
-  return { getFull, commit, listen, health, split, assemble, canon, isActive:()=>active, SECTIONS };
+  return { essais:v=>{ if(v) essais=v; return essais; }, getFull, commit, listen, health, split, assemble, canon, isActive:()=>active, SECTIONS };
 })();
 
 /* Branchement : en mode Firebase, la couche d'accès passe au stockage v2 (le reste de l'application est inchangé) */
@@ -3188,6 +3240,8 @@ if(FB.ok){
 }
 /* ================== PERSISTANCE ================== */
 let fbSyncing = false;   // true pendant qu'on applique une mise à jour distante
+/* fusion avec un état complet du serveur, sans doubler ce qu'il a déjà reçu */
+function fusionner(base, local, remote){ const d=DistriviaMerge.dejaRecu(base, local, remote, StoreV2.essais()); return DistriviaMerge.mergeStates(d?d.base:base, d?d.local:local, remote); }
 /* Une lecture du serveur ne doit jamais bloquer l'ouverture sans fin */
 function delaiMax(p, ms){ let t; return Promise.race([p, new Promise((_, non)=>{ t=setTimeout(()=>non({ code:"timeout" }), ms||12000); })]).finally(()=>clearTimeout(t)); }
 async function loadAll(){
@@ -3199,12 +3253,12 @@ async function loadAll(){
     // Copie locale disponible : au plus 12 s d'attente, puis ouverture sur la copie (même chemin que hors connexion : les
     // enregistrements sont fusionnés, l'écoute temps réel met à jour). Sans copie, on attend la vraie base.
     const lecture = FB.getFull();
-    try{ full = await (cache && cache.blob ? delaiMax(lecture) : lecture); }
+    try{ full = await (cache && cache.blob ? delaiMax(lecture, _accesCopie ? 1500 : 12000) : lecture); }
     catch(e){ console.warn("FB getFull:", e); full = null;
       lecture.then(async f=>{ if(f && f.blob && _netState==="offline" && !_savingNow && !(await readLocalJSON(KEY_PENDING))) setNetState("ok"); }).catch(()=>{}); }
     if(full && full.blob){ S = JSON.parse(full.blob); setBase(full.blob, full.rev); }
     else if(full && !full.blob){ firstUse = true; }
-    else if(cache && cache.blob){ S = JSON.parse(cache.blob); _base = { blob:cache.blob, rev:+cache.rev||0 }; setNetState("offline"); }
+    else if(cache && cache.blob){ S = JSON.parse(cache.blob); _base = { blob:cache.blob, rev:+cache.rev||0 }; _baseAt = +cache.at||0; setNetState("offline"); }
     else { setNetState("offline"); }
   } else {
     try{ const raw = await localStore.get(KEY); if(raw) S = JSON.parse(raw); }catch(e){}
@@ -3219,8 +3273,8 @@ async function loadAll(){
         // version de référence des saisies : gardée avec elles (sinon : copie locale, si elle a la même révision)
         const pbase = pend.base || ((cache && cache.blob && (+cache.rev||0)===(+pend.baseRev||0)) ? cache.blob : null);
         if(pbase && _base.blob){
-          { const mr0 = DistriviaMerge.mergeStates(JSON.parse(pbase), JSON.parse(pend.snap), S); S = mr0.state; migrate(); notifyRejectedPayments(mr0.rejectedPayments); }
-          setTimeout(()=>{ save().then(()=>toast("Modifications faites hors connexion synchronisées ✓")); }, 300);
+          { StoreV2.essais(pend.essais); const mr0 = fusionner(JSON.parse(pbase), JSON.parse(pend.snap), S); S = mr0.state; migrate(); notifyRejectedPayments(mr0.rejectedPayments); }
+          setTimeout(()=>{ save().then(ok=>{ if(ok) toast("Modifications faites hors connexion synchronisées ✓"); }); }, 300);
         } else if(!_base.blob){
           S = JSON.parse(pend.snap); migrate();   // toujours hors ligne : on reprend la saisie locale
         } else {
@@ -3310,10 +3364,11 @@ let _base = { blob:null, rev:0 };
 let _saveChain = Promise.resolve();
 let _retryTimer = null, _retryDelay = 5000;
 let _netState = "ok";
+let _baseAt = 0;              // heure de la dernière version reçue du serveur
 async function readLocalJSON(k){ try{ const r = await localStore.get(k); return r ? JSON.parse(r) : null; }catch(e){ return null; } }
 function setBase(blob, rev){
-  _base = { blob, rev:+rev||0 };
-  try{ localStore.set(KEY_CACHE, JSON.stringify(_base)); }catch(e){}
+  _base = { blob, rev:+rev||0 }; _baseAt = Date.now();
+  try{ localStore.set(KEY_CACHE, JSON.stringify({ blob, rev:_base.rev, at:_baseAt })); }catch(e){}
 }
 function mergeBlobs(baseBlob, localBlob, remoteBlob){
   const r = DistriviaMerge.mergeStates(JSON.parse(baseBlob), JSON.parse(localBlob), JSON.parse(remoteBlob));
@@ -3323,6 +3378,7 @@ function setNetState(st, detail){
   _netState = st;
   window.__saveFail = st==="ok" ? null : { st, at:Date.now() };
   const mn = document.getElementById("mp-net"); if(mn) mn.innerHTML = mpNetHTML();
+  TR.reseau();
   let b = document.getElementById("netbanner");
   if(st==="ok"){ if(b) b.style.display="none"; return; }
   if(!b){ b=document.createElement("div"); b.id="netbanner"; document.body.appendChild(b); }
@@ -3333,7 +3389,7 @@ function setNetState(st, detail){
     nobase:  "Données du serveur pas encore chargées — enregistrement en attente du réseau pour ne rien écraser."
   }[st] || ("Synchronisation impossible"+(detail?" ("+detail+")":"")+" — nouvelle tentative automatique.");
   b.style.background = st==="offline" ? "#C9962B" : "#A33B3B";
-  b.textContent = msg; b.style.display = "block";
+  b.textContent = msg; b.dataset.st = st; b.style.display = "block";
 }
 function scheduleRetry(){
   clearTimeout(_retryTimer);
@@ -3367,9 +3423,11 @@ async function _doSaveInner(opts){
     try{ await localStore.set(KEY, snap); _lastSaveOk = true; }catch(e){ toast("Échec de la sauvegarde — exportez vos données"); }
     updateDbBanner(); return _lastSaveOk;
   }
-  const keepPending = async ()=>{ try{ await localStore.set(KEY_PENDING, JSON.stringify({ snap, baseRev:_base.rev, base:_base.blob, at:Date.now() })); }catch(e){} };
+  const keepPending = async ()=>{ try{ await localStore.set(KEY_PENDING, JSON.stringify({ snap, baseRev:_base.rev, base:_base.blob, essais:StoreV2.essais(), at:Date.now() })); }catch(e){} };
   // le compte Firebase doit être celui de la session (sinon : refus garanti) → on garde et on demande la reconnexion
   if(staffAuth && staffAuth.user){ const cu=firebase.auth().currentUser; if(!cu || cu.uid!==staffAuth.user.uid){ await keepPending(); setNetState("denied"); return false; } }
+  // ouverte sans réseau avec les droits gardés sur l'appareil : rien ne part avant que le serveur les ait confirmés
+  if(_accesCopie){ const v=await verifierAcces(); if(v!==true){ if(v===null){ await keepPending(); setNetState("offline"); scheduleRetry(); updateDbBanner(); } return false; } }
   let bytes = snap.length; try{ bytes = new Blob([snap]).size; }catch(e){}
   if (!(FB.ok && StoreV2.isActive()) && bytes > BLOB_LIMIT - 2048){ await keepPending(); setNetState("full"); updateDbBanner(); return false; }
   try{
@@ -3377,9 +3435,11 @@ async function _doSaveInner(opts){
     const res = await FB.commit(snap, _base, mergeBlobs, !!opts.force);
     setBase(res.blob, res.rev);
     _lastSaveOk = true;
-    try{ await localStore.del(KEY_PENDING); }catch(e){}
+    const suite = JSON.stringify(S)!==snap;              // saisies faites pendant l'envoi : elles restent gardées jusqu'au leur
+    if(!suite) try{ await localStore.del(KEY_PENDING); }catch(e){}
     clearTimeout(_retryTimer); _retryDelay = 5000;
     if(_netState!=="ok") setNetState("ok");
+    setTimeout(()=>TR.reseau(), 0);
     if (res.merged){
       // un autre appareil avait enregistré : on adopte la version fusionnée
       const cur = JSON.stringify(S);
@@ -3397,6 +3457,7 @@ async function _doSaveInner(opts){
         toast("Synchronisé avec les modifications d'un autre appareil ✓"+((inf.remapped||inf.renumbered)?" — numéros en double corrigés":""));
       }
     }
+    if(suite) await keepPendingNow();
   }catch(e){
     _lastSaveOk = false;
     if(e && e.serveur && (e.code==="permission-denied" || e.code==="invalid-argument")){
@@ -3672,7 +3733,7 @@ function applyRemoteBlob(blob, rev){
     const cur = JSON.stringify(S);
     if (_base.blob && cur !== _base.blob){
       // des modifications locales ne sont pas encore sur le serveur (envoi en cours / hors ligne) : on fusionne
-      const mr = DistriviaMerge.mergeStates(JSON.parse(_base.blob), JSON.parse(cur), incoming);
+      const mr = fusionner(JSON.parse(_base.blob), JSON.parse(cur), incoming);
       S = mr.state; notifyRejectedPayments(mr.rejectedPayments);
     } else {
       S = incoming;
@@ -4707,6 +4768,7 @@ function chrome(content){
     ["dash","Tableau de bord",true],
     ["projects","Projets",true],
     ["orders","Commandes",true],
+    ["terrain","Terrain",can("orders_create")],
     ["quotes","Devis",can("orders_create")],
     ["messages","Messages",true],
     ["weborders","Portail",can("orders_create")],
@@ -4727,7 +4789,7 @@ function chrome(content){
   ];
   const GROUPS = [
     ["Pilotage", ["dash","projects","reports","monitoring"]],
-    ["Ventes", ["orders","quotes","weborders","messages","clients"]],
+    ["Ventes", ["orders","terrain","quotes","weborders","messages","clients"]],
     ["Stock & achats", ["products","suppliers","logistics"]],
     ["Finance", ["cash","accounting","control"]],
     ["Équipe", ["marketing","hr"]],
@@ -5872,8 +5934,8 @@ function vtClose(){
   if(vtEdit(k) && vtChanged()) return confirmAction({ title:"Abandonner la modification ?", message:"Les changements faits sur cette page ne seront pas enregistrés.", okLabel:"Abandonner", danger:true }, go);
   vtKeep(); go();
 }
-window.editeurOuvert = () => !!vtD();        // pour les boutons retour de l'application
-window.fermerEditeur = () => vtClose();
+window.editeurOuvert = () => !!vtD() || TR.ouvert();        // pour les boutons retour de l'application
+window.fermerEditeur = () => TR.ouvert() ? TR.reculer() : vtClose();
 function vtChanged(){ const k=vtKind(), o=vtEdit(k), d=vtD(); if(!o) return false;
   const f=x=>JSON.stringify([x.clientId, x.date, x.lines, x.tvaApplicable!==false, k==="order"?[x.payMode, x.dueDate||""]:x.validity]); return f(o)!==f(d); }
 const vtWho = d => { const c=clientById(d.clientId); return c?c.name:"client à choisir"; };
@@ -5954,7 +6016,7 @@ async function vtCreateClient(){
   const n=VT.neu, name=n.name.trim(), local=normPhone(n.dial, n.local);
   if(!name) return toast("Nom du client requis"); if(!local) return toast("Le numéro de téléphone est obligatoire");
   if(phoneExists(n.dial, local, null)) return vtDup();
-  const c={ id:nid(), matricule:nextMatricule(), name, type:n.type, zone:n.zone.trim(), dial:n.dial, local, phone:n.dial+" "+local, points:0, created:today(), tier:"detail", remise:0, customPrices:{} };
+  const c={ id:nid(), uid:uidNeuf(), matricule:nextMatricule(), name, type:n.type, zone:n.zone.trim(), dial:n.dial, local, phone:n.dial+" "+local, points:0, created:today(), tier:"detail", remise:0, customPrices:{} };
   S.clients.push(c); log("Client créé : "+name+" (pendant une vente)"); vtSetClient(c.id); await save(); toast("Client ajouté ✓");
 }
 function vtDup(){ const n=VT.neu, box=el("vn-dup"); if(!n || !box) return; const l=normPhone(n.dial,n.local);
@@ -6189,13 +6251,35 @@ async function vtSaveQuote(){
     }catch(e){ console.warn("devis portail:", e); toast("Devis enregistré, mais pas encore transmis au Portail : ouvrez-le avec Modifier puis enregistrez à nouveau."); }
   }
 }
+/* Règles d'une vente, les mêmes au bureau et sur le terrain : { ko } = à corriger ; { credit } = accord d'un administrateur ; dueDate = échéance retenue */
+function venteControle(d, ed){
+  if(!(ed && ed.delivered)){          // jamais plus que le stock disponible, sauf commande déjà livrée (contrôlée à part)
+    const need={}; d.lines.forEach(l=>{ need[l.productId]=(need[l.productId]||0)+(+l.qty||0); });
+    for(const pid in need){ const p=S.products.find(p=>p.id===+pid); if(!p) continue;
+      const mine = ed ? (S.orders.find(o=>o.id===ed.id)||{lines:[]}).lines.filter(l=>l.productId===p.id).reduce((a,l)=>a+(+l.qty||0),0) : 0, avail = availableQty(p) + mine;
+      if(need[pid]>avail) return { ko:p.name+" : "+qtyTxt(p,Math.max(0,avail))+" disponible(s) ("+p.stock+" en stock, "+(reservedQty(p)-mine)+" déjà réservé(s) par d'autres commandes à livrer). Réduisez la quantité ou réapprovisionnez." }; }
+    for(const l of d.lines){ if(!(Number.isInteger(+l.qty) && +l.qty>0)) return { ko:"Quantité invalide : nombre entier positif attendu." }; if(!(+l.price>=0)) return { ko:"Prix invalide." }; }
+  }
+  if(d.payMode!=="credit") return { dueDate:null };
+  const cl=clientById(d.clientId), max=new Date(); max.setMonth(max.getMonth()+3);
+  if(!d.dueDate && cl && +cl.payTerms>0) d.dueDate=vtPlus(+cl.payTerms);
+  const credit=creditCheck(cl, d.lines.reduce((a,l)=>a+lineAmt(l),0), ed?ed.id:null);
+  if(credit && !isAdmin()) return { credit };
+  if(!d.dueDate) return { ko:"Indiquez l'échéance de paiement (max 3 mois)" };
+  if(d.dueDate > max.toISOString().slice(0,10)) return { ko:"L'échéance ne peut pas dépasser 3 mois" };
+  return { credit, dueDate:d.dueDate };
+}
+function venteCreer(d, dueDate, plus){
+  const o=Object.assign({ id:nid(), uid:uidNeuf(), num:"CMD-"+String(S.orderSeq++).padStart(4,"0"), date:d.date, clientId:d.clientId, payMode:d.payMode, dueDate, lines:d.lines, status:"pending", delivered:false, payments:[], createdBy:me().name, tvaApplicable:d.tvaApplicable!==false }, plus||{});
+  S.orders.push(o); log("Commande créée : "+o.num+" — "+clientName(o.clientId)+" ("+fmt(o.lines.reduce((a,l)=>a+lineAmt(l),0))+")"); return o;
+}
 function waQuoteURL(q){
   const c=clientById(q.clientId); if(!c || waDigits(c).length<9) return null;
   return "https://wa.me/"+waDigits(c)+"?text="+encodeURIComponent("Bonjour "+(c.name||"")+",\n\nVoici votre devis DISTRIVIA "+q.num+" du "+frDate(q.date)+" :\n"+q.lines.map(l=>"• "+lineTxt(l)+" : "+fmt(lineAmt(l))).join("\n")+"\n\nTotal : "+fmt(quoteTotal(q))+(q.validity?"\nValable jusqu'au "+frDate(q.validity):"")+"\n\nRépondez à ce message pour confirmer.\nDISTRIVIA Distribution Group — Dakar");
 }
-function waOrderURL(o){
+function waOrderURL(o, sansNumero){         // sansNumero : pas encore envoyée, son numéro peut changer
   const c=clientById(o.clientId); if(!c || waDigits(c).length<9) return null;
-  return "https://wa.me/"+waDigits(c)+"?text="+encodeURIComponent("Bonjour "+(c.name||"")+",\n\nVotre commande "+o.num+" du "+frDate(o.date)+" est bien enregistrée :\n"+o.lines.map(l=>"• "+lineTxt(l)+" : "+fmt(lineAmt(l))).join("\n")+"\n\nTotal : "+fmt(orderTotal(o))+"\n\nDISTRIVIA Distribution Group — Dakar");
+  return "https://wa.me/"+waDigits(c)+"?text="+encodeURIComponent("Bonjour "+(c.name||"")+",\n\nVotre commande "+(sansNumero?"":o.num+" ")+"du "+frDate(o.date)+" est bien enregistrée :\n"+o.lines.map(l=>"• "+lineTxt(l)+" : "+fmt(lineAmt(l))).join("\n")+"\n\nTotal : "+fmt(orderTotal(o))+"\n\nDISTRIVIA Distribution Group — Dakar");
 }
 /* après l'enregistrement : la suite, sans fenêtre à fermer */
 function vtDoneHTML(k){
@@ -8258,6 +8342,7 @@ function flowCard(o, st){
   return `<div class="fl-card" data-fl="${o.id}"><div class="fl-h"><div><b><a href="${recordHref("order",o.id)}">${esc(clientName(o.clientId))}</a></b><div class="fl-meta">${esc(o.num)} · ${planned?"prévue le "+frDate(d):"commandée le "+frDate(d)}</div></div>${late?`<span class="badge alert">En retard</span>`:k==="partielle"?`<span class="badge credit">Reste à livrer</span>`:""}</div>
     <div class="fl-meta">${st==="prep"?ids.length+" produit"+(ids.length>1?"s":"")+" : "+esc(ids.slice(0,3).map(i=>guideQty(i,rem[i])+" "+prodName(isNaN(+i)?i:+i)).join(", "))+(ids.length>3?"…":""):(p&&p.colis?p.colis+" colis · ":"")+(p&&p.by&&st==="ready"?"préparée par "+esc(p.by):ids.length+" produit"+(ids.length>1?"s":""))}</div>
     ${st!=="prep"?`<div class="fl-meta">${pickup?"Retrait à l'entrepôt":esc(addr||"Adresse non renseignée")}${st==="road"&&o.dlv.driver?" · livreur "+esc(o.dlv.driver):""}</div>`:""}
+    ${o.note?`<div class="fl-meta">${o.terrain?"Consigne":"Note du client"} : ${esc(o.note)}</div>`:""}
     ${st==="road"&&due>0?`<div class="fl-meta"><b>Reste à payer : ${fmt(due)}</b></div>`:""}
     ${st==="prep"&&short.length?`<div class="fl-warn">Stock insuffisant : ${esc(short.map(x=>x.p.name+" ("+qn(x.p.stock||0)+" pour "+qn(rem[x.i])+")").join(", "))}</div>`:""}
     ${p&&p.miss?`<div class="fl-warn">Manque : ${esc(Object.keys(p.miss).map(i=>prodName(isNaN(+i)?i:+i)+" "+p.miss[i]).join(", "))}</div>`:""}
@@ -8734,6 +8819,7 @@ function recOrderPage(id){
     <div class="recfield"><div class="reclbl">Date</div><div class="recval">${frDate(o.date)||"—"}</div></div>
     <div class="recfield"><div class="reclbl">Paiement</div><div class="recval">${o.payMode==="credit"?("Crédit"+(o.dueDate?" · éch. "+frDate(o.dueDate):"")):"Comptant"} ${overdue?'<span class="badge alert">échue</span>':""}</div></div>
     <div class="recfield"><div class="reclbl">Livraison</div><div class="recval">${deliveryLabel(o)} ${o.delivered&&o.deliveredDate?" le "+frDate(o.deliveredDate)+(o.deliveredBy?" · "+esc(o.deliveredBy):""):""}${!o.delivered&&o.dlv&&o.dlv.driver?" · livreur "+esc(o.dlv.driver):""}${(o.shipments||[]).length>1||((o.shipments||[]).length&&!o.delivered)?`<div class="muted" style="font-size:12px;margin-top:4px">${o.shipments.map(sh=>esc(sh.date)+" : "+sh.lines.map(l=>{ const p=S.products.find(p=>p.id===l.productId); return packsOf(p).length?esc(packSplit(p,l.qty)+" de "+p.name):l.qty+"× "+esc(prodName(l.productId)); }).join(", ")+(sh.driver?" ("+esc(sh.driver)+")":"")).join("<br>")}</div>`:""}${((o.dlv&&o.dlv.history)||[]).filter(h=>h.state==="echouee"||h.state==="reportee").length?`<div class="muted" style="font-size:12px;margin-top:4px">${o.dlv.history.filter(h=>h.state==="echouee"||h.state==="reportee").map(h=>esc(String(h.ts||"").slice(0,10))+" · "+(h.state==="echouee"?"échec":"report au "+frDate(h.planned))+" — "+esc(h.motif||"")).join("<br>")}</div>`:""}</div></div>
+    ${o.note?`<div class="recfield"><div class="reclbl">${o.terrain?"Consigne de livraison":"Note du client"}</div><div class="recval">${esc(o.note)}</div></div>`:""}
     ${isInv?`<div class="recfield"><div class="reclbl">N° de facture</div><div class="recval"><b style="color:var(--bleu)">${esc(o.invoiceNum)}</b></div></div>`:""}
     <div class="recfield"><div class="reclbl">Projets</div><div class="recval">${PJ.lien("commandes", o.id)}</div></div>
     ${o.blNum?`<div class="recfield"><div class="reclbl">Bon de livraison</div><div class="recval">${esc(o.blNum)}</div></div>`:""}
@@ -8829,7 +8915,7 @@ function recClientPage(id){
     ${c.matricule?F("Matricule",`<b>${esc(c.matricule)}</b>`):""}
     ${F("Type",esc(c.type||"—"))}${F("Zone",esc(c.zone||"—"))}${F("Téléphone",esc(fullPhone(c)||"—"))}
     ${F("E-mail",esc(c.email||"—"))}${F("Adresse",esc(c.address||"—"))}${F("Personne à contacter",esc(c.contactName||"—"))}
-    ${F("Catégorie tarifaire",`<span class="badge credit">${esc(clientTariffLabel(c))}</span>`)}${F("Client depuis",since?esc(frDate(since)):"—")}${F("Projets",PJ.lien("clients",c.id))}
+    ${F("Catégorie tarifaire",`<span class="badge credit">${esc(clientTariffLabel(c))}</span>`)}${F("Client depuis",since?esc(frDate(since)):"—")}${F("Dernière visite",TR.visites(c))}${F("Projets",PJ.lien("clients",c.id))}
   </div>
   ${alerts.length?`<div class="alertbox" style="margin-top:14px">${alerts.map(x=>"• "+x).join("<br>")}</div>`:""}`;
   const condSection = `<div class="recgrid">
@@ -12388,8 +12474,8 @@ function renderEcran(){
   route = parseRoute();
   if (isMobileG()) { return renderMobileG(); }
   if (route) { root.innerHTML = chrome(renderRecordPage(route)); bindApp(); bindRecordPage(route); setTimeout(refreshWebBadge, 20); updateDbBanner(); setTimeout(uiEnhance, 40); return; }
-  const views = {dash:vDash, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, profile:vProfile};
-  const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
+  const views = {dash:vDash, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, terrain:TR.vue, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, profile:vProfile};
+  const guard = {weborders:"orders_create", quotes:"orders_create", terrain:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
   if ((tab==="backup"||tab==="settings") && !isAdmin()) tab = "dash";
   if (tab==="users" && !(isAdmin()||peut("utilisateurs.consulter"))) tab = "dash";
@@ -12520,7 +12606,7 @@ function isMobileG(){
 let _lastMobileModeG = isMobileG();
 window.addEventListener("resize", ()=>{ clearTimeout(window.__mrszG); window.__mrszG=setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 250); });
 window.addEventListener("orientationchange", ()=>{ setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 350); });
-const MG_LABELS = {dash:"Tableau de bord",projects:"Projets",weborders:"Portail",messages:"Messages",quotes:"Devis",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",reports:"Rapports",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde",profile:"Mon profil"};
+const MG_LABELS = {dash:"Tableau de bord",projects:"Projets",weborders:"Portail",messages:"Messages",quotes:"Devis",terrain:"Terrain",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",reports:"Rapports",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde",profile:"Mon profil"};
 function mgIco(name){
   const P={dash:'<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>',
     projects:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
@@ -12529,6 +12615,7 @@ function mgIco(name){
     messages:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     invoices:'<path d="M6 2h9l5 5v15H6zM14 2v6h6"/>',
     quotes:'<path d="M6 2h9l5 5v15H6zM14 2v6h6M9 13h6M9 17h4"/>',
+    terrain:'<path d="M12 21s7-6.1 7-11.5a7 7 0 0 0-14 0C5 14.9 12 21 12 21z"/><path d="M9.3 9.7l2 2 3.5-3.7"/>',
     clients:'<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11a4 4 0 0 0 0-7"/>',
     products:'<path d="M21 16V8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v9"/>',
     suppliers:'<rect x="1" y="3" width="15" height="13"/><path d="M16 8h4l3 3v5h-7zM5 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/>',
@@ -12552,8 +12639,8 @@ function mgIco(name){
 }
 function mgAllowed(){
   // sections accessibles selon les permissions, dans l'ordre
-  const order=["dash","weborders","messages","quotes","orders","projects","clients","products","suppliers","logistics","cash","accounting","control","marketing","hr","monitoring","users","settings","backup"];
-  const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
+  const order=["dash","weborders","messages","quotes","orders","terrain","projects","clients","products","suppliers","logistics","cash","accounting","control","marketing","hr","monitoring","users","settings","backup"];
+  const guard = {weborders:"orders_create", quotes:"orders_create", terrain:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   return order.filter(k=>{
     if(k==="users") return isAdmin() || peut("utilisateurs.consulter");
     if(["settings","backup"].includes(k)) return isAdmin();
@@ -12561,14 +12648,14 @@ function mgAllowed(){
     return true;
   });
 }
-const MG_TABS = ["dash","orders","cash","clients","__more"]; // barre du bas
+const mgTabs = () => ["dash","orders",!can("cash_view")&&can("orders_create")?"terrain":"cash","clients","__more"]; // barre du bas ; Terrain à la place de la Caisse pour qui ne la voit pas
 function mgTabLabel(k){ return {dash:"Accueil",orders:"Commandes",invoices:"Factures",clients:"Clients",__more:"Plus"}[k]||MG_LABELS[k]; }
 function renderMobileG(){
   const root=el("root");
   const onHome = tab==="dash" && !route;
-  const views = {dash:vDash, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, profile:vProfile};
+  const views = {dash:vDash, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, terrain:TR.vue, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, profile:vProfile};
   // garde de permission
-  const guard = {weborders:"orders_create", quotes:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
+  const guard = {weborders:"orders_create", quotes:"orders_create", terrain:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
   if ((tab==="backup"||tab==="settings") && !isAdmin()) tab="dash";
   if (tab==="users" && !(isAdmin()||peut("utilisateurs.consulter"))) tab="dash";
@@ -12582,7 +12669,7 @@ function renderMobileG(){
     </header>
     <div class="mg-content" id="content"></div>
     <nav class="mg-tabs">
-      ${MG_TABS.map(k=>{ const active = k!=="__more" && (route ? RECORD_TABS[route.type] : tab)===k; return `<button class="${active?'active':''}" data-mgtab="${k}"><span class="mgt-ic">${mgIco(k==="__more"?"menu":k)}</span><i>${mgTabLabel(k)}</i></button>`; }).join("")}
+      ${mgTabs().map(k=>{ const active = k!=="__more" && (route ? RECORD_TABS[route.type] : tab)===k; return `<button class="${active?'active':''}" data-mgtab="${k}"><span class="mgt-ic">${mgIco(k==="__more"?"menu":k)}</span><i>${mgTabLabel(k)}</i></button>`; }).join("")}
     </nav>
   </div>`;
   const back=el("mg-back"); if(back) back.onclick=navBack;
@@ -12978,31 +13065,11 @@ function bindApp(){
     el("o-save").onclick = async ()=>{
       if(!draft || !draft.lines.length) return;
       if(!clientById(draft.clientId)) return vtNeedClient();
-      // Point 6 : empêcher de commander plus que le stock (sauf édition d'une commande déjà livrée)
-      const editingDelivered = editOrder && editOrder.delivered;
-      if(!editingDelivered){
-        const need={}; draft.lines.forEach(l=>{ need[l.productId]=(need[l.productId]||0)+(+l.qty||0); });
-        for(const pid in need){ const p=S.products.find(p=>p.id===+pid); if(!p) continue;
-          const mine = editOrder ? (S.orders.find(o=>o.id===editOrder.id)||{lines:[]}).lines.filter(l=>l.productId===p.id).reduce((a,l)=>a+(+l.qty||0),0) : 0;
-          const avail = availableQty(p) + mine;
-          if(need[pid]>avail){ return toast(p.name+" : "+qtyTxt(p,Math.max(0,avail))+" disponible(s) ("+p.stock+" en stock, "+(reservedQty(p)-mine)+" déjà réservé(s) par d'autres commandes à livrer). Réduisez la quantité ou réapprovisionnez."); } }
-        for(const l of draft.lines){ if(!(Number.isInteger(+l.qty) && +l.qty>0)) return toast("Quantité invalide : nombre entier positif attendu."); if(!(+l.price>=0)) return toast("Prix invalide."); }
-      }
-      // Validation échéance crédit (max 3 mois)
-      let dueDate = null;
-      if(draft.payMode==="credit"){
-        const cl=S.clients.find(x=>x.id===draft.clientId);
-        if(!draft.dueDate && cl && +cl.payTerms>0){ const d=new Date(); d.setDate(d.getDate()+(+cl.payTerms)); draft.dueDate=d.toISOString().slice(0,10); }
-        const amt=draft.lines.reduce((a,l)=>a+lineAmt(l),0);
-        const blk=creditCheck(cl, amt, editOrder?editOrder.id:null);
-        if(blk){ if(!isAdmin()) return toast(blk+" Seul un administrateur peut autoriser.");
-          if(!confirm(blk+"\n\nAutoriser quand même cette vente à crédit ? (tracé dans le journal)")) return;
-          log("Dépassement de crédit autorisé par "+me().name+" — "+blk); }
-        dueDate = draft.dueDate || "";
-        const max = new Date(); max.setMonth(max.getMonth()+3); const maxStr = max.toISOString().slice(0,10);
-        if(!dueDate) return toast("Indiquez l'échéance de paiement (max 3 mois)");
-        if(dueDate > maxStr) return toast("L'échéance ne peut pas dépasser 3 mois");
-      }
+      const ctl=venteControle(draft, editOrder); if(ctl.ko) return toast(ctl.ko);
+      if(ctl.credit){ if(!isAdmin()) return toast(ctl.credit+" Seul un administrateur peut autoriser.");
+        if(!confirm(ctl.credit+"\n\nAutoriser quand même cette vente à crédit ? (tracé dans le journal)")) return;
+        log("Dépassement de crédit autorisé par "+me().name+" — "+ctl.credit); }
+      const dueDate = ctl.dueDate;
       if(editOrder){
         const o = S.orders.find(o=>o.id===editOrder.id);
         // Lot 2 (A10) : commande déjà payée → client verrouillé, motif obligatoire, trace avant/après ;
@@ -13045,15 +13112,13 @@ function bindApp(){
         } else log("Commande modifiée : "+o.num);
         editOrder=null; draft=null; orderFormOpen=false; vtReset(); await save(); render(); toast("Commande "+o.num+" modifiée ✓");
       } else {
-        const num = "CMD-" + String(S.orderSeq++).padStart(4,"0");
-        const newId=nid();
-        S.orders.push({ id:newId, num, date:draft.date, clientId:draft.clientId, payMode:draft.payMode, dueDate, lines:draft.lines, status:"pending", delivered:false, payments:[], createdBy:me().name, tvaApplicable: draft.tvaApplicable!==false });
-        log("Commande créée : "+num+" — "+clientName(draft.clientId)+" ("+fmt(draft.lines.reduce((a,l)=>a+lineAmt(l),0))+")");
-        draft=null; orderFormOpen=false; ordStage="deliver"; vtForget("order"); vtReset(); vtDone={ kind:"order", id:newId }; await save(); render(); window.scrollTo(0,0); toast("Commande "+num+" enregistrée ✓ — elle est dans « À livrer »");
+        const { id:newId, num } = venteCreer(draft, dueDate);
+        draft=null; orderFormOpen=false; ordStage="deliver"; vtForget("order"); vtReset(); vtDone={ kind:"order", id:newId }; await keepPendingNow(); await save(); render(); window.scrollTo(0,0); toast("Commande "+num+" enregistrée ✓ — elle est dans « À livrer »");
       }
     };
   }
   vtBind();
+  TR.brancher();
   // ===== Formulaires à la demande + recherche instantanée dans les listes
   document.querySelectorAll("[data-addtoggle]").forEach(b=> b.onclick=()=>{ const k=b.dataset.addtoggle; addOpen[k]=!addOpen[k]; render(); if(addOpen[k]) setTimeout(()=>{ const f=document.querySelector(".oform input"); if(f) f.focus(); },30); });
   document.querySelectorAll("[data-tblfilter]").forEach(inp=>{ const tid=inp.dataset.tblfilter; inp.oninput=()=>{ tblFilterState[tid]=inp.value; applyTblFilter(tid); }; applyTblFilter(tid); });
@@ -13777,13 +13842,41 @@ function showStaffLogin(msg){
     catch(err){ fb(`<div class="alertbox">${esc(authErrMsg(err))}</div>`); }
   };
 }
+/* ===== Ouvrir sans réseau (25/12/2026) =====
+   La fiche des droits lue sur le serveur est gardée sur l'appareil. Sans réseau, elle ouvre Gestion pendant ACCES_JOURS jours au
+   plus ; ensuite il faut une connexion. Au retour du réseau, les droits sont relus AVANT tout envoi : accès retiré = écran de
+   connexion, rien n'est envoyé. La copie des données, elle, est déjà sur l'appareil (KEY_CACHE). */
+const ACCES_JOURS = 7;
+let _accesCopie = false;         // ouvert avec les droits de l'appareil, pas encore confirmés par le serveur
+const accesKey = uid => "distrivia-gestion-acces-"+uid;
+function accesGarder(uid, doc){ try{ localStorage.setItem(accesKey(uid), JSON.stringify({ doc, tenant:window.DISTRIVIA_TENANT||null, at:Date.now() })); }catch(e){} }
+function accesOublier(uid){ try{ localStorage.removeItem(accesKey(uid)); }catch(e){} }
+function accesLire(uid){ try{ const x=JSON.parse(localStorage.getItem(accesKey(uid))||"null"), age=x?Date.now()-x.at:-1; return x && x.doc && x.doc.active!==false && age>=0 && age<ACCES_JOURS*864e5 ? x : null; }catch(e){ return null; } }
+/* true : droits confirmés ; false : accès retiré ; null : serveur toujours injoignable */
+let _accesEnCours = null;
+function verifierAcces(){ return _accesEnCours = _accesEnCours || (async ()=>{
+  if(!_accesCopie || !(staffAuth && staffAuth.user)) return true;
+  const u=staffAuth.user; let d=null;
+  try{ const s=await delaiMax(staffRef(u.uid).get({ source:"server" }), 8000); d=s.exists?s.data():null; }catch(e){ if(!e || e.code!=="permission-denied") return null; }
+  if(staffAuth.user!==u) return null;
+  if(!d || d.active===false){
+    accesOublier(u.uid); await keepPendingNow(); _accesCopie=false;
+    staffAuth={ user:null, doc:null }; window.__staffSession=null; session=null; try{ closeModal(); }catch(e){}
+    try{ await firebase.auth().signOut(); }catch(e){}
+    showStaffLogin("Accès désactivé — voir l'administrateur."); return false;
+  }
+  staffAuth={ user:u, doc:d }; _accesCopie=false; accesGarder(u.uid, d); render(); return true;
+})().finally(()=>{ _accesEnCours=null; }); }
+window.addEventListener("online", ()=>{ if(_accesCopie) verifierAcces(); });
+setInterval(()=>{ if(_accesCopie && navigator.onLine!==false) verifierAcces(); }, 60000);
 async function enterAsStaff(u){
   attenteOuverture("Chargement sécurisé…");
   const email = String(u.email||"").toLowerCase();
   window.DISTRIVIA_TENANT = null;
   // serveur muet ou injoignable ≠ « pas de fiche » : on ne déconnecte pas l'employé pour une panne de réseau
-  let doc = null, reseau = false;
-  const lire = async ref=>{ try{ const s = await delaiMax(ref.get({ source:"server" })); return s.exists ? s.data() : null; }
+  let doc = null, reseau = false; const copie = accesLire(u.uid); _accesCopie = false;
+  const lire = async ref=>{ if(copie && navigator.onLine===false){ reseau = true; return null; }
+    try{ const s = await delaiMax(ref.get({ source:"server" }), copie ? 5000 : 12000); return s.exists ? s.data() : null; }
     catch(e){ console.warn("ouverture:", e && e.code); if(!e || e.code!=="permission-denied") reseau = true; return null; } };
   doc = await lire(staffRef(u.uid));
   if(doc && doc.tenantId) doc = null;                      // une fiche staff ne donne jamais accès à la base DISTRIVIA pour un compte d'entreprise
@@ -13791,9 +13884,11 @@ async function enterAsStaff(u){
     const ms = await lire(firebase.firestore().collection("memberships").doc(u.uid));
     if(ms && ms.tenantId){ window.DISTRIVIA_TENANT = String(ms.tenantId); doc = await lire(staffRef(u.uid)); if(!doc) window.DISTRIVIA_TENANT = null; }
   }
+  if(doc) (doc.active===false ? accesOublier : accesGarder)(u.uid, doc);
+  else if(reseau && copie){ window.DISTRIVIA_TENANT = copie.tenant; doc = copie.doc; _accesCopie = true; }
   const owner = OWNER_EMAILS.includes(email) && !window.DISTRIVIA_TENANT;
   if(doc && doc.active===false){ try{ await firebase.auth().signOut(); }catch(e){} return showStaffLogin("Accès désactivé — voir l'administrateur."); }
-  if(!doc && !owner && reseau) return ouvertureImpossible("Vos droits n'ont pas pu être vérifiés : le serveur ne répond pas. Vérifiez la connexion internet, puis réessayez.");
+  if(!doc && !owner && reseau) return ouvertureImpossible("Vos droits n'ont pas pu être vérifiés : le serveur ne répond pas. Pour ouvrir Gestion sans réseau, il faut s'être connecté sur cet appareil dans les "+ACCES_JOURS+" derniers jours. Vérifiez la connexion internet, puis réessayez.");
   if(!doc && !owner){ try{ await firebase.auth().signOut(); }catch(e){} return showStaffLogin("Ce compte n'a pas accès à Gestion."); }
   staffAuth = { user:u, doc };
   watchStaffAuth();
@@ -13856,8 +13951,8 @@ async function syncAllStaffDocs(){
 /* Si le compte Firebase change ou se ferme pendant l'utilisation (déconnexion dans un autre onglet,
    session expirée, autre compte ouvert sur la même adresse), on verrouille AVANT tout enregistrement :
    les saisies non envoyées sont gardées sur l'appareil et repartent après reconnexion. */
-async function keepPendingNow(){
-  try{ const snap=JSON.stringify(S); if(_base && snap!==_base.blob) await localStore.set(KEY_PENDING, JSON.stringify({ snap, baseRev:_base.rev, base:_base.blob, at:Date.now() })); }catch(e){}
+async function keepPendingNow(){       // true : la saisie est gardée sur l'appareil (ou déjà sur le serveur)
+  try{ const snap=JSON.stringify(S); if(_base && snap!==_base.blob) await localStore.set(KEY_PENDING, JSON.stringify({ snap, baseRev:_base.rev, base:_base.blob, essais:StoreV2.essais(), at:Date.now() })); return true; }catch(e){ return false; }
 }
 let _authWatch = null;
 function watchStaffAuth(){
