@@ -69,12 +69,12 @@ const CATB = (function(){
 
   /* ---------- Mon profil ---------- */
   function profil(){
-    const B = DISTRIVIA_BASE; if(!B.prete || B.nom!=="reelle" || window.DISTRIVIA_TENANT) return "";
-    const portail = ((S.settings&&S.settings.portalUrl)||"https://ablayembow.github.io/DISTRIVIA-PORTAIL/").replace(/\/?$/, "/");
+    const B = DISTRIVIA_BASE; if(!B.prete || window.DISTRIVIA_TENANT) return "";
+    const portail = ((S.settings&&S.settings.portalUrl)||"https://ablayembow.github.io/DISTRIVIA-PORTAIL/").replace(/\/?$/, "/"), q = "?base="+B.nom;
     const L = (h, t) => `<a class="btn ghost" href="${esc(h)}" target="_blank" rel="noopener">${t}</a>`;
-    return `<section class="panel"><h3>Base d'essais</h3>
-      <p class="muted">Pour vous entraîner ou montrer l'application : rien n'y touche la vraie activité. Les comptes y sont séparés.</p>
-      <div class="row" style="margin-top:10px">${L(B.adresse("essais"), "Gestion")}${L(new URL("../DISTRIVIA-WORKSPACE/?base=essais", location.href).href, "Workspace")}${L(portail+"?base=essais", "Portail")}</div></section>`;
+    return `<section class="panel mp-large"><div class="mp-h"><h3>Base ouverte</h3><div style="flex:0 1 320px;min-width:min(100%,270px)">${B.bascule()}</div></div>
+      <p class="muted">${B.essais ? "Vous êtes dans les essais : rien ici ne touche la vraie activité." : "Vous êtes dans la vraie base : ventes, stock et paiements comptent. Entraînez-vous dans la base d'essais."} Chaque base a ses propres comptes : la première fois, il faut s'y connecter.</p>
+      <div class="row" style="margin-top:10px;align-items:center"><span>Ouvrir aussi, dans la même base :</span>${L(new URL("../DISTRIVIA-WORKSPACE/"+q, location.href).href, "Workspace")}${L(portail+q, "Portail")}</div></section>`;
   }
   return { extraire, refus, appliquer, vide, panneau, brancher, profil };
 })();

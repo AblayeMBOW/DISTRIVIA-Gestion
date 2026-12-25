@@ -99,7 +99,12 @@ async def main():
         chk("Reprise : les compteurs repartent de 1", await g.evaluate("()=>S.orderSeq===1 && S.invoiceSeq===1"))
         await g.evaluate("()=>openProfile()"); await g.wait_for_timeout(400)
         H = await g.evaluate("()=>[...document.querySelectorAll('a[href*=\"base=essais\"]')].map(a=>a.href)")
-        chk("Mon profil : accès aux trois versions d'essais", len(H) == 3, H); await shot(g, "reelle-profil")
+        chk("Mon profil : bascule vers les essais, base réelle marquée ouverte", len(H) == 1 and "Base réelle" in await g.inner_text(".dv-bases [aria-current]"), H); await shot(g, "reelle-profil")
+        # l'onglet passe aux essais et en revient, sans changer d'adresse à la main
+        await g.click(".dv-bases a"); await g.wait_for_timeout(1500)
+        chk("Mon profil : la bascule ouvre les essais", await g.evaluate(PROJET) == "distrivia-group" and "base=essais" in g.url and await g.evaluate("()=>S.clients.length>0"), g.url)
+        await g.evaluate("()=>openProfile()"); await g.wait_for_timeout(400); await shot(g, "essais-profil"); await g.click(".dv-bases a"); await g.wait_for_timeout(1500)
+        chk("Mon profil des essais : la bascule ramène au réel", await g.evaluate(PROJET) == SIMULE and "base=" not in g.url and await g.evaluate("()=>S.products.length===1"), g.url)
         async with g.expect_download() as dl:
             await g.evaluate("()=>{ tab='backup'; render(); }"); await g.wait_for_timeout(300); await g.click("#bk-export")
         s2 = os.path.join(d, "reelle.json"); await (await dl.value).save_as(s2); await g.evaluate("()=>{ S.products[0].price=1; return save(); }")
@@ -117,12 +122,20 @@ async def main():
         await pe.evaluate("()=>pdOpen(catalogProducts[0].id)" if await pe.evaluate("()=>typeof pdOpen==='function'") else "()=>history.pushState(null,'','?produit=1')"); await pe.wait_for_timeout(300)
         chk("Portail d'essais : la fiche d'un produit garde la base", "produit=" in pe.url and "base=essais" in pe.url, pe.url)
         await shot(pe, "essais-portail")
+        PROFIL = "()=>{ session={kind:'client',id:'c1',name:'Client',email:'client@acme.test'}; view='client'; acctTab='profile'; render(); }"
+        for p, nom in ((pr, "reel"), (pe, "essais")): await p.evaluate(PROFIL); await p.wait_for_timeout(500); await shot(p, f"profil-portail-{nom}")
+        chk("Portail, appareil de l'équipe : bascule dans Mon profil, des deux côtés", await pr.locator(".dv-bases a").count() == 1 and await pe.locator(".dv-bases a").count() == 1)
+        b2, c2 = await new_ctx(pw); pc = await c2.new_page(); log.attach(pc, "portail"); await pc.goto(url("portail")); await pc.wait_for_timeout(1200)
+        await pc.evaluate(PROFIL); await pc.wait_for_timeout(500); vu = await pc.locator(".acctnav").count(); dans = await pc.locator(".dv-bases").count()
+        await pc.evaluate("()=>{ session=null; go('client-auth'); }"); await pc.wait_for_timeout(300)
+        chk("Portail, appareil d'un vrai client : aucune bascule, ni au profil ni à la connexion", vu > 0 and dans == 0 and await pc.locator(".dv-bases").count() == 0); await b2.close()
         # ---------- Workspace ----------
         we, wr = await ouvrir("workspace", "?base=essais"), await ouvrir("workspace")
         chk("Workspace : chaque adresse ouvre sa base", await we.evaluate(PROJET) == "distrivia-group" and await wr.evaluate(PROJET) == SIMULE and await we.locator("#base-essais").count() == 1 and await wr.locator("#base-essais").count() == 0)
         await we.evaluate("()=>fdb.collection('ws_tasks').doc('T1').set({title:'Tâche d essai'})"); await we.wait_for_timeout(300); brut = await wr.evaluate(BRUT)
         chk("Workspace : une tâche d'essai reste aux essais", "Tâche d essai" in brut["__fakefs__:distrivia-group"] and "Tâche d essai" not in brut["__fakefs__"])
         await shot(we, "essais-workspace")
+        chk("Workspace, connexion : bascule proposée sur un appareil de l'équipe", await wr.locator(".dv-bases a").count() == 1); await shot(wr, "connexion-workspace")
         # ---------- revenir ----------
         await e.click("#base-essais a"); await e.wait_for_timeout(1500)
         chk("« Ouvrir la vraie base » : base réelle, adresse nettoyée", await e.evaluate(PROJET) == SIMULE and "base=" not in e.url and await e.evaluate("()=>S.products.length===1"), e.url)
@@ -135,6 +148,9 @@ async def main():
             if app == "gestion": await installer(p, "Admin")
             large = await p.evaluate("()=>document.documentElement.scrollWidth-innerWidth")
             chk(f"Téléphone, {app} : bandeau visible, aucun débordement, version d'essais à installer", await p.locator("#base-essais").is_visible() and large <= 0 and await p.evaluate("()=>document.querySelector('link[rel=manifest]').getAttribute('href')==='manifest-essais.json'"), large); await shot(p, "tel-" + app)
+            if app == "gestion":
+                await p.evaluate("()=>openProfile()"); await p.wait_for_timeout(400); await p.locator(".dv-bases").scroll_into_view_if_needed()
+                chk("Téléphone, Mon profil : bascule facile à toucher, sans débordement", await p.evaluate("()=>document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll('.dv-bases>*')].every(x=>x.getBoundingClientRect().height>=44)")); await shot(p, "tel-profil")
         await b.close()
         # ---------- avant l'ouverture : rien ne change ----------
         harness.REELLE = False

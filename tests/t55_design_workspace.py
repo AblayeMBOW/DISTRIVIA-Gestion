@@ -39,6 +39,9 @@ async def mesures(w, nom):
         chk(f"{nom}, thème {th} : contraste AA sur {n} textes", not bas, json.dumps(bas[:8], ensure_ascii=False)); chk(f"{nom}, thème {th} : aucun écran ne déborde", not larges, str(larges))
     await w.evaluate("()=>{ theme='light'; applyTheme(); }")
 
+async def capture(w, nom):
+    if os.environ.get("DISTRIVIA_SHOTS"): await w.screenshot(path=os.path.join(os.environ["DISTRIVIA_SHOTS"], nom + ".png"))
+
 async def ordinateur(pw, log):
     b, w = await poste(pw, log)
     chk("Police Figtree partout, Montserrat pour le logotype", await w.evaluate("()=>[document.body,document.querySelector('.btn'),document.querySelector('.sb-nav button')].every(e=>getComputedStyle(e).fontFamily.includes('Figtree')) && getComputedStyle(document.querySelector('.sb-logo .wm')).fontFamily.includes('Montserrat')"))
@@ -54,6 +57,11 @@ async def ordinateur(pw, log):
     await w.click(".tuile[data-mgo=deliveries]"); chk("Accueil : une tuile ouvre son écran", await w.evaluate("()=>view") == "deliveries")
     await w.click("#status-btn"); await w.click("[data-status=busy]"); await w.wait_for_timeout(200)
     chk("Statut : changé depuis le menu du bas", await w.evaluate("()=>myStatus") == "busy" and "Occupé" in await w.inner_text("#status-btn"))
+    await w.click("#status-btn"); lus = []
+    for th in ("light", "dark"):
+        await w.evaluate(f"()=>{{ theme='{th}'; applyTheme(); }}"); await w.wait_for_timeout(500); lus += (await w.evaluate(C))["fails"]; await capture(w, "menu-ordinateur-" + th)
+    await w.evaluate("()=>{ theme='light'; applyTheme(); }")
+    chk("Menu du nom : bascule entre base réelle et base d'essais, lisible dans les deux thèmes", await w.locator("#status-menu .dv-bases a[href$='base=essais']").is_visible() and not lus, json.dumps(lus[:4], ensure_ascii=False)); await w.keyboard.press("Escape"); await w.click("#view-title")
     await w.evaluate("()=>goView('attendance')"); await w.wait_for_timeout(200); t = await w.inner_text("#content")
     chk("Pointage : l'équipe apparaît avec ses noms et « Présent »", "Moussa Ndiaye" in t.split("Récapitulatif")[1] and "Présent" in t.split("Récapitulatif")[1], t[-300:])
     await mesures(w, "Ordinateur 1440 px"); larges = []
@@ -72,7 +80,9 @@ async def telephone(pw, log):
         chk(f"Téléphone, {v} : liste, lecture, retour à la liste puis à l'accueil", not avant and pendant and liste and await w.evaluate("()=>view") == "home", f"{avant} {pendant} {liste}")
     await w.evaluate("()=>goView('tasks')"); await w.click(".k-onglets button >> nth=1"); a = await w.is_visible("text=Relire les fiches"); c = await w.is_visible(".kcard:has-text('Compter les cartons')")
     await w.evaluate("()=>renderMain()"); chk("Téléphone, tâches : une colonne à la fois, gardée après une mise à jour", a and not c and await w.is_visible("text=Relire les fiches"))
-    await w.click("[data-mtab=__more]"); n = await w.evaluate("()=>[document.querySelectorAll('[data-mgo2]').length, NAV_GROUPES.flatMap(x=>x[1]).length-1]"); chk("Téléphone : le menu donne accès à tous les écrans", n[0] == n[1], str(n)); await b.close()
+    await w.click("[data-mtab=__more]"); n = await w.evaluate("()=>[document.querySelectorAll('[data-mgo2]').length, NAV_GROUPES.flatMap(x=>x[1]).length-1]"); chk("Téléphone : le menu donne accès à tous les écrans", n[0] == n[1], str(n))
+    await w.locator(".m-sheet .dv-bases").scroll_into_view_if_needed(); await capture(w, "menu-telephone")
+    await w.click(".m-sheet .dv-bases a"); await w.wait_for_selector("#base-essais"); chk("Téléphone : la bascule du menu ouvre la base d'essais", await w.evaluate("()=>DISTRIVIA_BASE.nom") == "essais"); await b.close()
 
 async def main():
     serve(); log = Log()
