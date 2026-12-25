@@ -44,3 +44,7 @@ python3 run_all.py
 | t55_preparation_preuve | Préparation guidée et preuve de livraison : ordre des emplacements, scan, manque confirmé, reprise après fermeture, départ groupé, signature, photo réduite, preuve hors de la base commune, coupure réseau, preuve modifiée signalée, bon de livraison signé, droits, téléphone |
 | t60_espace_client | Espace client du Portail : suivi daté des livraisons, livraison partielle ou reportée, page d'une commande et ses PDF, reste dû, signalement sans écraser une réponse, liste stricte de ce que Gestion publie, cloisonnement entre clients, ancien dossier, langues, 360 à 1440 px |
 | t61_terrain | Terrain : ouverture sans réseau avec les droits gardés sur l'appareil (7 jours), vente, client et visite hors connexion, application fermée puis rouverte, envoi automatique, réponse du serveur perdue sans vente en double, stock pris par une autre vente, accès retiré, service worker réel, téléphone et ordinateur |
+| t64_bases | Base réelle et base d'essais : deux projets, rien ne passe de l'une à l'autre (comptes, données, saisies en attente, paniers, liens), reprise du catalogue, sauvegarde d'essais refusée dans la vraie base, téléphone |
+
+`DISTRIVIA_REELLE=1 python3 run_all.py` rejoue toute la suite comme si la base réelle était ouverte, même quand sa configuration n'est pas encore dans `partage/distrivia-base.js`.
+Après toute modification de ce fichier : `node tools/sync-base.mjs index.html ../distrivia-portail/index.html ../distrivia-workspace/index.html`.
