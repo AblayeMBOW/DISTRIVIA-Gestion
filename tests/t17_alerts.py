@@ -12,13 +12,13 @@ async def main():
         await g.evaluate("""async()=>{
           const D=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
           const P=(name,stock,alert,price,cost)=>{ const p={id:nid(),name,family:'R',price,cost,stock:0,alert}; S.products.push(p); if(stock) stockMove(p, stock, 'réception', 'JEU-TEST', 'stock initial du jeu de test'); return p; };
-          const a=P('Gobelet',0,5,5000,3000), b=P('Gants',3,5,12000,8000), c=P('Kraft',10,0,4000,2500), d=P('Nappes',15,5,3000,2000);
+          const a=P('Gobelet',0,5,5000,3000), b=P('Gants',3,5,12000,8000), c=P('Kraft',10,0,4000,2500), d=P('Nappes',15,5,3000,1700);
           const C=name=>{ const c={id:nid(),matricule:nextMatricule(),name,tier:'detail',remise:0,customPrices:{}}; S.clients.push(c); return c; };
           const t=C('Teranga'), m=C('Modou'), r=C('Régulier');
           const O=(cli,lines,opt)=>{ const o=Object.assign({id:nid(),num:'CMD-'+String(S.orderSeq++).padStart(4,'0'),date:D(1),clientId:cli.id,payMode:'comptant',lines,status:'pending',delivered:false,payments:[]},opt||{}); S.orders.push(o); return o; };
           O(t,[{productId:c.id,qty:15,price:4000}],{date:D(5)});                                    // non livrable (réservé 15 > 10) + retard 5 j
           O(m,[{productId:d.id,qty:2,price:1500}],{delivered:true,deliveredDate:D(10),date:D(10),payMode:'credit',dueDate:D(3)}); // vente à perte + impayé échu
-          O(t,[{productId:d.id,qty:1,price:2100}],{delivered:true,deliveredDate:D(2),date:D(2),payments:[{id:nid(),amount:2100}]}); // remise 30 %
+          O(t,[{productId:d.id,qty:1,price:2100}],{delivered:true,deliveredDate:D(2),date:D(2),payments:[{id:nid(),amount:2100}]}); // remise 30 %, encore au-dessus du coût hors TVA (1 780 F)
           for(let i=0;i<30;i++) O(m,[{productId:d.id,qty:3,price:3000}],{delivered:true,deliveredDate:D(i%28+1),date:D(i%28+1),payments:[{id:nid(),amount:9000}]}); // ventes rapides → couverture courte
           for(let i=0;i<3;i++) O(r,[{productId:d.id,qty:1,price:3000}],{delivered:true,deliveredDate:D(90+i),date:D(90+i),payments:[{id:nid(),amount:3000}]}); // client inactif
           S.cashSessions.push({id:nid(),openedAt:D(2)+' 08:00',closedAt:D(2)+' 19:00',closedBy:'Moussa',gap:-15000,countedAmount:85000,expectedCash:100000});
