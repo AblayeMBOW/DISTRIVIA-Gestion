@@ -92,14 +92,15 @@ async def main():
         await g.click("[data-sc=reset]"); await g.click("#cf-yes"); await g.click("[data-sc=close]")
 
         # ----- contrôle d'un achat -----
-        await tab("suppliers"); await g.click("text=Contrôler par scan")
-        await gun("5449000000996"); chk("Produit hors achat refusé", "pas dans cet achat" in await msg() and await g.locator("[data-scv]").count() == 2, await msg())
+        await tab("suppliers"); await E("()=>document.querySelector('[data-ach^=\"scan:\"]').click()"); await g.wait_for_timeout(200)
+        await gun("5449000000996"); chk("Produit hors achat refusé", "pas attendu dans cet achat" in await msg() and await g.locator("[data-scv]").count() == 2, await msg())
         await gun("036000291452"); await g.fill(f"[data-scv='{B}']", "4"); await gun("3017620422003"); await g.fill(f"[data-scv='{A}']", "5"); await g.click("[data-sc=ok]"); await g.wait_for_timeout(200)
         t = await g.inner_text("#confirm"); chk("Écart annoncé avant validation", "5 reçu(s) sur 6" in t, t)
         await g.click("#cf-yes"); await g.wait_for_timeout(900)
         pu = await persisted("purchases", I["pu"])
-        chk("Achat : seules les quantités comptées entrent (18 et 19)", await stock(A) == 18 and await stock(B) == 19 and pu["stockApplied"] and [l.get("rcvQty") for l in pu["lines"]] == [5,4], json.dumps(pu))
-        chk("Achat : écart affiché dans la liste", "reçu 9 sur 10" in await g.inner_text("#root"))
+        chk("Achat : seules les quantités comptées entrent (18 et 19)", await stock(A) == 18 and await stock(B) == 19 and not pu["stockApplied"] and [l["qty"] for l in pu["receipts"][0]["lines"]] == [5,4], json.dumps(pu))
+        chk("Achat : reçu en partie, le manque reste attendu", pu["status"] == "Reçu en partie" and "Reçu en partie" in await g.inner_text("#ach-liste"))
+        await E(f"async()=>{{ ACH.clore(ACH.parId({I['pu']}), false); await save(); }}")
         await E(f"()=>openScan('purch',{{id:{I['pu']}}})"); chk("Achat déjà reçu : pas de deuxième contrôle", await g.locator(".scan").count() == 0)
 
         # ----- inventaire -----
