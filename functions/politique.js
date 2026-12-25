@@ -27,6 +27,8 @@
   const CLIENT_CREDIT = ["creditLimit", "payTerms"];
   const CLIENT_PRICES = ["remise", "tier", "customPrices"];
   const PRODUCT_PRICES = ["price", "cost", "packs", "tiers", "defPack"];
+  // ce qu'une réception change dans un achat (chantier 16) : le magasinier n'a accès à rien d'autre
+  const ACHAT_RECEPTION = ["receipts", "status", "stockApplied", "received", "receivedAt"];
   const PRODUCT_MANAGED = ["name", "family", "alert", "min", "unit", "img"];
   // sections secondaires : [création, modification, suppression]
   const SECONDAIRES = {
@@ -227,7 +229,7 @@
         const was = M.old.get(k);
         if (!was) {
           if (m.type === "ouverture") { if (!isAdm) deny("move_open", "Solde d'ouverture de stock : administrateur"); continue; }
-          if (!any(STOCK_PERMS)) deny("move_add", "Mouvement de stock sans permission sur le stock");
+          if (!any(STOCK_PERMS) && !(m.type === "achat" && P("achats.modifier"))) deny("move_add", "Mouvement de stock sans permission sur le stock");
           if (AJUSTEMENTS.includes(m.type) && !P("VALIDATE_STOCK_ADJUSTMENT")) deny("adjust", "Ajustement / inventaire de stock sans la permission " + lib("VALIDATE_STOCK_ADJUSTMENT"));
           if (n(m.qty) < 0 && (m.type === "vente" || m.type === "comptoir") && deliveredBefore.has(String(m.ref)))
             deny("double_delivery", "La commande " + m.ref + " est déjà livrée : nouvelle sortie de stock refusée (double livraison)");
@@ -254,6 +256,12 @@
       for (const [k] of M.old) if (!M.neu.has(k)) deny("move_remove", "Mouvement de stock supprimé : interdit (correction par un nouveau mouvement)");
     }
     if (!M.touched) for (const [, { sh, num }] of newShips) if ((sh.lines || []).some(l => n(l.qty) > 0)) deny("ship_stock", "Envoi de " + num + " sans sortie de stock");
+    // une réception ou un frais d'achat recalcule le coût moyen des produits de CET achat (et de la fiche qui les remplace)
+    const coutAchat = new Set(), Ac = sec("purchases");
+    if (Ac.touched && any(["achats.modifier", "receptions.creer"])) {
+      for (const [k, x] of Ac.neu) if (!same(Ac.old.get(k), x)) (x.lines || []).concat(...(x.receipts || []).map(r => r.lines || [])).forEach(l => coutAchat.add(String(l.productId)));
+      if (Pr.touched) for (let i = 0; i < 3; i++) for (const [, pr] of Pr.neu) if (pr.replacedBy != null && coutAchat.has(String(pr.id))) coutAchat.add(String(pr.replacedBy));
+    }
     const stockCtx = apres.produitsContexte || {};
     const checked = new Set();
     if (Pr.touched) {
@@ -263,7 +271,7 @@
         if (!was) { if (!P("produits.creer")) deny("product_add", "Création du produit « " + pr.name + " » sans la permission " + lib("produits.creer")); }
         else {
           if (PRODUCT_MANAGED.some(f => !same(was[f], pr[f])) && !P("produits.modifier")) deny("product_edit", "Modification du produit « " + pr.name + " » sans la permission " + lib("produits.modifier"));
-          if (PRODUCT_PRICES.some(f => !same(was[f], pr[f]))) { if (!P("MANAGE_PRICES")) deny("price", "Prix du produit « " + pr.name + " » modifié sans la permission " + lib("MANAGE_PRICES"));
+          if (PRODUCT_PRICES.some(f => !same(was[f], pr[f]))) { if (!P("MANAGE_PRICES") && !(coutAchat.has(pid) && PRODUCT_PRICES.every(f => f === "cost" || same(was[f], pr[f])))) deny("price", "Prix du produit « " + pr.name + " » modifié sans la permission " + lib("MANAGE_PRICES"));
             else ev("prix_modifie", { produit: pr.id, avant: n(was.price), apres: n(pr.price) }); }
         }
         const before = was ? n(was.stock) : 0, after = n(pr.stock);
@@ -330,11 +338,20 @@
       for (const [k, c] of C.old) if (!C.neu.has(k) && !P("clients.supprimer")) deny("client_remove", "Suppression du client « " + c.name + " »");
     }
 
+    /* Réception d'un achat sans droit de le modifier : une arrivée de plus, les précédentes gardent leurs quantités */
+    function receptionSeule(was, x) {
+      if (!P("receptions.creer")) return false;
+      if (Object.keys(Object.assign({}, was, x)).some(f => !ACHAT_RECEPTION.includes(f) && !same(was[f], x[f]))) return false;
+      const N = mapOf(x.receipts), qte = r => (r.lines || []).map(l => [l.k, l.productId, l.qty]);
+      for (const [k, r] of mapOf(was.receipts)) { const y = N.get(k); if (!y || !same(qte(r), qte(y)) || !same(r.void, y.void) || r.date !== y.date || r.by !== y.by) return false; }
+      return N.size > mapOf(was.receipts).size;
+    }
+
     /* ---------- Sections secondaires ---------- */
     Object.keys(SECONDAIRES).forEach(name => {
       const S = sec(name); if (!S.touched) return;
       const [cr, mo, su] = SECONDAIRES[name];
-      for (const [k, x] of S.neu) { const was = S.old.get(k); if (!was) { if (!P(cr)) deny(name + "_add", "Création (" + name + ") sans la permission " + lib(cr)); } else if (!same(was, x) && !P(mo)) deny(name + "_edit", "Modification (" + name + ") sans la permission " + lib(mo)); }
+      for (const [k, x] of S.neu) { const was = S.old.get(k); if (!was) { if (!P(cr)) deny(name + "_add", "Création (" + name + ") sans la permission " + lib(cr)); } else if (!same(was, x) && !P(mo) && !(name === "purchases" && receptionSeule(was, x))) deny(name + "_edit", "Modification (" + name + ") sans la permission " + lib(mo)); }
       for (const [k] of S.old) if (!S.neu.has(k) && !P(su)) deny(name + "_remove", "Suppression (" + name + ") sans la permission " + lib(su));
     });
 

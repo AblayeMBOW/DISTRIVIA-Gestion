@@ -132,9 +132,9 @@ async def main():
 
         # ----- achat : réception en cartons, coût moyen à la pièce -----
         pu = await E(f"()=>S.purchases.find(p=>p.id==={I['pu']})"); chk("Achat en attente converti : 5 cartons, 47 500 F", pu["lines"][0]["qty"] == 5000 and pu["lines"][0]["cost"] * 5000 == 47500 and pu["lines"][0]["productId"] == B, json.dumps(pu))
-        await tab("suppliers"); await g.click(f"[data-rcvpu='{I['pu']}']"); await saved()
+        await tab("suppliers"); await g.click(f"[data-rcvpu='{I['pu']}']"); await g.wait_for_timeout(200); await g.click("#rc-ok"); await saved()
         chk("Réception : + 5 000 pièces, coût moyen 9,5 F conservé", (await prod(B))["stock"] == 8300 and (await prod(B))["cost"] == 9.5, json.dumps(await prod(B)))
-        await g.click("#pu-addline"); await g.wait_for_timeout(200); await g.select_option("[data-pl-prod='0']", str(B)); await g.wait_for_timeout(200)
+        await tab("suppliers"); await g.click(".ord-head [data-ach='nouveau']"); await g.wait_for_timeout(200); await g.click("#pu-prod"); await g.click(f"#pu-drop [data-ach='prod:{B}']"); await g.wait_for_timeout(200)
         chk("Achat : saisi au carton, coût du carton proposé", await g.input_value("[data-pl-pack='0']") == K and await g.input_value("[data-pl-cost='0']") == "9500", await g.input_value("[data-pl-cost='0']"))
         await g.fill("[data-pl-qty='0']", "2"); await g.press("[data-pl-qty='0']", "Tab"); await g.fill("[data-pl-cost='0']", "10000"); await g.press("[data-pl-cost='0']", "Tab"); await g.wait_for_timeout(200); await g.select_option("#pu-status", "Reçu"); await g.click("#pu-add"); await saved()
         p = await prod(B); chk("Achat reçu : 2 cartons à 10 000, montant 20 000, coût moyen avec décimales", p["stock"] == 10300 and 9.5 < p["cost"] < 9.7 and p["cost"] != int(p["cost"]) and await E("()=>S.purchases[S.purchases.length-1].amount") == 20000, json.dumps(p))
