@@ -70,6 +70,7 @@ SUITE = [
     ("t53_taches_auto", "Tâches automatiques du Workspace : retards, stock, clients, fermeture seule, aucun doublon entre appareils, base périmée, droits, réglages, téléphone"),
     ("t58_projets_gestion", "Projets dans Gestion : mêmes projets que le Workspace, liens avec commandes et clients, droits, historique, hors connexion, téléphone"),
     ("t57_projets_rappels", "Projets, rappels et historique du Workspace : modèles, avancement, phrases, répétition, vie privée, journal réservé à l'administrateur, droits, téléphone"),
+    ("t62_tout_retrouver", "Tout retrouver dans le Workspace : fautes, sons, numéros, phrases, droits, actions, clavier ; nouveautés depuis la dernière visite, sur un ou deux appareils ; téléphone, contraste"),
     ("t60_espace_client", "Espace client du Portail : suivi des livraisons, page d'une commande, reste dû, signalement, données publiées limitées, cloisonnement, langues, téléphone"),
     ("t55_design_workspace", "Design du Workspace : accueil, menu, contrastes, aucun débordement, navigation sur téléphone"),
 ]
