@@ -72,6 +72,7 @@ SUITE = [
     ("t57_projets_rappels", "Projets, rappels et historique du Workspace : modèles, avancement, phrases, répétition, vie privée, journal réservé à l'administrateur, droits, téléphone"),
     ("t62_tout_retrouver", "Tout retrouver dans le Workspace : fautes, sons, numéros, phrases, droits, actions, clavier ; nouveautés depuis la dernière visite, sur un ou deux appareils ; téléphone, contraste"),
     ("t60_espace_client", "Espace client du Portail : suivi des livraisons, page d'une commande, reste dû, signalement, données publiées limitées, cloisonnement, langues, téléphone"),
+    ("t67_pannes", "Alerte en cas de panne : vraies erreurs provoquées dans les trois applications, rapport sans donnée personnelle, suivi par la direction"),
     ("t55_design_workspace", "Design du Workspace : accueil, menu, contrastes, aucun débordement, navigation sur téléphone"),
 ]
 # Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots
