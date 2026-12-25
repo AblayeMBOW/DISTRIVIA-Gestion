@@ -141,6 +141,11 @@ async def main():
         if "reelle: null" in src:
             b, ctx = await new_ctx(pw); g = await ouvrir("gestion"); await installer(g, "Admin"); await client(g, "Avant"); brut = await g.evaluate(BRUT)
             chk("Base réelle pas encore configurée : même projet, mêmes noms, aucun bandeau", await g.evaluate(PROJET) == "distrivia-group" and "Avant" in brut["__fakefs__"] and not any(k.startswith("reelle:") and "assistant" not in k for k in brut) and await g.locator("#base-essais").count() == 0 and "distrivia-gestion" in await g.evaluate(idb)); await b.close()
+        else:
+            b, ctx = await new_ctx(pw)
+            for app in ("gestion", "portail", "workspace"):
+                g = await ouvrir(app); chk(f"Configuration livrée, {app} : l'adresse habituelle ouvre distrivia-reel", await g.evaluate(PROJET) == "distrivia-reel" and await g.evaluate("()=>/^AIza/.test(DISTRIVIA_FIREBASE.apiKey) && DISTRIVIA_FIREBASE.authDomain==='distrivia-reel.firebaseapp.com'"))
+            await b.close()
     errs = [x for x in log.items if x[1] == "pageerror"]
     chk("Aucune erreur JavaScript", not errs, errs[:3])
     ko = [n for n, o in R if not o]; print(f"\n{len(R)-len(ko)}/{len(R)} réussis — échecs: {len(ko)}"); sys.exit(1 if ko else 0)
