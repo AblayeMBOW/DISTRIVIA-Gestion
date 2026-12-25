@@ -3587,6 +3587,9 @@ function save(opts){
   _saveChain = p.catch(()=>{});
   return p;
 }
+/* Une mise à jour mise de côté est-elle encore utile ? Plus récente que notre copie, ou de même révision quand notre copie
+   sort d'une fusion : elle n'a pas les blocs écrits ailleurs (sur < rev), et cette mise à jour les apporte. */
+function apporte(r){ const rev=+r.rev||0, ici=+_base.rev||0; return r.blob !== _base.blob && (!rev || rev>ici || (rev===ici && (+_base.sur||0)<rev)); }
 function saveForce(){ return save({ force:true }); }   // remplacement volontaire (restauration / réinitialisation)
 async function _doSave(opts){
   _savingNow++;
@@ -3595,7 +3598,7 @@ async function _doSave(opts){
     _savingNow--;
     const r = _remoteDuringSave;
     if(_savingNow===0 && r){ _remoteDuringSave = null;
-      if(r.blob !== _base.blob && (!(+r.rev>0) || +r.rev > (+_base.rev||0))){ if(modalContent){ pendingRemoteBlob = r; showSyncBanner(); } else applyRemoteBlob(r.blob, r.rev); } }
+      if(apporte(r)){ if(modalContent){ pendingRemoteBlob = r; showSyncBanner(); } else applyRemoteBlob(r.blob, r.rev); } }
   }
 }
 async function _doSaveInner(opts){
@@ -8296,7 +8299,7 @@ function closeModal(){
   if(pendingRemoteBlob){
     const b=pendingRemoteBlob; pendingRemoteBlob=null; hideSyncBanner();
     // si on a enregistré pendant le formulaire, la fusion a déjà intégré ces changements
-    if(b.blob !== _base.blob && !(b.rev && b.rev <= _base.rev)) applyRemoteBlob(b.blob, b.rev);
+    if(apporte(b)) applyRemoteBlob(b.blob, b.rev);
   }
   savedDuringModal=false;
 }
