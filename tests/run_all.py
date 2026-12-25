@@ -65,6 +65,7 @@ SUITE = [
     ("t58_navigation", "Navigation de Gestion : retour à l'écran précédent (application, navigateur, téléphone), position et tri retrouvés, fenêtres fermées d'abord, saisie protégée, fiches et listes sur téléphone"),
     ("t56_ouverture_portail_workspace", "Ouverture du Portail et du Workspace : bibliothèque, session, droits, base ou serveur muet ; jamais d'attente sans fin, personne n'est déconnecté"),
     ("t59_profil", "Mon profil : déconnexion, coordonnées, photo, activité, écran d'ouverture, mot de passe, droits, téléphone"),
+    ("t60_planning", "Planning d'équipe du Workspace : personne par jour, déplacement et annulation, alerte d'absence, droits, rappels privés, mois, téléphone"),
     ("t54_ouverture", "Ouverture de Gestion : bibliothèque, session, fiche ou base muette, service worker ; jamais d'attente sans fin, saisies conservées"),
     ("t52_messagerie", "Messagerie du Workspace : dossiers, retour dans le temps, phrase vers tâche, lecture partagée, hors connexion, programmé, droits, privé, téléphone"),
     ("t53_taches_auto", "Tâches automatiques du Workspace : retards, stock, clients, fermeture seule, aucun doublon entre appareils, base périmée, droits, réglages, téléphone"),
