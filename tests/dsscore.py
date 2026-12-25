@@ -3,7 +3,8 @@ import json,sys,collections
 mode=sys.argv[1] if len(sys.argv)>1 else "desktop"; mob=mode=="mobile"
 R=json.load(open(f"dsaudit-{mode}.json"))
 EXEMPT=("pipe","ca","cs-kpi","cs-notif","prod-fav","del","theme-toggle","ds-ibtn","gside-collapse","ds-user","icon-btn","mg-","mp-","x","navtoggle",
-  "tuile","sb-moi","search-fake","lien")   # accueil et menu du Workspace : tuiles, profil, recherche, liens dans une phrase
+  "tuile","sb-moi","search-fake","lien",   # accueil et menu du Workspace : tuiles, profil, recherche, liens dans une phrase
+  "es-row-m","es-due-l")   # espace client du Portail : lignes de liste cliquables sur plusieurs lignes de texte, comme cs-notif
 # Applications passées à Figtree, lues sur la page : Gestion toujours, le Portail et le Workspace depuis leur nouvel habillage
 FIG={"gestion"}|{r["tag"].split(":")[0] for r in R if r["kind"]=="body" and r["font"]=="Figtree"}
 def ok(r):
