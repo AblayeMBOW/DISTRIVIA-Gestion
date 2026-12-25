@@ -2,6 +2,98 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
+<script>
+/*<<DISTRIVIA-BASE>> ne pas modifier ici : source partage/distrivia-base.js */
+/* DISTRIVIA — deux bases séparées : la base RÉELLE (adresse habituelle) et la base d'ESSAIS (adresse?base=essais).
+   SOURCE UNIQUE : partage/distrivia-base.js du dépôt DISTRIVIA-Gestion ; copié dans les trois index.html par
+   tools/sync-base.mjs. Écrit dans la page (jamais un fichier à part) : une page ne peut pas s'ouvrir sans lui,
+   donc jamais sur la mauvaise base. Doit rester le PREMIER script de la page.
+   - deux projets Firebase : comptes, données et règles n'ont rien en commun ;
+   - sur l'appareil aussi : saisies en attente, paniers, brouillons et copies hors connexion sont rangés par base.
+     La base d'essais garde les noms d'origine (tout ce qui existait avant l'ouverture est un essai) ; la base réelle
+     ajoute « reelle: » à chaque nom, sans que l'application ait à y penser ;
+   - tant que « reelle » vaut null, rien ne change : l'adresse habituelle ouvre la base d'essais, sans bandeau. */
+(function () {
+  "use strict";
+  var BASES = {
+    reelle: {
+      apiKey: "AIzaSyBpPiSaSybBG7V8Hxtob3V-8uHsRf-I8iI",
+      authDomain: "distrivia-reel.firebaseapp.com",
+      projectId: "distrivia-reel",
+      storageBucket: "distrivia-reel.firebasestorage.app",
+      messagingSenderId: "1023484712263",
+      appId: "1:1023484712263:web:fc72e516cc671fa0bca862"
+    },
+    essais: {
+      apiKey: "AIzaSyCcl7rBRT1jiDwVR30_1dUND9HCKkq8sgg",
+      authDomain: "distrivia-group.firebaseapp.com",
+      projectId: "distrivia-group",
+      storageBucket: "distrivia-group.firebasestorage.app",
+      messagingSenderId: "379306867104",
+      appId: "1:379306867104:web:08d849ee32095d67a88cc5"
+    }
+  };
+  var prete = !!BASES.reelle, CLE = "distrivia-base", P = "reelle:", demande = null, retenue = null;
+  var m = /[?&]base=(essais|reelle)(?=&|$)/.exec(location.search); if (m) demande = m[1];
+  // l'onglet garde sa base : un lien interne ou un rechargement ne fait jamais changer de base
+  try { if (demande) sessionStorage.setItem(CLE, demande); retenue = sessionStorage.getItem(CLE); } catch (e) {}
+  var essais = (demande || retenue) === "essais", nom = essais || !prete ? "essais" : "reelle";
+
+  /* Adresse à partager ou à ouvrir : depuis les essais, elle ramène aux essais */
+  function lien(u) {
+    if (!essais || u === undefined || u === null) return u;
+    var x = new URL(String(u), location.href); x.searchParams.set("base", "essais"); return x.href;
+  }
+  function adresse(b) { return location.pathname + "?base=" + b; }
+  window.DISTRIVIA_FIREBASE = BASES[nom];
+  window.DISTRIVIA_BASE = { nom: nom, prete: prete, essais: essais, lien: lien, adresse: adresse };
+
+  if (nom === "reelle") {
+    // Communs aux deux bases : l'affichage (thème, langue) et ce que Firebase range déjà par projet (« __ » : noms techniques)
+    var COMMUN = /^(firebase|firestore|__|distrivia-base$|distrivia-env$|distrivia-erp-preprod|distrivia-theme$|distrivia-ws-theme$|distrivia-lang$)/;
+    var cle = function (k) { k = String(k); return COMMUN.test(k) ? k : P + k; };
+    ["getItem", "setItem", "removeItem"].forEach(function (f) {
+      var o = Storage.prototype[f];
+      Storage.prototype[f] = function (k) { var a = [].slice.call(arguments); if (a.length) a[0] = cle(k); return o.apply(this, a); };
+    });
+    if (window.IDBFactory) ["open", "deleteDatabase"].forEach(function (f) {
+      var o = IDBFactory.prototype[f];
+      IDBFactory.prototype[f] = function (n) { var a = [].slice.call(arguments); if (/^distrivia-/.test(n) && !/-preprod$/.test(n)) a[0] = P + n; return o.apply(this, a); };
+    });
+    if (demande) try { var u = new URL(location.href); u.searchParams.delete("base"); history.replaceState(history.state, "", u.href); } catch (e) {}
+  }
+
+  if (essais) {
+    // l'adresse garde « base=essais » : copiée, mise en favori ou ouverte dans un autre onglet, elle rouvre les essais
+    ["pushState", "replaceState"].forEach(function (f) {
+      var o = history[f]; history[f] = function (s, t, u) { return arguments.length > 2 && u != null ? o.call(history, s, t, lien(u)) : o.call(history, s, t); };
+    });
+    try { history.replaceState(history.state, "", location.href); } catch (e) {}
+    document.documentElement.setAttribute("data-base", "essais");
+    document.addEventListener("DOMContentLoaded", function () {
+      var portail = /portail/i.test(document.documentElement.getAttribute("data-app") || "");
+      var st = document.createElement("style");
+      st.textContent = "#base-essais{position:relative;z-index:71;background:#8C6A1E;color:#fff;font:600 13px/1.35 system-ui,sans-serif;padding:8px 14px;display:flex;gap:4px 14px;align-items:center;justify-content:center;flex-wrap:wrap;text-align:center}"
+        + "#base-essais a{color:#fff;text-decoration:underline;padding:4px 0}"
+        + "#base-cadre{position:fixed;inset:0;z-index:99998;border:3px solid #C9962B;pointer-events:none}"
+        + "@media(min-width:901px){[data-base=essais] .sidebar{padding-top:44px}}"   // menu fixe du Workspace, sous le bandeau
+        + "@media print{#base-essais,#base-cadre{display:none}}";
+      document.head.appendChild(st);
+      var b = document.createElement("div"); b.id = "base-essais"; b.setAttribute("role", "status");
+      b.appendChild(document.createTextNode(portail ? "Site d'essai : aucune commande passée ici ne sera livrée." : "Base d'essais : sans effet sur la vraie activité."));
+      if (prete) { var a = document.createElement("a"); a.href = adresse("reelle"); a.textContent = portail ? "Aller sur le vrai site" : "Ouvrir la vraie base"; b.appendChild(a); }
+      document.body.insertBefore(b, document.body.firstChild);
+      var c = document.createElement("div"); c.id = "base-cadre"; c.setAttribute("aria-hidden", "true"); document.body.appendChild(c);
+      // installée sur un téléphone, la version d'essais a son propre nom et sa propre icône à l'écran d'accueil
+      var mf = document.querySelector('link[rel="manifest"]'); if (mf) mf.setAttribute("href", "manifest-essais.json");
+      var ti = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (ti) ti.setAttribute("content", "ESSAIS " + ti.getAttribute("content"));
+      var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute("content", "#8C6A1E");
+      document.title = "ESSAIS · " + document.title;
+    });
+  }
+})();
+/*<</DISTRIVIA-BASE>>*/
+</script>
 <script>/* thème appliqué avant l'affichage (pas de flash) */(function(){try{var m=localStorage.getItem("distrivia-theme")||"auto";var d=m==="dark"||(m==="auto"&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");}catch(e){document.documentElement.setAttribute("data-theme","light");}})();</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -1786,6 +1878,9 @@ td.muted{font-size:var(--ds-fs-cell);}
 <script src="projets/projets.js"></script>
 <script>/* fichier des projets non reçu : tout le reste de Gestion s'ouvre quand même */
 if(!window.PJ) window.PJ={ vueListe:function(){ return '<div class="panel"><p class="empty">Les projets n\'ont pas pu être chargés. Rechargez la page.</p></div>'; }, vueFiche:function(){ return this.vueListe(); }, nom:function(){ return ""; }, lien:function(){ return "—"; } };</script>
+<script src="bases/catalogue.js"></script>
+<script>/* fichier non reçu : tout le reste de Gestion s'ouvre quand même */
+if(typeof CATB==="undefined") window.CATB={ panneau:()=>"", brancher(){}, profil:()=>"" };</script>
 <script src="achats/achats.js"></script>
 <script src="achats/ecrans.js"></script>
 <script src="previsions/previsions.js"></script>
@@ -1813,16 +1908,7 @@ if(window.DISTRIVIA_PREPROD && window.firebase){
 }
 </script>
 <script>
-/* >>> 1. COLLEZ VOTRE firebaseConfig ENTRE LES ACCOLADES <<< */
-const firebaseConfig = {
-  apiKey: "AIzaSyCcl7rBRT1jiDwVR30_1dUND9HCKkq8sgg",
-  authDomain: "distrivia-group.firebaseapp.com",
-  projectId: "distrivia-group",
-  storageBucket: "distrivia-group.firebasestorage.app",
-  messagingSenderId: "379306867104",
-  appId: "1:379306867104:web:08d849ee32095d67a88cc5"
-};
-/* >>> 2. Ne touchez a rien d'autre. <<< */
+const firebaseConfig = window.DISTRIVIA_FIREBASE;   // base réelle ou base d'essais : choisie en tête de page (partage/distrivia-base.js)
 
 /* Mission P0 — cloisonnement par entreprise (SaaS). null = DISTRIVIA (base historique, collections à la racine).
    Un compte d'entreprise cliente est rattaché par memberships/{uid} → tenants/{entreprise}/members/{uid} :
@@ -3625,7 +3711,7 @@ function trackTokenNew(){
 /* Lien de suivi public d'une commande (jeton aléatoire, non devinable) */
 function portalTrackURL(o){
   const base = (S.settings && S.settings.portalUrl) ? S.settings.portalUrl.replace(/\/$/,"") : "https://ablayembow.github.io/DISTRIVIA-PORTAIL/";
-  return o && o.trackToken ? base + "/?cmd=" + encodeURIComponent(o.trackToken) : "";
+  return o && o.trackToken ? DISTRIVIA_BASE.lien(base + "/?cmd=" + encodeURIComponent(o.trackToken)) : "";
 }
 function trackPayload(o){
   const cli = (S.clients||[]).find(c=>c.id===o.clientId)||{};
@@ -6598,7 +6684,7 @@ function openInvitation(){
     const btn = el("inv-ok"); btn.disabled = true;
     try{
       const r = await fnCall("inviterEmploye", { tenant:empTenant(), email, roleId:el("inv-role").value, profil:lireFiche(), accorder:ks.map(cle=>({ cle, motif })) });
-      const lien = location.origin + location.pathname + "#invitation=" + encodeURIComponent((empTenant()||"") + ":" + r.jeton);
+      const lien = DISTRIVIA_BASE.lien(location.origin + location.pathname + "#invitation=" + encodeURIComponent((empTenant()||"") + ":" + r.jeton));
       el("inv-out").innerHTML = `<div class="infobox" style="margin-top:12px"><b>Invitation créée pour ${esc(email)}</b> — valable jusqu'au ${dateFr(r.expire)}.<br>Transmettez ce lien personnel à l'employé (une seule utilisation, réservé à cette adresse) :
         <input id="inv-link" readonly value="${esc(lien)}" style="margin-top:8px"><button class="btn sm" id="inv-copy" style="margin-top:6px">Copier le lien</button></div>`;
       el("inv-copy").onclick = ()=>{ try{ navigator.clipboard.writeText(lien); toast("Lien copié ✓"); }catch(e){ el("inv-link").select(); } };
@@ -7535,6 +7621,7 @@ function vBackup(){
     <p>${S.products.length} produits · ${S.clients.length} clients · ${S.orders.length} commandes · ${S.expenses.length} dépenses · ${S.users.length} utilisateurs</p>
     <div class="row" style="margin-top:10px"><button class="btn sm" style="background:var(--rouge)" id="bk-reset">Tout effacer (irréversible)</button></div>
   </div>
+  ${CATB.panneau()}
   ${store.mode==="firebase"?`<div class="panel">
     <h3>Santé de la base de données</h3>
     <p style="margin-bottom:8px">${dbHealth().v2 ? `Base découpée en <b>${dbHealth().v2.count} blocs</b> (${fmtKo(dbHealth().v2.total)} Ko au total, sans limite globale). Plus gros bloc : <b>${fmtKo(dbHealth().bytes)} Ko</b> / 1024 Ko (<b>${Math.round(dbHealth().pct*100)}%</b>)` : `Espace utilisé : <b>${fmtKo(dbHealth().bytes)} Ko</b> / 1024 Ko (<b>${Math.round(dbHealth().pct*100)}%</b>)`}</p>
@@ -9192,7 +9279,7 @@ function bindRecordPage(r){
 
   QA("[data-sectoggle]").forEach(h=> h.onclick=()=>{ const card=h.closest(".reccard"); if(card) card.classList.toggle("collapsed"); });
   const cpL = Q("[data-reccopy]"); if(cpL) cpL.onclick=()=>{
-    const url = location.origin + location.pathname + cpL.dataset.reccopy;
+    const url = DISTRIVIA_BASE.lien(location.origin + location.pathname + cpL.dataset.reccopy);
     const ok = ()=> toast("Lien copié ✓");
     const fb = ()=>{ const t=document.createElement("textarea"); t.value=url; t.style.position="fixed"; t.style.opacity="0"; document.body.appendChild(t); t.select(); try{document.execCommand("copy");}catch(e){} t.remove(); ok(); };
     if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok).catch(fb); else fb();
@@ -9552,7 +9639,7 @@ function vProfile(){
     ${ligne("Enregistrement", `<span id="mp-net">${mpNetHTML()}</span>`)}
     ${ligne("Version de Gestion", `<span id="mp-version">—</span>`)}
     <button class="btn ghost" id="mp-maj">Chercher une mise à jour</button>
-  </section></div>`;
+  </section>${CATB.profil()}</div>`;
 }
 const mpNetHTML = () => _netState==="ok" ? `<span class="mp-ok">Tout est enregistré</span>` : `<span class="mp-ko">Des saisies attendent d'être envoyées</span>`;
 async function mpEnregistrer(patch, texte){
@@ -10601,7 +10688,7 @@ function qrDataURL(text, cell){
 function orderTrackURL(o){
   const base = (S.settings && S.settings.gestionUrl) ? S.settings.gestionUrl.replace(/\/$/,"") : "https://ablayembow.github.io/DISTRIVIA-Gestion/";
   const ref = o.num;
-  return base + "?fac=" + encodeURIComponent(ref);
+  return DISTRIVIA_BASE.lien(base + "?fac=" + encodeURIComponent(ref));
 }
 function orderReceiptHTML(o){
   const c = S.clients.find(c=>c.id===o.clientId)||{};
@@ -13557,9 +13644,10 @@ function bindApp(){
     await save(); render(); toast("Coordonnées enregistrées ✓ — appliquées à Gestion et au portail");
   };
   const bkE = el("bk-export");
+  CATB.brancher();
   if(bkE){
     bkE.onclick = ()=>{
-      const blob = new Blob([JSON.stringify(S,null,2)],{type:"application/json"});
+      const blob = new Blob([JSON.stringify({ ...S, base:DISTRIVIA_BASE.nom },null,2)],{type:"application/json"});
       const a = document.createElement("a"); a.href=URL.createObjectURL(blob);
       a.download = "distrivia-sauvegarde-"+today()+".json"; a.click();
       log("Export de sauvegarde JSON");
@@ -13601,6 +13689,9 @@ function bindApp(){
       const r=new FileReader();
       r.onload = async ()=>{ try{ const d=JSON.parse(r.result);
         if(!d.products||!d.clients||!d.orders) throw 0;
+        // une copie d'essais (ou d'avant la séparation des bases) ne doit jamais remplacer les vraies données
+        if(DISTRIVIA_BASE.nom==="reelle" && d.base!=="reelle") return toast("Refusé : cette copie vient de la base d'essais. Pour le catalogue, utilisez « Reprendre le catalogue des essais ».");
+        delete d.base;
         S=d; migrate(); log("Restauration depuis un fichier");
         await saveForce(); render(); toast("Données restaurées ✓");
       }catch(_){ toast("Fichier invalide"); } };

@@ -134,7 +134,7 @@ async def principal(pw, log):
 
     # ---- accès retiré pendant que le vendeur est hors connexion ----
     await E("()=>__reseau(false)"); await m.reload(); await until(lambda: E("()=>!!(typeof session!=='undefined'&&session&&me()&&document.querySelector('#tr-zone'))"), 9000)
-    await E("()=>localStorage.removeItem(Object.keys(localStorage).find(k=>k.startsWith('distrivia-terrain-')))"); await aller(m); await vendre(m, I["t"], f"{I['z']}|"); avant = len((await serveur(m))["orders"])
+    await E("()=>localStorage.removeItem(Object.keys(localStorage).map(k=>k.replace('reelle:','')).find(k=>k.startsWith('distrivia-terrain-')))"); await aller(m); await vendre(m, I["t"], f"{I['z']}|"); avant = len((await serveur(m))["orders"])
     await E("()=>{ const D=JSON.parse(localStorage.getItem('__fakefs__')), u=staffAuth.user.uid; D.staff[u].active=false; localStorage.setItem('__fakefs__', JSON.stringify(D)); __reseau(true); }"); ok = await until(lambda: m.locator("#sl-go").count(), 9000)
     await m.wait_for_timeout(800); chk("Accès retiré : écran de connexion dès le retour du réseau, rien n'est envoyé", ok and "désactivé" in await m.inner_text("#root") and len((await serveur(m))["orders"]) == avant and await E("()=>!Object.keys(localStorage).some(k=>k.startsWith('distrivia-gestion-acces-'))"))
     await b.close()
@@ -168,7 +168,7 @@ async def reponse_perdue(pw, log):
     chk("Numéro déjà changé par l'envoi perdu : toujours une seule vente", len(T) == 4 and len({o["num"] for o in O}) == len(O) and len({o["uid"] for o in T}) == 4, json.dumps([[o["id"], o["num"]] for o in O]))
     loc = await E("()=>S.orders.map(o=>o.num).sort().join()"); chk("Même liste sur l'appareil", loc == ",".join(sorted(o["num"] for o in O)), loc)
     # copie des droits trop ancienne
-    await E("()=>{ const k=Object.keys(localStorage).find(k=>k.startsWith('distrivia-gestion-acces-')), x=JSON.parse(localStorage.getItem(k)); x.at-=8*864e5; localStorage.setItem(k, JSON.stringify(x)); }")
+    await E("()=>{ const k=Object.keys(localStorage).map(k=>k.replace('reelle:','')).find(k=>k.startsWith('distrivia-gestion-acces-')), x=JSON.parse(localStorage.getItem(k)); x.at-=8*864e5; localStorage.setItem(k, JSON.stringify(x)); }")
     chk("Droits gardés depuis plus de 7 jours : ne servent plus", await E("()=>accesLire(staffAuth.user.uid)") is None)
     await b.close()
 

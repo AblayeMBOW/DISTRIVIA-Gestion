@@ -4,7 +4,7 @@
    ---------------------------------------------------------------------
    SDK administrateur (firebase-admin) : écrit tous les documents, y compris le journal d'audit horodaté.
    Garde-fous, sans option pour les contourner :
-     - la production « distrivia-group » est TOUJOURS refusée (une restauration de production est une
+     - les bases « distrivia-group » et « distrivia-reel » sont TOUJOURS refusées (une restauration de production est une
        décision écrite de la Direction, avec une procédure séparée) ;
      - seule une copie ANONYMISÉE est acceptée ;
      - la base cible doit être vide ; rien n'est jamais supprimé ;
@@ -20,7 +20,7 @@ const path = require("path");
 const Sv = require("./distrivia-sauvegarde.js");
 const { dechiffrer } = require("./proteger.js");
 const Rap = require("../rapprochement/rapprochement.js");
-const PROD = "distrivia-group";
+const PROD = ["distrivia-group", "distrivia-reel"];
 
 function args() {
   const a = process.argv.slice(2), o = {};
@@ -30,7 +30,7 @@ function args() {
 
 async function restaurerDemo({ projet, fichier, cleService, phrase }) {
   if (!projet) throw new Error("--projet requis");
-  if (projet === PROD) throw new Error("Refus : « " + PROD + " » est la base de PRODUCTION. Ce script ne restaure que sur un projet de démonstration.");
+  if (PROD.includes(projet)) throw new Error("Refus : « " + projet + " » est la base de PRODUCTION. Ce script ne restaure que sur un projet de démonstration.");
   if (!fichier) throw new Error("--fichier requis");
   let backup = JSON.parse(fs.readFileSync(fichier, "utf8"));
   if (backup.format === "distrivia-sauvegarde-chiffree") backup = dechiffrer(backup, phrase);
