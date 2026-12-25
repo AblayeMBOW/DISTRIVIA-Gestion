@@ -1815,6 +1815,18 @@ td.muted{font-size:var(--ds-fs-cell);}
 </head>
 <body>
 <div id="root"><div class="loginpage" data-attente><div class="login" style="text-align:center"><div class="wordmark">DISTRIVIA</div><div class="bar"></div><p class="muted" style="margin-top:16px" role="status">Chargement…</p></div></div></div>
+<script>/* Alerte en cas de panne : note les erreurs dès la première seconde, avant toute bibliothèque. partage/distrivia-pannes.js les trie,
+   prévient l'utilisateur et la direction. Les options « ecran », « compte » et « jeton » sont données plus bas par l'application. */
+(function(w){
+  var P=w.PANNES={ app:"gestion", racine:"root", q:[], clic:0 };
+  P.noter=function(e,genre,precision){ P.q.push([e,genre,Date.now(),P.clic,precision]); if(P.suite) P.suite(); };
+  function rate(e){ P.noter(e,"ecran"); throw e; }
+  P.proteger=function(f){ return function(){ var r; try{ r=f.apply(this,arguments); }catch(e){ rate(e); } return r&&r.then ? r.then(null,rate) : r; }; };
+  w.addEventListener("error",function(e){ P.noter(e); },true);
+  w.addEventListener("unhandledrejection",function(e){ P.noter(e); });
+  w.addEventListener("click",function(){ P.clic=Date.now(); },true);
+})(window);</script>
+<script async src="partage/distrivia-pannes.js"></script>
 <script>
 /* Ouverture : jamais d'attente muette. Tant que la carte « data-attente » est affichée, on dit ce qui se passe
    (8 s : c'est lent ; 20 s : bouton Réessayer). Placé avant toute bibliothèque pour agir même si l'une ne répond pas.
@@ -1826,7 +1838,7 @@ td.muted{font-size:var(--ds-fs-cell);}
     if(texte) r.innerHTML='<div class="loginpage" data-attente><div class="login" style="text-align:center"><div class="wordmark">DISTRIVIA</div><div class="bar"></div><p class="muted" style="margin-top:16px" role="status">'+texte+'</p></div></div>';
     clearTimeout(t1); clearTimeout(t2); carte=r.querySelector("[data-attente]");
     t1=setTimeout(function(){ dire("La connexion est lente, encore un instant…"); }, 8000);
-    t2=setTimeout(function(){ window.ouvertureImpossible("La base DISTRIVIA ne répond pas encore. Vérifiez la connexion internet, puis réessayez. Vos données et vos saisies en attente sont conservées."); }, 20000);
+    t2=setTimeout(function(){ if(carte && carte.isConnected && navigator.onLine!==false) window.PANNES&&PANNES.noter({ message:"Le serveur n'a pas répondu en 20 secondes" },"lenteur"); window.ouvertureImpossible("La base DISTRIVIA ne répond pas encore. Vérifiez la connexion internet, puis réessayez. Vos données et vos saisies en attente sont conservées."); }, 20000);
   };
   function dire(m){ if(!carte || !carte.isConnected) return false; carte.querySelector("[role=status]").textContent=m; return true; }
   /* sans effet si l'application s'est ouverte entre-temps ; si la réponse finit par arriver, l'ouverture continue */
@@ -1888,6 +1900,7 @@ if(typeof CATB==="undefined") window.CATB={ panneau:()=>"", brancher(){}, profil
 <script>/* fichier des prévisions non reçu : tout le reste de Gestion s'ouvre quand même */
 if(!window.PREV || !window.PREVV) window.PREVV={ vue:function(){ return '<div class="panel"><p class="empty">Les prévisions n\'ont pas pu être chargées. Rechargez la page.</p></div>'; }, panneau:function(){ return ""; }, phrase:function(){ return ""; } };</script>
 <script src="terrain/terrain.js"></script>
+<script src="partage/distrivia-pannes-suivi.js"></script>
 <script>/* fichier du mode Terrain non reçu : tout le reste de Gestion s'ouvre quand même */
 if(!window.TR) window.TR={ vue:function(){ return '<div class="panel"><p class="empty">Le mode Terrain n\'a pas pu être chargé. Rechargez la page.</p></div>'; }, brancher:function(){}, ouvert:function(){ return false; }, reseau:function(){}, visites:function(){ return "—"; } };</script>
 <script>/* pré-production : le faux Firebase local (même origine) remplace le SDK réel, qui n'est jamais initialisé */
@@ -2544,7 +2557,8 @@ function distriviaAlerts(st, todayStr){
 
 const ALVL = { crit:{l:"Critique", c:"var(--al-crit)", bg:"var(--al-crit-bg)"}, warn:{l:"À surveiller", c:"var(--al-warn)", bg:"var(--al-warn-bg)"}, info:{l:"Information", c:"var(--al-info)", bg:"var(--al-info-bg)"} };
 let _alertsCache = { at:0, list:[] };
-function currentAlerts(){ if(Date.now()-_alertsCache.at > 300){ _alertsCache = { at:Date.now(), list:distriviaAlerts(S, today()).filter(a=>!ALERTE_CHIFFRE[a.cat] || voitChiffre(ALERTE_CHIFFRE[a.cat])) }; } return _alertsCache.list; }
+function alertesPannes(){ return window.DistriviaPannesSuivi ? DistriviaPannesSuivi.alertes().map(a=>({ lvl:a.grave?"crit":"warn", cat:"Panne", title:a.titre, detail:a.detail, go:{ tab:"pannes", panne:a.sig } })) : []; }
+function currentAlerts(){ if(Date.now()-_alertsCache.at > 300){ _alertsCache = { at:Date.now(), list:alertesPannes().concat(distriviaAlerts(S, today()).filter(a=>!ALERTE_CHIFFRE[a.cat] || voitChiffre(ALERTE_CHIFFRE[a.cat]))) }; } return _alertsCache.list; }
 function alertItemHTML(a, i){
   const L=ALVL[a.lvl];
   return `<div class="al-item al-${a.lvl}" data-alert="${i}" tabindex="0" role="button" aria-label="${esc(L.l+" — "+a.title)}">
@@ -2571,7 +2585,7 @@ function openAlerts(){
 function bindAlertItems(){
   const list=currentAlerts();
   document.querySelectorAll("[data-alert]").forEach(e=>{ const go=()=>{ const a=list[+e.dataset.alert]; if(!a||!a.go) return; closeModal();
-    if(a.go.type) goRecord(a.go.type, a.go.id); else { exitRecord(); flowTab=""; tab=a.go.tab; render(); window.scrollTo(0,0); } };
+    if(a.go.type) goRecord(a.go.type, a.go.id); else { if(a.go.panne) DistriviaPannesSuivi.ouvrir(a.go.panne); exitRecord(); flowTab=""; tab=a.go.tab; render(); window.scrollTo(0,0); } };
     e.onclick=go; e.onkeydown=ev=>{ if(ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); go(); } }; });
   const all=el("al-all"); if(all) all.onclick=openAlerts;
 }
@@ -3437,6 +3451,7 @@ function refreshWebBadge(){
     else if(b){ b.remove(); } }); };
   setBadge("orders", webOrders.filter(o=>o.status==="new" && !S.orders.some(x=>x.webRef===o.ref)).length + orphanWebOrders().length);
   setBadge("weborders", webAppointments.filter(a=>a.status==="pending").length + webQuotes.filter(q=>q.status==="pending").length + webPayProofs.filter(x=>x.status==="submitted").length);
+  setBadge("pannes", window.DistriviaPannesSuivi && isAdmin() ? DistriviaPannesSuivi.nombre() : 0);
   setBadge("quotes", webDevis.filter(d=>d.status==="new").length);
   // pastille messagerie : conversations avec messages non lus côté admin
   const unread = webThreads.filter(t=>t.unreadForAdmin).length;
@@ -3568,7 +3583,7 @@ async function _doSaveInner(opts){
     await keepPending();
     const code = e && e.code;
     console.warn("save:", code||e);
-    if (code==="permission-denied") setNetState("denied");
+    if (code==="permission-denied"){ setNetState("denied"); PANNES.noter(e,"envoi","Enregistrement dans Gestion"); }
     else if (code==="no-base") setNetState("nobase");
     else if (code==="invalid-argument") setNetState("full");
     else setNetState("offline");
@@ -4911,6 +4926,7 @@ function chrome(content){
     ["users","Employés",isAdmin()||peut("utilisateurs.consulter")],
     ["settings","Paramètres",isAdmin()],
     ["backup","Sauvegarde",isAdmin()],
+    ["pannes","Pannes",isAdmin()],
   ];
   const GROUPS = [
     ["Pilotage", ["dash","projects","reports","monitoring"]],
@@ -4918,7 +4934,7 @@ function chrome(content){
     ["Stock & achats", ["products","suppliers","logistics"]],
     ["Finance", ["cash","accounting","control"]],
     ["Équipe", ["marketing","hr"]],
-    ["Administration", ["users","settings","backup"]],
+    ["Administration", ["users","settings","backup","pannes"]],
   ];
   const T = Object.fromEntries(tabs.map(t=>[t[0], t]));
   const navHTML = GROUPS.map(([g, keys])=>{
@@ -12498,7 +12514,7 @@ window.addEventListener("popstate", e=>{
 });
 document.addEventListener("keydown", e=>{ if(e.key!=="Escape" || e.defaultPrevented || !session) return; const f=navOuvert(true); if(f){ e.preventDefault(); f(); } });
 function renderEcran(){
-  claudeSync(); assistantSync();
+  claudeSync(); assistantSync(); if(window.DistriviaPannesSuivi) DistriviaPannesSuivi.synchroniser();
   const root = el("root");
   if (FB.ok && !(staffAuth && staffAuth.user)) { if(!el("sl-go")) showStaffLogin(); return; }
   if (!S.users.length) { root.innerHTML = vSetup(); bindSetup(); return; }
@@ -12506,10 +12522,10 @@ function renderEcran(){
   route = parseRoute();
   if (isMobileG()) { return renderMobileG(); }
   if (route) { root.innerHTML = chrome(renderRecordPage(route)); bindApp(); bindRecordPage(route); setTimeout(refreshWebBadge, 20); updateDbBanner(); setTimeout(uiEnhance, 40); return; }
-  const views = {dash:vDash, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, terrain:TR.vue, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, profile:vProfile};
+  const views = {dash:vDash, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, terrain:TR.vue, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, pannes:vPannes, profile:vProfile};
   const guard = {weborders:"orders_create", quotes:"orders_create", terrain:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
-  if ((tab==="backup"||tab==="settings") && !isAdmin()) tab = "dash";
+  if ((tab==="backup"||tab==="settings"||tab==="pannes") && !isAdmin()) tab = "dash";
   if (tab==="users" && !(isAdmin()||peut("utilisateurs.consulter"))) tab = "dash";
   root.innerHTML = chrome(views[tab]());
   bindApp();
@@ -12638,7 +12654,7 @@ function isMobileG(){
 let _lastMobileModeG = isMobileG();
 window.addEventListener("resize", ()=>{ clearTimeout(window.__mrszG); window.__mrszG=setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 250); });
 window.addEventListener("orientationchange", ()=>{ setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 350); });
-const MG_LABELS = {dash:"Tableau de bord",projects:"Projets",weborders:"Portail",messages:"Messages",quotes:"Devis",terrain:"Terrain",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",reports:"Rapports",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde",profile:"Mon profil"};
+const MG_LABELS = {dash:"Tableau de bord",projects:"Projets",weborders:"Portail",messages:"Messages",quotes:"Devis",terrain:"Terrain",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",reports:"Rapports",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde",pannes:"Pannes",profile:"Mon profil"};
 function mgIco(name){
   const P={dash:'<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>',
     projects:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
@@ -12662,6 +12678,7 @@ function mgIco(name){
     users:'<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11a4 4 0 0 0 0-7"/>',
     settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
     backup:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+    pannes:'<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.01"/>',
     scan:'<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10.5 8v8M14 8v8M17 8v8"/>',
     bell:'<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>',
     assistant:'<path d="M9 5h10a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 5 5h1"/><path d="M7.5 10l1.4 1.4L11.5 9M14 10.5h3.5M7.5 15l1.4 1.4 2.6-2.4M14 15.5h3.5"/>',
@@ -12671,11 +12688,11 @@ function mgIco(name){
 }
 function mgAllowed(){
   // sections accessibles selon les permissions, dans l'ordre
-  const order=["dash","weborders","messages","quotes","orders","terrain","projects","clients","products","suppliers","logistics","cash","accounting","control","marketing","hr","monitoring","users","settings","backup"];
+  const order=["dash","weborders","messages","quotes","orders","terrain","projects","clients","products","suppliers","logistics","cash","accounting","control","marketing","hr","monitoring","users","settings","backup","pannes"];
   const guard = {weborders:"orders_create", quotes:"orders_create", terrain:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   return order.filter(k=>{
     if(k==="users") return isAdmin() || peut("utilisateurs.consulter");
-    if(["settings","backup"].includes(k)) return isAdmin();
+    if(["settings","backup","pannes"].includes(k)) return isAdmin();
     if(guard[k]) return can(guard[k]);
     return true;
   });
@@ -12685,11 +12702,11 @@ function mgTabLabel(k){ return {dash:"Accueil",orders:"Commandes",invoices:"Fact
 function renderMobileG(){
   const root=el("root");
   const onHome = tab==="dash" && !route;
-  const views = {dash:vDash, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, terrain:TR.vue, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, profile:vProfile};
+  const views = {dash:vDash, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, terrain:TR.vue, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, pannes:vPannes, profile:vProfile};
   // garde de permission
   const guard = {weborders:"orders_create", quotes:"orders_create", terrain:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   if (guard[tab] && !can(guard[tab])) tab="dash";
-  if ((tab==="backup"||tab==="settings") && !isAdmin()) tab="dash";
+  if ((tab==="backup"||tab==="settings"||tab==="pannes") && !isAdmin()) tab="dash";
   if (tab==="users" && !(isAdmin()||peut("utilisateurs.consulter"))) tab="dash";
   root.innerHTML = `
   <div class="mg-app">
@@ -13962,7 +13979,18 @@ async function bootStaff(){
   await enterAsStaff(u);
 }
 
-bootStaff().catch(e=>{ console.error("ouverture:", e); ouvertureImpossible("Gestion n'a pas pu s'ouvrir ("+((e&&(e.code||e.message))||"erreur")+"). Réessayez ; vos données sont conservées."); });
+/* ===== Alerte en cas de panne (partage/distrivia-pannes.js : envoi ; distrivia-pannes-suivi.js : suivi, administrateurs) ===== */
+function vPannes(){ if(!window.DistriviaPannesSuivi) return '<div class="panel"><p class="empty">Le suivi des pannes n\'a pas pu être chargé. Rechargez la page.</p></div>'; setTimeout(DistriviaPannesSuivi.brancher, 0); return DistriviaPannesSuivi.vue(); }
+PANNES.ecran = ()=> !session ? "Connexion" : route ? "Fiche "+({client:"client",order:"commande",invoice:"commande",product:"produit",supplier:"fournisseur",quote:"devis",project:"projet",purchase:"achat"}[route.type]||"") : tab==="orders"&&flowTab ? "Préparer et livrer" : MG_LABELS[tab] || "";
+PANNES.compte = ()=>{ const u = staffAuth && staffAuth.user; return u && session ? { uid:u.uid, profil:"employe" } : {}; };
+PANNES.jeton = ()=>{ const u = FB.ok && firebase.auth().currentUser; return u && !u.isAnonymous ? u.getIdToken() : null; };
+render = PANNES.proteger(render);
+if(window.DistriviaPannesSuivi && FB.ok) DistriviaPannesSuivi.installer({ app:"gestion", db:firebase.firestore(), heure:()=>firebase.firestore.FieldValue.serverTimestamp(),
+  admin:()=>!!(session && me() && isAdmin()), compte:()=>session && session.userId, moi:()=>(me()||{}).name, dire:toast,
+  nom:(uid, profil)=> profil==="employe" ? (S.users.find(u=>u.authUid===uid)||{}).name : (webSignups.find(c=>(c.id||c._id)===uid)||{}).name,
+  change:()=>{ _alertsCache.at=0; refreshWebBadge(); }, prevenir:(titre, detail)=>toast(titre+". "+detail) });
+
+bootStaff().catch(e=>{ console.error("ouverture:", e); PANNES.noter(e,"ouverture"); ouvertureImpossible("Gestion n'a pas pu s'ouvrir ("+((e&&(e.code||e.message))||"erreur")+"). Réessayez ; vos données sont conservées."); });
 if("serviceWorker" in navigator){
   // Enregistrement + mise à jour forcée : évite qu'une PWA installée reste figée sur une ancienne version en cache
   navigator.serviceWorker.register("sw.js").then(reg=>{ try{ const u=reg.update(); if(u&&u.catch) u.catch(()=>{}); }catch(e){} }).catch(()=>{});

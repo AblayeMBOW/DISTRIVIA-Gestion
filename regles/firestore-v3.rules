@@ -167,6 +167,38 @@ service cloud.firestore {
     match /ws_attendance/{id}    { allow read, write: if isStaff(); }
     match /ws_expenses/{id}      { allow read, write: if isStaff(); }
 
+    // ===== ALERTE EN CAS DE PANNE =====
+    // Rapport envoyé par l'appareil où un écran a planté (partage/distrivia-pannes.js), même sans compte : le Portail est public.
+    // Ajout seul, champs et tailles fixés, heure du serveur, lecture réservée aux administrateurs.
+    // Identifiant imposé pour borner le volume : « p<jour>-<0 à 499> », soit 500 rapports publics par jour au plus ;
+    // « e<jour>-… » est réservé au personnel connecté, qu'un afflux public ne peut donc pas empêcher de signaler.
+    function panneJour(id)  { return int(id.split('-')[0][1:6]) - request.time.toMillis() / 86400000; }
+    function pannePublic(id){ return id.matches('^p[0-9]{5}-(0|[1-9][0-9]?|[1-4][0-9][0-9])$'); }
+    function panneEmploye(id){ return id.matches('^e[0-9]{5}-[a-z0-9]{8,16}$') && isStaff(); }
+    function texteMax(v, n) { return v is string && v.size() <= n; }
+    function panneValide() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['app','genre','sig','msg','pile','lieu','version','appareil','largeur','profil','poste','uid','quand','at'])
+        && d.app in ['gestion','portail','workspace']
+        && d.genre in ['ecran','vide','ouverture','action','erreur','envoi','fichier','lenteur','essai']
+        && d.sig is string && d.sig.matches('^[a-f0-9]{16}$')
+        && texteMax(d.msg, 300) && texteMax(d.pile, 1200) && texteMax(d.lieu, 60) && texteMax(d.version, 20) && texteMax(d.appareil, 80)
+        && d.profil in ['visiteur','client','fournisseur','employe'] && texteMax(d.poste, 12)
+        && d.largeur is int && d.quand is int && d.at == request.time
+        && (d.uid == null || (signedIn() && d.uid == request.auth.uid));
+    }
+    match /pannes/{id} {
+      allow read: if isStaffAdmin();
+      allow create: if (pannePublic(id) || panneEmploye(id)) && panneJour(id) >= -1 && panneJour(id) <= 1 && panneValide();
+      allow update, delete: if false;
+    }
+    // « Corrigée » : posé ou retiré par un administrateur
+    match /pannes_etat/{sig} {
+      allow read, delete: if isStaffAdmin();
+      allow create, update: if isStaffAdmin() && sig.matches('^[a-f0-9]{16}$')
+        && request.resource.data.keys().hasOnly(['at','par']) && request.resource.data.at == request.time && texteMax(request.resource.data.par, 60);
+    }
+
     // ===== ENTREPRISES CLIENTES (SaaS) : tout est sous tenants/{t}, rien n'en sort =====
     match /tenants/{t} {
       allow read: if isMember(t);
