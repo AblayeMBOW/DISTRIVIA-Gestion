@@ -6,7 +6,7 @@
    VÉRIFIER  : recalcule toutes les empreintes d'un fichier et reconstitue la base Gestion
                (erp/meta + erp_shards) pour en donner les totaux de contrôle.
    RESTAURER : écrit une sauvegarde dans une base CIBLE. Refuse la base de production
-               (« distrivia-group ») sauf phrase de confirmation exacte. Refuse une cible non vide
+               (« distrivia-group », « distrivia-reel ») sauf phrase de confirmation exacte. Refuse une cible non vide
                sauf option explicite. Ne supprime jamais rien. Relit tout après écriture et compare les empreintes.
 
    Utilisation (navigateur, connecté en administrateur dans Gestion) :
@@ -17,7 +17,7 @@
 (function (root) {
   "use strict";
   const VERSION = 1;
-  const PROD_PROJECT = "distrivia-group";
+  const PROD_PROJECTS = ["distrivia-group", "distrivia-reel"];   // base d'essais (historique) et base réelle : jamais écrasées sans confirmation
   // Toutes les collections citées par les règles Firestore v2.2 et par les trois applications.
   const COLLECTIONS = [
     "erp", "erp_shards", "erp_journal", "distrivia", "distrivia_data", "audit_log", "memberships", "members",
@@ -172,8 +172,8 @@
     if (!v.ok) throw new Error("Sauvegarde invalide, restauration refusée : " + v.erreurs.slice(0, 5).join(" | "));
     const cible = opts.projet || projectOf(fs);
     if (!cible) throw new Error("Refus : projet cible inconnu. La restauration exige une base identifiée (projet de démonstration ou émulateur).");
-    if (cible === PROD_PROJECT && opts.confirmation !== "RESTAURER " + PROD_PROJECT)
-      throw new Error("Refus : la cible est la base de PRODUCTION (" + PROD_PROJECT + "). Restauration de production seulement sur décision écrite de la Direction, avec la phrase de confirmation exacte.");
+    if (PROD_PROJECTS.includes(cible) && opts.confirmation !== "RESTAURER " + cible)
+      throw new Error("Refus : la cible est la base de PRODUCTION (" + cible + "). Restauration de production seulement sur décision écrite de la Direction, avec la phrase de confirmation exacte.");
     if (!opts.cibleNonVide) {
       for (const c of Object.keys(backup.donnees)) {
         let n = 0;

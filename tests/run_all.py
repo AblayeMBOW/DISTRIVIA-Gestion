@@ -66,6 +66,7 @@ SUITE = [
     ("t58_navigation", "Navigation de Gestion : retour à l'écran précédent (application, navigateur, téléphone), position et tri retrouvés, fenêtres fermées d'abord, saisie protégée, fiches et listes sur téléphone"),
     ("t56_ouverture_portail_workspace", "Ouverture du Portail et du Workspace : bibliothèque, session, droits, base ou serveur muet ; jamais d'attente sans fin, personne n'est déconnecté"),
     ("t59_profil", "Mon profil : déconnexion, coordonnées, photo, activité, écran d'ouverture, mot de passe, droits, téléphone"),
+    ("t60_planning", "Planning d'équipe du Workspace : personne par jour, déplacement et annulation, alerte d'absence, droits, rappels privés, mois, téléphone"),
     ("t54_ouverture", "Ouverture de Gestion : bibliothèque, session, fiche ou base muette, service worker ; jamais d'attente sans fin, saisies conservées"),
     ("t52_messagerie", "Messagerie du Workspace : dossiers, retour dans le temps, phrase vers tâche, lecture partagée, hors connexion, programmé, droits, privé, téléphone"),
     ("t53_taches_auto", "Tâches automatiques du Workspace : retards, stock, clients, fermeture seule, aucun doublon entre appareils, base périmée, droits, réglages, téléphone"),
@@ -73,6 +74,7 @@ SUITE = [
     ("t57_projets_rappels", "Projets, rappels et historique du Workspace : modèles, avancement, phrases, répétition, vie privée, journal réservé à l'administrateur, droits, téléphone"),
     ("t62_tout_retrouver", "Tout retrouver dans le Workspace : fautes, sons, numéros, phrases, droits, actions, clavier ; nouveautés depuis la dernière visite, sur un ou deux appareils ; téléphone, contraste"),
     ("t60_espace_client", "Espace client du Portail : suivi des livraisons, page d'une commande, reste dû, signalement, données publiées limitées, cloisonnement, langues, téléphone"),
+    ("t64_bases", "Base réelle et base d'essais : comptes, données, saisies en attente, paniers et liens séparés dans les trois applications, reprise du catalogue, téléphone"),
     ("t55_design_workspace", "Design du Workspace : accueil, menu, contrastes, aucun débordement, navigation sur téléphone"),
 ]
 # Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots

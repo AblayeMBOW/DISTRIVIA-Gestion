@@ -1,7 +1,9 @@
 /* Faux Firebase compat (tests locaux) — Firestore en mémoire persisté dans localStorage,
    partagé entre les 3 apps (même origine) avec notifications inter-onglets. */
 (function(){
-  const KEY="__fakefs__";
+  // Deux projets Firebase = deux bases et deux listes de comptes. La base de l'adresse habituelle garde les noms d'origine.
+  const BASE=window.DISTRIVIA_BASE||{}, PROJET=(window.DISTRIVIA_FIREBASE||{}).projectId||"distrivia-group", SUF=BASE.prete && BASE.nom==="essais" ? ":"+PROJET : "";
+  const KEY="__fakefs__"+SUF;
   const load=()=>{ try{ return JSON.parse(localStorage.getItem(KEY)||"{}"); }catch(e){ return {}; } };
   const save=db=>{ localStorage.setItem(KEY, JSON.stringify(db)); };
   const listeners=new Set();
@@ -86,13 +88,13 @@
     },
     batch(){ const w=[]; return { set:(r,d,o)=>w.push(()=>r.set(d,o)), update:(r,d)=>w.push(()=>r.update(d)), delete:r=>w.push(()=>r.delete()), async commit(){ for(const x of w) await x(); } }; } };
   /* ---- Auth simulée : comptes e-mail persistés (localStorage partagé, comme un vrai navigateur) ---- */
-  const AK="__fakeauth__";
+  const AK="__fakeauth__"+SUF;
   const accts=()=>{ try{ return JSON.parse(localStorage.getItem(AK)||"{}"); }catch(e){ return {}; } };
   const saveAccts=a=>localStorage.setItem(AK, JSON.stringify(a));
   window.__fakeVerify=email=>{ const a=accts(); if(a[email]){ a[email].verified=true; saveAccts(a); } };
   window.__resetMails=[];
   function makeAuth(appName, persist){
-    const CK="__fakeauth_cur__:"+appName;
+    const CK="__fakeauth_cur__"+SUF+":"+appName;
     let user=null; const cbs=new Set();
     const mk=(email)=>{ const a=accts()[email]; if(!a) return null; const u={ uid:a.uid, email, isAnonymous:false, emailVerified:!!a.verified, displayName:a.name||null,
         async reload(){ const b=accts()[email]; u.emailVerified=!!(b&&b.verified); }, async getIdToken(){ return "tok"; },
@@ -114,7 +116,7 @@
       async sendPasswordResetEmail(e){ window.__resetMails.push(String(e).toLowerCase()); },
       async signOut(){ setUser(null); }, setPersistence:()=>Promise.resolve() };
   }
-  const apps={ "[DEFAULT]": { name:"[DEFAULT]", options:{projectId:"distrivia-group"}, _auth:null } };
+  const apps={ "[DEFAULT]": { name:"[DEFAULT]", options:{projectId:PROJET}, _auth:null } };
   apps["[DEFAULT]"]._auth=makeAuth("[DEFAULT]", true);
   const authFn=()=>apps["[DEFAULT]"]._auth; authFn.Auth={Persistence:{LOCAL:"local",NONE:"none"}};
   authFn.EmailAuthProvider={ credential:(email,pass)=>({email,pass}) };
@@ -178,6 +180,6 @@
   apps["[DEFAULT]"].functions = () => functionsFor(apps["[DEFAULT]"]);
   window.firebase={
     functions: () => functionsFor(apps["[DEFAULT]"]),
-    initializeApp(cfg, name){ if(!name) return apps["[DEFAULT]"]; const a={ name, options:cfg, _auth:makeAuth(name, !String(name).startsWith("prov-")), auth(){ return a._auth; }, firestore:fsFn, async delete(){ delete apps[name]; } }; apps[name]=a; return a; },
+    initializeApp(cfg, name){ if(cfg && cfg.projectId!==PROJET) throw new Error("initialisé sur "+cfg.projectId+" au lieu de "+PROJET); if(!name) return apps["[DEFAULT]"]; const a={ name, options:cfg, _auth:makeAuth(name, !String(name).startsWith("prov-")), auth(){ return a._auth; }, firestore:fsFn, async delete(){ delete apps[name]; } }; apps[name]=a; return a; },
     app(){ return apps["[DEFAULT]"]; }, auth:authFn, firestore:fsFn };
 })();
