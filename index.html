@@ -3808,9 +3808,9 @@ function clientDeliveryPayload(o){
       ...(sh.proof?{ by:sh.proof.name||"", sig:!!sh.proof.sig, photo:!!sh.proof.photo }:{}) })),
     left: ships.length && !o.delivered ? Object.keys(left).map(pid=>publicQty(o, pid, left[pid])) : [] };
 }
-function clientInvoicesPayload(cli){
+function clientInvoicesPayload(cli, commandes){
   const settings = S.settings||{};
-  const mine = (S.orders||[]).filter(o=>o.clientId===cli.id);
+  const mine = commandes || (S.orders||[]).filter(o=>o.clientId===cli.id);
   // Plus de factures : le client voit ses commandes livrées ou réglées, avec leurs paiements (versements)
   const invoices = mine.filter(o=>o.status!=="cancelled" && (o.delivered || orderPaid(o)>0)).map(o=>{
     const ttc = orderTotal(o), paid = orderPaid(o), due = orderDue(o);
@@ -3903,40 +3903,80 @@ function orphanWebOrders(){
   return webOrders.filter(wo=> (wo.status==="confirmed"||wo.status==="delivered") && !S.orders.some(o=>o.webRef===wo.ref));
 }
 const KEY_INVPUB = KEY + "-invpub";
-let _invPubMap = null, _invPubTimer = null, _invPubRunning = false;
-function publishPortalInvoices(){
+/* Ce qui est déjà publié (dossiers clients, suivis de commande) est noté sur le serveur, commun à tous les appareils : un nouvel
+   appareil ne réécrit rien, et deux postes ne réécrivent pas ce que l'autre vient de publier. Avant, chaque appareil tenait sa propre
+   liste et réécrivait tout la première fois.
+   distrivia/publie : { rev, at, b0…bf } = version de chaque paquet ; distrivia/publie-<0…f> : { m } = { clé : empreinte } en JSON.
+   Seuls les paquets dont la version a changé sont relus. Copie gardée sur l'appareil. */
+let _invPubMap = null, _invPubTimer = null, _invPubRunning = false;      // _invPubMap = {} : tout republier
+let _pub = null;                                                         // { v:{paquet:version}, m:{clé:empreinte}, rev, at }
+const PUB_ATTENTE = 120000;
+const pubPaquet = k => k[2];             // clé : « e: », « x: » ou « t: » puis l'empreinte hexadécimale
+const pubDoc = id => firebase.firestore().collection(colPath("distrivia")).doc(id);
+function empreinte(t){       // cyrb53
+  let a=0xdeadbeef, b=0x41c6ce57; for(let i=0;i<t.length;i++){ const c=t.charCodeAt(i); a=Math.imul(a^c,2654435761); b=Math.imul(b^c,1597334677); }
+  a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909); b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);
+  return (4294967296*(2097151&b)+(a>>>0)).toString(36);
+}
+async function pubLire(){
+  let ancienne = null;
+  if(!_pub){ const l=await readLocalJSON(KEY_INVPUB), ok=l && l.v && l.m; _pub = ok ? l : { v:{}, m:{}, rev:0, at:0 }; if(!ok) ancienne=l; }
+  const s=await pubDoc("publie").get(), e=s.exists?s.data():{};
+  _pub.rev=+e.rev||0; _pub.at=+e.at||0;
+  await Promise.all([..."0123456789abcdef"].map(async x=>{
+    const v=e["b"+x]||""; if((_pub.v[x]||"")===v) return;
+    const d=v ? await pubDoc("publie-"+x).get() : null; let m={}; try{ m=d&&d.exists?JSON.parse(d.data().m||"{}"):{}; }catch(err){}
+    Object.keys(_pub.m).forEach(k=>{ if(pubPaquet(k)===x) delete _pub.m[k]; }); Object.assign(_pub.m, m); _pub.v[x]=v;
+  }));
+  // liste tenue par cet appareil avant la liste commune : ces documents seront republiés, ou vidés s'ils ne servent plus
+  Object.keys(ancienne||{}).forEach(k=>{ const c=/^[tx]:/.test(k)?k:"e:"+k; if(!(c in _pub.m)) _pub.m[c]=""; });
+}
+async function pubNoter(changes, rev){                                   // changes : paquets modifiés
+  const e={ rev, at:Date.now() };
+  for(const x of changes){
+    const m={}; Object.keys(_pub.m).forEach(k=>{ if(pubPaquet(k)===x) m[k]=_pub.m[k]; });
+    const v=Date.now().toString(36)+trackTokenNew().slice(0,4); await pubDoc("publie-"+x).set({ m:JSON.stringify(m), updated:Date.now() }); e["b"+x]=v; _pub.v[x]=v;
+  }
+  await pubDoc("publie").set(e, { merge:true }); _pub.rev=rev; _pub.at=e.at;
+}
+const _cleMemo = new Map();
+async function invoiceKeyMemo(kind, value){ const c=kind+":"+String(value||"").trim().toLowerCase(); if(!_cleMemo.has(c)) _cleMemo.set(c, await invoiceKey(kind, value)); return _cleMemo.get(c); }
+function publishPortalInvoices(delai=2500){
   if(!FB || !FB.ok || !FB.setDoc || !(window.crypto && crypto.subtle)) return;
   clearTimeout(_invPubTimer);
-  _invPubTimer = setTimeout(_publishPortalInvoicesNow, 2500);   // regroupe les enregistrements rapprochés
+  _invPubTimer = setTimeout(_publishPortalInvoicesNow, delai);   // regroupe les enregistrements rapprochés
 }
 async function _publishPortalInvoicesNow(){
   if(_invPubRunning){ publishPortalInvoices(); return; }
   _invPubRunning = true;
+  const changes = new Set(); let rev = _base.rev, partage = true;
   try{
-    if(!_invPubMap){ _invPubMap = (await readLocalJSON(KEY_INVPUB)) || {}; }
-    const seen = new Set(); let writes = 0;
+    const tout = _invPubMap && !Object.keys(_invPubMap).length;
+    try{ await pubLire(); }catch(e){ partage=false; console.warn("publié :", e && e.code || e); if(!_pub) _pub={ v:{}, m:{}, rev:0, at:0 }; }
+    // un autre poste vient de publier une base plus récente que la nôtre : on repasse après l'avoir reçue
+    if(partage && !tout && _pub.rev>rev && Math.abs(Date.now()-_pub.at)<PUB_ATTENTE){ publishPortalInvoices(PUB_ATTENTE); return; }
+    if(tout){ const x=Object.keys(_pub.m); x.forEach(k=>{ _pub.m[k]=""; }); }
+    _invPubMap = _pub.m;
+    const seen = new Set(); let n = 0, refus = 0;
+    const respirer = async ()=>{ if(++n%200===0) await new Promise(r=>setTimeout(r,0)); };
+    // un document refusé n'empêche pas les autres ; après trois refus de suite (droits, réseau) on s'arrête jusqu'au prochain enregistrement
+    const publier = async (coll, k, id, e, doc)=>{
+      seen.add(k); if(_pub.m[k]===e) return;
+      if(await FB.setDoc(coll, id, doc())){ _pub.m[k]=e; changes.add(pubPaquet(k)); refus=0; }
+      else if(++refus>=3) throw new Error(coll+" refusé");
+    };
+    const parClient = new Map(); (S.orders||[]).forEach(o=>{ const l=parClient.get(o.clientId); if(l) l.push(o); else parClient.set(o.clientId, [o]); });
     for(const cli of (S.clients||[])){
       if(!cli.email && !cli.name) continue;
-      const payload = clientInvoicesPayload(cli);
-      const sig = JSON.stringify(payload);
+      await respirer();
       // Phase 0 (A-08) : plus de publication sous une clé calculée depuis le NOM du client
       // (n'importe qui connaissant le nom pouvait lire le dossier). Seule la clé e-mail reste,
       // et l'ancien document « par nom » est vidé une fois.
-      const keys = [ await invoiceKey("e", cli.email) ].filter(Boolean);
-      const kN = await invoiceKey("n", cli.name);
-      if(kN){
-        seen.add("x:"+kN);
-        if(_invPubMap["x:"+kN] !== 1){
-          if(!(await FB.setDoc("portal_clientdata", kN, { client:{}, company:{}, invoices:[], orders:[], pricing:null, retired:true, updated: Date.now() }))) throw new Error("portal_clientdata refusé");
-          _invPubMap["x:"+kN] = 1; writes++;
-        }
-      }
-      for(const k of keys){
-        seen.add(k);
-        if(_invPubMap[k] === sig) continue;
-        if(!(await FB.setDoc("portal_clientdata", k, Object.assign({}, payload, { updated: Date.now() })))) throw new Error("portal_clientdata refusé (règles Firestore à mettre à jour ?)");
-        _invPubMap[k] = sig; writes++;
-      }
+      const kN = await invoiceKeyMemo("n", cli.name);
+      if(kN) await publier("portal_clientdata", "x:"+kN, kN, "1", ()=>({ client:{}, company:{}, invoices:[], orders:[], pricing:null, retired:true, updated: Date.now() }));
+      const k = await invoiceKeyMemo("e", cli.email); if(!k) continue;
+      const payload = clientInvoicesPayload(cli, parClient.get(cli.id)||[]);
+      await publier("portal_clientdata", "e:"+k, k, empreinte(JSON.stringify(payload)), ()=>Object.assign({}, dossierLimite(payload), { updated: Date.now() }));
     }
     // suivi de commande (commandes des 180 derniers jours)
     // Phase 1 (A-11) : publié sous un jeton aléatoire propre à chaque commande (plus sous le numéro
@@ -3945,30 +3985,34 @@ async function _publishPortalInvoicesNow(){
     let newTokens = 0;
     for(const o of (S.orders||[])){
       if(!o.num || (o.date && o.date < since)) continue;
+      await respirer();
       if(!o.trackToken){ o.trackToken = trackTokenNew(); newTokens++; }
-      const pl = trackPayload(o), sig = JSON.stringify(pl);
-      for(const ref of [o.trackToken]){
-        const k = "t:"+(await invoiceKey("t", ref));
-        seen.add(k);
-        if(_invPubMap[k] === sig) continue;
-        if(!(await FB.setDoc("portal_track", k.slice(2), Object.assign({}, pl, { lookup:ref, updated: Date.now() })))) throw new Error("portal_track refusé");
-        _invPubMap[k] = sig; writes++;
-      }
+      const pl = trackPayload(o), k = await invoiceKeyMemo("t", o.trackToken);
+      await publier("portal_track", "t:"+k, k, empreinte(JSON.stringify(pl)), ()=>Object.assign({}, pl, { lookup:o.trackToken, updated: Date.now() }));
     }
     // client renommé / e-mail changé / commande sortie de la fenêtre : on vide l'ancien document
-    for(const k of Object.keys(_invPubMap)){
+    for(const k of Object.keys(_pub.m)){
       if(seen.has(k)) continue;
-      if(k.startsWith("x:")){ delete _invPubMap[k]; continue; }   // marqueur « ancienne clé par nom déjà vidée »
-      if(k.startsWith("t:")){ await FB.setDoc("portal_track", k.slice(2), { num:"", status:"", items:[], updated: Date.now() }); delete _invPubMap[k]; continue; }
-      if(!(await FB.setDoc("portal_clientdata", k, { client:{}, company:{}, invoices:[], updated: Date.now() }))) throw new Error("portal_clientdata refusé");
-      delete _invPubMap[k]; writes++;
+      const id = k.slice(2);
+      if(k.startsWith("x:")){ delete _pub.m[k]; changes.add(pubPaquet(k)); continue; }   // marqueur « ancienne clé par nom déjà vidée »
+      if(!(await (k.startsWith("t:") ? FB.setDoc("portal_track", id, { num:"", status:"", items:[], updated: Date.now() }) : FB.setDoc("portal_clientdata", id, { client:{}, company:{}, invoices:[], updated: Date.now() })))) throw new Error("document à vider refusé");
+      delete _pub.m[k]; changes.add(pubPaquet(k));
     }
     if(newTokens){ setTimeout(()=>save(), 0); }
   }catch(e){ console.warn("publishPortalInvoices:", e); }
   finally{
+    try{ if(partage && _pub && changes.size) await pubNoter(changes, rev); }catch(e){ console.warn("publié :", e && e.code || e); }
     _invPubRunning = false;
-    try{ await localStore.set(KEY_INVPUB, JSON.stringify(_invPubMap||{})); }catch(e){}
+    try{ if(_pub) await localStore.set(KEY_INVPUB, JSON.stringify(_pub)); }catch(e){}
   }
+}
+/* Un document est limité à 1 Mo : au-delà, les plus anciennes commandes soldées du client ne sont plus dans son dossier en ligne
+   (elles restent dans Gestion). Avant, le dossier entier était refusé et bloquait la publication de tous les autres. */
+function dossierLimite(p){
+  const taille = x=>new Blob([JSON.stringify(x)]).size, MAX = 900*1024; let t = taille(p); if(t<=MAX) return p;
+  p = Object.assign({}, p, { invoices:p.invoices.slice(), orders:p.orders.slice() });
+  for(const L of [p.invoices, p.orders]) for(let i=L.length-1; i>=0 && t>MAX; i--) if(!((+L[i].due||0)>0)) t -= taille(L.splice(i,1)[0])+1;
+  return p;
 }
 window.publishPublicCatalog = publishPublicCatalog;
 

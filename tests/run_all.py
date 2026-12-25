@@ -22,6 +22,7 @@ SUITE = [
     ("t71_photos", "Photos des produits rangées à part : anciennes photos, réseau coupé, refus, Portail, fichier vers la vraie base"),
     ("t72_anciennes_operations", "Anciennes opérations rangées en gros blocs : mêmes écrans et mêmes calculs, deux postes, ancienne version, Workspace, opérations au hasard"),
     ("t73_listes_longues", "Listes très longues : lignes écrites à la demande, tri, recherche et boutons sur toute la liste, téléphone"),
+    ("t74_publication_portail", "Dossiers et suivis publiés pour le Portail : liste commune à tous les appareils, refus isolé, gros dossier"),
     ("t15_tables", "Tableaux : tri et pagination"),
     ("t16_phase3", "Phase 3 : stock, entrepôts, hors ligne, adresses, décisions"),
     ("t17_alerts", "Phase 4 : alertes intelligentes"),
