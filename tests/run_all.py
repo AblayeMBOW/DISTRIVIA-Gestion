@@ -48,6 +48,7 @@ SUITE = [
     ("t43_calcul_partage", "P1-2 : un seul calcul — jeu de contrôle identique au franc près dans Gestion (tableau de bord, rapports, clôture, objectifs, contrôle, clients) et Workspace"),
     ("t44_workspace_gestion", "P1-3 : note de frais du Workspace remboursée à la Caisse (une fois), livraisons lues dans Gestion en direct, relances reliées aux clients"),
     ("t47_codes_barres", "Codes-barres : caméra (vraie image), lecteur USB/Bluetooth, réception, contrôle d'achat, inventaire, préparation, caisse, codes internes, étiquettes"),
+    ("t60_achats", "Achats : frais répartis par produit, réception en plusieurs fois, coût rendu, frais tardifs, clôture, comptabilité sans double compte, deux postes, droits, téléphone"),
     ("t53_unites_colis", "Unités et colis : pièce, paquet, carton, prix selon la quantité, changement d'unité, anciennes commandes identiques, Portail, téléphone"),
     ("t55_preparation_preuve", "Chantier 10 : préparation guidée (ordre des emplacements, scan, manque, reprise), tournée du livreur, signature et photo hors de la base commune, sans réseau, preuve modifiée signalée, droits, téléphone"),
     ("t58_creation_ventes", "Création de commandes et devis : client, recherche, quantités, stock, brouillon, modification et reprise d'un devis, droits, téléphone"),

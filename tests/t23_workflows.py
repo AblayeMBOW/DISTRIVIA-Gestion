@@ -126,7 +126,7 @@ async def main():
             const pu={{id:nid(),num:'ACH-0001',date:today(),supplierId:sp.id,ref:'C20',amount:40000,status:'Commandé',lines:[{{productId:{P}.id,qty:10,cost:4000}}]}}; S.purchases.push(pu);
             applyPurchaseStock(pu); await save(); }}""")
         r = await E(f"()=>[{P}.stock, {P}.cost]")
-        chk("Achat réceptionné : +10 en stock, coût moyen pondéré recalculé", r[0]==s0+14 and r[1]==round((s0+4)*3000/(s0+14)+10*4000/(s0+14)), str(r))
+        chk("Achat réceptionné : +10 en stock, coût moyen pondéré recalculé", r[0]==s0+14 and abs(r[1]-((s0+4)*3000+10*4000)/(s0+14))<=0.01, str(r))
         # 10. Transfert entre entrepôts
         await E("()=>{ S.settings.warehouses=[{id:'principal',name:'Entrepôt principal'},{id:'pikine',name:'Dépôt Pikine'}]; }")
         await E(f"()=>openTransfer({P}.id)"); await g.wait_for_timeout(300)

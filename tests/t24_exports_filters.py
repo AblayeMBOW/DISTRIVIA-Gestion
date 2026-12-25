@@ -38,6 +38,7 @@ async def main():
             for i in ids:
                 await g.evaluate(f"()=>{{ if(location.hash) history.replaceState(null,'',location.pathname); tab='{tab}'; render(); document.querySelectorAll('details').forEach(d=>{{ if(d.querySelector('#exp-{i}')) d.open=true; }}); }}")
                 await g.wait_for_timeout(250)
+                if tab == "suppliers": await g.evaluate("s=>{ ACHV.etat.sec=s; render(); }", "achats" if i.startswith("purchases") else "fournisseurs"); await g.wait_for_timeout(150)      # deux parties sur cet écran
                 if not await g.locator(f"#exp-{i}").count():
                     chk(f"Export {i} présent dans « {tab} »", False); continue
                 try:
@@ -81,10 +82,10 @@ async def main():
             chk("Formulaire produit accessible", False)
         # Suppressions protégées
         g.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
-        await g.evaluate("""async()=>{ const pu=S.purchases[0]; pu.lines=[{productId:S.products[0].id,qty:5,cost:3000}]; applyPurchaseStock(pu); await save(); tab='suppliers'; render(); }"""); await g.wait_for_timeout(300)
+        await g.evaluate("""async()=>{ const pu=S.purchases[0]; pu.lines=[{productId:S.products[0].id,qty:5,cost:3000}]; applyPurchaseStock(pu); await save(); tab='suppliers'; ACHV.etat.sec='achats'; ACHV.etat.vue='recus'; render(); }"""); await g.wait_for_timeout(300)
         npu = await g.evaluate("()=>S.purchases.length")
         if await g.locator("[data-delpu]").count():
-            await g.locator("[data-delpu]").first.click(); await g.wait_for_timeout(400)
+            await g.locator(".orow .omenu summary").first.click(); await g.locator("[data-delpu]").first.click(); await g.wait_for_timeout(400)
             chk("Suppression d'un achat déjà réceptionné bloquée", await g.evaluate("()=>S.purchases.length") == npu, await g.inner_text("#toast"))
         await g.evaluate("""async()=>{ const s=S.cashSessions[0]; s.closedAt=now(); s.closedBy='Ablaye'; await save(); tab='cash'; render(); }"""); await g.wait_for_timeout(300)
         nex = await g.evaluate("()=>S.expenses.length")

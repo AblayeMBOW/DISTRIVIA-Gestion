@@ -23,6 +23,7 @@ python3 run_all.py
 | t17_alerts | Alertes intelligentes et détection d'anomalies |
 | t51_assistant_integre | Assistant intégré sans IA (admin seulement) : point du jour, réponses identiques aux écrans, relances, aucune requête ni écriture |
 | t52_messagerie | Messagerie du Workspace : dossiers et faits de Gestion, retour dans le temps, phrase → tâche, « À moi de jouer », lecture partagée entre appareils, envoi hors connexion, message programmé, droits, échanges privés, téléphone |
+| t60_achats | Achats : frais (transport, douane) répartis par valeur, quantité, volume, poids ou à la main, réception en plusieurs fois, coût rendu, frais tardifs identiques à des frais connus d'avance (120 suites au hasard), clôture, annulation, comptabilité sans double compte, fusion entre deux postes, droits, téléphone |
 | t53_unites_colis | Unités et colis : pièce, paquet, carton, prix selon la quantité, commande, devis, caisse, achat, scan, livraison, retour, changement d'unité avec et sans historique, anciennes commandes identiques, Portail, téléphone |
 | t58_navigation | Bouton Retour de l'application, du navigateur et du téléphone : écran précédent, position, tri et lignes affichées retrouvés, fenêtre fermée d'abord, saisie protégée, page actualisée, lien direct, fiches et recherche sur téléphone |
 | t59_profil | Mon profil : déconnexion, coordonnées, photo réduite, activité identique au Monitoring, dossiers à suivre, écran d'ouverture selon les droits, mot de passe, saisies en attente, 390 à 1440 px |
