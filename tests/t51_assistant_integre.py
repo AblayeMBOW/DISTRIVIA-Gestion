@@ -73,8 +73,8 @@ async def main():
         t = await quest(g, "mois"); chk("Mois : mêmes ventes et même marge que le tableau de bord", ref["ca"] in t and ref["marge"] in t, str(ref) + t[:500])
         await g.screenshot(path=CAP + "/integre-mois.png")
         t = await quest(g, "stock")      # 60 vendus en 30 j → 2/j, stock 20 : besoin 40, dont 10 en route
-        dash = await g.evaluate("()=>{ const d=document.createElement('div'); d.innerHTML=restockPanel(); const r=[...d.querySelectorAll('tr')].find(x=>x.textContent.includes('Gobelet carton')); return r.lastElementChild.textContent.trim(); }")
-        chk("Stock : règle du tableau de bord, moins l'achat en route", dash == "40" and "+ 30" in t and "10 déjà en commande" in t and "1 800 F" in t, dash + t[:400])
+        # l'assistant garde sa règle simple, écrite sous la réponse ; le tableau de bord suit les prévisions d'achat (t62)
+        chk("Stock : 30 jours de ventes, moins l'achat en route", "+ 30" in t and "10 déjà en commande" in t and "1 800 F" in t and "tenir 30 jours" in t, t[:400])
         t = await quest(g, "livrer"); chk("À livrer : commande partielle", "1 commande à livrer" in t and "livrée en partie" in t, t[:300])
         t = await quest(g, "dormants"); chk("Stock dormant", "Sac dormant" in t and "12 000 F" in t and "Gobelet" not in t, t[:300])
         t = await quest(g, "inhabituelles"); chk("Dépenses inhabituelles : écart et doublon, pas la dépense corrigée", "2 dépenses à vérifier" in t and "Camion loué" in t and "environ 10 000 F" in t and "doublon" in t and "Erreur" not in t, t[:500])
