@@ -2721,7 +2721,15 @@ var DistriviaMerge = (function(){
     if(isObj(v)){ return "{"+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+":"+stable(v[k])).join(",")+"}"; }
     return v===undefined ? "null" : JSON.stringify(v);
   }
-  function eq(a,b){ if(a===b) return true; return stable(a)===stable(b); }
+  /* Même résultat que stable(a)===stable(b), sans réécrire toute la base en texte : s'arrête à la première différence */
+  function eq(a,b){
+    if(a===b) return true;
+    if(Array.isArray(a)) return Array.isArray(b) && a.length===b.length && a.every((x,i)=>eq(x,b[i]));
+    if(isObj(a)){ if(!isObj(b)) return false; let n=0;
+      for(const k of Object.keys(a)){ if(a[k]===undefined) continue; if(b[k]===undefined || !eq(a[k],b[k])) return false; n++; }
+      return n===Object.keys(b).filter(k=>b[k]!==undefined).length; }
+    return !Array.isArray(b) && !isObj(b) && stable(a)===stable(b);
+  }
   function hasIds(arr){ return Array.isArray(arr) && arr.length>0 && arr.every(x=>isObj(x) && x.id!==undefined && x.id!==null); }
   function idArrays(){ for(let i=0;i<arguments.length;i++){ const a=arguments[i]; if(a===undefined) continue; if(!Array.isArray(a)) return false; if(a.length && !hasIds(a)) return false; } return true; }
   const COUNTER = /(^seq$|Seq$)/;
@@ -3070,7 +3078,7 @@ var StoreV2 = (function(){
   const NUMS = [ ["orders","num","orderSeq"], ["orders","invoiceNum","invoiceSeq"], ["orders","blNum","blSeq"],
                  ["quotes","num","quoteSeq"], ["purchases","num","poSeq"], ["clients","matricule","clientSeq"] ];
   const NUM_REFS = { num:["orderNum","fromQuote","quoteNum"] };
-  let active = false, lastRev = 0;
+  let active = !!FB.ok, lastRev = 0;          // avec Firebase, tout passe par les blocs, même ouverte sans réseau (avant le premier échange)
   const isObj = v => v!==null && typeof v==="object" && !Array.isArray(v);
   const bytes = s => { try{ return new Blob([s]).size; }catch(e){ return s.length; } };
   function bucketOf(sec, id){
