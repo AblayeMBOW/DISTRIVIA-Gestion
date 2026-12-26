@@ -1926,6 +1926,7 @@ td.muted{font-size:var(--ds-fs-cell);}
 if(!window.PJ) window.PJ={ vueListe:function(){ return '<div class="panel"><p class="empty">Les projets n\'ont pas pu être chargés. Rechargez la page.</p></div>'; }, vueFiche:function(){ return this.vueListe(); }, nom:function(){ return ""; }, lien:function(){ return "—"; } };</script>
 <script src="bases/catalogue.js"></script>
 <script src="partage/distrivia-photos.js"></script>
+<script src="partage/distrivia-ecoute.js"></script>
 <script>/* fichier non reçu : tout le reste de Gestion s'ouvre quand même */
 if(typeof CATB==="undefined") window.CATB={ panneau:()=>"", brancher(){}, profil:()=>"", brancherProfil(){} };</script>
 <script src="achats/achats.js"></script>
@@ -2058,6 +2059,11 @@ window.DISTRIVIA_FB = {
         cb(snap.docs.map(d=>({ _id:d.id, ...d.data() })));
       }, err=>console.warn("listen "+name+":", err));
     }catch(e){ console.warn(e); }
+  },
+  // collection qui grandit sans fin : seuls les documents récents ou à traiter sont relus (partage/distrivia-ecoute.js)
+  ecouter(name, o, cb){
+    if(!FB_OK) return;
+    try{ return window.ECOUTE ? ECOUTE.ecouter({ collection:n=>firebase.firestore().collection(colPath(n)) }, name, o, cb, err=>console.warn("listen "+name+":", err)) : FB.listenCollection(name, cb); }catch(e){ console.warn(e); }
   },
   async updateDoc(name, id, patch){
     if(!FB_OK) return;
@@ -3051,7 +3057,10 @@ var DistriviaMerge = (function(){
    Si un autre appareil a écrit entre-temps : les identifiants et numéros créés ici sont décalés au-delà
    de ceux du serveur, puis les blocs touchés sont fusionnés à trois voies (même moteur DistriviaMerge
    qu'avant : versements, stock, anti double encaissement).
-   Migration automatique au premier chargement : distrivia/etat est recopié, puis GELÉ (gardé en secours). */
+   Migration automatique au premier chargement : distrivia/etat est recopié, puis GELÉ (gardé en secours).
+   Opérations anciennes (chantier 4, étape 3) : regroupées par gros blocs d'environ 500 Ko, clé "<section>.a<n°>", au lieu de 50 par
+   bloc. L'enregistrement porte le nom de son gros bloc (champ « bloc ») ; pour tout le reste de l'application rien ne change :
+   il est toujours dans S, modifiable, avec les mêmes chiffres. Seule sa place sur le serveur change. */
 var StoreV2 = (function(){
   const SECTIONS = ["orders","clients","products","suppliers","purchases","expenses","quotes","campaigns","employees","announcements","promos","cashMoves","cashSessions","stockMoves"];
   const BUCKET = { products:10 };
@@ -3069,6 +3078,18 @@ var StoreV2 = (function(){
     let h=0; const t=String(id); for(let i=0;i<t.length;i++) h=(h*31+t.charCodeAt(i))|0; return "s"+(Math.abs(h)%20);
   }
   const shardKey = (sec,id) => sec+"."+bucketOf(sec,id);
+  const GROS = { orders:1, stockMoves:1, cashMoves:1, expenses:1 }, estGros = k => /^\w+\.a\d/.test(k);   // sections rangées en gros blocs
+  const cleDe = (sec,it,id) => GROS[sec] && typeof it.bloc==="string" && /^a\d\w*$/.test(it.bloc) ? sec+"."+it.bloc : shardKey(sec,id);
+  /* Blocs d'une section → enregistrements, chacun une seule fois. « bloc » dit toujours où l'enregistrement se trouve vraiment.
+     Une version plus ancienne de l'application peut avoir recopié dans un petit bloc une opération déjà rangée : le petit bloc,
+     écrit après, fait foi. */
+  function joindre(sec, cles, shards){
+    if(!GROS[sec] || !cles.some(estGros)) return [].concat(...cles.map(k=>shards[k]||[]));
+    const vu = new Map();
+    cles.filter(estGros).forEach(k=>(shards[k]||[]).forEach(it=>{ const b=k.slice(k.indexOf(".")+1); vu.set(it.id, it.bloc===b ? it : Object.assign({}, it, { bloc:b })); }));
+    cles.filter(k=>!estGros(k)).forEach(k=>(shards[k]||[]).forEach(it=>{ if(it && it.bloc!==undefined){ it=Object.assign({}, it); delete it.bloc; } vu.set(it.id, it); }));
+    return [...vu.values()];
+  }
   const byId = (a,b) => (typeof a.id==="number" && typeof b.id==="number") ? a.id-b.id : String(a.id).localeCompare(String(b.id));
   /* état → { core, shards:{clé:[…]} } */
   function split(state){
@@ -3077,7 +3098,7 @@ var StoreV2 = (function(){
     SECTIONS.forEach(sec=>{
       (Array.isArray(state[sec])?state[sec]:[]).forEach(it=>{
         const id = isObj(it) && it.id!=null ? it.id : ("x"+JSON.stringify(it).length);
-        const k = shardKey(sec, id); (shards[k]=shards[k]||[]).push(it);
+        const k = isObj(it) ? cleDe(sec, it, id) : shardKey(sec, id); (shards[k]=shards[k]||[]).push(it);
       });
     });
     Object.keys(shards).forEach(k=>shards[k].sort(byId));
@@ -3086,8 +3107,8 @@ var StoreV2 = (function(){
   /* { core, shards } → état canonique (sections triées par identifiant) */
   function assemble(core, shards){
     const st = Object.assign({}, core||{});
-    SECTIONS.forEach(sec=>{ st[sec]=[]; });
-    Object.keys(shards||{}).sort().forEach(k=>{ const sec=k.slice(0,k.indexOf(".")); if(SECTIONS.includes(sec)) st[sec]=st[sec].concat(shards[k]||[]); });
+    const cles = {}; Object.keys(shards||{}).sort().forEach(k=>{ const sec=k.slice(0,k.indexOf(".")); (cles[sec]=cles[sec]||[]).push(k); });
+    SECTIONS.forEach(sec=>{ st[sec]=joindre(sec, cles[sec]||[], shards); });
     SECTIONS.forEach(sec=>st[sec].sort(byId));
     return st;
   }
@@ -3349,7 +3370,13 @@ var StoreV2 = (function(){
       });
       const remoteShards = {};
       for(const k of touched){ const s = await t.get(SHARDS().doc(k)); remoteShards[k] = s.exists ? JSON.parse(s.data().items||"[]") : []; }
-      const pick = (core, shards)=>{ const st = Object.assign({}, core); SECTIONS.forEach(sec=>st[sec]=[]); touched.forEach(k=>{ const sec=k.slice(0,k.indexOf(".")); st[sec]=st[sec].concat(shards[k]||[]); }); return st; };
+      // une opération que nous modifions vient d'être rangée par un autre poste : son gros bloc entre dans la fusion
+      for(const sec of Object.keys(GROS)){
+        const la = new Set(), cles = [...touched].filter(k=>k.startsWith(sec+".")); cles.forEach(k=>(remoteShards[k]||[]).forEach(x=>la.add(x.id)));
+        if(!cles.some(k=>(bp.shards[k]||[]).some(x=>!la.has(x.id)))) continue;
+        for(const k of Object.keys(index)) if(k.startsWith(sec+".") && estGros(k) && !bp.shards[k] && !touched.has(k)){ const s = await t.get(SHARDS().doc(k)); if(s.exists){ remoteShards[k] = JSON.parse(s.data().items||"[]"); touched.add(k); } }
+      }
+      const pick = (core, shards)=>assemble(core, Object.fromEntries([...touched].map(k=>[k, shards[k]||[]])));
       const mb = pick(bp.core, bp.shards), ml = pick(lq.core, lq.shards), mr = pick(R0core, remoteShards);
       const r = DistriviaMerge.mergeStates(mb, ml, mr);
       info.conflicts += r.conflicts; info.remapped += r.remapped; info.renumbered += r.renumbered; info.rejectedPayments = r.rejectedPayments||[];
@@ -3402,6 +3429,30 @@ var StoreV2 = (function(){
       gotShards = true; fire();
     }, e=>console.warn("shards:", e && e.code)));
   }
+  /* Choisit les anciennes opérations à regrouper : sans mouvement depuis « avant » (AAAA-MM-JJ). Marque chaque
+     enregistrement choisi et rend leur nombre ; l'appelant enregistre. Au plus « max » gros blocs par passage. */
+  const GROS_TAILLE = 500*1024, GROS_MIN = 200;
+  function ranger(state, avant, max){
+    let n = 0, reste = max||3;
+    for(const sec of Object.keys(GROS)){
+      const L = (state[sec]||[]).filter(it=>isObj(it) && typeof it.id==="number" && !it.bloc && dernierJour(it)<avant).sort(byId);
+      if(L.length<GROS_MIN) continue;
+      const pris = new Set((state[sec]||[]).map(it=>it && it.bloc).filter(Boolean));
+      let i = 0;
+      while(i<L.length && reste>0){
+        let nom = "a"+L[i].id, taille = 2; while(pris.has(nom)) nom += "b"; pris.add(nom); const debut = i;
+        while(i<L.length){ const t = bytes(JSON.stringify(L[i]))+30; if(taille+t>GROS_TAILLE) break; taille += t; L[i].bloc = nom; n++; i++; }
+        if(i===debut) i++;                                   // enregistrement énorme : laissé dans son petit bloc
+        else reste--;
+      }
+    }
+    return n;
+  }
+  /* jour du dernier mouvement : toute date écrite dans l'enregistrement, échéance comprise */
+  function dernierJour(v){
+    let j = ""; const voir = x=>{ if(typeof x==="string"){ const m=/^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(x); if(m && m[1]>j) j=m[1]; } else if(x && typeof x==="object") Object.values(x).forEach(voir); };
+    voir(v); return j || "9999";
+  }
   /* Santé : plus gros bloc par rapport à la limite d'un document */
   function health(state){
     const { core, shards } = split(state);
@@ -3409,7 +3460,7 @@ var StoreV2 = (function(){
     Object.keys(shards).forEach(k=>{ const b = bytes(JSON.stringify(shards[k])); if(b>max){ max=b; where=k; } });
     return { bytes:max, where, count:Object.keys(shards).length, total:bytes(JSON.stringify(state)) };
   }
-  return { essais:v=>{ if(v) essais=v; return essais; }, getFull, commit, listen, health, split, assemble, canon, isActive:()=>active, SECTIONS };
+  return { essais:v=>{ if(v) essais=v; return essais; }, getFull, commit, listen, health, split, assemble, canon, ranger, isActive:()=>active, SECTIONS };
 })();
 
 /* Branchement : en mode Firebase, la couche d'accès passe au stockage v2 (le reste de l'application est inchangé) */
@@ -3502,17 +3553,17 @@ async function loadAll(){
     });
     // Écoute des données du portail clients/fournisseurs
     if (FB.listenCollection){
-      FB.listenCollection("portal_orders", rows=>{ const before=webOrders.filter(o=>o.status==="new").length; webOrders=rows; webLoaded=true;
+      FB.ecouter("portal_orders", { champ:"created", ouverts:[["status","in",["new","confirmed"]]] }, rows=>{ const before=webOrders.filter(o=>o.status==="new").length; webOrders=rows; webLoaded=true;
         const after=webOrders.filter(o=>o.status==="new" && !S.orders.some(x=>x.webRef===o.ref)).length;
         if(webOrdersSeen && after>before){ toast("Nouvelle commande du portail — onglet Commandes « À valider »"); }
         webOrdersSeen=true;
         if((tab==="orders"||tab==="weborders")&&me()&&!modalContent&&!document.activeElement?.matches?.("input,select,textarea")) render(); refreshWebBadge(); syncWebOrderStatuses(); });
-      FB.listenCollection("portal_clients", rows=>{ webSignups=rows; if((tab==="weborders"||tab==="clients")&&me()) render(); refreshWebBadge(); });
-      FB.listenCollection("portal_appointments", rows=>{ webAppointments=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
-      FB.listenCollection("portal_threads", rows=>{ webThreads=rows; if((tab==="weborders"||tab==="messages")&&me()) render(); refreshWebBadge(); });
-      FB.listenCollection("portal_quotes", rows=>{ webQuotes=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
-      FB.listenCollection("portal_devis", rows=>{ webDevis=rows; if((tab==="weborders"||tab==="quotes")&&me()) render(); refreshWebBadge(); });
-      FB.listenCollection("portal_payproofs", rows=>{ webPayProofs=rows; if(tab==="weborders"&&me()&&!modalContent) render(); refreshWebBadge(); });
+      FB.ecouter("portal_clients", { champ:"created", ouverts:[] }, rows=>{ webSignups=rows; if((tab==="weborders"||tab==="clients")&&me()) render(); refreshWebBadge(); });
+      FB.ecouter("portal_appointments", { champ:"created", ouverts:[["status","==","pending"]] }, rows=>{ webAppointments=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
+      FB.ecouter("portal_threads", { champ:"updated", ouverts:[["unreadForAdmin","==",true]] }, rows=>{ webThreads=rows; if((tab==="weborders"||tab==="messages")&&me()) render(); refreshWebBadge(); });
+      FB.ecouter("portal_quotes", { champ:"created", ouverts:[["status","==","pending"]] }, rows=>{ webQuotes=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
+      FB.ecouter("portal_devis", { champ:"created", ouverts:[["status","==","new"]] }, rows=>{ webDevis=rows; if((tab==="weborders"||tab==="quotes")&&me()) render(); refreshWebBadge(); });
+      FB.ecouter("portal_payproofs", { champ:"created", ouverts:[["status","==","submitted"]] }, rows=>{ webPayProofs=rows; if(tab==="weborders"&&me()&&!modalContent) render(); refreshWebBadge(); });
     }
   }
 }
@@ -3673,6 +3724,21 @@ async function _doSaveInner(opts){
   return _lastSaveOk;
 }
 let _lastSaveOk = false;
+/* Anciennes opérations regroupées en gros blocs (StoreV2.ranger) : après l'ouverture, au calme, quelques blocs par passage.
+   Seule la date du dernier mouvement compte, même pour une commande non soldée : quelques-unes laissées de côté suffiraient à
+   garder tous les petits blocs. Rien ne disparaît des écrans, et une opération rangée reste modifiable. */
+const RANGER_JOURS = 90;
+async function rangerAnciennes(jours=RANGER_JOURS){
+  if(!FB.ok || !StoreV2.isActive() || !session || !isAdmin() || _accesCopie || window.DISTRIVIA_TENANT) return 0;
+  let total = 0;
+  for(let tour=0; tour<40; tour++){
+    await _saveChain; if(modalContent || _savingNow || _netState!=="ok" || navigator.onLine===false || pendingRemoteBlob) break;
+    const n = StoreV2.ranger(S, new Date(Date.now()-jours*864e5).toISOString().slice(0,10), 3); if(!n) break;
+    if(!(await save())) break;
+    total += n; await new Promise(r=>setTimeout(r, 300));
+  }
+  return total;
+}
 
 /* ===== SÉCURITÉ — catalogue public assaini =====
    Le portail ne doit JAMAIS lire le blob complet (clients, commandes, finances).
@@ -3748,9 +3814,9 @@ function clientDeliveryPayload(o){
       ...(sh.proof?{ by:sh.proof.name||"", sig:!!sh.proof.sig, photo:!!sh.proof.photo }:{}) })),
     left: ships.length && !o.delivered ? Object.keys(left).map(pid=>publicQty(o, pid, left[pid])) : [] };
 }
-function clientInvoicesPayload(cli){
+function clientInvoicesPayload(cli, commandes){
   const settings = S.settings||{};
-  const mine = (S.orders||[]).filter(o=>o.clientId===cli.id);
+  const mine = commandes || (S.orders||[]).filter(o=>o.clientId===cli.id);
   // Plus de factures : le client voit ses commandes livrées ou réglées, avec leurs paiements (versements)
   const invoices = mine.filter(o=>o.status!=="cancelled" && (o.delivered || orderPaid(o)>0)).map(o=>{
     const ttc = orderTotal(o), paid = orderPaid(o), due = orderDue(o);
@@ -3843,40 +3909,80 @@ function orphanWebOrders(){
   return webOrders.filter(wo=> (wo.status==="confirmed"||wo.status==="delivered") && !S.orders.some(o=>o.webRef===wo.ref));
 }
 const KEY_INVPUB = KEY + "-invpub";
-let _invPubMap = null, _invPubTimer = null, _invPubRunning = false;
-function publishPortalInvoices(){
+/* Ce qui est déjà publié (dossiers clients, suivis de commande) est noté sur le serveur, commun à tous les appareils : un nouvel
+   appareil ne réécrit rien, et deux postes ne réécrivent pas ce que l'autre vient de publier. Avant, chaque appareil tenait sa propre
+   liste et réécrivait tout la première fois.
+   distrivia/publie : { rev, at, b0…bf } = version de chaque paquet ; distrivia/publie-<0…f> : { m } = { clé : empreinte } en JSON.
+   Seuls les paquets dont la version a changé sont relus. Copie gardée sur l'appareil. */
+let _invPubMap = null, _invPubTimer = null, _invPubRunning = false;      // _invPubMap = {} : tout republier
+let _pub = null;                                                         // { v:{paquet:version}, m:{clé:empreinte}, rev, at }
+const PUB_ATTENTE = 120000;
+const pubPaquet = k => k[2];             // clé : « e: », « x: » ou « t: » puis l'empreinte hexadécimale
+const pubDoc = id => firebase.firestore().collection(colPath("distrivia")).doc(id);
+function empreinte(t){       // cyrb53
+  let a=0xdeadbeef, b=0x41c6ce57; for(let i=0;i<t.length;i++){ const c=t.charCodeAt(i); a=Math.imul(a^c,2654435761); b=Math.imul(b^c,1597334677); }
+  a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909); b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);
+  return (4294967296*(2097151&b)+(a>>>0)).toString(36);
+}
+async function pubLire(){
+  let ancienne = null;
+  if(!_pub){ const l=await readLocalJSON(KEY_INVPUB), ok=l && l.v && l.m; _pub = ok ? l : { v:{}, m:{}, rev:0, at:0 }; if(!ok) ancienne=l; }
+  const s=await pubDoc("publie").get(), e=s.exists?s.data():{};
+  _pub.rev=+e.rev||0; _pub.at=+e.at||0;
+  await Promise.all([..."0123456789abcdef"].map(async x=>{
+    const v=e["b"+x]||""; if((_pub.v[x]||"")===v) return;
+    const d=v ? await pubDoc("publie-"+x).get() : null; let m={}; try{ m=d&&d.exists?JSON.parse(d.data().m||"{}"):{}; }catch(err){}
+    Object.keys(_pub.m).forEach(k=>{ if(pubPaquet(k)===x) delete _pub.m[k]; }); Object.assign(_pub.m, m); _pub.v[x]=v;
+  }));
+  // liste tenue par cet appareil avant la liste commune : ces documents seront republiés, ou vidés s'ils ne servent plus
+  Object.keys(ancienne||{}).forEach(k=>{ const c=/^[tx]:/.test(k)?k:"e:"+k; if(!(c in _pub.m)) _pub.m[c]=""; });
+}
+async function pubNoter(changes, rev){                                   // changes : paquets modifiés
+  const e={ rev, at:Date.now() };
+  for(const x of changes){
+    const m={}; Object.keys(_pub.m).forEach(k=>{ if(pubPaquet(k)===x) m[k]=_pub.m[k]; });
+    const v=Date.now().toString(36)+trackTokenNew().slice(0,4); await pubDoc("publie-"+x).set({ m:JSON.stringify(m), updated:Date.now() }); e["b"+x]=v; _pub.v[x]=v;
+  }
+  await pubDoc("publie").set(e, { merge:true }); _pub.rev=rev; _pub.at=e.at;
+}
+const _cleMemo = new Map();
+async function invoiceKeyMemo(kind, value){ const c=kind+":"+String(value||"").trim().toLowerCase(); if(!_cleMemo.has(c)) _cleMemo.set(c, await invoiceKey(kind, value)); return _cleMemo.get(c); }
+function publishPortalInvoices(delai=2500){
   if(!FB || !FB.ok || !FB.setDoc || !(window.crypto && crypto.subtle)) return;
   clearTimeout(_invPubTimer);
-  _invPubTimer = setTimeout(_publishPortalInvoicesNow, 2500);   // regroupe les enregistrements rapprochés
+  _invPubTimer = setTimeout(_publishPortalInvoicesNow, delai);   // regroupe les enregistrements rapprochés
 }
 async function _publishPortalInvoicesNow(){
   if(_invPubRunning){ publishPortalInvoices(); return; }
   _invPubRunning = true;
+  const changes = new Set(); let rev = _base.rev, partage = true;
   try{
-    if(!_invPubMap){ _invPubMap = (await readLocalJSON(KEY_INVPUB)) || {}; }
-    const seen = new Set(); let writes = 0;
+    const tout = _invPubMap && !Object.keys(_invPubMap).length;
+    try{ await pubLire(); }catch(e){ partage=false; console.warn("publié :", e && e.code || e); if(!_pub) _pub={ v:{}, m:{}, rev:0, at:0 }; }
+    // un autre poste vient de publier une base plus récente que la nôtre : on repasse après l'avoir reçue
+    if(partage && !tout && _pub.rev>rev && Math.abs(Date.now()-_pub.at)<PUB_ATTENTE){ publishPortalInvoices(PUB_ATTENTE); return; }
+    if(tout){ const x=Object.keys(_pub.m); x.forEach(k=>{ _pub.m[k]=""; }); }
+    _invPubMap = _pub.m;
+    const seen = new Set(); let n = 0, refus = 0;
+    const respirer = async ()=>{ if(++n%200===0) await new Promise(r=>setTimeout(r,0)); };
+    // un document refusé n'empêche pas les autres ; après trois refus de suite (droits, réseau) on s'arrête jusqu'au prochain enregistrement
+    const publier = async (coll, k, id, e, doc)=>{
+      seen.add(k); if(_pub.m[k]===e) return;
+      if(await FB.setDoc(coll, id, doc())){ _pub.m[k]=e; changes.add(pubPaquet(k)); refus=0; }
+      else if(++refus>=3) throw new Error(coll+" refusé");
+    };
+    const parClient = new Map(); (S.orders||[]).forEach(o=>{ const l=parClient.get(o.clientId); if(l) l.push(o); else parClient.set(o.clientId, [o]); });
     for(const cli of (S.clients||[])){
       if(!cli.email && !cli.name) continue;
-      const payload = clientInvoicesPayload(cli);
-      const sig = JSON.stringify(payload);
+      await respirer();
       // Phase 0 (A-08) : plus de publication sous une clé calculée depuis le NOM du client
       // (n'importe qui connaissant le nom pouvait lire le dossier). Seule la clé e-mail reste,
       // et l'ancien document « par nom » est vidé une fois.
-      const keys = [ await invoiceKey("e", cli.email) ].filter(Boolean);
-      const kN = await invoiceKey("n", cli.name);
-      if(kN){
-        seen.add("x:"+kN);
-        if(_invPubMap["x:"+kN] !== 1){
-          if(!(await FB.setDoc("portal_clientdata", kN, { client:{}, company:{}, invoices:[], orders:[], pricing:null, retired:true, updated: Date.now() }))) throw new Error("portal_clientdata refusé");
-          _invPubMap["x:"+kN] = 1; writes++;
-        }
-      }
-      for(const k of keys){
-        seen.add(k);
-        if(_invPubMap[k] === sig) continue;
-        if(!(await FB.setDoc("portal_clientdata", k, Object.assign({}, payload, { updated: Date.now() })))) throw new Error("portal_clientdata refusé (règles Firestore à mettre à jour ?)");
-        _invPubMap[k] = sig; writes++;
-      }
+      const kN = await invoiceKeyMemo("n", cli.name);
+      if(kN) await publier("portal_clientdata", "x:"+kN, kN, "1", ()=>({ client:{}, company:{}, invoices:[], orders:[], pricing:null, retired:true, updated: Date.now() }));
+      const k = await invoiceKeyMemo("e", cli.email); if(!k) continue;
+      const payload = clientInvoicesPayload(cli, parClient.get(cli.id)||[]);
+      await publier("portal_clientdata", "e:"+k, k, empreinte(JSON.stringify(payload)), ()=>Object.assign({}, dossierLimite(payload), { updated: Date.now() }));
     }
     // suivi de commande (commandes des 180 derniers jours)
     // Phase 1 (A-11) : publié sous un jeton aléatoire propre à chaque commande (plus sous le numéro
@@ -3885,30 +3991,34 @@ async function _publishPortalInvoicesNow(){
     let newTokens = 0;
     for(const o of (S.orders||[])){
       if(!o.num || (o.date && o.date < since)) continue;
+      await respirer();
       if(!o.trackToken){ o.trackToken = trackTokenNew(); newTokens++; }
-      const pl = trackPayload(o), sig = JSON.stringify(pl);
-      for(const ref of [o.trackToken]){
-        const k = "t:"+(await invoiceKey("t", ref));
-        seen.add(k);
-        if(_invPubMap[k] === sig) continue;
-        if(!(await FB.setDoc("portal_track", k.slice(2), Object.assign({}, pl, { lookup:ref, updated: Date.now() })))) throw new Error("portal_track refusé");
-        _invPubMap[k] = sig; writes++;
-      }
+      const pl = trackPayload(o), k = await invoiceKeyMemo("t", o.trackToken);
+      await publier("portal_track", "t:"+k, k, empreinte(JSON.stringify(pl)), ()=>Object.assign({}, pl, { lookup:o.trackToken, updated: Date.now() }));
     }
     // client renommé / e-mail changé / commande sortie de la fenêtre : on vide l'ancien document
-    for(const k of Object.keys(_invPubMap)){
+    for(const k of Object.keys(_pub.m)){
       if(seen.has(k)) continue;
-      if(k.startsWith("x:")){ delete _invPubMap[k]; continue; }   // marqueur « ancienne clé par nom déjà vidée »
-      if(k.startsWith("t:")){ await FB.setDoc("portal_track", k.slice(2), { num:"", status:"", items:[], updated: Date.now() }); delete _invPubMap[k]; continue; }
-      if(!(await FB.setDoc("portal_clientdata", k, { client:{}, company:{}, invoices:[], updated: Date.now() }))) throw new Error("portal_clientdata refusé");
-      delete _invPubMap[k]; writes++;
+      const id = k.slice(2);
+      if(k.startsWith("x:")){ delete _pub.m[k]; changes.add(pubPaquet(k)); continue; }   // marqueur « ancienne clé par nom déjà vidée »
+      if(!(await (k.startsWith("t:") ? FB.setDoc("portal_track", id, { num:"", status:"", items:[], updated: Date.now() }) : FB.setDoc("portal_clientdata", id, { client:{}, company:{}, invoices:[], updated: Date.now() })))) throw new Error("document à vider refusé");
+      delete _pub.m[k]; changes.add(pubPaquet(k));
     }
     if(newTokens){ setTimeout(()=>save(), 0); }
   }catch(e){ console.warn("publishPortalInvoices:", e); }
   finally{
+    try{ if(partage && _pub && changes.size) await pubNoter(changes, rev); }catch(e){ console.warn("publié :", e && e.code || e); }
     _invPubRunning = false;
-    try{ await localStore.set(KEY_INVPUB, JSON.stringify(_invPubMap||{})); }catch(e){}
+    try{ if(_pub) await localStore.set(KEY_INVPUB, JSON.stringify(_pub)); }catch(e){}
   }
+}
+/* Un document est limité à 1 Mo : au-delà, les plus anciennes commandes soldées du client ne sont plus dans son dossier en ligne
+   (elles restent dans Gestion). Avant, le dossier entier était refusé et bloquait la publication de tous les autres. */
+function dossierLimite(p){
+  const taille = x=>new Blob([JSON.stringify(x)]).size, MAX = 900*1024; let t = taille(p); if(t<=MAX) return p;
+  p = Object.assign({}, p, { invoices:p.invoices.slice(), orders:p.orders.slice() });
+  for(const L of [p.invoices, p.orders]) for(let i=L.length-1; i>=0 && t>MAX; i--) if(!((+L[i].due||0)>0)) t -= taille(L.splice(i,1)[0])+1;
+  return p;
 }
 window.publishPublicCatalog = publishPublicCatalog;
 
@@ -3963,8 +4073,10 @@ function showSyncBanner(){
   el0.style.display="block";
 }
 function hideSyncBanner(){ const e=document.getElementById("syncbanner"); if(e) e.style.display="none"; }
+let _santeBase = { rev:-1, t:0, h:null };       // mesurer la base est long quand elle est grosse : une fois par enregistrement, ou par minute
 function updateDbBanner(){
-  const h=dbHealth();
+  const rev=_base&&_base.rev; if(!_santeBase.h || _santeBase.rev!==rev || Date.now()-_santeBase.t>6e4) _santeBase={ rev, t:Date.now(), h:dbHealth() };
+  const h=_santeBase.h;
   let el0=document.getElementById("dbbanner");
   if(h.level==="ok"){ if(el0) el0.style.display="none"; _lastDbLevel="ok"; return; }
   if(!el0){ el0=document.createElement("div"); el0.id="dbbanner"; document.body.appendChild(el0); }
@@ -5507,10 +5619,10 @@ function vDash(){
   </div>`:""}
   ${vDu&&toCollect.length?`<div class="panel"><h3>À encaisser (${toCollect.length})</h3><div class="tablewrap"><table>
     ${orderTableHead()}
-    ${toCollect.map(o=>orderRow(o)).join("")}</table></div></div>`:""}
+    ${lignesTableau(toCollect, orderRow)}</table></div></div>`:""}
   ${toDeliver.length?`<div class="panel"><h3>À livrer (${toDeliver.length})</h3><div class="tablewrap"><table>
     ${orderTableHead()}
-    ${toDeliver.map(o=>orderRow(o)).join("")}</table></div></div>`:""}
+    ${lignesTableau(toDeliver, orderRow)}</table></div></div>`:""}
   ${!S.products.length?`<div class="panel"><h3>Démarrage</h3><p>Créez vos produits (onglet <b>Produits & Stock</b>), puis vos clients, puis votre première commande.</p></div>`:""}`;
 }
 
@@ -11128,14 +11240,14 @@ function deliveryHistoryPanel(){
     </div>
     ${list.length?`<div class="ds-summary"><span><b>${fmt(tot)}</b> livrés</span><span><b>${fmt(due)}</b> restant à encaisser</span>${avg!==null?`<span>Délai moyen <b>${avg.toFixed(1).replace(".",",")} j</b> entre commande et livraison</span>`:""}</div>`:""}
     <div class="tablewrap"><table><tr><th>Livrée le</th><th>Commande</th><th>Client</th><th>Adresse / zone</th><th>Livreur</th><th class="num">Délai</th><th class="num">Montant</th><th>Paiement</th><th></th></tr>
-    ${list.length?list.map(o=>{ const c=S.clients.find(c=>c.id===o.clientId)||{}; const due=orderDue(o); const dd=daysBetween(o.date,o.deliveredDate);
+    ${list.length?lignesTableau(list, o=>{ const c=S.clients.find(c=>c.id===o.clientId)||{}; const due=orderDue(o); const dd=daysBetween(o.date,o.deliveredDate);
       return `<tr><td>${esc(frDate(o.deliveredDate||o.date))}</td>
         <td><a href="#" data-odetail="${o.id}">${esc(o.num)}</a>${o.blNum?`<div class="muted" style="font-size:11px">${esc(o.blNum)}</div>`:""}</td>
         <td>${esc(clientName(o.clientId))}<div class="muted" style="font-size:11px">${esc(o.deliveryPhone||c.phone||"")}</div></td>
         <td class="muted">${esc(deliveryZone(o))}</td><td>${esc(o.deliveredBy||"—")}</td>
         <td class="num">${dd===null?"—":dd+" j"}</td><td class="num">${fmt(orderTotal(o))}</td>
         <td>${due>0?`<span class="badge credit">Reste ${fmt(due)}</span>`:`<span class="badge paid">Soldée</span>`}</td>
-        <td><button class="btn sm ghost" data-obl="${o.id}" title="Télécharger le bon de livraison">BL${o.blNum?"":" ↓"}</button>${podVisible()&&(o.shipments||[]).some(sh=>sh.proof)?` <button class="btn sm ghost" onclick="openProof(${o.id})">Preuve</button>`:""}</td></tr>`; }).join("")
+        <td><button class="btn sm ghost" data-obl="${o.id}" title="Télécharger le bon de livraison">BL${o.blNum?"":" ↓"}</button>${podVisible()&&(o.shipments||[]).some(sh=>sh.proof)?` <button class="btn sm ghost" onclick="openProof(${o.id})">Preuve</button>`:""}</td></tr>`; })
       :`<tr><td colspan="9" class="empty">${all.length?"Aucune livraison ne correspond à ces filtres.":"Aucune livraison effectuée pour l'instant. Les commandes marquées « livrées » apparaîtront ici."}</td></tr>`}
     </table></div></div>`;
 }
@@ -12604,6 +12716,7 @@ window.addEventListener("popstate", e=>{
 });
 document.addEventListener("keydown", e=>{ if(e.key!=="Escape" || e.defaultPrevented || !session) return; const f=navOuvert(true); if(f){ e.preventDefault(); f(); } });
 function renderEcran(){
+  _suites = [];
   claudeSync(); assistantSync(); if(window.DistriviaPannesSuivi) DistriviaPannesSuivi.synchroniser();
   const root = el("root");
   if (FB.ok && !(staffAuth && staffAuth.user)) { if(!el("sl-go")) showStaffLogin(); return; }
@@ -12636,6 +12749,19 @@ function renderEcran(){
 /* ===== Phase 2 — tableaux professionnels (tri par colonne, pagination) + accessibilité =====
    S'applique à tous les tableaux des écrans, sans modifier leur code. */
 const PAGE_SIZE = 50;
+/* Très longue liste : seules les premières lignes sont écrites dans la page ; les suivantes le sont quand on les demande
+   (« Afficher de plus », tri, retour sur l'écran). « ligne » rend un <tr>. */
+let _suites = [];
+function lignesTableau(liste, ligne){
+  const h = liste.slice(0, PAGE_SIZE).map(x=>ligne(x)); if(liste.length<=PAGE_SIZE) return h.join("");
+  h[0] = h[0].replace("<tr", `<tr data-suite="${_suites.push({ liste, ligne, i:PAGE_SIZE })-1}"`);
+  return h.join("");
+}
+function ecrireLignes(tb, n){          // écrit les n lignes suivantes, avec leurs boutons
+  const s = tb._suite; if(!s || n<=0 || s.i>=s.liste.length) return;
+  tb.rows[tb.rows.length-1].parentNode.insertAdjacentHTML("beforeend", s.liste.slice(s.i, s.i+n).map(x=>s.ligne(x)).join("")); s.i += n;
+  bindApp();
+}
 function cellVal(td){
   const t = (td && td.innerText || "").trim();
   const n = t.replace(/\s/g,"").replace(/F(CFA)?$/i,"").replace(/%$/,"").replace(",",".");
@@ -12651,12 +12777,14 @@ function enhanceTable(tb){
   const body = rows.slice(1);
   if(body.some(r=>r.querySelector("th") || r.cells.length!==head.cells.length)) return;   // tableaux à sections : laissés tels quels
   tb.dataset.enh = "1";
+  const suite = tb.querySelector("tr[data-suite]"); if(suite) tb._suite = _suites[+suite.dataset.suite];
   [...head.cells].forEach((th, ci)=>{
     if(th.querySelector("input,select,button") || !th.textContent.trim()) return;
     th.classList.add("sortable"); th.tabIndex = 0; th.setAttribute("role","columnheader");
     const go = ()=>{
       const dir = th.classList.contains("asc") ? "desc" : "asc";
       [...head.cells].forEach(h=>h.classList.remove("asc","desc")); th.classList.add(dir);
+      ecrireLignes(tb, Infinity);
       const rs = [...tb.rows].slice(1);
       rs.sort((a,b)=>{ const x=cellVal(a.cells[ci]), y=cellVal(b.cells[ci]); let c;
         if(x.n!==null && y.n!==null) c = x.n-y.n; else c = String(x.t).localeCompare(String(y.t), "fr");
@@ -12673,15 +12801,15 @@ function paginate(tb){
   const wrap = tb.closest(".tablewrap") || tb.parentNode;
   const old = wrap.querySelector(":scope > .pg-more"); if(old) old.remove();
   if(tb.id && document.querySelector(`[data-tblfilter="${tb.id}"]`)) return;          // tableau filtrable : pas de pagination
-  const rs = [...tb.rows].slice(1);
-  const lim = +(tb.dataset.pglim || PAGE_SIZE);
+  const lim = +(tb.dataset.pglim || PAGE_SIZE); ecrireLignes(tb, lim-(tb.rows.length-1));
+  const rs = [...tb.rows].slice(1), total = tb._suite ? Math.max(rs.length, tb._suite.liste.length) : rs.length;
   rs.forEach((r,i)=>r.classList.toggle("pg-hidden", i>=lim));
-  if(rs.length > lim){
+  if(total > lim){
     const d = document.createElement("div"); d.className = "pg-more";
-    d.innerHTML = `<span>${lim} sur ${rs.length} lignes</span><button class="btn sm ghost">Afficher ${Math.min(PAGE_SIZE, rs.length-lim)} de plus</button><button class="btn sm ghost">Tout afficher</button>`;
+    d.innerHTML = `<span>${lim} sur ${total} lignes</span><button class="btn sm ghost">Afficher ${Math.min(PAGE_SIZE, total-lim)} de plus</button><button class="btn sm ghost">Tout afficher</button>`;
     const [more, all] = d.querySelectorAll("button");
     more.onclick = ()=>{ tb.dataset.pglim = lim + PAGE_SIZE; paginate(tb); };
-    all.onclick  = ()=>{ tb.dataset.pglim = rs.length; paginate(tb); };
+    all.onclick  = ()=>{ tb.dataset.pglim = total; paginate(tb); };
     wrap.appendChild(d);
   }
 }
@@ -14002,7 +14130,7 @@ async function enterAsStaff(u){
   if(!me() || me().active===false){ try{ await firebase.auth().signOut(); }catch(e){} staffAuth={user:null,doc:null}; return showStaffLogin("Compte non rattaché à un utilisateur actif de Gestion."); }
   // Phase 3 : reprise du stock existant en soldes d'ouverture (une seule fois, par un administrateur)
   try{ if(!(S.settings && S.settings.stockMovesInit) && isAdmin()){ ensureStockMoves(); log("Mouvements de stock : reprise des soldes d'ouverture"); await save(); } }catch(e){ console.warn("stockMoves:", e); }
-  log("Connexion"); render(); podFlush(); photosAPart();
+  log("Connexion"); render(); podFlush(); photosAPart(); setTimeout(rangerAnciennes, 20000);
   if(window.DISTRIVIA_TENANT){ try{ fnCall("noterConnexion", { tenant: window.DISTRIVIA_TENANT }).catch(()=>{}); }catch(e){} }
   watchStaffAuth();
   syncAllStaffDocs();
