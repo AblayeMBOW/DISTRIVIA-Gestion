@@ -23,6 +23,7 @@ python3 run_all.py
 | t72_anciennes_operations | Opérations de plus de 90 jours rangées en gros blocs : aucune donnée changée, mêmes écrans et calculs, moins de lectures, rangement pendant une modification ailleurs, copie d'une ancienne version, Workspace |
 | t73_listes_longues | Listes très longues (livraisons, à encaisser, à livrer) : seules les lignes visibles sont dans la page ; tri, totaux, recherche et boutons portent sur toute la liste, ordinateur et téléphone |
 | t74_publication_portail | Dossiers clients et suivis publiés pour le Portail : un nouvel appareil ne réécrit rien, deux postes, poste en retard, document refusé, dossier de plus de 1 Mo |
+| t75_ecoute_recente | Demandes du site (Gestion) et tâches (Workspace) : copie gardée sur l'appareil, listes égales au serveur après des opérations au hasard, copie périmée ou abîmée, déconnexion |
 | t15_tables | Tri et pagination des tableaux |
 | t16_phase3 | Mouvements de stock, entrepôts, hors ligne, carnet d'adresses, décisions |
 | t17_alerts | Alertes intelligentes et détection d'anomalies |

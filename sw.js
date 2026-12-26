@@ -12,7 +12,7 @@ const LIB = "vendor/zxing-wasm-3.1.9/", LIB_CACHE = PREFIX + "zxing-3.1.9";
 const EXT = /^https:\/\/(www\.gstatic\.com\/firebasejs\/|cdnjs\.cloudflare\.com\/ajax\/libs\/)/, EXT_CACHE = PREFIX + "bibliotheques-1";
 const ATTENTE_PAGE = 8000;   // serveur muet : la dernière version connue s'affiche après ce délai
 const LEGACY = ["distrivia-ws-v1", "distrivia-ws-v2"];   // ancien cache partagé entre les 3 apps
-const SHELL = ["./", "index.html", "manifest.json", "partage/distrivia-pannes.js", "partage/distrivia-pannes-suivi.js", "functions/habilitations.js", "projets/projets.js", "bases/catalogue.js", "partage/distrivia-photos.js", "manifest-essais.json", "projets/projets.css", "terrain/terrain.js", "terrain/terrain.css", "achats/achats.js", "achats/ecrans.js", "achats/achats.css", "previsions/previsions.js", "previsions/ecrans.js", "previsions/previsions.css"];
+const SHELL = ["./", "index.html", "manifest.json", "partage/distrivia-pannes.js", "partage/distrivia-pannes-suivi.js", "partage/distrivia-ecoute.js", "functions/habilitations.js", "projets/projets.js", "bases/catalogue.js", "partage/distrivia-photos.js", "manifest-essais.json", "projets/projets.css", "terrain/terrain.js", "terrain/terrain.css", "achats/achats.js", "achats/ecrans.js", "achats/achats.css", "previsions/previsions.js", "previsions/ecrans.js", "previsions/previsions.css"];
 
 self.addEventListener("install", e => {
   // tout ou rien : si un fichier n'arrive pas (réseau faible), l'ancienne version et son cache restent en service ;

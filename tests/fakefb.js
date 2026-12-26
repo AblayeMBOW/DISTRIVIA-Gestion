@@ -38,7 +38,7 @@
   }
   function query(coll,filters,lim,tri,apres){
     const val=x=>x && x.__ts ? x.__ts : x;
-    const run=()=>{ const all=load()[coll]||{}; let rows=Object.entries(all).filter(([id,d])=>filters.every(([f,op,v])=> op==="=="? d[f]===v : op==="array-contains"? (Array.isArray(d[f]) && d[f].includes(v)) : op==="in"? (Array.isArray(v) && v.includes(d[f])) : op===">"? (typeof d[f]===typeof v && d[f]>v) : true)); if(tri) rows=rows.filter(([,d])=>d[tri[0]]!==undefined).sort(([,a],[,b])=>{ const x=val(a[tri[0]]), y=val(b[tri[0]]); return (x<y?-1:x>y?1:0)*(tri[1]==="desc"?-1:1); }); if(apres){ const i=rows.findIndex(([id])=>id===apres); rows=rows.slice(i+1); } if(lim) rows=rows.slice(0,lim);
+    const run=()=>{ const all=load()[coll]||{}; let rows=Object.entries(all).filter(([id,d])=>filters.every(([f,op,v])=> op==="=="? d[f]===v : op==="array-contains"? (Array.isArray(d[f]) && d[f].includes(v)) : op==="in"? (Array.isArray(v) && v.includes(d[f])) : op===">"? (typeof d[f]===typeof v && d[f]>v) : op===">="? (typeof d[f]===typeof v && d[f]>=v) : true)); if(tri) rows=rows.filter(([,d])=>d[tri[0]]!==undefined).sort(([,a],[,b])=>{ const x=val(a[tri[0]]), y=val(b[tri[0]]); return (x<y?-1:x>y?1:0)*(tri[1]==="desc"?-1:1); }); if(apres){ const i=rows.findIndex(([id])=>id===apres); rows=rows.slice(i+1); } if(lim) rows=rows.slice(0,lim);
       const docs=rows.map(([id,d])=>docSnap(coll,id,d)); return { docs, empty:!docs.length, size:docs.length, forEach:fn=>docs.forEach(fn), metadata:{hasPendingWrites:false}, docChanges:()=>docs.map(d=>({type:"added",doc:d})) }; };
     return {
       where(f,op,v){ return query(coll,filters.concat([[f,op,v]]),lim,tri,apres); },

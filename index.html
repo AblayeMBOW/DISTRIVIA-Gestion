@@ -1926,6 +1926,7 @@ td.muted{font-size:var(--ds-fs-cell);}
 if(!window.PJ) window.PJ={ vueListe:function(){ return '<div class="panel"><p class="empty">Les projets n\'ont pas pu être chargés. Rechargez la page.</p></div>'; }, vueFiche:function(){ return this.vueListe(); }, nom:function(){ return ""; }, lien:function(){ return "—"; } };</script>
 <script src="bases/catalogue.js"></script>
 <script src="partage/distrivia-photos.js"></script>
+<script src="partage/distrivia-ecoute.js"></script>
 <script>/* fichier non reçu : tout le reste de Gestion s'ouvre quand même */
 if(typeof CATB==="undefined") window.CATB={ panneau:()=>"", brancher(){}, profil:()=>"", brancherProfil(){} };</script>
 <script src="achats/achats.js"></script>
@@ -2058,6 +2059,11 @@ window.DISTRIVIA_FB = {
         cb(snap.docs.map(d=>({ _id:d.id, ...d.data() })));
       }, err=>console.warn("listen "+name+":", err));
     }catch(e){ console.warn(e); }
+  },
+  // collection qui grandit sans fin : seuls les documents récents ou à traiter sont relus (partage/distrivia-ecoute.js)
+  ecouter(name, o, cb){
+    if(!FB_OK) return;
+    try{ return window.ECOUTE ? ECOUTE.ecouter({ collection:n=>firebase.firestore().collection(colPath(n)) }, name, o, cb, err=>console.warn("listen "+name+":", err)) : FB.listenCollection(name, cb); }catch(e){ console.warn(e); }
   },
   async updateDoc(name, id, patch){
     if(!FB_OK) return;
@@ -3547,17 +3553,17 @@ async function loadAll(){
     });
     // Écoute des données du portail clients/fournisseurs
     if (FB.listenCollection){
-      FB.listenCollection("portal_orders", rows=>{ const before=webOrders.filter(o=>o.status==="new").length; webOrders=rows; webLoaded=true;
+      FB.ecouter("portal_orders", { champ:"created", ouverts:[["status","in",["new","confirmed"]]] }, rows=>{ const before=webOrders.filter(o=>o.status==="new").length; webOrders=rows; webLoaded=true;
         const after=webOrders.filter(o=>o.status==="new" && !S.orders.some(x=>x.webRef===o.ref)).length;
         if(webOrdersSeen && after>before){ toast("Nouvelle commande du portail — onglet Commandes « À valider »"); }
         webOrdersSeen=true;
         if((tab==="orders"||tab==="weborders")&&me()&&!modalContent&&!document.activeElement?.matches?.("input,select,textarea")) render(); refreshWebBadge(); syncWebOrderStatuses(); });
-      FB.listenCollection("portal_clients", rows=>{ webSignups=rows; if((tab==="weborders"||tab==="clients")&&me()) render(); refreshWebBadge(); });
-      FB.listenCollection("portal_appointments", rows=>{ webAppointments=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
-      FB.listenCollection("portal_threads", rows=>{ webThreads=rows; if((tab==="weborders"||tab==="messages")&&me()) render(); refreshWebBadge(); });
-      FB.listenCollection("portal_quotes", rows=>{ webQuotes=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
-      FB.listenCollection("portal_devis", rows=>{ webDevis=rows; if((tab==="weborders"||tab==="quotes")&&me()) render(); refreshWebBadge(); });
-      FB.listenCollection("portal_payproofs", rows=>{ webPayProofs=rows; if(tab==="weborders"&&me()&&!modalContent) render(); refreshWebBadge(); });
+      FB.ecouter("portal_clients", { champ:"created", ouverts:[] }, rows=>{ webSignups=rows; if((tab==="weborders"||tab==="clients")&&me()) render(); refreshWebBadge(); });
+      FB.ecouter("portal_appointments", { champ:"created", ouverts:[["status","==","pending"]] }, rows=>{ webAppointments=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
+      FB.ecouter("portal_threads", { champ:"updated", ouverts:[["unreadForAdmin","==",true]] }, rows=>{ webThreads=rows; if((tab==="weborders"||tab==="messages")&&me()) render(); refreshWebBadge(); });
+      FB.ecouter("portal_quotes", { champ:"created", ouverts:[["status","==","pending"]] }, rows=>{ webQuotes=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
+      FB.ecouter("portal_devis", { champ:"created", ouverts:[["status","==","new"]] }, rows=>{ webDevis=rows; if((tab==="weborders"||tab==="quotes")&&me()) render(); refreshWebBadge(); });
+      FB.ecouter("portal_payproofs", { champ:"created", ouverts:[["status","==","submitted"]] }, rows=>{ webPayProofs=rows; if(tab==="weborders"&&me()&&!modalContent) render(); refreshWebBadge(); });
     }
   }
 }
