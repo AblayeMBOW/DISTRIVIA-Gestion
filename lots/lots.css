@@ -1,0 +1,24 @@
+/* DISTRIVIA Gestion — lots et péremption. Uniquement des jetons --ds-*, clair et sombre. Reprend .ach-p, .t-cartes, .seg et .vt-link. */
+#lot-v .panel{animation:none;} #lot-q{max-width:420px; margin:0 0 12px;}
+.lot-inv{display:flex; justify-content:space-between; align-items:center; gap:14px;} .lot-inv>.row{flex:none;}
+.lot-k{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px;} .lot-k button{display:grid; gap:2px; padding:10px 12px; text-align:left; border:1px solid var(--ds-border); border-radius:var(--ds-r-md); background:var(--ds-surface); color:var(--ds-text-2); font:400 var(--ds-fs-secondary)/1.3 var(--ds-font-ui); cursor:pointer;}
+.lot-k button:hover{border-color:var(--ds-border-strong);} .lot-k b{font-size:20px; font-weight:600; color:var(--ds-text); font-variant-numeric:tabular-nums;} .lot-k .ko b{color:var(--ds-danger);} .lot-k .att b{color:var(--ds-warning);}
+.lot-t .badge{margin-left:6px;}
+/* saisie d'un lot */
+.lot-s{grid-column:1/-1; margin-top:4px; padding:10px 12px; border-radius:var(--ds-r-md); background:var(--ds-sunken);}
+.lot-l{display:grid; grid-template-columns:minmax(0,1fr); gap:4px 10px; align-items:end;} .lot-l.d{grid-template-columns:minmax(0,1fr) 130px;} .lot-l.n{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px;} .lot-l.n>label:nth-child(2){grid-column:1/3; grid-row:1;} .lot-l.n .del{grid-column:3; grid-row:1;} .lot-l.n .lot-i{grid-row:3;} .lot-l+.lot-l{margin-top:10px; padding-top:10px; border-top:1px solid var(--ds-border);}
+.lot-l label{margin:0;} .lot-l input{margin:4px 0 0; width:100%;} .lot-l .del{align-self:end; min-height:38px;} .lot-duo{display:flex; gap:6px; align-items:end;} .lot-duo input{flex:1; min-width:0;} .lot-duo .btn{flex:none; min-height:38px;}
+.lot-i{grid-column:1/-1; margin:2px 0 0; font-size:var(--ds-fs-meta); color:var(--ds-text-2);} .lot-i:empty{display:none;} .lot-i.att{color:var(--ds-warning); font-weight:500;} .lot-i.ko{color:var(--ds-danger); font-weight:500;}
+/* lot à prendre */
+.lot-p{display:grid; gap:6px; margin:10px 0; padding:10px 12px; border-radius:var(--ds-r-md); background:var(--ds-sunken); text-align:left; white-space:normal;} .lot-pt{font-size:var(--ds-fs-meta); font-weight:600; color:var(--ds-text-2);}
+.lot-pl{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:2px 10px; align-items:baseline;} .lot-pl b{font-weight:600;} .gd .lot-pl b{font-size:17px;} .lot-pl span{color:var(--ds-text-2);} .lot-pl small,.lot-pr small{grid-column:1/-1;} .lot-p small.ko{color:var(--ds-danger); font-weight:500;}
+.lot-pr{display:grid; grid-template-columns:minmax(0,1fr) 84px 32px; gap:6px; align-items:center;} .lot-pr select,.lot-pr input{margin:0; min-width:0; width:100%;} .lot-pb{display:flex; flex-wrap:wrap; gap:0 16px;} .lot-rt{margin:0; max-width:340px;} .recgrid.lot-g{grid-template-columns:repeat(3,minmax(0,1fr));} .modal p.muted+#lc-q{margin-top:10px;} #lot-z>p.muted{margin-bottom:12px;}
+/* fiche d'un lot, inventaire, choix des produits */
+.lot-c{display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--ds-border);} .lot-c>div:first-child{min-width:0;} .lot-c b{font-weight:600;} .lot-c small{display:block; margin-top:2px; font-size:var(--ds-fs-meta); color:var(--ds-text-2);} .lot-ct{display:flex; align-items:center; gap:12px; flex:none;}
+.modal label.lot-ok{display:flex; align-items:center; gap:8px; margin:0; min-height:40px; cursor:pointer;} .lot-ok input{width:18px; height:18px; margin:0;}
+.lot-iv,.lot-cr{display:grid; grid-template-columns:minmax(0,1fr) 110px; gap:12px; align-items:center; padding:8px 0; border-top:1px solid var(--ds-border);} .lot-iv label,.lot-cr label{margin:0; color:var(--ds-text);} .lot-iv input,.lot-cr select{margin:0;} .lot-iv small,.lot-cr small{display:block; font-size:var(--ds-fs-meta); font-weight:400; color:var(--ds-text-2);} .lot-iv-n{margin:10px 0;} .lot-iv-n summary{cursor:pointer; color:var(--ds-text-2); min-height:32px;}
+.lot-ch{max-height:52vh; overflow:auto; margin-top:10px;} .lot-cr{grid-template-columns:minmax(0,1fr) 180px;} .lot-cr[hidden]{display:none;} .lot-cr select.on{border-color:var(--ds-accent); font-weight:600;}
+@media(max-width:640px){
+  .lot-inv{flex-direction:column; align-items:stretch;} .lot-k{grid-template-columns:repeat(2,minmax(0,1fr));} .lot-l.d:not(.n){grid-template-columns:minmax(0,1fr) 110px;}
+  .lot-c{flex-direction:column; align-items:stretch;} .lot-ct{justify-content:space-between;} .lot-cr{grid-template-columns:minmax(0,1fr) 148px;} .lot-duo .btn,.lot-l .del{min-height:44px;}
+}

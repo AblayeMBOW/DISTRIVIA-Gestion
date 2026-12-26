@@ -24,6 +24,7 @@ python3 run_all.py
 | t73_listes_longues | Listes très longues (livraisons, à encaisser, à livrer) : seules les lignes visibles sont dans la page ; tri, totaux, recherche et boutons portent sur toute la liste, ordinateur et téléphone |
 | t74_publication_portail | Dossiers clients et suivis publiés pour le Portail : un nouvel appareil ne réécrit rien, deux postes, poste en retard, document refusé, dossier de plus de 1 Mo |
 | t75_ecoute_recente | Demandes du site (Gestion) et tâches (Workspace) : copie gardée sur l'appareil, listes égales au serveur après des opérations au hasard, copie périmée ou abîmée, déconnexion |
+| t76_lots | Lots et péremption : choix des produits, stock déjà présent, réception lot par lot, code GS1 (texte et caméra), premier périmé premier sorti, préparation, remise, bon, caisse, retour, correction, annulation, inventaire, transfert, blocage et rappel, alertes, perte, unité changée, deux postes, téléphone |
 | t15_tables | Tri et pagination des tableaux |
 | t16_phase3 | Mouvements de stock, entrepôts, hors ligne, carnet d'adresses, décisions |
 | t17_alerts | Alertes intelligentes et détection d'anomalies |

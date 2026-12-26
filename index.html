@@ -1718,6 +1718,7 @@ td.muted{font-size:var(--ds-fs-cell);}
 <link rel="stylesheet" href="achats/achats.css">
 <link rel="stylesheet" href="previsions/previsions.css">
 <link rel="stylesheet" href="terrain/terrain.css">
+<link rel="stylesheet" href="lots/lots.css">
 <style id="ds-nav">
 /* Navigation (bouton Retour, fil d'Ariane, en-tête et recherche du téléphone) et listes en cartes sur téléphone */
 .gmain .nav-back{display:inline-flex; align-items:center; gap:4px; flex:0 0 auto; max-width:190px; min-height:38px; padding:0 12px 0 6px; border:1px solid rgba(255,255,255,.28); border-radius:var(--ds-r-md); background:rgba(255,255,255,.08); color:#fff; font:500 var(--ds-fs-sm)/1 var(--ds-font-ui); cursor:pointer;}
@@ -1929,6 +1930,13 @@ if(!window.PJ) window.PJ={ vueListe:function(){ return '<div class="panel"><p cl
 <script src="partage/distrivia-ecoute.js"></script>
 <script>/* fichier non reçu : tout le reste de Gestion s'ouvre quand même */
 if(typeof CATB==="undefined") window.CATB={ panneau:()=>"", brancher(){}, profil:()=>"", brancherProfil(){} };</script>
+<script src="lots/lots.js"></script>
+<script src="lots/ecrans.js"></script>
+<script>/* fichiers des lots non reçus : tout le reste de Gestion s'ouvre quand même */
+if(!window.LOT || !window.LOTV){
+  window.LOT={ suivi:()=>false, connu:()=>false, retire:()=>0, vendable:p=>+p.stock||0, miniDe:()=>0, alertes:()=>[], nom:l=>l.id, rentrer:(p,q,type,ref,note)=>stockMove(p,q,type,ref,note) };
+  window.LOTV={ ouvert:()=>false, livraison(){}, aDonner(){}, refusLivraison:()=>"", lotsLivraison:()=>null, lotsGuide:()=>({}), prepManuelle:()=>null, retourLots:()=>({}), lireChamps:()=>({}), lireClient:()=>({}), surBon:(d,o,y)=>y };
+  ["panneau","fiche","guide","retour","champs","champClient"].forEach(k=>LOTV[k]=()=>""); }</script>
 <script src="achats/achats.js"></script>
 <script src="achats/ecrans.js"></script>
 <script src="previsions/previsions.js"></script>
@@ -2400,7 +2408,7 @@ function compressImage(file, maxSize, quality){
    Le stock existant est repris en « solde d'ouverture » (aucune quantité modifiée). */
 const MOVE_TYPES = { ouverture:"Solde d'ouverture", achat:"Réception d'achat", reception:"Réception directe", vente:"Livraison client",
   comptoir:"Vente comptoir", annulation:"Retour (commande annulée)", retour:"Retour client (avoir)", correction:"Correction de commande", creation:"Stock initial",
-  import:"Import", inventaire:"Inventaire / ajustement", transfert:"Transfert", conversion:"Changement d'unité" };
+  import:"Import", inventaire:"Inventaire / ajustement", transfert:"Transfert", conversion:"Changement d'unité", lot:"Lot attribué", perte:"Sortie en perte" };
 function warehouses(){
   if(!S.settings) S.settings={};
   if(!Array.isArray(S.settings.warehouses) || !S.settings.warehouses.length) S.settings.warehouses=[{ id:"principal", name:"Entrepôt principal" }];
@@ -2416,23 +2424,26 @@ function ensureStockMoves(){
   warehouses(); S.settings.stockMovesInit = today();
   return n>0 || true;
 }
-/* qty > 0 : entrée ; qty < 0 : sortie. Retourne la quantité réellement appliquée (le stock ne passe jamais sous 0). */
-function stockMove(p, qty, type, ref, note, wh){
+/* qty > 0 : entrée ; qty < 0 : sortie. Retourne la quantité réellement appliquée (le stock ne passe jamais sous 0).
+   plus : ce que le mouvement porte en plus pour un produit suivi par lot (lot, orderId) — voir lots/lots.js. */
+function stockMove(p, qty, type, ref, note, wh, plus){
   if(!p) return 0;
   if(!Array.isArray(S.stockMoves)) S.stockMoves=[];
   const before = +p.stock||0;
   const after = Math.max(0, before + (+qty||0));
   const applied = after - before;
   p.stock = after;
-  if(applied!==0) S.stockMoves.push({ id:nid(), date:today(), ts:now(), productId:p.id, qty:applied, type, ref:ref||"", note:note||"", wh:wh||"principal", by:(me()&&me().name)||"" });
+  if(applied!==0) S.stockMoves.push({ id:nid(), date:today(), ts:now(), productId:p.id, qty:applied, type, ref:ref||"", note:note||"", wh:wh||"principal", by:(me()&&me().name)||"", ...(plus||{}) });
   // lot 2 (A11) : le stock ne devient jamais négatif ; si un mouvement a dû être tronqué, c'est tracé et signalé
   if(applied !== (+qty||0)){ try{ log("ANOMALIE stock : "+p.name+" — mouvement "+(+qty||0)+" ramené à "+applied+" (stock "+before+") — "+(ref||type)); }catch(e){} try{ toast("Attention : stock insuffisant pour "+p.name+" — mouvement limité au stock disponible"); }catch(e){} }
   return applied;
 }
 /* Sortie de stock répartie sur les entrepôts : d'abord l'entrepôt principal, puis les autres qui ont du stock
-   (le stock d'un entrepôt ne devient jamais négatif). */
-function stockOut(p, qty, type, ref, note){
-  if(!p) return 0; let left=Math.max(0,+qty||0), done=0;
+   (le stock d'un entrepôt ne devient jamais négatif). Produit suivi par lot : le premier périmé sort en premier.
+   o : { orderId, picks:[{lot,wh,qty}], min } */
+function stockOut(p, qty, type, ref, note, o){
+  if(!p) return 0; if(LOT.suivi(p)) return LOT.sortir(p, qty, type, ref, note, o);
+  let left=Math.max(0,+qty||0), done=0;
   const by=stockByWh(p); const order=warehouses().map(w=>w.id).sort((a,b)=>(a==="principal"?-1:b==="principal"?1:0));
   for(const wh of order){ if(left<=0) break; const q=Math.min(left, Math.max(0, by[wh]||0)); if(q>0){ done += -stockMove(p, -q, type, ref, note, wh); left-=q; } }
   if(left>0) done += -stockMove(p, -left, type, ref, note, "principal");   // stock par entrepôt incomplet : on prend sur le principal
@@ -2448,17 +2459,19 @@ function reservedQty(p){
   let r=0; (S.orders||[]).forEach(o=>{ if(o.status==="cancelled" || o.delivered) return; (o.lines||[]).forEach(l=>{ if(l.productId===p.id) r+=(+l.qty||0); }); });
   return r;
 }
-function availableQty(p){ return (+p.stock||0) - reservedQty(p); }
+/* un lot périmé ou bloqué est encore là, mais il ne peut plus être vendu */
+function availableQty(p){ return LOT.vendable(p) - reservedQty(p); }
 function movesTableHTML(list, withProduct){
   if(!list.length) return `<p class="muted">Aucun mouvement enregistré.</p>`;
   return `<div class="tablewrap"><table><tr><th>Date</th>${withProduct?"<th>Produit</th>":""}<th>Type</th><th>Entrepôt</th><th class="num">Quantité</th><th>Référence</th><th>Par</th></tr>
-    ${list.map(m=>`<tr><td class="muted">${esc(frDateTime(m.ts||m.date))}</td>${withProduct?`<td>${esc(prodName(m.productId)||"—")}</td>`:""}<td>${esc(MOVE_TYPES[m.type]||m.type)}${m.note?` <span class="muted">— ${esc(m.note)}</span>`:""}</td><td>${esc(whName(m.wh))}</td><td class="num" style="color:${m.qty<0?"var(--rouge)":"var(--vert)"};font-weight:700">${m.qty>0?"+":""}${m.qty}</td><td>${esc(m.ref||"")}</td><td class="muted">${esc(m.by||"")}</td></tr>`).join("")}
+    ${list.map(m=>`<tr><td class="muted">${esc(frDateTime(m.ts||m.date))}</td>${withProduct?`<td>${esc(prodName(m.productId)||"—")}</td>`:""}<td>${esc(MOVE_TYPES[m.type]||m.type)}${m.lot?` <span class="muted">· lot ${esc(LOT.nom({ id:m.lot }))}</span>`:""}${m.note?` <span class="muted">— ${esc(m.note)}</span>`:""}</td><td>${esc(whName(m.wh))}</td><td class="num" style="color:${m.qty<0?"var(--rouge)":"var(--vert)"};font-weight:700">${m.qty>0?"+":""}${m.qty}</td><td>${esc(m.ref||"")}</td><td class="muted">${esc(m.by||"")}</td></tr>`).join("")}
   </table></div>`;
 }
 /* Inventaire : quantité comptée dans un entrepôt → mouvement d'ajustement */
 function openInventory(pid){
   if(!can("products_manage") && !can("stock_receive")) return toast("Droit insuffisant");
   const p=S.products.find(x=>x.id===+pid); if(!p) return;
+  if(LOT.suivi(p)) return LOTV.inventaire(p);
   const byWh=stockByWh(p);
   openModal(`<h3>Inventaire — ${esc(p.name)}</h3>
     <p class="muted">Saisissez la quantité réellement comptée. L'écart est enregistré comme mouvement d'ajustement.</p>
@@ -2482,6 +2495,7 @@ function openTransfer(pid){
   if(!can("products_manage") && !can("stock_receive")) return toast("Droit insuffisant");
   const p=S.products.find(x=>x.id===+pid); if(!p) return;
   if(warehouses().length<2) return toast("Créez d'abord un second entrepôt (onglet Produits & Stock)");
+  if(LOT.suivi(p)) return LOTV.transfert(p);
   const byWh=stockByWh(p);
   const opts=sel=>warehouses().map((w,i)=>`<option value="${esc(w.id)}" ${i===sel?"selected":""}>${esc(w.name)} (${byWh[w.id]||0})</option>`).join("");
   openModal(`<h3>Transfert — ${esc(p.name)}</h3>
@@ -2601,7 +2615,7 @@ function distriviaAlerts(st, todayStr){
 const ALVL = { crit:{l:"Critique", c:"var(--al-crit)", bg:"var(--al-crit-bg)"}, warn:{l:"À surveiller", c:"var(--al-warn)", bg:"var(--al-warn-bg)"}, info:{l:"Information", c:"var(--al-info)", bg:"var(--al-info-bg)"} };
 let _alertsCache = { at:0, list:[] };
 function alertesPannes(){ return window.DistriviaPannesSuivi ? DistriviaPannesSuivi.alertes().map(a=>({ lvl:a.grave?"crit":"warn", cat:"Panne", title:a.titre, detail:a.detail, go:{ tab:"pannes", panne:a.sig } })) : []; }
-function currentAlerts(){ if(Date.now()-_alertsCache.at > 300){ _alertsCache = { at:Date.now(), list:alertesPannes().concat(distriviaAlerts(S, today()).filter(a=>!ALERTE_CHIFFRE[a.cat] || voitChiffre(ALERTE_CHIFFRE[a.cat]))) }; } return _alertsCache.list; }
+function currentAlerts(){ if(Date.now()-_alertsCache.at > 300){ _alertsCache = { at:Date.now(), list:alertesPannes().concat(LOT.alertes(), distriviaAlerts(S, today()).filter(a=>!ALERTE_CHIFFRE[a.cat] || voitChiffre(ALERTE_CHIFFRE[a.cat]))) }; } return _alertsCache.list; }
 function alertItemHTML(a, i){
   const L=ALVL[a.lvl];
   return `<div class="al-item al-${a.lvl}" data-alert="${i}" tabindex="0" role="button" aria-label="${esc(L.l+" — "+a.title)}">
@@ -2628,7 +2642,7 @@ function openAlerts(){
 function bindAlertItems(){
   const list=currentAlerts();
   document.querySelectorAll("[data-alert]").forEach(e=>{ const go=()=>{ const a=list[+e.dataset.alert]; if(!a||!a.go) return; closeModal();
-    if(a.go.type) goRecord(a.go.type, a.go.id); else { if(a.go.panne) DistriviaPannesSuivi.ouvrir(a.go.panne); exitRecord(); flowTab=""; tab=a.go.tab; render(); window.scrollTo(0,0); } };
+    if(a.go.type) goRecord(a.go.type, a.go.id); else { if(a.go.panne) DistriviaPannesSuivi.ouvrir(a.go.panne); if(a.go.lots) LOTV.ouvrir(a.go.lots); exitRecord(); flowTab=""; tab=a.go.tab; render(); window.scrollTo(0,0); } };
     e.onclick=go; e.onkeydown=ev=>{ if(ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); go(); } }; });
   const all=el("al-all"); if(all) all.onclick=openAlerts;
 }
@@ -4683,11 +4697,11 @@ const tiersTxt = (p, L) => (L||[]).map(t=>"dès "+t.min+" "+plur(t.min, t.u?(pac
 
 /* ----- Portail : le catalogue publie le format proposé en premier, comme un produit simple (prix et stock de ce format).
    Un article commandé sans format précisé désigne donc ce format. Les autres formats sont publiés à part (packs, tiers). ----- */
-function publicFormat(p){ const k=defPackOf(p); return k ? { pack:k, unit:k.name, price:+k.price||0, stock:Math.floor(Math.max(0,+p.stock||0)/k.size), barcode:k.barcode||"" } : { pack:null, unit:p.unit, price:p.price, stock:p.stock, barcode:p.barcode }; }
+function publicFormat(p){ const k=defPackOf(p); return k ? { pack:k, unit:k.name, price:+k.price||0, stock:Math.floor(Math.max(0,LOT.vendable(p))/k.size), barcode:k.barcode||"" } : { pack:null, unit:p.unit, price:p.price, stock:LOT.suivi(p)?LOT.vendable(p):p.stock, barcode:p.barcode }; }
 function publicPacks(p){
   if(!packsOf(p).length && !(p.tiers||[]).length) return null;
   return { packs:[{ id:"", name:unitOf(p), size:1, price:+p.price||0 }, ...packsOf(p).map(k=>({ id:k.id, name:k.name, size:+k.size, price:+k.price||0 }))],
-    tiers:(p.tiers||[]).map(t=>({ u:t.u||"", min:+t.min, price:+t.price })), defPack:(defPackOf(p)||{}).id||"", stockU:Math.max(0,+p.stock||0) };   // stockU : stock en unités de base, commun à tous les formats
+    tiers:(p.tiers||[]).map(t=>({ u:t.u||"", min:+t.min, price:+t.price })), defPack:(defPackOf(p)||{}).id||"", stockU:Math.max(0,LOT.vendable(p)) };   // stockU : stock en unités de base, commun à tous les formats
 }
 /* ligne vue par le client : quantité et prix dans le format vendu */
 function publicLine(l){
@@ -4867,6 +4881,7 @@ function splitUnit(pid, v){
   let np=p;
   if(!hist){
     const by=stockByWh(p), want=(+p.stock||0)*k;
+    if(LOT.connu(p)) LOT.parts(p).forEach(x=>{ stockMove(p, x.qty*(k-1), "conversion", "", note, x.wh, x.lot?{ lot:x.lot }:undefined); by[x.wh]-=x.qty; });
     Object.keys(by).forEach(wh=>{ if(by[wh]>0) stockMove(p, by[wh]*(k-1), "conversion", "", note, wh); });
     if(p.stock!==want) stockMove(p, want-p.stock, "conversion", "", note);
     Object.assign(p, change, { name:v.title });
@@ -4892,7 +4907,13 @@ function splitUnit(pid, v){
 /* Stock libre d'une fiche fermée → nouvelle fiche (au changement d'unité, puis après l'annulation ou le retour d'une ancienne commande) */
 function moveToNewUnit(p, note){
   const np=S.products.find(x=>x.id===p.replacedBy), k=np&&packOf(np,p.replacedPack); if(!k) return 0;
-  let left=Math.max(0, availableQty(p)), n=0; const by=stockByWh(p);
+  let left=Math.max(0, (+p.stock||0)-reservedQty(p)), n=0; const by=stockByWh(p);
+  if(LOT.connu(p)){    // chaque lot suit, les plus éloignés de leur date d'abord : les commandes déjà prises gardent les premiers à partir
+    LOT.parts(p).reverse().forEach(x=>{ const q=Math.min(left, x.qty); if(q<=0) return; const l=x.lot?{ lot:x.lot }:undefined, f=x.lot&&LOT.fiche(p,x.lot);
+      if(f && !LOT.fiche(np,x.lot)) np.lots=(np.lots||[]).concat([JSON.parse(JSON.stringify(f))]);
+      const out=-stockMove(p, -q, "conversion", "", note||("vers "+np.name), x.wh, l); stockMove(np, out*k.size, "conversion", "", note||("depuis "+p.name), x.wh, l); left-=out; n+=out; });
+    return n;
+  }
   Object.keys(by).sort((a,b)=>(a==="principal")-(b==="principal")).forEach(wh=>{ const q=Math.min(left, Math.max(0,by[wh]||0)); if(q<=0) return;
     const out=-stockMove(p, -q, "conversion", "", note||("vers "+np.name), wh); stockMove(np, out*k.size, "conversion", "", note||("depuis "+p.name), wh); left-=out; n+=out; });
   return n;
@@ -4997,12 +5018,15 @@ function driverOptions(sel){
 }
 /* Remise au client : enregistre un envoi (partiel ou complet), sort le stock, termine la commande si tout est livré.
    lines = {productId: qty}. Retourne l'envoi, ou null avec un message. */
-function recordShipment(o, lines, driver, extra){
+function recordShipment(o, lines, driver, extra, lots){          // lots : { produit:[{lot,wh,qty}] } choisis à la préparation ou à la remise ; sinon le premier périmé part
   const rem=remainingQty(o), out=[];
   for(const pid in lines){ const q=Math.round(+lines[pid]||0); if(q<=0) continue;
     if(q>(rem[pid]||0)) return { err:"Quantité supérieure au reste à livrer pour "+prodName(+pid)+" ("+(rem[pid]||0)+" restant)" };
     const p=S.products.find(p=>String(p.id)===String(pid));
-    if(p && (+p.stock||0)<q) return { err:"Stock insuffisant : "+p.name+" ("+(+p.stock||0)+" en stock, "+q+" à livrer). Réapprovisionnez d'abord." };
+    if(p && LOT.vendable(p)<q) return { err:"Stock insuffisant : "+p.name+" ("+LOT.vendable(p)+" en stock"+(LOT.retire(p)?" hors lots périmés ou bloqués":"")+", "+q+" à livrer). Réapprovisionnez d'abord." };
+    if(LOT.suivi(p)){ const c=clientById(o.clientId), min=LOT.miniDe(p,c), L=lots&&lots[pid];
+      if(L){ const e=LOT.refus(p, q, L); if(e) return { err:e }; }
+      else { const x=LOT.proposer(p, q, { min, sauf:o.id }); if(x.manque>0) return { err:p.name+" : "+qtyTxt(p,x.courts)+" périme(nt) dans moins de "+min+" jours. Choisissez le lot dans la fenêtre de livraison pour confirmer." }; } }
     out.push({ productId: isNaN(+pid)?pid:+pid, qty:q });
   }
   if(!out.length) return { err:"Indiquez au moins une quantité à livrer" };
@@ -5010,7 +5034,7 @@ function recordShipment(o, lines, driver, extra){
   if(!Array.isArray(o.shipments)) o.shipments=[];
   const sh={ id:nid(), date:today(), ts:now(), by:me().name, driver:driver||((o.dlv&&o.dlv.driver)||""), lines:out, ...(extra||{}) };   // extra : proof (résumé de la preuve) ou noProof (motif)
   const before=(S.stockMoves||[]).length;
-  out.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockOut(p, l.qty, "vente", o.num, "Livraison "+o.num); });
+  out.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockOut(p, l.qty, "vente", o.num, "Livraison "+o.num, { orderId:o.id, picks:(lots&&lots[l.productId]||[]).map(k=>({...k})), min:LOT.miniDe(p,clientById(o.clientId)) }); });
   (S.stockMoves||[]).slice(before).forEach(m=>{ m.shipId=sh.id; });
   o.shipments.push(sh);
   const left=remainingQty(o);
@@ -5661,6 +5685,7 @@ function chartOpts(legend){ return {responsive:true,maintainAspectRatio:true,plu
 
 function vProducts(){
   const pm = can("products_manage"), sr = can("stock_receive"), vCout = voitChiffre("cout"), vVal = voitChiffre("prix");
+  if(LOTV.ouvert()) return LOTV.vue();
   return `
   <div class="ord-head"><div><h2 style="margin:0">Produits & Stock</h2><div class="muted">${S.products.length} référence(s)${vVal?` · valeur du stock ${fmt(S.products.reduce((a,p)=>a+Math.max(0,+p.stock||0)*(+p.cost||0),0))} au coût`:""}</div></div>
     <div class="row" style="gap:8px">${pm?`<button class="btn ghost" id="p-import">Importer une liste</button><button class="btn ghost" id="p-tariff-grid">Grille tarifaire</button><button class="btn" data-addtoggle="products">${addOpen.products?"Fermer":"+ Nouveau produit"}</button>`:""}</div></div>
@@ -5690,6 +5715,7 @@ function vProducts(){
     <span class="muted">Coût de revient = rendu entrepôt Dakar (achat + fret + douane)${tvaRate()?", sans la TVA récupérable. Marge = prix sans TVA − coût":""}.</span></div>
   </div>`:""}
   ${ACHV.panneau()}
+  ${LOTV.panneau()}
   ${scanPanelHTML()}
   <div class="panel"><div class="row" style="margin-bottom:10px">${tblFilterHTML("tbl-products","Rechercher un produit, une famille…")}</div><div class="tablewrap"><table id="tbl-products" class="t-cartes">
     <tr><th>Photo</th><th>Produit</th>${vCout?`<th class="num">Coût</th>`:""}<th class="num">Prix</th>${vCout?`<th class="num">Marge</th>`:""}<th class="num">Stock</th><th>État</th>${sr?"<th>Réception</th>":""}${pm?"<th></th>":""}</tr>
@@ -6017,6 +6043,7 @@ function pdfDeliveryNote(o, proofs){
     doc.text(String(lineN(l)), W-16, y+5.5, {align:"right"});
     y+=8;
   });
+  y=LOTV.surBon(doc, o, y, W);
   y+=6; doc.setDrawColor(225,221,212); doc.line(14, y, W-14, y); y+=8;
   doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(90,90,90);
   if(proofs && proofs.length) podPdf(doc, proofs, y);
@@ -6940,7 +6967,7 @@ const QAll = s => document.querySelectorAll(s);
 function bindEspaces(){
   QAll("[data-mkatelier]").forEach(b=> b.onclick = ()=>{ mkAtelier=b.dataset.mkatelier; QAll("[data-mkatelier]").forEach(x=>x.classList.toggle("on", x===b)); QAll("[data-atl]").forEach(x=>x.classList.toggle("on", x.dataset.atl===mkAtelier)); });
   QAll("[data-mkgo]").forEach(b=> b.onclick = ()=>{ const k=b.dataset.mkgo; const t=document.querySelector('[data-mkatelier="'+k+'"]'); if(t) t.click(); const a=el("mk-atelier"); if(a) a.scrollIntoView({behavior:"smooth", block:"start"}); setTimeout(()=>{ const f=el(k==="campagne"?"mk-name":"an-title"); if(f) f.focus(); }, 350); });
-  QAll("[data-dxalert]").forEach(li=>{ const go=()=>{ const a=(window.__dxAlerts||[])[+li.dataset.dxalert]; if(!a||!a.go) return; if(a.go.type) goRecord(a.go.type, a.go.id); else { exitRecord(); flowTab=""; tab=a.go.tab; render(); window.scrollTo(0,0); } };
+  QAll("[data-dxalert]").forEach(li=>{ const go=()=>{ const a=(window.__dxAlerts||[])[+li.dataset.dxalert]; if(!a||!a.go) return; if(a.go.type) goRecord(a.go.type, a.go.id); else { if(a.go.lots) LOTV.ouvrir(a.go.lots); exitRecord(); flowTab=""; tab=a.go.tab; render(); window.scrollTo(0,0); } };
     li.onclick=go; li.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); go(); } }; });
 }
 /* ---------- invitation : l'employé crée SON accès (mot de passe choisi par lui) puis rejoint son entreprise ---------- */
@@ -7926,6 +7953,8 @@ const SCAN_MODES = {
     top(){ return `<div class="scan-opts">${scanWhSelect()}<div><label for="scan-ref">N° du bon fournisseur (facultatif)</label><input id="scan-ref" value="${esc(SCAN.ref||"")}"></div></div>`; },
     meta:(p,l)=>`Stock ${+p.stock||0} → <b>${(+p.stock||0)+l.qty}</b>${packsOf(p).length?" · "+esc(packSplit(p,l.qty)):""}`,
     foot(){ const n=scanTotal(); return `<button class="btn b" data-sc="ok" ${n?"":"disabled"}>Ajouter au stock (${n})</button>`; }, ok:scanSaveReception },
+  // code GS1 d'un carton (produit, péremption, lot) : lu en entier, sans être réduit à ses chiffres
+  lot:{ title:"Lire le code du carton", hint:"Visez le petit carré noir et blanc ou le code-barres long du carton.", brut:true, raw(code){ const cb=SCAN.cb; scanClose(); cb(code); } },
   purch:{ title:"Contrôler une réception", hint:"Scannez ce qui est arrivé : l'écran compare avec l'achat.", list:true, draft:true,
     allowed:()=>ACH.recoit(),
     init(){ const pu=scanPurchase(); if(!pu) return false; SCAN.sub=pu.num; return true; },
@@ -7986,10 +8015,10 @@ function guideName(id){ const p=scanProd(id)||{}; return (p.name||prodName(isNaN
 /* « 2 cartons + 3 pièces » si le produit a des formats, sinon la quantité et son unité */
 function guideQty(id, q){ const p=scanProd(id)||{}; return packsOf(p).length?packSplit(p,q):qn(q)+(p.unit?" × "+p.unit:q>1?" articles":" article"); }
 function guideStepHTML(){
-  const id=guideCur(), ids=guideSteps(), e=SCAN_MODES.guide.expected()[id], p=scanProd(id)||{}, q=(scanLine(id)||{}).qty||0, n=ids.filter(guideDone).length, stk=+p.stock||0;
+  const id=guideCur(), ids=guideSteps(), e=SCAN_MODES.guide.expected()[id], p=scanProd(id)||{}, q=(scanLine(id)||{}).qty||0, n=ids.filter(guideDone).length, stk=LOT.vendable(p);
   return `<div class="gd-top"><span>Article ${ids.indexOf(id)+1} sur ${ids.length}</span><span>${n} fait${n>1?"s":""}</span></div><div class="gd-bar"><i style="width:${Math.round(n/ids.length*100)}%"></i></div>
     <div class="gd-item">${p.img?`<img src="${esc(PHOTOS.src(p.img))}" alt="">`:""}<div style="min-width:0">${p.place?`<span class="gd-place">${esc(p.place)}</span>`:""}<div class="gd-name">${esc(p.name||prodName(+id)||"Produit supprimé")}</div>
-      <div class="gd-qty">${esc(guideQty(id,e))}</div><div class="gd-sub">${packsOf(p).length?qn(e)+" "+esc(plur(e,unitOf(p)))+" en tout · ":""}${stk<e?`<b class="gd-miss">stock enregistré : ${qn(stk)}</b>`:"stock enregistré : "+qn(stk)}</div></div></div>
+      <div class="gd-qty">${esc(guideQty(id,e))}</div><div class="gd-sub">${packsOf(p).length?qn(e)+" "+esc(plur(e,unitOf(p)))+" en tout · ":""}${stk<e?`<b class="gd-miss">stock enregistré : ${qn(stk)}</b>`:"stock enregistré : "+qn(stk)}</div></div></div>${LOTV.guide(p,e)}
     <div class="gd-take"><span class="gd-sub">Pris${packsOf(p).length?" (en "+esc(plur(2,unitOf(p)))+")":""}</span><div class="scan-q"><button data-scq="${esc(id)}|-1" aria-label="Retirer 1">−</button><input type="number" min="0" step="1" inputmode="numeric" value="${q}" data-scv="${esc(id)}" aria-label="Quantité prise"><button data-scq="${esc(id)}|1" aria-label="Ajouter 1">+</button></div></div>
     ${guideListHTML(id)}`;
 }
@@ -8018,7 +8047,7 @@ function scanSaveGuide(){
   return scanCommit(()=>{
     const o=scanOrder(); if(!o){ toast("Cette commande n'est plus à préparer"); return false; }
     const ask=remainingQty(o), ids=Object.keys(ask), miss={}; ids.forEach(k=>{ const m=ask[k]-((scanLine(k)||{}).qty||0); if(m>0) miss[k]=m; });
-    const h={ prep:{ ask, ...(Object.keys(miss).length?{ miss }:{}), ...(SCAN.colis?{ colis:SCAN.colis }:{}), min:Math.max(1,Math.round((Date.now()-SCAN.t0)/60000)) } };
+    const h={ prep:{ ask, ...(Object.keys(miss).length?{ miss }:{}), ...(SCAN.colis?{ colis:SCAN.colis }:{}), ...LOTV.lotsGuide(o, ask, miss), min:Math.max(1,Math.round((Date.now()-SCAN.t0)/60000)) } };
     const sc=ids.filter(k=>(scanLine(k)||{}).sc).length; if(sc) h.scan=sc+"/"+ids.length;
     dlvLog(o, "preparee", h);
     log("Préparation guidée "+o.num+" : "+ids.length+" produit(s)"+(SCAN.colis?", "+SCAN.colis+" colis":"")+(h.prep.miss?" — MANQUE : "+Object.keys(miss).map(k=>prodName(isNaN(+k)?k:+k)+" "+miss[k]+" sur "+ask[k]).join(", "):""));
@@ -8052,7 +8081,7 @@ function scanSimpleList(L){ if(!L.length) return `<p class="empty">Aucun article
 /* ---------- comptage gardé sur l'appareil (appel reçu, page fermée, batterie vide) ---------- */
 function scanKey(m,id){ return "distrivia-scan-"+m+(id!=null?"-"+id:"")+"-"+((me()&&me().id)||""); }
 function scanKeep(){ if(!SCAN || !SCAN_MODES[SCAN.mode].draft) return;
-  try{ if(SCAN.lines.length) localStorage.setItem(SCAN.key, JSON.stringify({ lines:SCAN.lines, wh:SCAN.wh, ref:SCAN.ref, why:SCAN.why, colis:SCAN.colis, t0:SCAN.t0, at:now() })); else localStorage.removeItem(SCAN.key); }catch(e){} }
+  try{ if(SCAN.lines.length) localStorage.setItem(SCAN.key, JSON.stringify({ lines:SCAN.lines, wh:SCAN.wh, ref:SCAN.ref, why:SCAN.why, colis:SCAN.colis, lots:SCAN.lots, t0:SCAN.t0, at:now() })); else localStorage.removeItem(SCAN.key); }catch(e){} }
 function scanForget(key){ try{ localStorage.removeItem(key); }catch(e){} }
 
 /* ---------- écran ---------- */
@@ -8065,15 +8094,15 @@ function openScan(mode, opts){
   SCAN.key=scanKey(mode, opts.id); SCAN.back=document.activeElement;
   if(M.init && !M.init()){ SCAN=null; return toast("Cette opération n'est plus à faire"); }
   if(M.draft){ try{ const d=JSON.parse(localStorage.getItem(SCAN.key)||"null");
-    if(d && Array.isArray(d.lines)){ SCAN.lines=d.lines.filter(l=>scanProd(l.pid) && Number.isInteger(l.qty) && l.qty>=0); SCAN.wh=d.wh||""; SCAN.ref=d.ref||""; SCAN.why=d.why||""; SCAN.colis=d.colis; if(d.t0) SCAN.t0=d.t0;
+    if(d && Array.isArray(d.lines)){ SCAN.lines=d.lines.filter(l=>scanProd(l.pid) && Number.isInteger(l.qty) && l.qty>=0); SCAN.wh=d.wh||""; SCAN.ref=d.ref||""; SCAN.why=d.why||""; SCAN.colis=d.colis; SCAN.lots=d.lots; if(d.t0) SCAN.t0=d.t0;
       if(SCAN.lines.length) SCAN.last={ ok:true, msg:"Comptage repris", sub:"Commencé ou modifié le "+frDateTime(d.at) }; } }catch(e){} }
   el("scanlayer").innerHTML=`<div class="scan-bg"><div class="scan ${mode==="guide"?"gd":""}" role="dialog" aria-modal="true" aria-label="${esc(M.title)}">
     <div class="scan-h"><div><b>${esc(M.title)}</b>${SCAN.sub?`<small>${esc(SCAN.sub)}</small>`:""}</div><button class="x" data-sc="close" aria-label="Fermer">×</button></div>
     <div class="scan-main">
       <div class="scan-cam" id="scan-cam"></div>
       <div class="scan-msg" id="scan-msg" role="status" aria-live="assertive"></div>
-      <div class="scan-in"><input id="scan-code" aria-label="Code-barres ou nom du produit" ${mode==="field"?'inputmode="numeric" placeholder="Ou tapez le code"':'list="scan-prods" placeholder="Ou tapez le code ou le nom"'} autocomplete="off"><button class="btn ghost" data-sc="add">Valider</button></div>
-      ${mode==="field"?"":`<datalist id="scan-prods">${formatOptions()}</datalist>`}
+      <div class="scan-in"><input id="scan-code" aria-label="Code-barres ou nom du produit" ${mode==="field"||mode==="lot"?(mode==="field"?'inputmode="numeric" ':"")+'placeholder="Ou tapez le code"':'list="scan-prods" placeholder="Ou tapez le code ou le nom"'} autocomplete="off"><button class="btn ghost" data-sc="add">Valider</button></div>
+      ${mode==="field"||mode==="lot"?"":`<datalist id="scan-prods">${formatOptions()}</datalist>`}
       <div class="scan-body" id="scan-body"></div>
     </div>
     <div class="scan-f" id="scan-foot"></div></div></div>`;
@@ -8172,13 +8201,13 @@ function scanChange(e){
 /* ---------- un code (caméra, lecteur ou clavier) ou un produit choisi par son nom ---------- */
 function scanManual(){
   const i=el("scan-code"), v=i.value.trim(); if(!v) return; i.value="";
-  if(SCAN.mode==="field" || bcRead(v)) return scanHandle(v);
+  if(SCAN.mode==="field" || SCAN.mode==="lot" || bcRead(v)) return scanHandle(v);
   const f=formatByLabel(v), p=f?f.p:S.products.find(x=>normName(x.name)===normName(v)) || S.products.find(x=>x.sku && normName(x.sku)===normName(v));
   if(p) scanProduct(p, false, f?f.pack:undefined); else scanSay({ ok:false, msg:"Aucun produit nommé « "+v+" »" });
 }
 function scanHandle(text){
   if(!SCAN || SCAN.busy || el("confirm").innerHTML) return;
-  const code=bcRead(text), M=SCAN_MODES[SCAN.mode];
+  const M=SCAN_MODES[SCAN.mode], code=M.brut?String(text).trim():bcRead(text);
   if(!code) return scanSay({ ok:false, msg:"Code non utilisable", sub:"Il faut un code-barres de 6 à 14 chiffres." });
   if(M.raw){ scanBeep(true); return M.raw(code); }
   const h=codeHit(code);
@@ -8251,7 +8280,7 @@ async function scanLoop(C, v){
     if(v.videoWidth && !document.hidden && SCAN && !SCAN.unknown && !SCAN.busy && !el("confirm").innerHTML){
       const W=v.videoWidth, H=v.videoHeight, h=Math.round(H*.6); if(cv.width!==W||cv.height!==h){ cv.width=W; cv.height=h; }
       cx.drawImage(v, 0, Math.round((H-h)/2), W, h, 0, 0, W, h);
-      let r=[]; try{ r=await ZXingWASM.readBarcodes(cx.getImageData(0,0,W,h), { formats:SCAN_FORMATS, tryHarder:true, tryRotate:true, maxNumberOfSymbols:4 }); }catch(e){}
+      let r=[]; try{ r=await ZXingWASM.readBarcodes(cx.getImageData(0,0,W,h), { formats:(SCAN_MODES[SCAN.mode]||{}).brut?SCAN_FORMATS.concat("DataMatrix","QRCode"):SCAN_FORMATS, tryHarder:true, tryRotate:true, maxNumberOfSymbols:4 }); }catch(e){}
       if(!C.on || !SCAN) return;
       scanSeen(r.filter(x=>x.isValid!==false && x.text && (x.format!=="ITF" || (x.text.length===14 && bcValid(x.text)))).map(x=>({ t:x.text, d:Math.hypot((x.position.topLeft.x+x.position.bottomRight.x)/2-W/2, (x.position.topLeft.y+x.position.bottomRight.y)/2-h/2) })).sort((a,b)=>a.d-b.d)[0]);
     }
@@ -8277,11 +8306,13 @@ function scanSaveReception(){
   const L=SCAN.lines.filter(l=>l.qty>0 && scanProd(l.pid)); if(!L.length) return;
   return scanCommit(()=>{ const ref=SCAN.ref||"", wh=scanWh(); let n=0;
     L.forEach(l=>{ n+=stockMove(scanProd(l.pid), l.qty, "reception", ref, "Réception par scan", wh); });
-    log("Réception par scan : +"+n+" ("+L.length+" produit(s))"+(ref?" — "+ref:"")+" — "+L.map(l=>scanProd(l.pid).name+" × "+l.qty).join(", ")); return n; }, n=>"+"+n+" en stock ✓");
+    log("Réception par scan : +"+n+" ("+L.length+" produit(s))"+(ref?" — "+ref:"")+" — "+L.map(l=>scanProd(l.pid).name+" × "+l.qty).join(", ")); LOTV.aDonner(L.map(l=>scanProd(l.pid)), wh); return n; }, n=>"+"+n+" en stock ✓");
 }
 function scanSavePurchase(){
   const e=SCAN_MODES.purch.expected(), diff=Object.keys(e).map(k=>({ k, a:e[k], r:(scanLine(k)||{}).qty||0 })).filter(x=>x.a!==x.r);
-  const go=()=>scanCommit(()=>{ const pu=scanPurchase(); if(!pu){ toast("Cet achat a déjà été réceptionné"); return false; }
+  // produit suivi par lot : la fenêtre de réception s'ouvre avec les quantités comptées, pour noter lots et dates
+  const go=()=>SCAN.lines.some(l=>l.qty>0 && LOT.suivi(scanProd(l.pid))) ? (()=>{ const pu=scanPurchase(); if(!pu) return toast("Cet achat a déjà été réceptionné"); const c={}, wh=scanWh(), k=SCAN.key; SCAN.lines.forEach(l=>{ c[l.pid]=l.qty; }); SCAN.lines=[]; scanClose(); scanForget(k); ACHV.recevoir(pu.id, { comptes:c, wh }); })()
+    : scanCommit(()=>{ const pu=scanPurchase(); if(!pu){ toast("Cet achat a déjà été réceptionné"); return false; }
     const c={}; SCAN.lines.forEach(l=>{ c[l.pid]=l.qty; }); return ACHV.parScan(pu, c, scanWh()); }, n=>"Stock reçu : +"+n+" unité(s) ✓");
   if(!diff.length) return go();
   confirmAction({ title:"La réception ne correspond pas", okLabel:"Valider ces quantités", message:`Seules les quantités comptées entreront en stock :<br>${diff.map(x=>`• ${esc(prodName(+x.k))} : <b>${x.r}</b> reçu(s) sur ${x.a}`).join("<br>")}<br><br>${diff.some(x=>x.r<x.a)?"Le reste demeure attendu : vous le recevrez à son arrivée.":"Le surplus est compté comme offert."}` }, go);
@@ -8293,7 +8324,7 @@ function scanSaveInventory(){
   const D=L.map(l=>({ p:l.pid, name:scanProd(l.pid).name, d:l.qty-scanTheo(scanProd(l.pid)) })).filter(x=>x.d);
   confirmAction({ title:"Valider l'inventaire ?", okLabel:"Valider", message:`${L.length} produit(s) compté(s) dans ${esc(whName(wh))}. ${D.length?`Le stock sera corrigé pour :<br>${D.slice(0,20).map(x=>`• ${esc(x.name)} : <b>${x.d>0?"+":"−"}${Math.abs(x.d)}</b>`).join("<br>")}${D.length>20?"<br>… et "+(D.length-20)+" autre(s)":""}`:"Aucun écart : le stock ne change pas."}` }, ()=>scanCommit(()=>{
     const why=SCAN.why||"Inventaire périodique", done=[];
-    D.forEach(x=>{ const a=stockMove(scanProd(x.p), x.d, "inventaire", "", why, wh); if(a) done.push(x.name+" "+(a>0?"+":"")+a); });
+    D.forEach(x=>{ const q=scanProd(x.p), a=LOT.suivi(q)?LOT.ajuster(q, x.d, why, wh):stockMove(q, x.d, "inventaire", "", why, wh); if(a) done.push(x.name+" "+(a>0?"+":"")+a); });
     log("Inventaire par scan ("+whName(wh)+") : "+L.length+" produit(s) compté(s), "+(done.length?"écarts : "+done.join(", "):"aucun écart")+" — "+why); return done.length; }, n=>n?n+" écart(s) corrigé(s) ✓":"Inventaire enregistré : aucun écart ✓"));
 }
 /* Préparation : reporte les quantités scannées dans la fenêtre de livraison ; rien ne sort du stock avant « Remettre au client » */
@@ -8312,6 +8343,7 @@ function prepScanNote(oid, q){ return _prepScan && _prepScan.oid===oid && _prepS
    On lit la touche physique (e.code) : le lecteur fonctionne aussi avec un clavier français (AZERTY). */
 let _wedge=null;
 document.addEventListener("keydown", e=>{
+  if(e.target && e.target.dataset && e.target.dataset.lotC!=null) return;      // numéro de lot : le lecteur y écrit le code entier
   const m=/^(?:Digit|Numpad)(\d)$/.exec(e.code||"") || (!e.code && /^(\d)$/.exec(e.key||"")), T=e.timeStamp;
   if(m && !e.ctrlKey && !e.altKey && !e.metaKey){
     if(!_wedge || T-_wedge.t>80){ const a=document.activeElement, f=a&&a.matches&&a.matches("input,textarea")?a:null; _wedge={ s:"", t0:T, f, id:f&&f.id, val:f?f.value:"" }; }
@@ -8492,7 +8524,7 @@ async function deliverOrder(id){
   // Lot 2 (A11) : contrôle du CUMUL d'un même produit ; P1-1 : on livre le RESTE (une partie a pu partir avant)
   const need=remainingQty(o);
   for(const pid in need){ const p=S.products.find(p=>String(p.id)===String(pid));
-    if(p && (+p.stock||0)<need[pid]){ return toast("Stock insuffisant : "+p.name+" ("+(+p.stock||0)+" en stock, "+need[pid]+" demandés au total). Réapprovisionnez d'abord."); } }
+    if(p && LOT.vendable(p)<need[pid]){ return toast("Stock insuffisant : "+p.name+" ("+LOT.vendable(p)+" en stock, "+need[pid]+" demandés au total). Réapprovisionnez d'abord."); } }
   const r=recordShipment(o, need, arguments[1]);
   if(r.err) return toast(r.err);
   log("Commande livrée : "+o.num+(o.shipments.length>1?" (dernier envoi, "+o.shipments.length+" au total)":"")+(r.sh.driver?" — livreur "+r.sh.driver:""));
@@ -8518,8 +8550,8 @@ function openDelivery(id){
   const prep=prepOf(o), ready=k=>prep?Math.max(0,(prep.ask[k]||0)-((prep.miss||{})[k]||0)):Infinity;   // quantités réellement préparées
   const rem=remainingQty(o), Sh=shippedQty(o), O=orderedQty(o); _dlvOpen=o.id; _prepScan=null;
   const st=deliveryState(o), drv=(o.dlv&&o.dlv.driver)||"";
-  const rows=Object.keys(O).map(pid=>{ const p=S.products.find(p=>String(p.id)===String(pid))||{}; const r=rem[pid]||0, stk=+p.stock||0;
-    return `<tr><td>${esc(prodName(isNaN(+pid)?pid:+pid))}${packsOf(p).length?`<div class="muted ln-fmt">Compté en ${esc(plur(2,unitOf(p)))}${r?" · reste "+esc(packSplit(p,r)):""}</div>`:""}</td><td class="num dl-x">${O[pid]}</td><td class="num dl-x">${Sh[pid]||0}</td><td class="num"><b>${r}</b></td><td class="num" style="${stk<r?"color:var(--rouge);font-weight:700":""}">${stk}</td>
+  const rows=Object.keys(O).map(pid=>{ const p=S.products.find(p=>String(p.id)===String(pid))||{}; const r=rem[pid]||0, stk=LOT.vendable(p);
+    return `<tr><td>${esc(prodName(isNaN(+pid)?pid:+pid))}${packsOf(p).length?`<div class="muted ln-fmt">Compté en ${esc(plur(2,unitOf(p)))}${r?" · reste "+esc(packSplit(p,r)):""}</div>`:""}${r&&LOT.suivi(p)?`<div data-lot-dl="${p.id}"></div>`:""}</td><td class="num dl-x">${O[pid]}</td><td class="num dl-x">${Sh[pid]||0}</td><td class="num"><b>${r}</b></td><td class="num" style="${stk<r?"color:var(--rouge);font-weight:700":""}">${stk}</td>
       <td class="num"><input type="number" min="0" max="${r}" step="1" data-dq="${pid}" value="${Math.min(r,stk,ready(pid))}" ${r?"":"disabled"} style="width:80px;text-align:right"></td></tr>`; }).join("");
   const hist=((o.dlv&&o.dlv.history)||[]).slice(-4).reverse().map(h=>`<li>${esc(String(h.ts||"").replace("T"," ").slice(0,16))} — ${esc((DLV_STATES[h.state]||{}).label||h.state)}${h.driver?" · "+esc(h.driver):""}${h.planned?" · prévue le "+frDate(h.planned):""}${h.motif?" — "+esc(h.motif):""}${h.scan?" · contrôlée par scan ("+esc(h.scan)+" produits)":""}${prepTxt(h)} <span class="muted">(${esc(h.by||"")})</span></li>`).join("");
   openModal(`<h3>Livraison ${esc(o.num)} — ${esc(clientName(o.clientId))}</h3>
@@ -8551,15 +8583,16 @@ function openDelivery(id){
     finally{ _dlvBusy=false; }
   };
   el("dl-scan").onclick=()=>openScan("prep",{ id:o.id });
-  if(el("dl-prep")) el("dl-prep").onclick=()=>step("preparee", prepScanNote(o.id, qtys()), "Commande marquée préparée ✓");
+  if(el("dl-prep")) el("dl-prep").onclick=()=>step("preparee", { ...(prepScanNote(o.id, qtys())||{}), ...(LOTV.prepManuelle(o, qtys())||{}) }, "Commande marquée préparée ✓");
   if(el("dl-ship")) el("dl-ship").onclick=()=>step("expediee", null, "Commande partie en livraison ✓");
   el("dl-fail").onclick=()=>{ const d=drvNow(), pl=plNow(); askMotif({ title:"Livraison échouée", okLabel:"Enregistrer l'échec", message:`${esc(o.num)} : client absent, adresse introuvable, refus… Aucun stock ne sort, la commande reste à livrer.` }, m=>{ el("modal").innerHTML=""; dlvLog(o,"echouee",{ motif:m, driver:d, planned:pl }); log("Livraison "+o.num+" : ÉCHEC — "+m); save().then(()=>{ render(); toast("Échec enregistré : la commande reste à livrer"); }); }); };
   el("dl-later").onclick=()=>{ const d=drvNow(), pl=plNow(); if(!pl || pl<today()) return toast("Choisissez la nouvelle date prévue (aujourd'hui ou plus tard)");
     askMotif({ title:"Reporter la livraison au "+frDate(pl), okLabel:"Reporter", message:`Pourquoi ${esc(o.num)} est-elle reportée ?` }, m=>{ el("modal").innerHTML=""; dlvLog(o,"reportee",{ motif:m, driver:d, planned:pl }); log("Livraison "+o.num+" : REPORTÉE au "+pl+" — "+m); save().then(()=>{ render(); toast("Livraison reportée au "+frDate(pl)+" ✓"); }); }); };
   { const m=el("modal").querySelector(".modal"); if(m) m.classList.add("dl-modal"); }
-  podBind(o);
+  podBind(o); LOTV.livraison(o, prep&&prep.lots);
   el("dl-ok").onclick=()=>{
     const q=qtys(); if(_dlvBusy) return; if(!Object.keys(q).length) return toast("Indiquez au moins une quantité à livrer");
+    const ko=LOTV.refusLivraison(o, q); if(ko) return toast(ko);
     const who=el("dl-recv").value.trim();
     if(_pod.sig && !who){ el("dl-recv").focus(); return toast("Indiquez le nom de la personne qui a signé"); }
     if(_pod.sig || _pod.photo) return hand(q, who, "");
@@ -8570,7 +8603,7 @@ function openDelivery(id){
     try{
       const live=()=>S.orders.find(x=>x.id===+id), proof=motif?null:await podSeal(live(), who); if(proof===false) return;
       const o=live(); if(!o || o.delivered || o.status==="cancelled"){ if(proof) podDrop(proof.id); return toast("Cette commande n'est plus à livrer"); }   // base mise à jour entre-temps
-      const sn=prepScanNote(o.id, q), r=recordShipment(o, q, drvNow(), proof?{ proof }:{ noProof:motif, ...(who?{ receiver:who }:{}) });
+      const sn=prepScanNote(o.id, q), r=recordShipment(o, q, drvNow(), proof?{ proof }:{ noProof:motif, ...(who?{ receiver:who }:{}) }, LOTV.lotsLivraison(o, q));
       if(r.err){ if(proof) podDrop(proof.id); return toast(r.err); }
       podForget(o.id);
       if(sn) Object.assign(o.dlv.history[o.dlv.history.length-1], sn);
@@ -8601,7 +8634,7 @@ function prepOf(o){
   const a=r.prep.ask||{}, same=Object.keys(a).length===Object.keys(rem).length && Object.keys(rem).every(k=>+a[k]===+rem[k]);
   return same ? { by:r.by, ts:r.ts, ...r.prep } : null;
 }
-function prepTxt(h){ if(!h.prep) return ""; const m=Object.keys(h.prep.miss||{}); return (h.prep.colis?" · "+h.prep.colis+" colis":"")+(m.length?" · manque "+m.map(k=>esc(prodName(isNaN(+k)?k:+k))+" "+h.prep.miss[k]).join(", "):""); }
+function prepTxt(h){ if(!h.prep) return ""; const m=Object.keys(h.prep.miss||{}); return (h.prep.colis?" · "+h.prep.colis+" colis":"")+(m.length?" · manque "+m.map(k=>esc(prodName(isNaN(+k)?k:+k))+" "+h.prep.miss[k]).join(", "):"")+(h.prep.lots?" · lots "+esc([...new Set(Object.values(h.prep.lots).flat().filter(x=>x.lot).map(x=>LOT.nom({ id:x.lot })))].join(", ")):""); }
 function flowStage(o){ return deliveryState(o)==="expediee" ? "road" : prepOf(o) ? "ready" : "prep"; }
 function flowDate(o){ return (o.dlv&&o.dlv.planned)||o.date||""; }
 function flowGo(t){ exitRecord(); tab="orders"; flowTab=t; _flowSel.clear(); render(); try{ window.scrollTo(0,0); }catch(e){} }
@@ -8628,7 +8661,7 @@ function vFlow(){
 function flowCard(o, st){
   const c=clientById(o.clientId)||{}, rem=remainingQty(o), ids=Object.keys(rem), p=prepOf(o), k=deliveryState(o), d=flowDate(o), planned=o.dlv&&o.dlv.planned;
   const late=planned?planned<today():(new Date(today())-new Date(String(o.date).slice(0,10)))/864e5>3;
-  const short=ids.map(i=>({ i, p:scanProd(i) })).filter(x=>x.p && (+x.p.stock||0)<rem[x.i]);
+  const short=ids.map(i=>({ i, p:scanProd(i) })).filter(x=>x.p && LOT.vendable(x.p)<rem[x.i]);
   let draft=0; if(st==="prep"){ try{ const s=JSON.parse(localStorage.getItem(scanKey("guide",o.id))||"null"); draft=s&&s.lines?s.lines.filter(l=>l.qty>0||l.miss).length:0; }catch(e){} }
   const tel=o.deliveryPhone||fullPhone(c), pickup=o.deliveryMode==="pickup", addr=pickup?"":[c.address,o.deliveryAddr||c.zone].filter(Boolean).filter((x,i,A)=>A.indexOf(x)===i).join(", "), due=orderDue(o);
   const last=((o.dlv&&o.dlv.history)||[]).slice(-1)[0]||{};
@@ -8637,7 +8670,7 @@ function flowCard(o, st){
     ${st!=="prep"?`<div class="fl-meta">${pickup?"Retrait à l'entrepôt":esc(addr||"Adresse non renseignée")}${st==="road"&&o.dlv.driver?" · livreur "+esc(o.dlv.driver):""}</div>`:""}
     ${o.note?`<div class="fl-meta">${o.terrain?"Consigne":"Note du client"} : ${esc(o.note)}</div>`:""}
     ${st==="road"&&due>0?`<div class="fl-meta"><b>Reste à payer : ${fmt(due)}</b></div>`:""}
-    ${st==="prep"&&short.length?`<div class="fl-warn">Stock insuffisant : ${esc(short.map(x=>x.p.name+" ("+qn(x.p.stock||0)+" pour "+qn(rem[x.i])+")").join(", "))}</div>`:""}
+    ${st==="prep"&&short.length?`<div class="fl-warn">Stock insuffisant : ${esc(short.map(x=>x.p.name+" ("+qn(LOT.vendable(x.p))+" pour "+qn(rem[x.i])+")").join(", "))}</div>`:""}
     ${p&&p.miss?`<div class="fl-warn">Manque : ${esc(Object.keys(p.miss).map(i=>prodName(isNaN(+i)?i:+i)+" "+p.miss[i]).join(", "))}</div>`:""}
     ${(k==="echouee"||k==="reportee")&&last.motif?`<div class="fl-warn">${k==="echouee"?"Échec":"Reportée"} : ${esc(last.motif)}</div>`:""}
     ${st==="ready"?`<label class="fl-pick"><input type="checkbox" ${_flowSel.has(o.id)?"checked":""} onchange="flowPick(${o.id},this.checked)">Emporter</label>`:""}
@@ -8960,9 +8993,9 @@ function cancelOrderWithReason(orderId){
     if(busy) return; busy=true;
     const reason = sel.value==="Autre" ? (other.value.trim()||"Autre") : sel.value;
     const cs = readSettle(o, reason);
-    if(o.delivered){ netLines(o).forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockMove(p, +l.qty, "annulation", o.num, reason); }); }
+    if(o.delivered){ netLines(o).forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) LOT.rentrer(p, +l.qty, "annulation", o.num, reason, o); }); }
     else if((o.shipments||[]).length){   // livrée en partie : ce qui était parti revient en stock (P1-1)
-      const sh=shippedQty(o); for(const pid in sh){ const p=S.products.find(p=>String(p.id)===String(pid)); if(p && sh[pid]>0) stockMove(p, +sh[pid], "annulation", o.num, reason+" (livraison partielle reprise)"); } }
+      const sh=shippedQty(o); for(const pid in sh){ const p=S.products.find(p=>String(p.id)===String(pid)); if(p && sh[pid]>0) LOT.rentrer(p, +sh[pid], "annulation", o.num, reason+" (livraison partielle reprise)", o); } }
     o.status="cancelled"; o.delivered=false; o.cancelReason=reason; o.cancelledBy=me().name; o.cancelledAt=now();
     if(cs){ o.cancelSettle=cs; }
     log("Commande ANNULÉE : "+o.num+" — "+reason);
@@ -9003,11 +9036,11 @@ window.addEventListener("hashchange", ()=>{
 function recSumRows(rows){ return (rows||[]).map(r=>`<div class="recsum-row ${r.cls||""}"><span class="k">${r.k}</span><span class="val">${r.v}</span></div>`).join(""); }
 let recTabState = {};
 /* ===== Fiches : historique des modifications, notes internes ===== */
-const FIELD_LABELS = { name:"Nom", type:"Type", zone:"Zone", phone:"Téléphone", tier:"Catégorie tarifaire", remise:"Remise (%)", creditLimit:"Limite de crédit", payTerms:"Délai de paiement (jours)",
+const FIELD_LABELS = { track:"Suivi par lot", lotAlert:"Alerte péremption (jours)", lotMin:"Reste minimum à la livraison (jours)", name:"Nom", type:"Type", zone:"Zone", phone:"Téléphone", tier:"Catégorie tarifaire", remise:"Remise (%)", creditLimit:"Limite de crédit", payTerms:"Délai de paiement (jours)",
   email:"E-mail", address:"Adresse", contactName:"Personne à contacter", price:"Prix de vente", cost:"Coût d'achat", family:"Famille", alert:"Seuil d'alerte", maxStock:"Stock maximum",
   sku:"Référence interne", barcode:"Code-barres", unit:"Unité", packs:"Formats", tiers:"Prix selon la quantité", brand:"Marque", place:"Emplacement", description:"Description", contact:"Contact", cat:"Catégorie", delay:"Délai annoncé (jours)", terms:"Conditions" };
 const MONEY_FIELDS = ["price","cost","creditLimit"];
-function fmtVal(k,v){ if(v===""||v==null) return "—"; if(MONEY_FIELDS.includes(k)) return fmtU(+v); return String(v); }
+function fmtVal(k,v){ if(v===""||v==null) return "—"; if(MONEY_FIELDS.includes(k)) return fmtU(+v); if(k==="track") return v==="date"?"Numéro et péremption":"Numéro de lot"; return String(v); }
 /* Applique un changement de fiche et l'historise (champ, avant, après, qui, quand). Renvoie la liste des champs modifiés. */
 function applyChanges(ent, patch, what){
   const ch=[];
@@ -9281,6 +9314,7 @@ function openClientTerms(id){
       <div><label for="ct-email">E-mail</label><input id="ct-email" type="email" value="${esc(c.email||"")}"></div>
       <div><label for="ct-contact">Personne à contacter</label><input id="ct-contact" value="${esc(c.contactName||"")}" placeholder="Nom, fonction"></div>
     </div>
+    ${LOTV.champClient(c)}
     <label for="ct-addr">Adresse de livraison</label><input id="ct-addr" value="${esc(c.address||"")}" placeholder="Quartier, rue, repère">
     <p class="muted" style="font-size:12.5px;margin-top:10px">Avec une limite de crédit, une vente à crédit qui ferait dépasser l'encours est refusée. Un client qui a un impayé échu ne peut plus acheter à crédit. L'administrateur peut passer outre ; c'est alors tracé.</p>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="ct-ok">Enregistrer</button></div>`);
@@ -9289,7 +9323,7 @@ function openClientTerms(id){
     if(lim<0) return toast("Limite invalide");
     if(t!=="" && (t<0||t>90)) return toast("Délai de paiement : entre 0 et 90 jours");
     if(em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){ el("ct-email").setAttribute("aria-invalid","true"); return toast("E-mail invalide"); }
-    const ch=applyChanges(c, { creditLimit:lim||"", payTerms:t, email:em, contactName:el("ct-contact").value.trim(), address:el("ct-addr").value.trim() }, "Client "+c.name);
+    const ch=applyChanges(c, { creditLimit:lim||"", payTerms:t, email:em, contactName:el("ct-contact").value.trim(), address:el("ct-addr").value.trim(), ...LOTV.lireClient(c) }, "Client "+c.name);
     if(!ch.length){ closeModal(); return toast("Aucun changement"); }
     await save(); closeModal(); render(); toast("Conditions enregistrées ✓");
   };
@@ -9407,7 +9441,7 @@ function recProductPage(id){
   A.push(`<button class="btn ghost" onclick="openLabels(${p.id})">Étiquettes</button>`);
   const byWh = stockByWh(p), resv = reservedQty(p);
   const whSection = `<div class="recgrid">${warehouses().map(w=>F(esc(w.name),`<b>${byWh[w.id]||0}</b>`)).join("")}
-    ${F("Physique (total)",`<b>${p.stock}</b>${packsOf(p).length?`<div class="muted ln-fmt">${esc(packSplit(p,p.stock))}</div>`:""}`)}${F("Réservé (commandes à livrer)",String(resv))}${F("Disponible à la vente",`<b style="color:${availableQty(p)<0?"var(--ds-danger)":"var(--ds-success)"}">${availableQty(p)}</b>${packsOf(p).length&&availableQty(p)>=0?`<div class="muted ln-fmt">${esc(packSplit(p,availableQty(p)))}</div>`:""}`)}${!vVal?"":F("Valeur du stock (au coût)",fmt((+p.stock||0)*(+p.cost||0)))}</div>
+    ${F("Physique (total)",`<b>${p.stock}</b>${packsOf(p).length?`<div class="muted ln-fmt">${esc(packSplit(p,p.stock))}</div>`:""}`)}${F("Réservé (commandes à livrer)",String(resv))}${LOT.retire(p)?F("Périmé ou bloqué",`<b style="color:var(--ds-danger)">${LOT.retire(p)}</b>`):""}${F("Disponible à la vente",`<b style="color:${availableQty(p)<0?"var(--ds-danger)":"var(--ds-success)"}">${availableQty(p)}</b>${packsOf(p).length&&availableQty(p)>=0?`<div class="muted ln-fmt">${esc(packSplit(p,availableQty(p)))}</div>`:""}`)}${!vVal?"":F("Valeur du stock (au coût)",fmt((+p.stock||0)*(+p.cost||0)))}</div>
     ${(can("products_manage")||can("stock_receive"))?`<div class="row" style="margin-top:12px;gap:8px"><button class="btn sm" onclick="openInventory(${p.id})">Inventaire / ajustement</button><button class="btn sm ghost" onclick="openTransfer(${p.id})">Transfert entre entrepôts</button></div>`:""}`;
   const movesSection = movesTableHTML((S.stockMoves||[]).filter(m=>m.productId===p.id).sort((a,b)=>String(b.ts||b.date).localeCompare(String(a.ts||a.date))).slice(0,150), false);
   const sum=[
@@ -9419,7 +9453,7 @@ function recProductPage(id){
   return recShell({ type:"product", id:p.id, title:p.name, sub:esc([p.sku,p.family].filter(Boolean).join(" · ")), status:pstatus, actions:A,
     tabCounts:{"Ventes":recent.length,"Achats":buys.length,"Notes":(p.notes||[]).length},
     sections:[ {tab:"Synthèse", title:"Informations principales", html:infoSection}, {tab:"Synthèse", title:"Formats et prix", html:packsSection(p)}, {tab:"Synthèse", title:"Rotation et couverture", html:rotSection},
-      {tab:"Stock", title:"Stock par entrepôt", html:whSection}, {tab:"Stock", title:"Mouvements de stock", html:movesSection},
+      {tab:"Stock", title:"Stock par entrepôt", html:whSection}, ...(LOT.connu(p)||can("products_manage") ? [{tab:"Stock", title:"Lots et péremption", html:LOTV.fiche(p)}] : []), {tab:"Stock", title:"Mouvements de stock", html:movesSection},
       {tab:"Ventes", title:"Quantités vendues — 6 derniers mois", html:monthsSection}, {tab:"Ventes", title:"Ventes récentes", html:histSection},
       {tab:"Achats", title:"Achats et fournisseurs", html:buySection}, {tab:"Prix", title:"Historique des prix", html:priceSection},
       {tab:"Notes", title:"Notes internes", html:notesHTML("product",p)}, {tab:"Historique", title:"Historique des modifications", html:historyHTML(p)} ],
@@ -9441,6 +9475,7 @@ function openProductEdit(id){
       ${I("pe-price","Prix de vente TTC (F)",p.price,"number",'min="0" step="1"')}${I("pe-cost","Coût d'achat"+mLib()+" (F)",p.cost||0,"number",'min="0" step="any"')}
       ${I("pe-alert","Seuil d'alerte",p.alert||0,"number",'min="0" step="1"')}${I("pe-max","Stock maximum (surstock)",p.maxStock||"","number",'min="0" step="1" placeholder="facultatif"')}
     </div>
+    ${LOTV.champs(p)}
     <label for="pe-desc">Description</label><textarea id="pe-desc" rows="3">${esc(p.description||"")}</textarea>
     <p class="muted" style="font-size:12.5px;margin-top:8px">Le stock ne se modifie pas ici : il change par les réceptions, livraisons, retours, transferts et inventaires, tous tracés. Le coût est recalculé à chaque réception (moyenne pondérée). Les prix du paquet ou du carton se règlent dans « Formats et prix ».</p>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="pe-ok">Enregistrer</button></div>`);
@@ -9458,7 +9493,7 @@ function openProductEdit(id){
     if(!(Number.isInteger(+alert) && +alert>=0)) return bad("pe-alert","Seuil : nombre entier positif");
     if(mx!=="" && !(Number.isInteger(+mx) && +mx>=+alert)) return bad("pe-max","Stock maximum : entier supérieur ou égal au seuil");
     if(price>0 && cost>price && !confirm("Le prix de vente ("+fmt(price)+") est inférieur au coût ("+fmt(cost)+"). Enregistrer quand même ?")) return;
-    const ch=applyChanges(p, { name, family:el("pe-fam").value, sku, barcode:bc, brand:v("pe-brand"), place:v("pe-place"), unit:v("pe-unit"), price:Math.round(+price), cost:packsOf(p).length?+cost:Math.round(+cost), alert:+alert, maxStock:mx===""?"":+mx, description:v("pe-desc") }, "Produit "+name);
+    const ch=applyChanges(p, { name, family:el("pe-fam").value, sku, barcode:bc, brand:v("pe-brand"), place:v("pe-place"), unit:v("pe-unit"), price:Math.round(+price), cost:packsOf(p).length?+cost:Math.round(+cost), alert:+alert, maxStock:mx===""?"":+mx, description:v("pe-desc"), ...LOTV.lireChamps() }, "Produit "+name);
     if(!ch.length){ closeModal(); return toast("Aucun changement"); }
     await save(); closeModal(); render(); toast("Produit mis à jour ✓");
   };
@@ -10476,7 +10511,7 @@ async function posValidate(){
     const due = new Date(); due.setDate(due.getDate()+((+c.payTerms>0)?(+c.payTerms):30));
     const o = { id:nid(), num, date:today(), clientId:c.id, payMode:(paid<total?"credit":"comptant"), dueDate:(paid<total?due.toISOString().slice(0,10):null),
       lines, status:"pending", delivered:true, deliveredDate:today(), deliveredBy:me().name, payments:[], createdBy:me().name, channel:"comptoir", deliveryMode:"pickup" };
-    lines.forEach(l=>{ const p=S.products.find(x=>x.id===l.productId); stockOut(p, l.qty, "comptoir", num); });
+    lines.forEach(l=>{ const p=S.products.find(x=>x.id===l.productId); stockOut(p, l.qty, "comptoir", num, "", { orderId:o.id }); });
     let pay=null;
     if(paid>0){ pay={ id:nid(), date:today(), amount:paid, method:posState.method, by:me().name, ts:now() }; if(posState.method==="Espèces" && recv>=paid){ pay.received=recv; pay.change=recv-paid; } o.payments.push(pay); }
     refreshStatus(o);
@@ -10562,7 +10597,7 @@ function openReturn(oid){
     <p class="muted">Indiquez les quantités rapportées. Un avoir est créé ; le stock et le solde du client sont mis à jour.</p>
     <div class="tablewrap"><table data-nosort><tr><th>Article</th><th class="num">Livré</th><th class="num">Déjà retourné</th><th class="num">P.U.</th><th class="num" style="width:110px">Quantité rapportée</th></tr>
     ${o.lines.map((l,i)=>`<tr><td>${esc(prodName(l.productId))}${l.pack?`<div class="muted ln-fmt">${esc(l.pack.name)} · comptez en ${esc(plur(2,unitOf(lineProd(l))))}</div>`:""}</td><td class="num">${l.qty}</td><td class="num">${lineReturned(o,i)}</td><td class="num">${fmtU(l.price)}</td>
-      <td class="num"><input type="number" min="0" max="${NL[i].qty}" step="1" value="0" data-rti="${i}" ${NL[i].qty>0?"":"disabled"} aria-label="Quantité rapportée — ${esc(prodName(l.productId))}" style="width:90px;text-align:right"></td></tr>`).join("")}
+      <td class="num"><input type="number" min="0" max="${NL[i].qty}" step="1" value="0" data-rti="${i}" ${NL[i].qty>0?"":"disabled"} aria-label="Quantité rapportée — ${esc(prodName(l.productId))}" style="width:90px;text-align:right"></td></tr>${LOTV.retour(o,l,i)}`).join("")}
     </table></div>
     <div class="grid2" style="margin-top:6px">
       <div><label for="rt-reason">Motif (obligatoire)</label><input id="rt-reason" placeholder="Ex. produit abîmé, erreur de commande…"></div>
@@ -10588,6 +10623,7 @@ function openReturn(oid){
   el("rt-ok").onclick=()=>{
     if(busy) return; const c=calc(); if(c.bad||!c.L.length) return;
     const reason=el("rt-reason").value.trim(); if(!reason){ el("rt-reason").setAttribute("aria-invalid","true"); el("rt-reason").focus(); return toast("Indiquez le motif du retour"); }
+    const lots=LOTV.retourLots(o, c.L); if(lots.ko) return toast(lots.ko);
     const restock=el("rt-stock").value==="1", mode=c.excess>0?el("rt-refund").value:"none";
     const go=async ()=>{
       busy=true;
@@ -10597,7 +10633,7 @@ function openReturn(oid){
       const r={ id:nid(), num:"AV-"+String(S.avoirSeq++).padStart(4,"0"), date:today(), ts:now(), by:me().name, reason, restock, lines:c.L, amount:c.amt,
         refund: mode==="cash"?c.excess:0, refundMethod: mode==="cash"?refundMethod:"", credit: mode==="credit"?c.excess:0 };
       o1.returns=(o1.returns||[]).concat([r]);
-      if(restock) c.L.forEach(x=>{ const p=S.products.find(p=>p.id===o1.lines[x.i].productId); if(p) stockMove(p, +x.qty, "retour", r.num, reason); });
+      if(restock) c.L.forEach(x=>{ const p=S.products.find(p=>p.id===o1.lines[x.i].productId); if(p) LOT.rentrer(p, +x.qty, "retour", r.num, reason, o1, x.lot); });
       refreshStatus(o1);
       log("Retour "+r.num+" sur "+o1.num+" — "+fmt(r.amount)+(restock?" (remis en stock)":" (non revendable)")+(r.refund?" — remboursé "+fmt(r.refund):r.credit?" — avoir client "+fmt(r.credit):""));
       const ok=await save(); closeModal(); render();
@@ -13272,7 +13308,7 @@ function bindApp(){
     const id=+b.dataset.rcv, q=+el("rcv-"+id).value;
     if(!q||q<1) return toast("Indiquez la quantité reçue");
     const p=S.products.find(p=>p.id===id); stockMove(p, q, "reception", "", "Réception directe");
-    log("Réception stock : +"+q+" "+p.name);
+    log("Réception stock : +"+q+" "+p.name); LOTV.aDonner([p]);
     await save(); render(); toast("+"+q+" en stock ✓");
   });
   document.querySelectorAll("[data-delp]").forEach(b=> b.onclick = async ()=>{
@@ -13357,7 +13393,7 @@ function bindApp(){
           draft.lines.forEach(l=>{ need[l.productId]=(need[l.productId]||0)+(+l.qty||0); });
           o.lines.forEach(l=>{ back[l.productId]=(back[l.productId]||0)+(+l.qty||0); });
           for(const pid in need){ const p=S.products.find(p=>p.id===+pid); if(!p) continue;
-            const avail=(+p.stock||0)+(back[pid]||0);
+            const avail=LOT.vendable(p)+(back[pid]||0);
             if(need[pid]>avail) return toast(p.name+" : "+avail+" disponible(s) pour "+need[pid]+" demandé(s). Réapprovisionnez d'abord."); }
         }
         // Livrée en partie : on ne descend pas sous ce qui est déjà chez le client (P1-1)
@@ -13368,8 +13404,9 @@ function bindApp(){
         const before = { total:orderTotal(o), lines:o.lines.map(lineTxt).join(", ") };
         // Si déjà livrée : réajuster le stock (remettre l'ancien, retirer le nouveau)
         if(o.delivered){
-          o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockMove(p, +l.qty, "correction", o.num, "annulation des anciennes lignes"); });
-          draft.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockOut(p, l.qty, "correction", o.num, "nouvelles lignes"); });
+          const gardes={}; draft.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(LOT.suivi(p)) gardes[p.id]=LOT.sortis(o,p); });      // les lots déjà chez le client y restent
+          o.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) LOT.rentrer(p, +l.qty, "correction", o.num, "annulation des anciennes lignes", o); });
+          draft.lines.forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) stockOut(p, l.qty, "correction", o.num, "nouvelles lignes", { orderId:o.id, picks:gardes[p.id] }); });
         }
         o.clientId=draft.clientId; o.date=draft.date; o.payMode=draft.payMode; o.lines=draft.lines; o.dueDate=dueDate;
         o.tvaApplicable = draft.tvaApplicable!==false;

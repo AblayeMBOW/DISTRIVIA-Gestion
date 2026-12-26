@@ -24,6 +24,7 @@ SUITE = [
     ("t73_listes_longues", "Listes très longues : lignes écrites à la demande, tri, recherche et boutons sur toute la liste, téléphone"),
     ("t74_publication_portail", "Dossiers et suivis publiés pour le Portail : liste commune à tous les appareils, refus isolé, gros dossier"),
     ("t75_ecoute_recente", "Demandes du site et tâches : seules les récentes et celles à traiter sont relues, listes entières, opérations au hasard"),
+    ("t76_lots", "Lots et péremption : réception, premier périmé premier sorti, préparation, remise, caisse, retours, inventaire, blocage et rappel, alertes, deux postes, téléphone"),
     ("t15_tables", "Tableaux : tri et pagination"),
     ("t16_phase3", "Phase 3 : stock, entrepôts, hors ligne, adresses, décisions"),
     ("t17_alerts", "Phase 4 : alertes intelligentes"),
