@@ -8,7 +8,7 @@
 const CATB = (function(){
   "use strict";
   const FORMAT = "distrivia-catalogue";
-  const PRODUIT = ["name","family","price","cost","alert","min","maxStock","img","sku","unit","brand","barcode","description","packs","tiers","defPack","place"];
+  const PRODUIT = ["name","family","price","cost","alert","min","maxStock","img","sku","unit","brand","barcode","description","packs","tiers","defPack","place","track","lotAlert","lotMin"];
   const REGLAGES = ["tvaRate","tvaEnabled","pricesTTC","ninea","rccm","loyaltyEnabled","loyaltyRate","loyaltyPer","priceTiers","company","warehouses","portalUrl","gestionUrl"];
   const VENTES = ["orders","quotes","purchases","stockMoves","cashMoves","cashSessions","expenses","clients"];
   const pl = n => n+" produit"+(n>1?"s":"");
