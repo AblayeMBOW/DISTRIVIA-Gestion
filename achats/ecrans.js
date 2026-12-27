@@ -248,34 +248,38 @@ const ACHV = (function(){
   const noter = (p, ch) => { if(ch.length) p.history = (p.history||[]).concat([{ ts:now(), by:moiNom(), ch }]).slice(-150); };
 
   /* ================== RÉCEPTION ================== */
-  function recevoir(id){
+  /* o : { comptes:{ produit:quantité }, wh } quand les quantités viennent d'un comptage par scan */
+  function recevoir(id, o){
     if(!ACH.recoit()) return toast("Droit insuffisant"); const p = ACH.parId(id); if(!p) return; const A = ACH.attendu(p).filter(x => x.reste>0); if(!ACH.ouvert(p) || !A.length) return toast("Cet achat n'attend plus rien");
-    RC = { id:p.id, vu:ACH.receptions(p).length, q:{}, u:{} }; A.forEach(x => { RC.q[x.k] = x.reste; const s = lineSize(x.l); RC.u[x.k] = s>1 && Number.isInteger(x.reste/s) ? s : 1; });
+    const lus = o && o.comptes ? repartir(p, o.comptes) : null; RC = { id:p.id, vu:ACH.receptions(p).length, q:{}, u:{}, ed:{}, scanned:!!lus }; A.forEach(x => { RC.q[x.k] = lus ? (lus[x.k]||0) : x.reste; const s = lineSize(x.l); RC.u[x.k] = s>1 && Number.isInteger(RC.q[x.k]/s) ? s : 1;
+      const prod = prodDe(x.l); if(LOT.suivi(prod)) RC.ed[x.k] = LOTV.saisie(prod, { neuf:true, total:() => RC.q[x.k], u:() => RC.u[x.k], maj:() => rcMaj() }); });
     const W = warehouses(); openModal(`<div id="ach-rc"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h3 style="margin:0">Réceptionner ${esc(p.num)}</h3><button class="x" onclick="closeModal()" aria-label="Fermer">×</button></div>
       <p class="muted" style="margin:4px 0 12px">${esc(ACH.nomF(p))}${p.ref?" · "+esc(p.ref):""}. Notez ce qui est vraiment arrivé : le reste demeure attendu.</p>
       <div class="ach-rl">${A.map(x => rcLigne(p, x)).join("")}</div>
       <div class="vt-chips" style="margin:4px 0 12px"><button class="vt-chip" data-ach="rctout:1">Tout est arrivé</button><button class="vt-chip" data-ach="rctout:0">Remettre à zéro</button><button class="vt-chip" data-ach="scan:${p.id}">Compter par scan</button></div>
-      <div class="grid2 ach-g">${W.length>1?`<div><label for="rc-wh">Entrepôt</label><select id="rc-wh">${W.map(w => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("")}</select></div>`:""}<div><label for="rc-date">Date</label><input id="rc-date" type="date" max="${today()}" value="${today()}"></div><div><label for="rc-ref">N° du bon (facultatif)</label><input id="rc-ref" maxlength="60" autocomplete="off"></div></div>
+      <div class="grid2 ach-g">${W.length>1?`<div><label for="rc-wh">Entrepôt</label><select id="rc-wh">${W.map(w => `<option value="${esc(w.id)}" ${o&&o.wh===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select></div>`:""}<div><label for="rc-date">Date</label><input id="rc-date" type="date" max="${today()}" value="${today()}"></div><div><label for="rc-ref">N° du bon (facultatif)</label><input id="rc-ref" maxlength="60" autocomplete="off"></div></div>
       <div id="rc-info"></div><div class="row" style="margin-top:14px;gap:8px"><button class="btn" id="rc-ok" data-ach="rcok"></button><button class="btn ghost" onclick="closeModal()">Annuler</button></div></div>`);
     rcMaj();
   }
   function rcLigne(p, x){
     const prod = prodDe(x.l), s = lineSize(x.l), u = RC.u[x.k]; return `<div class="ach-ri" data-rk="${esc(x.k)}"><div><b>${esc(lineName(x.l))}</b><small>${x.recu?"Reste à recevoir":"Attendu"} : ${esc(qte(prod, x.reste))}${x.recu?" sur "+esc(qte(prod, x.qty)):""}</small></div>
       <div class="ach-rq"><div class="vt-qty"><button data-ach-rq="${esc(x.k)}|-1" aria-label="Moins">−</button><input data-rq="${esc(x.k)}" inputmode="decimal" value="${qv(RC.q[x.k]/u)}" aria-label="Quantité reçue de ${esc(lineName(x.l))}"><button data-ach-rq="${esc(x.k)}|1" aria-label="Plus">+</button></div>
-      ${s>1?`<select data-ru="${esc(x.k)}" aria-label="Compté en"><option value="${s}" ${u===s?"selected":""}>${esc(x.l.pack.name)}</option><option value="1" ${u===1?"selected":""}>${esc(unitOf(prod))}</option></select>`:`<span class="muted">${esc(unitOf(prod))}</span>`}</div><div class="ach-re" data-re="${esc(x.k)}"></div></div>`;
+      ${s>1?`<select data-ru="${esc(x.k)}" aria-label="Compté en"><option value="${s}" ${u===s?"selected":""}>${esc(x.l.pack.name)}</option><option value="1" ${u===1?"selected":""}>${esc(unitOf(prod))}</option></select>`:`<span class="muted">${esc(unitOf(prod))}</span>`}</div><div class="ach-re" data-re="${esc(x.k)}"></div>${RC.ed[x.k]!=null ? LOTV.saisieHTML(RC.ed[x.k]) : ""}</div>`;
   }
   const qv = x => String(Math.round(x*1000)/1000).replace(".", ",");
   function rcMaj(){
     const p = RC && ACH.parId(RC.id), b = el("rc-ok"); if(!p || !b) return; const A = ACH.attendu(p).filter(x => x.k in RC.q); let n = 0, reste = 0, plus = [];
     A.forEach(x => { const q = RC.q[x.k], d = q-x.reste, z = document.querySelector(`[data-re="${CSS.escape(x.k)}"]`), prod = prodDe(x.l); if(q>0) n++; if(d<0) reste++; if(d>0) plus.push(x);
       if(z){ z.textContent = d<0 ? "Reste attendu : "+qte(prod, -d) : d>0 ? qte(prod, d)+" de plus que commandé" : ""; z.className = "ach-re"+(d>0?" ko":""); } });
+    let ko = "", sans = []; A.forEach(x => { const e = RC.ed[x.k]; if(e==null) return; LOTV.saisieMaj(e); if(!(RC.q[x.k]>0)) return; const r = LOTV.lireSaisie(e); if(r.ko) ko = ko||prodDe(x.l).name+" : "+r.ko; else if(r.sans>0) sans.push(prodDe(x.l).name); }); RC.ko = ko;
     b.disabled = !n; b.textContent = !n ? "Rien à entrer en stock" : A.length===1 ? "Entrer "+qte(prodDe(A[0].l), RC.q[A[0].k])+" en stock" : "Entrer "+pl(n,"produit")+" en stock";
-    el("rc-info").innerHTML = !n ? "" : `<p class="muted" style="margin:12px 0 0">${reste ? "L'achat restera « Reçu en partie »." : "L'achat sera complet."}</p>`; RC.plus = plus;
+    el("rc-info").innerHTML = !n ? "" : `<p class="muted" style="margin:12px 0 0">${reste ? "L'achat restera « Reçu en partie »." : "L'achat sera complet."}${sans.length ? " Sans lot noté : "+esc(sans.join(", "))+". Vous pourrez le donner plus tard." : ""}</p>`; RC.plus = plus;
   }
   function rcValider(){
     const p = RC && ACH.parId(RC.id); if(!p || !ACH.recoit()) return; const o = { date:el("rc-date").value||today(), ref:el("rc-ref").value.trim(), wh:el("rc-wh")?el("rc-wh").value:undefined }; if(o.date>today()) return toast("La date de réception est dans le futur");
     if(ACH.receptions(p).length!==RC.vu){ closeModal(); toast("Un collègue vient d'enregistrer une réception : vérifiez le reste attendu"); return recevoir(p.id); }
     const go = () => { const qs = { ...RC.q }; closeModal(); return enregistrer(() => faireReception(p, qs, o), u => "+"+qn(u)+" en stock ✓ — "+(p.stockApplied ? p.num+" est complet" : "le reste demeure attendu")); };
+    if(RC.ko) return toast(RC.ko); if(RC.scanned) o.scanned = true; o.lots = {}; Object.keys(RC.ed).forEach(k => { if(RC.q[k]>0) o.lots[k] = LOTV.lireSaisie(RC.ed[k]).rows; });
     if(!RC.plus.length) return go();
     confirmAction({ title:"Plus que commandé", okLabel:"Entrer en stock", message:RC.plus.map(x => esc(lineName(x.l))+" : "+esc(qte(prodDe(x.l), RC.q[x.k]-x.reste))+" en trop").join("<br>")+".<br><br>Le surplus est compté comme offert. S'il est facturé, augmentez ensuite la quantité de l'achat." }, go);
   }
@@ -285,7 +289,8 @@ const ACHV = (function(){
     return u;
   }
   /* quantités comptées au scan, par produit → par ligne de l'achat */
-  function parScan(p, comptes, wh){ const q = {}, left = { ...comptes }, A = ACH.attendu(p); A.forEach((x, i) => { const id = x.l.productId, autre = A.slice(i+1).some(y => y.l.productId===id), n = autre ? Math.min(x.reste, left[id]||0) : (left[id]||0); left[id] = (left[id]||0)-n; if(n>0) q[x.k] = n; }); return faireReception(p, q, { wh, scanned:true }); }
+  function repartir(p, comptes){ const q = {}, left = { ...comptes }, A = ACH.attendu(p); A.forEach((x, i) => { const id = x.l.productId, autre = A.slice(i+1).some(y => y.l.productId===id), n = autre ? Math.min(x.reste, left[id]||0) : (left[id]||0); left[id] = (left[id]||0)-n; if(n>0) q[x.k] = n; }); return q; }
+  const parScan = (p, comptes, wh) => faireReception(p, repartir(p, comptes), { wh, scanned:true });
 
   function demanderAnnulation(pid, rid){
     const p = ACH.parId(pid), r = p && ACH.receptions(p).find(x => x.id===rid); if(!r || !ACH.gere()) return; const b = ACH.blocage(p, r); if(b) return toast(b);

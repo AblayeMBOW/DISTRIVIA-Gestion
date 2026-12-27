@@ -32,28 +32,35 @@ const lire = async () => { let r; await env.withSecurityRulesDisabled(async c =>
 /* Jeton accepté par l'émulateur : non signé */
 const b64 = o => Buffer.from(JSON.stringify(o)).toString("base64url");
 const jeton = uid => b64({ alg: "none", typ: "JWT" }) + "." + b64({ iss: "https://securetoken.google.com/demo-distrivia", aud: "demo-distrivia", sub: uid, user_id: uid, iat: 1, exp: 9999999999, email: uid + "@exemple.sn", ...pw }) + ".";
-async function appareil(app, compte, erreur) {
-  const M = new Map(), codes = [];
+/* `tirage` remplace le hasard de l'appareil : la case publique vaut tirage × 500. Sans cela, deux envois tombent sur la même case une fois sur 500. */
+async function appareil(app, compte, erreur, tirage, ensuite = tirage) {
+  const M = new Map(), codes = [], hasard = Object.create(Math, { random: { value: () => codes.length ? ensuite : tirage } });
   const w = { DISTRIVIA_FIREBASE: { projectId: "demo-distrivia", apiKey: "x" }, innerWidth: 390, addEventListener() {},
     PANNES: { app, racine: "root", q: [[erreur, "envoi", Date.now(), 0, "Envoi d'une commande"]], serveur: "http://127.0.0.1:8085", compte: () => compte || {}, jeton: () => compte ? jeton(compte.uid) : null } };
   vm.runInNewContext(CODE, { window: w, document: { getElementById: () => null }, localStorage: { getItem: k => M.has(k) ? M.get(k) : null, setItem: (k, v) => M.set(k, v) }, location: { origin: "https://x" },
-    navigator: { userAgent: "Mozilla/5.0 (Linux; Android 14) Chrome/142.0 Mobile", onLine: true }, setTimeout: (f, n) => { if (n < 3000) setTimeout(f, 0); }, Promise, Math, Date, JSON,
+    navigator: { userAgent: "Mozilla/5.0 (Linux; Android 14) Chrome/142.0 Mobile", onLine: true }, setTimeout: (f, n) => { if (n < 3000) setTimeout(f, 0); }, Promise, Math: hasard, Date, JSON,
     fetch: async (u, o) => { const r = await fetch(u, o); codes.push(r.status); if (r.status !== 200) codes.push(await r.text()); return r; } });
-  for (let i = 0; i < 60 && !codes.length; i++) await new Promise(r => setTimeout(r, 50));
+  for (let i = 0; i < 60 && codes.at(-1) !== 200; i++) await new Promise(r => setTimeout(r, 50));
   await new Promise(r => setTimeout(r, 200));
   return codes;
 }
 
 test("le vrai fichier envoie, règles comprises : visiteur, client, employé", async () => {
-  assert.deepEqual(await appareil("portail", null, new Error("panne visiteur")), [200]);
-  assert.deepEqual(await appareil("portail", { uid: "client1", profil: "client" }, new Error("panne client")), [200]);
-  assert.deepEqual(await appareil("gestion", { uid: "awa", profil: "employe" }, Object.assign(new Error("panne employé"), { code: "permission-denied" })), [200]);
+  assert.deepEqual(await appareil("portail", null, new Error("panne visiteur"), .1), [200]);
+  assert.deepEqual(await appareil("portail", { uid: "client1", profil: "client" }, new Error("panne client"), .2), [200]);
+  assert.deepEqual(await appareil("gestion", { uid: "awa", profil: "employe" }, Object.assign(new Error("panne employé"), { code: "permission-denied" }), .3), [200]);
   const L = await lire(), de = m => L.find(r => r.msg.startsWith(m));
   assert.equal(L.length, 3);
   assert.equal(de("panne visiteur").uid, null); assert.match(de("panne visiteur").id, /^p\d{5}-\d{1,3}$/);
   assert.equal(de("panne client").uid, "client1");
   assert.equal(de("panne employé").uid, "awa"); assert.match(de("panne employé").id, /^e/);
   assert.ok(Math.abs(de("panne client").at.toMillis() - Date.now()) < 60000);
+});
+test("case publique déjà prise : le rapport part dans une autre case, sans écraser le premier", async () => {
+  assert.deepEqual(await appareil("portail", null, new Error("premier"), .1), [200]);
+  const codes = await appareil("portail", null, new Error("second"), .1, .2);
+  assert.equal(codes[0], 409); assert.match(codes[1], /ALREADY_EXISTS/); assert.deepEqual(codes.slice(2), [200]);
+  assert.deepEqual((await lire()).map(r => [r.id, r.msg]).sort(), [["p" + J + "-100", "second"], ["p" + J + "-50", "premier"]]);
 });
 test("lecture et état réservés aux administrateurs", async () => {
   await assertSucceeds(anonyme().doc("pannes/p" + J + "-7").set(rapport()));

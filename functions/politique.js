@@ -16,7 +16,7 @@
   "use strict";
   const H = (typeof require === "function" && typeof module !== "undefined" && module.exports) ? require("./habilitations.js") : root.DistriviaHabilitations;
   const STOCK_PERMS = ["stocks.creer", "receptions.creer", "VALIDATE_DELIVERY", "ENCASH", "commandes.modifier", "CANCEL_ORDER", "livraisons.modifier", "commandes.creer", "produits.modifier", "VALIDATE_STOCK_ADJUSTMENT"];
-  const AJUSTEMENTS = ["inventaire", "correction"];
+  const AJUSTEMENTS = ["inventaire", "correction", "perte"];
   const USER_RIGHTS = ["role", "perms", "roleId", "permissions"];
   const USER_ACCESS = ["active", "login", "authUid", "authEmail", "salt", "hash"];
   const USER_SENSITIVE = USER_RIGHTS.concat(USER_ACCESS);
@@ -29,7 +29,7 @@
   const PRODUCT_PRICES = ["price", "cost", "packs", "tiers", "defPack"];
   // ce qu'une réception change dans un achat (chantier 16) : le magasinier n'a accès à rien d'autre
   const ACHAT_RECEPTION = ["receipts", "status", "stockApplied", "received", "receivedAt"];
-  const PRODUCT_MANAGED = ["name", "family", "alert", "min", "unit", "img"];
+  const PRODUCT_MANAGED = ["name", "family", "alert", "min", "unit", "img", "track", "lotAlert", "lotMin"];
   // sections secondaires : [création, modification, suppression]
   const SECONDAIRES = {
     suppliers: ["fournisseurs.creer", "fournisseurs.modifier", "fournisseurs.supprimer"],
@@ -273,6 +273,9 @@
         if (!was) { if (!P("produits.creer")) deny("product_add", "Création du produit « " + pr.name + " » sans la permission " + lib("produits.creer")); }
         else {
           if (PRODUCT_MANAGED.some(f => !same(was[f], pr[f])) && !P("produits.modifier")) deny("product_edit", "Modification du produit « " + pr.name + " » sans la permission " + lib("produits.modifier"));
+          // bloquer ou débloquer un lot : même droit que la fiche produit (noter un lot à la réception reste permis au magasinier)
+          const blocs = x => (x.lots || []).filter(l => l && l.block).map(l => [l.id, l.block]);
+          if (!same(blocs(was), blocs(pr)) && !P("produits.modifier")) deny("lot_block", "Lot bloqué ou débloqué sur « " + pr.name + " » sans la permission " + lib("produits.modifier"));
           if (PRODUCT_PRICES.some(f => !same(was[f], pr[f]))) { if (!P("MANAGE_PRICES") && !(coutAchat.has(pid) && PRODUCT_PRICES.every(f => f === "cost" || same(was[f], pr[f])))) deny("price", "Prix du produit « " + pr.name + " » modifié sans la permission " + lib("MANAGE_PRICES"));
             else ev("prix_modifie", { produit: pr.id, avant: n(was.price), apres: n(pr.price) }); }
         }

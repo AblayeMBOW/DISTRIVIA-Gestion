@@ -108,9 +108,8 @@ const ACH = (function(){
     const prev = n0(prod.cost), avant = Math.max(0, n0(prod.stock));
     x.prev = prev; x.b = prev>0 ? avant : 0; x.unit = unit;          // stock sans coût connu : il prend le coût qui arrive
     if(unit>0) ecrireCout(prod, (x.b*prev+x.qty*unit)/(x.b+x.qty), p, r);
-    const q = stockMove(prod, x.qty, "achat", p.num||"", nomF(p)+(r.ref ? " · bon "+r.ref : ""), r.wh);
-    const m = S.stockMoves[S.stockMoves.length-1]; if(q && m && m.productId===prod.id) m.rcpId = r.id;
-    return q;
+    return LOT.suivi(prod) ? LOT.entrer(prod, x.qty, x.lots, "achat", p.num||"", nomF(p)+(r.ref ? " · bon "+r.ref : ""), r.wh, { rcpId:r.id })
+      : stockMove(prod, x.qty, "achat", p.num||"", nomF(p)+(r.ref ? " · bon "+r.ref : ""), r.wh, { rcpId:r.id });
   }
   /* toutes les réceptions chiffrées, dans l'ordre où elles sont entrées */
   function journal(){ const J = []; (S.purchases||[]).forEach(p => receptions(p).forEach(r => (r.lines||[]).forEach((x, i) => J.push({ p, r, x, i })))); return J.sort((a, b) => String(a.r.ts).localeCompare(String(b.r.ts)) || (a.r===b.r ? a.i-b.i : String(a.r.id).localeCompare(String(b.r.id)))); }
@@ -151,11 +150,11 @@ const ACH = (function(){
   /* après un chargement ou une fusion entre postes */
   function recaler(){ (S.purchases||[]).forEach(majEtat); }
 
-  /* Réception (totale ou partielle). qtes : { clé de ligne : quantité en unités de base }. Renvoie le nombre d'unités entrées. */
+  /* Réception (totale ou partielle). qtes : { clé de ligne : quantité en unités de base }, o.lots : { clé de ligne : [{ lot, exp, qty }] }. Renvoie le nombre d'unités entrées. */
   function receptionner(p, qtes, o){
     if(!p || p.stockApplied || p.closed) return 0; o = o||{};
     const L = attendu(p).filter(x => n0(qtes[x.k])>0 && S.products.some(y => y.id===x.l.productId)); if(!L.length) return 0;
-    const r = { id:uid("r"), date:o.date||today(), ts:now(), by:moi(), etat:p.status, wh:o.wh||p.wh||warehouses()[0].id, lines:L.map(x => ({ k:x.k, productId:x.l.productId, qty:n0(qtes[x.k]) })) };
+    const r = { id:uid("r"), date:o.date||today(), ts:now(), by:moi(), etat:p.status, wh:o.wh||p.wh||warehouses()[0].id, lines:L.map(x => ({ k:x.k, productId:x.l.productId, qty:n0(qtes[x.k]), ...(o.lots && o.lots[x.k] && o.lots[x.k].length ? { lots:o.lots[x.k] } : {}) })) };
     if(o.ref) r.ref = o.ref; if(o.scanned) r.scanned = true;
     p.receipts = (p.receipts||[]).concat([r]);
     const C = {}; couts(p).forEach(c => { C[c.k] = c.unit; });
@@ -193,15 +192,18 @@ const ACH = (function(){
     for(const x of r.lines){ const prod = S.products.find(y => y.id===x.productId); if(!prod) return "Un produit de cette réception n'existe plus";
       if(prod.replacedBy!=null) return prod.name+" a changé d'unité depuis : corrigez par un inventaire";
       const i = J.findIndex(j => j.x===x); if(J.slice(i+1).some(j => j.r!==r && j.x.productId===x.productId)) return prod.name+" a été reçu de nouveau depuis : corrigez par un inventaire";
-      part[x.productId] = (part[x.productId]||0)+n0(x.qty); if((stockByWh(prod)[r.wh]||0)<part[x.productId] || n0(prod.stock)<part[x.productId]) return "Une partie de "+prod.name+" est déjà sortie du stock : corrigez par un inventaire"; }
+      part[x.productId] = (part[x.productId]||0)+n0(x.qty); if((stockByWh(prod)[r.wh]||0)<part[x.productId] || n0(prod.stock)<part[x.productId]) return "Une partie de "+prod.name+" est déjà sortie du stock : corrigez par un inventaire";
+      if(LOT.connu(prod)){ const E = LOT.etat(prod), L = lotsRecus(x), l = L.find(y => (y.lot ? n0(((E.lots.find(z => z.id===y.lot)||{}).by||{})[r.wh]) : n0(E.sans[r.wh]))<y.qty); if(l) return l.lot ? "Une partie du lot "+l.lot+" ("+prod.name+") est déjà sortie du stock : corrigez par un inventaire" : prod.name+" : un lot a été noté depuis, corrigez par un inventaire"; } }
     return "";
   }
+  /* ce qu'une ligne a fait entrer, lot par lot (« » = sans lot) */
+  function lotsRecus(x){ const L = (x.lots||[]).map(y => ({ lot:y.lot, qty:n0(y.qty) })), s = n0(x.qty)-somme(L, y => y.qty); return s>0 ? L.concat([{ lot:"", qty:s }]) : L; }
   function annulerReception(p, r, motif){
     const main = [];
     r.lines.slice().reverse().forEach(x => { const prod = S.products.find(y => y.id===x.productId), q = n0(x.qty);
       if(x.unit>0){ if(changeALaMain(prod, r)) main.push(prod.name);
         else { const apres = arrondi(prod, (n0(x.b)*n0(x.prev)+q*x.unit)/(n0(x.b)+q)); ecrireCout(prod, Math.abs(apres-n0(prod.cost))<.02 || !(x.b>0) ? n0(x.prev) : (n0(prod.cost)*(x.b+q)-q*x.unit)/x.b, p, r); } }
-      stockMove(prod, -q, "achat", p.num||"", "Réception annulée : "+motif, r.wh); const m = S.stockMoves[S.stockMoves.length-1]; if(m && m.productId===prod.id) m.rcpId = r.id; });
+      lotsRecus(x).forEach(y => stockMove(prod, -y.qty, "achat", p.num||"", "Réception annulée : "+motif, r.wh, { rcpId:r.id, ...(y.lot ? { lot:y.lot } : {}) })); });
     r.void = { ts:now(), by:moi(), motif }; majEtat(p); valoriser(p); return main;
   }
 
@@ -262,7 +264,7 @@ const ACH = (function(){
   const pourAssistant = etat => ({ ...etat, purchases:(etat.purchases||[]).map(p => receptions(p).length && !p.stockApplied ? { ...p, lines:attendu(p).filter(x => x.reste>0).map(x => ({ ...x.l, qty:x.reste })) } : p) });
 
   /* changement d'unité d'un produit : les réceptions d'un achat encore ouvert suivent ses lignes */
-  function changerUnite(p, pid, npid, k){ receptions(p).forEach(r => r.lines.forEach(x => { if(x.productId!==pid) return; x.productId = npid; x.qty *= k; if(x.b!=null) x.b *= k; ["unit","prev"].forEach(f => { if(x[f]!=null) x[f] = r6(x[f]/k); }); })); }
+  function changerUnite(p, pid, npid, k){ receptions(p).forEach(r => r.lines.forEach(x => { if(x.productId!==pid) return; x.productId = npid; x.qty *= k; if(x.b!=null) x.b *= k; (x.lots||[]).forEach(y => { y.qty *= k; }); ["unit","prev"].forEach(f => { if(x[f]!=null) x[f] = r6(x[f]/k); }); })); }
 
   return { TYPES, BASES, BASE_AIDE, ETAPES, PARTIEL, RECU, COUL, lignes, frais, cle, receptions, recu, ouvert, attendu, resteTotal, avancement, fraisTotal, fraisTVA, biens, valeurLigne, tauxTVA, horsTVA, couts, poidsLignes, ecart, marge,
     valoriser, majEtat, recaler, receptionner, toutRecevoir, detailler, poserFrais, oterFrais, clore, rouvrir, blocage, annulerReception, liees, depenseVive, ecritures, tvaFrais, tvaBiens, garde, pourAssistant, changerUnite,
