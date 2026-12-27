@@ -25,6 +25,7 @@ python3 run_all.py
 | t74_publication_portail | Dossiers clients et suivis publiés pour le Portail : un nouvel appareil ne réécrit rien, deux postes, poste en retard, document refusé, dossier de plus de 1 Mo |
 | t75_ecoute_recente | Demandes du site (Gestion) et tâches (Workspace) : copie gardée sur l'appareil, listes égales au serveur après des opérations au hasard, copie périmée ou abîmée, déconnexion |
 | t76_lots | Lots et péremption : choix des produits, stock déjà présent, réception lot par lot, code GS1 (texte et caméra), premier périmé premier sorti, préparation, remise, bon, caisse, retour, correction, annulation, inventaire, transfert, blocage et rappel, alertes, perte, unité changée, deux postes, téléphone |
+| t76_envoi_apres_hors_ligne | Base de plus de 1 Mo ouverte sans réseau : vente gardée, partie toute seule au retour du réseau, une seule fois |
 | t15_tables | Tri et pagination des tableaux |
 | t16_phase3 | Mouvements de stock, entrepôts, hors ligne, carnet d'adresses, décisions |
 | t17_alerts | Alertes intelligentes et détection d'anomalies |

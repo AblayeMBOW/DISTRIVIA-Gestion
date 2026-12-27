@@ -39,6 +39,7 @@ async def ecrans(p):
     out = {}
     for t in TABS:
         await p.evaluate("t=>{ route=null; tab=t; render(); }", t); await p.wait_for_timeout(120)
+        await p.evaluate("()=>uiEnhance()")          # la pagination arrive après l'affichage : ne jamais lire l'écran avant elle
         out[t] = await p.evaluate("()=>document.getElementById('root').innerText.replace(/il y a [^\\n]*|\\d\\d:\\d\\d(:\\d\\d)?/g,'')")
     return out
 CALCULS = """()=>JSON.stringify([ clientCA(S.clients[3].id), S.clients.map(c=>clientOpenDue(c)), DistriviaCalcul.receivables(S.orders), DistriviaCalcul.ordersTaken(S.orders,'2020-01-01','2099-01-01'),
