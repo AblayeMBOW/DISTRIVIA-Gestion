@@ -1,0 +1,32 @@
+/* DISTRIVIA Gestion — billetage en direct. Uniquement des jetons --ds-*, clair et sombre. Un repère de couleur par billet, proche des vrais billets. */
+.b10000{--b:#8A5A9E;} .b5000{--b:#3F8F5B;} .b2000{--b:#4A7FB5;} .b1000{--b:#B5533C;} .b500{--b:#A07A2C;} .b500p,.b250,.b200,.b100,.b50,.b25,.b10,.b5{--b:#8C939B;}
+.bil-ok{color:var(--ds-success);} .bil-att{color:var(--ds-warning);} .bil-ko{color:var(--ds-danger);}
+/* panneau de la Caisse */
+.bil-h{display:flex; justify-content:space-between; align-items:flex-start; gap:14px;} .bil-h h3{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0;} .bil-h p{margin:4px 0 0; font-size:var(--ds-fs-secondary);} .bil-tot{flex:none; font-size:20px; font-variant-numeric:tabular-nums;} .bil-tot b{font-weight:600;}
+.bil-k{display:grid; grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); gap:8px; margin:14px 0;} .bil-c{display:grid; gap:2px; padding:8px 12px; border:1px solid var(--ds-border); border-radius:var(--ds-r-md); box-shadow:inset 0 3px 0 var(--b); background:var(--ds-surface);}
+.bil-c span{font-size:var(--ds-fs-meta); color:var(--ds-text-2);} .bil-c b{font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--ds-text);} .bil-c.z b{color:var(--ds-text-3); font-weight:400;} .bil-c.ko b{color:var(--ds-danger);}
+.bil-info{margin:0 0 12px; font-size:var(--ds-fs-secondary);} .bil-a{gap:8px; flex-wrap:wrap;}
+/* grille de saisie */
+.modal.bil-m{max-width:720px;} .bil-g{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 28px; align-items:start; margin:6px 0;} .bil-ct{padding:4px 0; font-size:var(--ds-fs-meta); font-weight:600; color:var(--ds-text-2);}
+.bil-r{display:grid; grid-template-columns:72px 128px minmax(0,1fr); gap:10px; align-items:center; padding:3px 0;} .bil-n{display:inline-block; padding-left:9px; border-left:4px solid var(--b); border-radius:2px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap;}
+.bil-q{display:grid; grid-template-columns:36px minmax(0,1fr) 36px; border:1px solid var(--ds-border-strong); border-radius:var(--ds-input-r); overflow:hidden; background:var(--ds-surface);} .bil-q:focus-within{border-color:var(--ds-primary); box-shadow:var(--ds-focus);}
+.bil-q button{border:0; padding:0; background:var(--ds-surface-2); color:var(--ds-text); font-size:17px; cursor:pointer; min-height:34px;} .bil-q button:hover{background:var(--ds-sunken);}
+.modal .bil-q input{width:100%; min-width:0; min-height:0; height:34px; margin:0; padding:0 2px; border:0; border-radius:0; box-shadow:none; background:transparent; text-align:center; font-weight:600; appearance:textfield; -moz-appearance:textfield;} .bil-q input::-webkit-inner-spin-button{display:none;}
+.bil-t{display:flex; flex-direction:column; align-items:flex-end; text-align:right; font-size:var(--ds-fs-secondary); font-variant-numeric:tabular-nums; line-height:1.2; white-space:nowrap;} .bil-t small{font-size:var(--ds-fs-meta); color:var(--ds-text-2);}
+.bil-s{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin:12px 0; padding:10px 12px; border-radius:var(--ds-r-md); background:var(--ds-sunken); font-variant-numeric:tabular-nums;} #bil-cs{font-size:20px; font-weight:600;} #bil-cg{margin-left:auto; font-weight:600;}
+.bil-f{display:flex; justify-content:flex-end; gap:8px; margin-top:16px;} .bil-d{margin-top:12px;} .bil-d summary{cursor:pointer; min-height:28px; font-weight:500; color:var(--ds-text-2);} .bil-px{margin:6px 0;} .bil-px[hidden]{display:none;}
+.bil-l{display:grid; gap:4px; font-size:var(--ds-fs-secondary);} .bil-l>div:not(.muted){display:flex; justify-content:space-between; gap:12px;} .bil-l b{white-space:nowrap;} .bil-gd{margin:6px 0 0; font-size:var(--ds-fs-secondary); line-height:1.6;} .bil-gd span{color:var(--ds-text-2);}
+/* billets reçus et rendus pendant un encaissement */
+.bil-z{margin-top:8px;} .bil-zt{margin-bottom:4px; font-size:var(--ds-fs-meta); color:var(--ds-text-2);} .bil-zb{display:flex; flex-wrap:wrap; align-items:center; gap:8px;} .bil-zb .vt-link{padding:8px 4px;}
+.bil-b{position:relative; min-height:40px; padding:0 12px; border:1px solid var(--ds-border-strong); border-radius:var(--ds-r-md); box-shadow:inset 0 3px 0 var(--b); background:var(--ds-surface); color:var(--ds-text); font:600 14px/1 var(--ds-font-ui); font-variant-numeric:tabular-nums; cursor:pointer;} .bil-b:hover{background:var(--ds-sunken);}
+.bil-b i{position:absolute; top:-7px; right:-7px; display:grid; place-items:center; min-width:20px; height:20px; padding:0 5px; border-radius:10px; background:var(--ds-primary); color:var(--ds-on-primary); font-size:12px; font-style:normal;}
+.bil-rd{margin-top:10px; padding:10px 12px; border-radius:var(--ds-r-md); background:var(--ds-sunken); font-size:var(--ds-fs-body);} .bil-rd p{margin:0;} .bil-rd .bil-zb{margin-top:10px;} .bil-rx{margin-top:4px; font-weight:600;}
+/* évolution */
+.bil-tb .bil-tt td{border-top:1px solid var(--ds-border-strong); font-weight:600;} .bil-ev{display:grid;} .bil-e{display:grid; grid-template-columns:84px minmax(0,1fr) auto; gap:12px; padding:10px 0; border-top:1px solid var(--ds-border); font-size:var(--ds-fs-secondary);} .bil-e:first-child{border-top:0;}
+.bil-e time{font-weight:600; font-variant-numeric:tabular-nums;} .bil-e small{display:block; font-size:var(--ds-fs-meta); font-weight:400; color:var(--ds-text-2);} .bil-e b{font-weight:600;} .bil-em{margin:2px 0;} .bil-e .bil-es{text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums;} .bil-e.compte{background:var(--ds-surface-2); margin:0 -8px; padding-left:8px; padding-right:8px;}
+@media(max-width:640px){
+  .bil-g{grid-template-columns:minmax(0,1fr);} .bil-r{grid-template-columns:72px 148px minmax(0,1fr);} .bil-q{grid-template-columns:44px minmax(0,1fr) 44px;} .bil-q button,.modal .bil-q input{min-height:44px; height:44px;} .bil-b{min-height:44px;}
+  .bil-k{grid-template-columns:repeat(3,minmax(0,1fr));} .bil-h{flex-direction:column; gap:6px;} .bil-e{grid-template-columns:70px minmax(0,1fr);} .bil-e .bil-es{grid-column:2; text-align:left; display:flex; gap:10px; align-items:baseline;} .bil-a .btn{min-height:44px;}
+}
+@media(max-width:640px){ .tablewrap .bil-tb{min-width:0;} .tablewrap .bil-tb th,.tablewrap .bil-tb td{padding:8px 4px; white-space:normal; font-size:12px; vertical-align:middle;} .tablewrap .bil-tb td:last-child{display:table-cell; white-space:nowrap;} .bil-tb .bil-n{padding-left:5px;} }
+.modal p.muted+.tablewrap{margin-top:12px;}
