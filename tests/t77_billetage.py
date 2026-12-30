@@ -124,14 +124,14 @@ async def ordinateur(pw, log):
     # ---------- deux postes en même temps ----------
     h = await ctx.new_page(); log.attach(h, "poste2"); await h.goto(url("gestion")); await h.wait_for_timeout(2500)
     if await h.locator("#sl-go").count(): await owner_login(h)
-    op = lambda k: f"async()=>{{ const s=cashSession(); s.bil=(s.bil||[]).concat([{{id:nid(),ts:now(),by:'P',k:'echange',{k}}}]); await save(); }}"
+    op = lambda k: f"async()=>{{ const s=cashSession(); s.bil=(s.bil||[]).concat([{{id:nid(),ts:now(),by:'Poste 2',k:'echange',{k}}}]); await save(); }}"
     await asyncio.gather(E(op("e:{'500':2},s:{'1000':1}")), h.evaluate(op("e:{'200':5},s:{'1000':1}"))); await w(2500)
     x = await etat(); y = await h.evaluate("()=>BIL.etat(cashSession()).live")
     chk("Deux échanges au même moment sur deux postes : aucun perdu, même tiroir", x["live"] == y and x["live"]["1000"] == c["1000"]-2 and x["live"]["200"] == 5 and x["total"] == f["total"], str(x)+str(y))
     await h.close()
 
     # ---------- évolution ----------
-    await E("()=>{ closeModal(); render(); }"); await shot("panneau"); await g.click(".bil-a [data-bil^='suivi']"); await w(500); t = NB(await g.inner_text("#modal .modal"))
+    await E("()=>{ closeModal(); render(); }"); await w(900); await shot("panneau"); await g.click(".bil-a [data-bil^='suivi']"); await w(500); t = NB(await g.inner_text("#modal .modal"))
     chk("Évolution : ouverture, encaissement, échange, comptage et écart", all(k in t for k in ["Ouverture","Encaissement CMD-900","3 × 1 000","Monnaie échangée","Relève de midi","Manquant 1 000 F","Versement en banque"]), t[:1500])
     fin = await E("()=>{ const L=BIL.evolution(cashSession()); return BIL.total(L.at(-1).apres) }"); chk("Évolution : la dernière ligne vaut le tiroir", fin == x["total"], str(fin)); await shot("evolution")
 
@@ -146,8 +146,10 @@ async def ordinateur(pw, log):
     await shot("cloture"); await w(1000); await g.click("#cc-ok"); await w(1500)
     s = await E("()=>S.cashSessions.at(-1)"); val = lambda q: sum(int(k.replace("p",""))*n for k, n in q.items())
     chk("Session clôturée : billetage, bilan et fonds gardé enregistrés", s["closedAt"] and s["billet"] == z["live"] and val(s["keepBillet"]) == 9000 and s["gap"] == -1000 and s["bilan"]["p"] == z["live"], json.dumps(s))
-    pdf = NB(await E("()=>pdfCashClosing(S.cashSessions.at(-1)).output()"))
-    chk("Arrêté PDF : billetage, évolution et comptages, sur une page", all(k in pdf for k in ["Billetage","Ouverture","Sortis","Corrig","Pr\xe9vu","Compt\xe9","Gard\xe9","Rel\xe8ve de midi","manquant 1 000 F"]) and await E("()=>pdfCashClosing(S.cashSessions.at(-1)).getNumberOfPages()") == 1, pdf[:3000])
+    # textes écrits dans le PDF (le fichier, lui, est compressé)
+    LIRE = """()=>{ const L=[], o=DOC.pdf; DOC.pdf=x=>{ const D=o(x), t=D.doc.text; D.doc.text=function(s){ L.push([].concat(s).join(' ')); return t.apply(this,arguments); }; return D; }; try{ const n=pdfCashClosing(S.cashSessions.at(-1)).getNumberOfPages(); return L.concat('pages:'+n).join(' | '); }finally{ DOC.pdf=o; } }"""
+    pdf = NB(await E(LIRE))
+    chk("Arrêté PDF : billetage, évolution et comptages, sur une page", all(k in pdf for k in ["Billetage","Ouverture","Sortis","Corrigés","Prévu","Compté","Gardé","À verser","Billet de 1 000","Pièce de 500","Relève de midi","manquant de 1 000 F","pages:1"]), pdf[:3000])
     if SHOTS:
         import base64; open(os.path.join(SHOTS, "arrete.pdf"), "wb").write(base64.b64decode((await E("()=>pdfCashClosing(S.cashSessions.at(-1)).output('datauristring')")).split(",")[1]))
         open(os.path.join(SHOTS, "ancien.pdf"), "wb").write(base64.b64decode((await E("()=>pdfCashClosing({id:1,openedAt:'2026-12-01 08:00',closedAt:'2026-12-01 19:00',openedBy:'A',closedBy:'B',countedAmount:5000,expectedCash:5000,gap:0,billet:{1000:5}}).output('datauristring')")).split(",")[1]))
@@ -156,7 +158,8 @@ async def ordinateur(pw, log):
     # ---------- lendemain ----------
     await E("()=>{ closeModal(); openCashSession(); }"); await w(400); await g.click("#co-ok"); await w(300)
     chk("Rouvrir dans la même minute que la clôture : refusé (les opérations compteraient deux fois)", "dans une minute" in await toast() and not await E("()=>!!cashSession()"))
-    await E("""async()=>{ const h=x=>x&&'2026-01-02'+String(x).slice(10); S.cashSessions.forEach(s=>{ s.openedAt=h(s.openedAt); s.closedAt=h(s.closedAt); }); S.orders.forEach(o=>o.payments.forEach(p=>p.ts=h(p.ts))); S.expenses.concat(S.cashMoves).forEach(e=>e.ts=h(e.ts)); await save(); closeModal(); openCashSession(); }"""); await w(1300)
+    # cinq minutes plus tard
+    await E("()=>{ const D=Date; window.Date=class extends D{ constructor(...a){ if(a.length) super(...a); else super(D.now()+3e5); } }; closeModal(); openCashSession(); }"); await w(1300)
     chk("Ouverture suivante : billets gardés repris", await g.input_value("#co-float") == "9000" and "vérifiez" in await g.inner_text("#modal"))
     await g.fill("#co-float", "8000"); await g.click("#co-ok"); await w(1500); e = await etat(); chk("Fonds corrigé à la main : billets inconnus, à préciser", e["live"] == {} and e["reste"] == 8000, str(e))
     # sortie de billets inconnus : jamais de tiroir négatif silencieux
@@ -164,7 +167,7 @@ async def ordinateur(pw, log):
     chk("Coupure négative : recomptage demandé", "À recompter" in await g.inner_text(".bil-p"))
     # total seul à la clôture
     await g.click("#c2-close"); await w(400); await g.click("[data-bil='global']"); await g.fill("#cc-counted", "8000"); await g.click("#cc-ok"); await w(1500)
-    s = await E("()=>S.cashSessions.at(-1)"); pdf = await E("()=>pdfCashClosing(S.cashSessions.at(-1)).output()")
+    s = await E("()=>S.cashSessions.at(-1)"); pdf = await E(LIRE)
     chk("Total seul : accepté, l'arrêté dit « billetage non saisi »", s["closedAt"] and s["billet"] is None and "Billetage non saisi" in pdf, json.dumps(s))
 
     # ---------- droits ----------
