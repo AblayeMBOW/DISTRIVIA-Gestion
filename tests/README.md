@@ -26,6 +26,7 @@ python3 run_all.py
 | t75_ecoute_recente | Demandes du site (Gestion) et tâches (Workspace) : copie gardée sur l'appareil, listes égales au serveur après des opérations au hasard, copie périmée ou abîmée, déconnexion |
 | t76_lots | Lots et péremption : choix des produits, stock déjà présent, réception lot par lot, code GS1 (texte et caméra), premier périmé premier sorti, préparation, remise, bon, caisse, retour, correction, annulation, inventaire, transfert, blocage et rappel, alertes, perte, unité changée, deux postes, téléphone |
 | t76_envoi_apres_hors_ligne | Base de plus de 1 Mo ouverte sans réseau : vente gardée, partie toute seule au retour du réseau, une seule fois |
+| t78_documents | Documents exportés : PDF, Excel et impressions de Gestion et du Portail, rien hors des marges, totaux égaux aux données, montants en lettres, noms protégés, polices ou fichier commun non reçus |
 | t15_tables | Tri et pagination des tableaux |
 | t16_phase3 | Mouvements de stock, entrepôts, hors ligne, carnet d'adresses, décisions |
 | t17_alerts | Alertes intelligentes et détection d'anomalies |

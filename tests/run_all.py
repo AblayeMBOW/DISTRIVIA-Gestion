@@ -26,6 +26,7 @@ SUITE = [
     ("t75_ecoute_recente", "Demandes du site et tâches : seules les récentes et celles à traiter sont relues, listes entières, opérations au hasard"),
     ("t76_lots", "Lots et péremption : réception, premier périmé premier sorti, préparation, remise, caisse, retours, inventaire, blocage et rappel, alertes, deux postes, téléphone"),
     ("t76_envoi_apres_hors_ligne", "Base de plus de 1 Mo ouverte sans réseau : la vente part toute seule au retour du réseau, une seule fois"),
+    ("t78_documents", "Documents exportés : PDF, Excel et impressions de Gestion et du Portail, marges, totaux, montants en lettres, noms protégés"),
     ("t15_tables", "Tableaux : tri et pagination"),
     ("t16_phase3", "Phase 3 : stock, entrepôts, hors ligne, adresses, décisions"),
     ("t17_alerts", "Phase 4 : alertes intelligentes"),
