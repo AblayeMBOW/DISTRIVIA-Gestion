@@ -93,7 +93,7 @@ async def main():
 
         # ----- remise -----
         await E("i=>openDelivery(i)", o); await w(250); t = await txt("#modal"); chk("Remise : reprend les lots préparés", "GN01" in t and "GN02" in t and "GN03" not in t, t); await shot("remise")
-        chk("Bon imprimé avant le départ : lots préparés", await E("""i=>{ const T=[]; const d={}; ['setFont','setFontSize','setTextColor','addPage'].forEach(k=>d[k]=()=>{}); d.text=t=>T.push(t); LOTV.surBon(d,O(i),60,210); return T.join('|'); }""", o) == "Lots et dates de péremption|Gants nitrile bleus|Lot GN01|péremption " + fr(await D(40)) + "|20|Gants nitrile bleus|Lot GN02|péremption " + fr(await D(400)) + "|5")
+        chk("Bon imprimé avant le départ : lots préparés", await E("""i=>{ const T=[]; const D={ titre:t=>T.push(t), tableau:o=>o.lignes.forEach(l=>T.push(...l)) }; LOTV.surBon(D,O(i)); return T.join('|'); }""", o) == "Lots et dates de péremption|Gants nitrile bleus|Lot GN01|" + fr(await D(40)) + "|20|Gants nitrile bleus|Lot GN02|" + fr(await D(400)) + "|5")
         await remettre(g); await w(1000); chk("Remise : les bons lots sortent", await lots(G) == {"GN03": 40, "GN02": 55, "-": 30} and await E("i=>P(i).stock", G) == 125 and await E("i=>O(i).delivered", o), await lots(G))
         r = await E("([i,p])=>S.stockMoves.filter(m=>m.shipId===O(i).shipments[0].id&&m.productId===p).map(m=>[m.lot,m.qty,m.orderId===i])", [o, G]); chk("Chaque mouvement porte son lot et sa commande", sorted(r) == [["GN01", -20, True], ["GN02", -5, True]], r)
         await E("async([c])=>{ S.clients.find(x=>x.id===c).lotMin=250; await save(); }", [C1]); o3 = await E("([c,g])=>cmd(c,[[g,60]])", [C1, G]); await E("i=>openDelivery(i)", o3); await w(250); t = await txt("[data-lot-dl]")

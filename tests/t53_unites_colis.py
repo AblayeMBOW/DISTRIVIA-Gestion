@@ -108,7 +108,7 @@ async def main():
         chk("Commande : 3 200 pièces réservées, 1 800 disponibles", await E(f"()=>availableQty(S.products.find(p=>p.id==={B}))") == 1800)
         await tab("orders"); t = await g.inner_text(".olist"); chk("Liste : « 3× … (carton de 1000) »", "3× " in t and "(carton de 1000)" in t and "(paquet de 50)" in t, t[:400])
         html = await E(f"()=>orderReceiptHTML(S.orders.find(o=>o.id==={O3}))+invoiceHTML(S.orders.find(o=>o.id==={O3}))"); chk("Reçu et bon de commande : format, 3 et 12 500", "carton de 1000" in html and ">3</td>" in html and "12\u202f500 F" in html.replace("&nbsp;", " "))
-        chk("Bons PDF créés", await E(f"()=>{{ const o=S.orders.find(o=>o.id==={O3}); return [pdfDeliveryNote({{...o,blNum:'BL-1'}}), pdfQuote(S.quotes[0])].every(d=>d.output('arraybuffer').byteLength>2000) && pdfLineName(o.lines[0],52).endsWith('(carton de 1000)'); }}"))
+        chk("Bons PDF créés", await E(f"()=>{{ const o=S.orders.find(o=>o.id==={O3}); return [pdfDeliveryNote({{...o,blNum:'BL-1'}}), pdfQuote(S.quotes[0])].every(d=>d.output('arraybuffer').byteLength>2000) && docLineName(o.lines[0]).endsWith('(carton de 1000)'); }}"))
 
         # ----- livraison partielle par scan, retour -----
         await E(f"()=>openDelivery({O3})"); await g.click("#dl-scan"); await g.wait_for_timeout(200)
