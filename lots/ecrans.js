@@ -68,13 +68,11 @@ const LOTV = (() => {
   function prepManuelle(o, q){ const L = lotsLivraison(o, q); if(!Object.keys(L).length || refusLivraison(o, q)) return null; const ask = remainingQty(o), miss = {}; Object.keys(ask).forEach(k => { const m = ask[k]-(q[k]||0); if(m>0) miss[k] = m; }); return { prep:{ ask, ...(Object.keys(miss).length ? { miss } : {}), lots:L } }; }
 
   /* ================== BON DE LIVRAISON, RETOURS ================== */
-  function surBon(doc, o, y, W){
+  function surBon(D, o){
     const L = [], vus = new Set(); (o.lines||[]).forEach(l => { if(vus.has(l.productId)) return; vus.add(l.productId); const p = LOT.produit(l.productId); if(!LOT.connu(p)) return; const T = new Map(), pr = !o.delivered && prepOf(o);
       LOT.sortis(o, p).concat((pr && pr.lots && pr.lots[p.id])||[]).forEach(k => { if(k.lot) T.set(k.lot, (T.get(k.lot)||0)+n0(k.qty)); }); T.forEach((q, c) => L.push({ p, l:LOT.fiche(p, c)||{ id:c }, q })); });
-    if(!L.length) return y; if(y>240){ doc.addPage(); y = 20; }
-    y += 8; doc.setFont("helvetica","bold"); doc.setFontSize(9); doc.setTextColor(40,40,40); doc.text("Lots et dates de péremption", 14, y); y += 5; doc.setFont("helvetica","normal"); doc.setFontSize(8.5);
-    L.forEach(x => { if(y>272){ doc.addPage(); y = 20; } doc.text(String(x.p.name).slice(0, 52), 16, y); doc.text(nomLot(x.l), 112, y); if(x.l.exp) doc.text("péremption "+frDate(x.l.exp), 152, y); doc.text(String(x.q), W-16, y, { align:"right" }); y += 5; });
-    return y;
+    if(!L.length) return; D.titre("Lots et dates de péremption");
+    D.tableau({ cols:[{t:"Produit"},{t:"Lot"},{t:"Péremption",fixe:1},{t:"Quantité",d:1}], lignes:L.map(x => [x.p.name, nomLot(x.l), x.l.exp?frDate(x.l.exp):"", qn(x.q)]) });
   }
   const parLot = (o, p) => { const T = new Map(); LOT.sortis(o, p).forEach(k => T.set(k.lot, (T.get(k.lot)||0)+k.qty)); return [...T].map(([lot, qty]) => ({ lot, qty })); };
   function retour(o, l, i){ const p = LOT.produit(l.productId); if(!LOT.connu(p)) return ""; const L = parLot(o, p); if(!L.some(x => x.lot)) return ""; const nom = x => x.lot ? nomLot({ id:x.lot }) : "Sans lot";
