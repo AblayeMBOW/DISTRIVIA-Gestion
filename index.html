@@ -422,7 +422,6 @@
   .pos-go svg,.btn svg{vertical-align:-4px;}
   .pay-sum{display:flex;justify-content:space-between;gap:10px;background:var(--creme);border-radius:10px;padding:12px;margin:8px 0 12px;}
   .chips{display:flex;flex-wrap:wrap;gap:6px;} .chip{border:1px solid #DDD6C6;background:#fff;border-radius:20px;padding:6px 11px;font:inherit;font-size:12.5px;font-weight:600;color:var(--bleu);cursor:pointer;} .chip.on{background:var(--rouge);border-color:var(--rouge);color:#fff;}
-  .billet{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px;} .billet label{display:flex;flex-direction:column;font-size:11px;font-weight:700;color:var(--gris);margin:0;} .billet input{padding:7px!important;margin:2px 0 0!important;text-align:center;}
   .clo-sum{background:var(--creme);border-radius:10px;padding:10px 12px;margin:8px 0 12px;font-size:13.5px;} .clo-sum div{display:flex;justify-content:space-between;padding:2px 0;} .clo-sum .tot{border-top:1px solid #D8D0BE;margin-top:4px;padding-top:6px;font-size:15px;} .clo-sum .tot b{color:var(--bleu);}
   .mm-rec{display:grid;gap:6px;} .mm-rec div{display:grid;grid-template-columns:120px 1fr 120px 90px;gap:8px;align-items:center;font-size:13px;} .mm-rec input{padding:6px 8px!important;margin:0!important;}
   .done-ico{width:64px;height:64px;border-radius:50%;background:var(--vert);color:#fff;display:flex;align-items:center;justify-content:center;margin:4px auto;} .done-ico svg{width:34px;height:34px;}
@@ -444,7 +443,7 @@
     .pos-bar b{font-size:18px;} .pos-bar:disabled{background:var(--gris);opacity:.85;}
     .cash-actions .ca:last-child:nth-child(odd):not(.ca-main){grid-column:1/-1;}
     body:has(.pos-m) #toast{bottom:90px;}
-    .billet{grid-template-columns:repeat(3,1fr);} .mm-rec div{grid-template-columns:1fr 1fr;} .pm-grid{grid-template-columns:repeat(2,1fr);}
+    .mm-rec div{grid-template-columns:1fr 1fr;} .pm-grid{grid-template-columns:repeat(2,1fr);}
   }
   .modal h3{margin-top:0;}
   .x{background:none; border:none; font-size:22px; color:var(--gris); cursor:pointer; line-height:1;}
@@ -1561,7 +1560,6 @@ html[data-theme="dark"] .pm{border:1px solid #333B47;background:#1B2129;color:#8
 html[data-theme="dark"] .chg-out span{color:#C8C8C4}
 html[data-theme="dark"] .pay-sum{background:#373D45}
 html[data-theme="dark"] .chip{border:1px solid #333B47;background:#1B2129;color:#8DB4E2}
-html[data-theme="dark"] .billet label{color:#C8C8C4}
 html[data-theme="dark"] .clo-sum{background:#373D45}
 html[data-theme="dark"] .clo-sum .tot{border-top:1px solid #333B47}
 html[data-theme="dark"] .clo-sum .tot b{color:#8DB4E2}
@@ -1719,6 +1717,7 @@ td.muted{font-size:var(--ds-fs-cell);}
 <link rel="stylesheet" href="previsions/previsions.css">
 <link rel="stylesheet" href="terrain/terrain.css">
 <link rel="stylesheet" href="lots/lots.css">
+<link rel="stylesheet" href="caisse/billetage.css">
 <style id="ds-nav">
 /* Navigation (bouton Retour, fil d'Ariane, en-tête et recherche du téléphone) et listes en cartes sur téléphone */
 .gmain .nav-back{display:inline-flex; align-items:center; gap:4px; flex:0 0 auto; max-width:190px; min-height:38px; padding:0 12px 0 6px; border:1px solid rgba(255,255,255,.28); border-radius:var(--ds-r-md); background:rgba(255,255,255,.08); color:#fff; font:500 var(--ds-fs-sm)/1 var(--ds-font-ui); cursor:pointer;}
@@ -1932,6 +1931,9 @@ if(!window.PJ) window.PJ={ vueListe:function(){ return '<div class="panel"><p cl
 if(typeof CATB==="undefined") window.CATB={ panneau:()=>"", brancher(){}, profil:()=>"", brancherProfil(){} };</script>
 <script src="lots/lots.js"></script>
 <script src="lots/ecrans.js"></script>
+<!-- Billetage de caisse en direct : règles, puis écrans -->
+<script src="caisse/billetage.js"></script>
+<script src="caisse/ecrans.js"></script>
 <script>/* fichiers des lots non reçus : tout le reste de Gestion s'ouvre quand même */
 if(!window.LOT || !window.LOTV){
   window.LOT={ suivi:()=>false, connu:()=>false, retire:()=>0, vendable:p=>+p.stock||0, miniDe:()=>0, alertes:()=>[], nom:l=>l.id, rentrer:(p,q,type,ref,note)=>stockMove(p,q,type,ref,note) };
@@ -2170,6 +2172,7 @@ document.addEventListener("click", function(e){
   if(b.matches("[data-tab],[data-mgtab],[data-rectab],.nav-back,.nav-liste,.mg-back,.mg-ico,.mg-x,.pg-more button")) return;   // navigation et affichage : rien n'est enregistré
   if(b.matches("[data-vt-step],[data-vt-add],[data-lrm],[data-ach-step],[data-ach-rq],[data-pl-del]")) return;   // saisie d'une vente : ajouter vite, l'enregistrement garde son verrou
   if(b.matches("[data-tr]:not([data-tr=ok],[data-tr=visite-ok],[data-tr=neuf-ok])")) return;   // Terrain : mêmes raisons ; Enregistrer garde son verrou
+  if(b.matches("[data-bil]")) return;   // billetage : + et − se touchent vite ; Enregistrer garde son verrou
   if(b.closest(".da-pan")) return;   // assistant intégré : lecture seule, aucun enregistrement à protéger
   if(b.matches(".dc-go")) return;   // assistant : Envoyer / Arrêter, un seul envoi à la fois par construction
   if(b.__cooldown){ e.stopImmediatePropagation(); e.preventDefault(); return; }
@@ -8920,7 +8923,7 @@ function cancelPayment(orderId, payId){
   if(isReversed(o,p)) return toast("Ce versement a déjà été contrepassé");
   if(p.status==="pending" && payResolution(o,p).state!=="confirmed") return toast("Versement non confirmé : utilisez « Échec » plutôt qu'une contrepassation");
   askMotif({title:"Contrepasser ce versement", message:`Versement de <b>${fmt(p.amount)}</b> (${esc(p.method||"")}) du ${frDate(p.date)}.<br>Il reste dans l'historique ; une opération inverse de <b>−${fmt(p.amount)}</b> est ajoutée et le reste dû est recalculé.`, okLabel:"Contrepasser"}, async motif=>{
-    o.payments.push({ id:nid(), date:today(), ts:now(), amount:-(+p.amount), method:p.method||"Espèces", reversalOf:p.id, motif, by:me().name });
+    o.payments.push({ id:nid(), date:today(), ts:now(), amount:-(+p.amount), method:p.method||"Espèces", reversalOf:p.id, motif, by:me().name, ...BIL.inverse(p) });
     refreshStatus(o);
     log("Versement CONTREPASSÉ : "+o.num+" — "+fmt(p.amount)+" ("+(p.method||"")+") — motif : "+motif);
     const ok = await save(); render(); if(el("modal").innerHTML) openOrderDetail(orderId); if(ok!==false) toast("Versement contrepassé ✓");
@@ -10192,7 +10195,6 @@ function withinDay(d, lo, hi){ if(!d) return false; const loD=String(lo).slice(0
      4. Banque / apport : versement en banque ou apport d'espèces (ce ne sont PAS des dépenses)
      5. Clôture : billetage, rapprochement Wave / Orange Money / Free Money, arrêté PDF
    ===================================================================== */
-const CASH_DENOMS = [10000,5000,2000,1000,500,250,200,100,50,25,10,5];
 const CASH_OUT_CATS = ["Transport / carburant","Manutention","Achat marchandise","Salaires / avances","Loyer","Fournitures","Électricité / eau / tél.","Douane / transit","Marketing","Autre"];
 const MOBILE_METHODS = ["Wave","Orange Money","Free Money"];
 let cashScope = "session";        // journal : session | today | period
@@ -10227,13 +10229,13 @@ function cashMovesBetween(lo, hi){
   const inTs = (ts, d) => { const v = ts ? t(ts) : (d ? d+" 12:00" : ""); return v && (!lo || v>=t(lo)) && (!hi || v<=t(hi)); };
   const ins=[], outs=[];
   S.orders.forEach(o=>{ const cs=o.cancelSettle; if(cs && cs.mode==="refund" && +cs.amount>0 && inTs(cs.ts, cs.date))
-    outs.push({ kind:"refund", ts:cs.ts||cs.date, date:cs.date, amount:+cs.amount, method:cs.method||"Espèces", by:cs.by, label:"Remboursement annulation "+o.num+" — "+clientName(o.clientId)+(cs.motif?" — "+cs.motif:""), oid:o.id }); });
-  S.orders.forEach(o=>(o.returns||[]).forEach(r=>{ if(+r.refund>0 && inTs(r.ts, r.date)) outs.push({ kind:"refund", ts:r.ts||r.date, date:r.date, amount:+r.refund, method:r.refundMethod||"Espèces", by:r.by, label:"Remboursement "+r.num+" — "+o.num+" — "+clientName(o.clientId), oid:o.id }); }));
-  S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(p.method==="Avoir client") return; if(inTs(p.ts, p.date)) ins.push({ kind:"pay", ts:p.ts||p.date, date:p.date, amount:+p.amount||0, method:p.method||"Espèces", by:p.by,
+    outs.push({ kind:"refund", ts:cs.ts||cs.date, date:cs.date, amount:+cs.amount, method:cs.method||"Espèces", by:cs.by, bil:cs.bil, label:"Remboursement annulation "+o.num+" — "+clientName(o.clientId)+(cs.motif?" — "+cs.motif:""), oid:o.id }); });
+  S.orders.forEach(o=>(o.returns||[]).forEach(r=>{ if(+r.refund>0 && inTs(r.ts, r.date)) outs.push({ kind:"refund", ts:r.ts||r.date, date:r.date, amount:+r.refund, method:r.refundMethod||"Espèces", by:r.by, bil:r.bil, id:r.id, label:"Remboursement "+r.num+" — "+o.num+" — "+clientName(o.clientId), oid:o.id }); }));
+  S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(p.method==="Avoir client") return; if(inTs(p.ts, p.date)) ins.push({ kind:"pay", ts:p.ts||p.date, date:p.date, amount:+p.amount||0, method:p.method||"Espèces", by:p.by, bil:p.bil,
     label:(p.reversalOf!=null?"Contrepassation ":(o.channel==="comptoir"?"Vente comptoir ":"Encaissement "))+o.num+" — "+clientName(o.clientId)+(p.motif?" — "+p.motif:""), oid:o.id, pid:p.id, reversal:p.reversalOf!=null }); }));
-  S.expenses.forEach(e=>{ if(inTs(e.ts, e.date)) outs.push({ kind:"expense", ts:e.ts||e.date, date:e.date, amount:+e.amount||0, method:e.method||"Espèces", by:e.by, label:(e.correctionOf!=null?"Correction — ":"")+e.label+" ("+e.category+")"+(e.motif?" — "+e.motif:""), id:e.id, correction:e.correctionOf!=null }); });
+  S.expenses.forEach(e=>{ if(inTs(e.ts, e.date)) outs.push({ kind:"expense", ts:e.ts||e.date, date:e.date, amount:+e.amount||0, method:e.method||"Espèces", by:e.by, bil:e.bil, label:(e.correctionOf!=null?"Correction — ":"")+e.label+" ("+e.category+")"+(e.motif?" — "+e.motif:""), id:e.id, correction:e.correctionOf!=null }); });
   (S.cashMoves||[]).forEach(m=>{ if(!inTs(m.ts, m.date)) return;
-    const row={ kind:m.kind, ts:m.ts||m.date, date:m.date, amount:+m.amount||0, method:m.method||"Espèces", by:m.by, label:(m.correctionOf!=null?"Correction — ":"")+(m.kind==="deposit"?"Versement en banque":"Apport en caisse")+(m.label?" — "+m.label:"")+(m.motif?" — "+m.motif:""), mid:m.id, correction:m.correctionOf!=null };
+    const row={ kind:m.kind, ts:m.ts||m.date, date:m.date, amount:+m.amount||0, method:m.method||"Espèces", by:m.by, bil:m.bil, label:(m.correctionOf!=null?"Correction — ":"")+(m.kind==="deposit"?"Versement en banque":"Apport en caisse")+(m.label?" — "+m.label:"")+(m.motif?" — "+m.motif:""), mid:m.id, correction:m.correctionOf!=null };
     (m.kind==="apport"?ins:outs).push(row); });
   return { ins, outs };
 }
@@ -10303,6 +10305,7 @@ function vCash(){
     <div class="ck"><div class="l">Sorties</div><div class="v" style="color:var(--rouge)">${fmt(T.sorties)}</div>${T.depots?`<div class="s">+ ${fmt(T.depots)} versé en banque</div>`:""}</div>
   </div>
 
+  ${sess && (canPay||canOut) ? BILV.panneau(sess) : ""}
   ${wsReimbursePanelHTML()}
   ${canPay?`<div class="panel c2-findpanel">
     <div class="c2-find">${mIco("search")}<input id="c2-q" placeholder="Encaisser une commande : n° (ex. 25), client ou téléphone…" value="${esc(cashSearch)}" autocomplete="off" enterkeyhint="go"></div>
@@ -10346,25 +10349,24 @@ function vCash(){
   </div>`;
 }
 
-/* ---------- ouverture : fonds de caisse (avec billetage facultatif) ---------- */
-function billetageHTML(prefix, init){
-  return `<div class="billet">${CASH_DENOMS.map(d=>`<label><span>${fmt(d).replace(" F","")}</span><input type="number" min="0" inputmode="numeric" data-${prefix}="${d}" value="${(init&&init[d])||""}" placeholder="0"></label>`).join("")}</div>`;
-}
-function readBillet(prefix){ const r={}; let tot=0; document.querySelectorAll(`[data-${prefix}]`).forEach(i=>{ const n=Math.max(0,Math.round(+i.value||0)); if(n){ r[i.dataset[prefix]]=n; tot+=n*(+i.dataset[prefix]); } }); return { detail:r, total:tot }; }
+/* ---------- ouverture : fonds de caisse, billets repris de la dernière clôture ---------- */
 function openCashSession(next){
   if(!can("orders_pay")) return toast("Droit insuffisant");
   if(cashSession()) { if(next) next(); return; }
   const last=(S.cashSessions||[]).filter(s=>s.closedAt).sort((a,b)=>a.closedAt<b.closedAt?1:-1)[0];
+  const repris = last ? (last.keepFloat!=null ? last.keepBillet : last.billet) : null;
   openModal(`<div class="row" style="justify-content:space-between"><h3>Ouvrir la caisse</h3><button class="x" onclick="closeModal()">×</button></div>
     <p class="muted" style="margin:4px 0 12px">Comptez les espèces présentes dans la caisse.${last?` Dernière clôture : ${fmt(last.countedAmount||0)} compté le ${frDateTime(last.closedAt)}.`:""}</p>
     <label>Fonds de caisse (FCFA)</label><input id="co-float" type="number" min="0" inputmode="numeric" value="${last?(last.keepFloat!=null?last.keepFloat:(last.countedAmount||0)):0}" style="font-size:20px;font-weight:800">
-    <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">Compter billet par billet</summary>${billetageHTML("cob")}</details>
+    <label style="margin-top:12px">Billets et pièces</label>${repris?`<p class="muted" style="margin:0 0 6px">Repris du fonds gardé à la dernière clôture : vérifiez et corrigez.</p>`:""}${BILV.grille("cob", { d:repris?{ ...repris }:{}, maj:()=>{ el("co-float").value=BIL.total(BILV.lireGrille("cob")); } })}
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="co-ok">Ouvrir la caisse</button></div>`);
-  document.querySelectorAll("[data-cob]").forEach(i=> i.oninput=()=>{ const b=readBillet("cob"); el("co-float").value=b.total; });
+  el("modal").querySelector(".modal").classList.add("bil-m");
   el("co-ok").onclick=async ()=>{
     if(cashSession()){ closeModal(); if(next) next(); return; }
-    const b=readBillet("cob"), float=Math.max(0,Math.round(+el("co-float").value||0));
-    S.cashSessions.push({ id:nid(), openedAt:now(), openedBy:me().name, openingFloat:float, openingBillet:b.total?b.detail:null, closedAt:null });
+    // les opérations sont datées à la minute : deux sessions dans la même minute compteraient les mêmes
+    if(last && String(last.closedAt).slice(0,16)>=now()) return toast("La caisse vient d'être clôturée : rouvrez-la dans une minute");
+    const float=Math.max(0,Math.round(+el("co-float").value||0)), b=BILV.lireGrille("cob"), exact=!BIL.vide(b) && BIL.total(b)===float;   // total saisi à la main : billets inconnus, à préciser
+    S.cashSessions.push({ id:nid(), openedAt:now(), openedBy:me().name, openingFloat:float, openingBillet:exact?b:null, closedAt:null });
     log("Caisse ouverte — fonds "+fmt(float));
     closeModal(); await save(); render(); toast("Caisse ouverte ✓");
     if(next) setTimeout(next, 50);
@@ -10377,16 +10379,12 @@ function payMethodsHTML(sel, withCredit, avoir){
   return `<div class="pm-grid">${PAY_METHODS.concat(avoir>0?["Avoir client"]:[]).concat(withCredit?["Crédit"]:[]).map(m=>`<button type="button" class="pm ${m===sel?"on":""}" data-pm="${esc(m)}">${esc(m==="Crédit"?"À crédit":m)}</button>`).join("")}</div>`;
 }
 function bindPayMethods(onPick){ document.querySelectorAll("[data-pm]").forEach(b=> b.onclick=()=>{ document.querySelectorAll("[data-pm]").forEach(x=>x.classList.remove("on")); b.classList.add("on"); onPick(b.dataset.pm); }); }
-function changeBlockHTML(){ return `<div id="chg-box" class="chg"><div><label>Montant remis par le client</label><input id="chg-recv" type="number" min="0" inputmode="numeric" placeholder="ex. 10 000"></div><div class="chg-out"><span>À rendre</span><b id="chg-val">—</b></div></div>`; }
+function changeBlockHTML(){ return `<div id="chg-box" class="chg"><div><label>Montant remis par le client</label><input id="chg-recv" type="number" min="0" inputmode="numeric" placeholder="ex. 10 000"></div><div class="chg-out"><span>À rendre</span><b id="chg-val">—</b></div></div>${BILV.zoneHTML()}`; }
 function bindChange(getDue){
   const r=el("chg-recv"), v=el("chg-val"); if(!r) return;
-  const upd=()=>{ const recv=Math.round(+r.value||0), due=getDue(); if(!recv){ v.textContent="—"; v.style.color=""; return; }
+  const upd=()=>{ const recv=Math.round(+r.value||0), due=getDue(); BILV.zoneMaj(due); if(!recv){ v.textContent="—"; v.style.color=""; return; }
     const d=recv-due; v.textContent = d>=0 ? fmt(d) : "manque "+fmt(-d); v.style.color = d>=0?"var(--vert)":"var(--rouge)"; };
   r.oninput=upd; upd();
-}
-function cashQuickAmounts(total){
-  const opts=[]; [1000,2000,5000,10000].forEach(step=>{ const v=Math.ceil(total/step)*step; if(v>total && !opts.includes(v)) opts.push(v); });
-  return opts.slice(0,3);
 }
 
 /* ---------- VENTE COMPTOIR ---------- */
@@ -10398,7 +10396,7 @@ function walkinClient(){
 function openPOS(){
   if(!can("orders_pay")) return toast("Droit insuffisant");
   ensureCashSession(()=>{
-    posState = { clientId:null, lines:[], q:"", fam:"", method:"Espèces", paid:null, recv:0, view:"products" };
+    posState = { clientId:null, lines:[], q:"", fam:"", method:"Espèces", paid:null, recv:0, view:"products" }; BILV.zoneNeuve();
     openModal(`<div id="pos-root"></div>`);
     const m=el("modal").querySelector(".modal"); if(m) m.classList.add("xl");
     posRender();
@@ -10466,7 +10464,7 @@ function _posRenderNow(){
       ${posState.method!=="Crédit"?`<div class="grid2" style="margin-top:8px">
         <div><label>Montant payé</label><input id="pos-paid" type="number" min="0" inputmode="numeric" value="${paid}" ${c?"":"readonly"}></div>
         <div class="muted" id="pos-reste" style="font-size:12px;align-self:end;padding-bottom:10px">${c?posResteTxt(total,paid):"Client non identifié : paiement complet"}</div></div>
-        ${posState.method==="Espèces"?changeBlockHTML()+`<div class="row" style="gap:6px;margin-top:6px">${cashQuickAmounts(posVoulu()).map(v=>`<button class="btn sm ghost" data-precv="${v}">${fmt(v)}</button>`).join("")}</div>`:""}`
+        ${posState.method==="Espèces"?changeBlockHTML():""}`
         :`<div class="infobox" style="margin-top:8px">Vente à crédit : ${fmt(total)} à encaisser plus tard à la caisse (échéance 30 jours).</div>`}
       <button class="btn full pos-go" id="pos-go">${posGoTxt(total,paid)}</button>`:""}
     </div></div>`;
@@ -10491,7 +10489,6 @@ function _posRenderNow(){
     // mise à jour sur place, sans redessiner : la saisie et l'appui en cours sont conservés
     rv.oninput=()=>{ posState.recv=Math.round(+rv.value||0); const t=posTotal(), a=posPaid(); rendu();
       if(posClient()){ el("pos-paid").value=a; el("pos-reste").innerHTML=posResteTxt(t,a); el("pos-go").innerHTML=posGoTxt(t,a); } }; }
-  root.querySelectorAll("[data-precv]").forEach(b=> b.onclick=()=>{ el("chg-recv").value=b.dataset.precv; el("chg-recv").oninput(); });
   const go=el("pos-go"); if(go) go.onclick=posValidate;
   const tc=el("pos-tocart"); if(tc) tc.onclick=()=>{ posState.view="cart"; posRender(); el("pos-root").scrollIntoView(); };
   const bk=el("pos-back"); if(bk) bk.onclick=()=>{ posState.view="products"; posRender(); };
@@ -10521,7 +10518,7 @@ async function posValidate(){
       lines, status:"pending", delivered:true, deliveredDate:today(), deliveredBy:me().name, payments:[], createdBy:me().name, channel:"comptoir", deliveryMode:"pickup" };
     lines.forEach(l=>{ const p=S.products.find(x=>x.id===l.productId); stockOut(p, l.qty, "comptoir", num, "", { orderId:o.id }); });
     let pay=null;
-    if(paid>0){ pay={ id:nid(), date:today(), amount:paid, method:posState.method, by:me().name, ts:now() }; if(posState.method==="Espèces" && recv>=paid){ pay.received=recv; pay.change=recv-paid; } o.payments.push(pay); }
+    if(paid>0){ pay={ id:nid(), date:today(), amount:paid, method:posState.method, by:me().name, ts:now() }; if(posState.method==="Espèces" && recv>=paid){ pay.received=recv; pay.change=recv-paid; } if(posState.method==="Espèces") Object.assign(pay, BILV.zoneLire(paid)); o.payments.push(pay); }
     refreshStatus(o);
     if(!c.walkin && S.settings && S.settings.loyaltyEnabled){ const per=S.settings.loyaltyPer||1000, rate=S.settings.loyaltyRate||1; const pts=Math.floor(total/per)*rate; if(pts>0){ c.points=(c.points||0)+pts; o.pointsAwarded=pts; } }
     S.orders.push(o);
@@ -10539,7 +10536,7 @@ function showSaleDone(o, pay, ok){
     <h3 style="color:var(--bleu);margin:6px 0 2px">${pay?(pay.amount>=orderTotal(o)?"Vente encaissée":"Vente enregistrée"):"Vente à crédit enregistrée"}</h3>
     <div class="muted">${esc(o.num)} · ${esc(c.name||"")}</div>
     <div style="font-size:30px;font-weight:900;color:var(--bleu);margin:12px 0 2px">${fmt(orderTotal(o))}</div>
-    ${pay&&pay.change?`<div class="chg-big">Rendre <b>${fmt(pay.change)}</b> au client</div>`:""}
+    ${pay&&pay.change?`<div class="chg-big">Rendre <b>${fmt(pay.change)}</b> au client${BILV.renduTxt(pay)}</div>`:""}
     ${orderDue(o)>0?`<div class="muted">Reste dû : <b style="color:var(--terra)">${fmt(orderDue(o))}</b></div>`:""}
     ${ok===false?`<div class="infobox" style="margin-top:8px;text-align:left">Enregistrée sur cet appareil — envoi au serveur dès le retour du réseau.</div>`:""}
     <div class="done-acts">
@@ -10662,7 +10659,7 @@ function openPayment(oid, opts){
   ensureCashSession(()=>{
     const o=S.orders.find(x=>x.id===oid); if(!o) return;
     const c=S.clients.find(x=>x.id===o.clientId)||{};
-    const due=orderDue(o); let method=opts.method||"Espèces";
+    const due=orderDue(o); let method=opts.method||"Espèces"; BILV.zoneNeuve();
     openModal(`<div class="row" style="justify-content:space-between"><h3>Encaisser</h3><button class="x" onclick="closeModal()">×</button></div>
       <div class="pay-sum"><div><b>${esc(o.num)}</b> · ${esc(c.name||"")}<div class="muted">${frDate(o.date)} · ${o.delivered?"livrée":"non livrée — paiement d'acompte"}</div>
         <div class="muted" style="font-size:12px;margin-top:4px">${o.lines.map(l=>esc(lineTxt(l))).join(", ")}</div></div>
@@ -10710,7 +10707,7 @@ function openPayment(oid, opts){
       if(opts.proofId!=null) p.proofId = String(opts.proofId);
       const pend = el("py-pend") && el("py-pend").checked && method!=="Espèces" && method!=="Avoir client";
       if(pend) p.status = "pending";
-      if(method==="Espèces" && recv>=a){ p.received=recv; p.change=recv-a; }
+      if(method==="Espèces" && recv>=a){ p.received=recv; p.change=recv-a; Object.assign(p, BILV.zoneLire(a)); }
       o.payments.push(p); refreshStatus(o);
       log("Encaissement "+o.num+" — "+fmt(a)+" ["+method+"]"+(orderDue(o)>0?" (reste "+fmt(orderDue(o))+")":" (soldée)"));
       const ok=await save();
@@ -10730,7 +10727,7 @@ function showPaymentDone(o, p, ok){
     <div class="done-ico">${mIco("check")}</div>
     <h3 style="color:var(--bleu);margin:6px 0 2px">${fmt(p.amount)} ${p.status==="pending"?"à confirmer":orderDue(o)>0?"encaissé (versement partiel)":"encaissé"}</h3>
     <div class="muted">${esc(o.num)} · ${esc(c.name||"")} · ${esc(p.method)}</div>
-    ${p.change?`<div class="chg-big">Rendre <b>${fmt(p.change)}</b> au client</div>`:""}
+    ${p.change?`<div class="chg-big">Rendre <b>${fmt(p.change)}</b> au client${BILV.renduTxt(p)}</div>`:""}
     <div style="margin-top:8px">${orderDue(o)>0?`Reste dû : <b style="color:var(--terra)">${fmt(orderDue(o))}</b>`:`<b style="color:var(--vert)">Commande soldée</b>`}</div>
     ${ok===false?`<div class="infobox" style="margin-top:8px;text-align:left">Enregistré sur cet appareil — envoi au serveur dès le retour du réseau.</div>`:""}
     <div class="done-acts">
@@ -10783,9 +10780,10 @@ function openCashOut(pre){
         <div><label>Bénéficiaire / détail</label><input id="ox-lbl" placeholder="Ex. Gasoil livraison Pikine" value="${ws?esc("Note de frais "+(ws.name||"")+(ws.desc?" — "+ws.desc:"")):""}"></div>
       </div>
       <label style="margin-top:8px">Payé par</label>${payMethodsHTML(method,false)}
+      <div id="ox-bil">${BILV.sortieHTML("Billets pris dans le tiroir")}</div>
       <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn" style="background:var(--rouge)" id="ox-ok">Enregistrer la sortie</button></div>`);
     document.querySelectorAll("[data-ocat]").forEach(b=> b.onclick=()=>{ document.querySelectorAll("[data-ocat]").forEach(x=>x.classList.remove("on")); b.classList.add("on"); cat=b.dataset.ocat; });
-    bindPayMethods(m=>{ method=m; });
+    bindPayMethods(m=>{ method=m; el("ox-bil").hidden = m!=="Espèces"; });
     setTimeout(()=>{ const a=el("ox-amt"); if(a) a.focus(); }, 50);
     let busy=false;
     el("ox-ok").onclick=async ()=>{
@@ -10793,8 +10791,9 @@ function openCashOut(pre){
       if(!(amount>0)) return toast("Montant requis");
       const sess=cashSession();
       if(method==="Espèces" && sess){ const T=cashTotals(sessionMovements(sess.openedAt,null), sess.openingFloat); if(amount>T.cashTheo) return toast("Espèces insuffisantes en caisse ("+fmt(T.cashTheo)+")"); }
+      const bil=method==="Espèces" ? BILV.sortieLire(amount) : {}; if(bil.ko) return toast(bil.ko);
       busy=true;
-      const e={ id:nid(), label:det||cat, category:cat, amount, method, date:today(), by:me().name, ts:now() };
+      const e={ id:nid(), label:det||cat, category:cat, amount, method, date:today(), by:me().name, ts:now(), ...bil };
       if(ws){
         if((S.expenses||[]).some(x=>x && String(x.wsId)===wsExpKey(ws))){ busy=false; closeModal(); return toast("Cette note de frais a déjà été remboursée"); }
         if(amount!==Math.round(+ws.amount||0)){ busy=false; return toast("Le montant doit être celui de la note approuvée"); }
@@ -10817,16 +10816,18 @@ function openCashTransfer(){
       <p class="muted" id="tk-help">Espèces sorties de la caisse et déposées à la banque (ce n'est pas une dépense). Espèces disponibles : <b>${fmt(T.cashTheo)}</b>.</p>
       <div class="grid2"><div><label>Montant (FCFA)</label><input id="tk-amt" type="number" min="1" inputmode="numeric" style="font-size:20px;font-weight:800"></div>
       <div><label>Référence</label><input id="tk-lbl" placeholder="Ex. bordereau CBAO n°…"></div></div>
+      ${BILV.sortieHTML("Billets et pièces concernés")}
       <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="tk-ok">Enregistrer</button></div>`);
     document.querySelectorAll("[data-tk]").forEach(b=> b.onclick=()=>{ document.querySelectorAll("[data-tk]").forEach(x=>x.classList.remove("on")); b.classList.add("on"); kind=b.dataset.tk;
-      el("tk-help").innerHTML = kind==="deposit" ? `Espèces sorties de la caisse et déposées à la banque (ce n'est pas une dépense). Espèces disponibles : <b>${fmt(T.cashTheo)}</b>.` : "Espèces ajoutées dans la caisse (monnaie, apport d'un associé…). Ce n'est pas une vente."; });
+      el("tk-help").innerHTML = kind==="deposit" ? `Espèces sorties de la caisse et déposées à la banque (ce n'est pas une dépense). Espèces disponibles : <b>${fmt(T.cashTheo)}</b>.` : "Espèces ajoutées dans la caisse (monnaie, apport d'un associé…). Ce n'est pas une vente."; el("bil-out").querySelector(".bil-px").hidden = kind!=="deposit"; });
     let busy=false;
     el("tk-ok").onclick=async ()=>{
       if(busy) return; const amount=Math.round(+el("tk-amt").value||0); if(!(amount>0)) return toast("Montant requis");
       if(kind==="deposit" && amount>T.cashTheo) return toast("Espèces insuffisantes en caisse ("+fmt(T.cashTheo)+")");
+      const bil=BILV.sortieLire(amount, kind==="apport"); if(bil.ko) return toast(bil.ko);
       busy=true;
       if(!S.cashMoves) S.cashMoves=[];
-      S.cashMoves.push({ id:nid(), kind, amount, method:"Espèces", label:el("tk-lbl").value.trim(), date:today(), ts:now(), by:me().name });
+      S.cashMoves.push({ id:nid(), kind, amount, method:"Espèces", label:el("tk-lbl").value.trim(), date:today(), ts:now(), by:me().name, ...bil });
       log((kind==="deposit"?"Versement en banque":"Apport en caisse")+" — "+fmt(amount));
       closeModal(); render(); toast((kind==="deposit"?"Versement":"Apport")+" de "+fmt(amount)+" enregistré ✓"); await save();
     };
@@ -10848,29 +10849,34 @@ function closeCashSession(){
       ${T.depots?`<div><span>− Versements en banque</span><b style="color:var(--rouge)">${fmt(T.depots)}</b></div>`:""}
       <div class="tot"><span>Espèces attendues</span><b>${fmt(T.cashTheo)}</b></div>
     </div>
-    <label>Espèces comptées</label>
-    ${billetageHTML("ccb")}
-    <div class="row" style="gap:8px;align-items:center;margin-top:8px"><input id="cc-counted" type="number" min="0" inputmode="numeric" value="${T.cashTheo}" style="font-size:20px;font-weight:800;flex:1"><div id="cc-gap" style="min-width:150px;text-align:right;font-weight:800"></div></div>
+    ${BILV.clotureHTML(s)}
+    <div id="cc-tot" hidden><p class="muted" style="margin:6px 0 0">L'arrêté portera la mention « billetage non saisi ».</p></div>
+    <div class="row" style="gap:8px;align-items:center;margin-top:8px"><input id="cc-counted" type="number" min="0" inputmode="numeric" readonly aria-label="Total des espèces comptées" placeholder="Total compté" style="font-size:20px;font-weight:800;flex:1"><div id="cc-gap" style="min-width:150px;text-align:right;font-weight:800"></div></div>
     <label style="margin-top:12px">Mobile money & autres (contrôle avec vos relevés)</label>
     <div class="mm-rec">${others.map(m=>`<div><span>${cashMethodTag(m)}</span><span class="muted">attendu ${fmt(T.byMethod[m]||0)}</span><input type="number" min="0" inputmode="numeric" data-mmrec="${esc(m)}" placeholder="relevé" value=""><b data-mmgap="${esc(m)}"></b></div>`).join("")}</div>
-    <label style="margin-top:10px">Garder en caisse pour demain (fonds)</label><input id="cc-keep" type="number" min="0" inputmode="numeric" placeholder="ex. 20 000 — le reste est à verser en banque">
+    <label style="margin-top:10px">Garder en caisse pour demain (fonds)</label><input id="cc-keep" type="number" min="0" inputmode="numeric" placeholder="ex. 20 000 — le reste est à verser en banque"><div id="cc-garde"></div>
     <label style="margin-top:8px">Observations</label><input id="cc-note" placeholder="Écart expliqué, incident…">
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Retour</button><button class="btn" style="background:var(--rouge)" id="cc-ok">Clôturer & arrêté PDF</button></div>`);
   const counted=el("cc-counted"), gap=el("cc-gap");
-  const showGap=()=>{ const g=Math.round(+counted.value||0)-T.cashTheo; gap.innerHTML = g===0?'<span style="color:var(--vert)">Caisse juste</span>':(g>0?'<span style="color:var(--terra)">Excédent '+fmt(g)+'</span>':'<span style="color:var(--rouge)">Manquant '+fmt(-g)+'</span>'); };
-  counted.oninput=showGap; showGap();
-  document.querySelectorAll("[data-ccb]").forEach(i=> i.oninput=()=>{ counted.value=readBillet("ccb").total; showGap(); });
+  el("modal").querySelector(".modal").classList.add("bil-m");
+  const keepVal=()=> el("cc-keep").value==="" ? null : Math.max(0,Math.round(+el("cc-keep").value||0));
+  const showGap=()=>{ gap.innerHTML = counted.value==="" ? "" : BILV.ecartTxt(Math.round(+counted.value||0)-T.cashTheo); el("cc-garde").innerHTML = BILV.gardeHTML(BILV.lireGrille("ccb"), keepVal()); };
+  counted.oninput=showGap; el("cc-keep").oninput=showGap; showGap();
+  // la grille donne le total ; toucher la grille annule la saisie du total seul
+  counted.addEventListener("bil", ()=>{ const t=BILV.touchee("ccb"); if(t || counted.readOnly){ counted.readOnly=true; el("cc-tot").hidden=true; counted.value=t?BIL.total(BILV.lireGrille("ccb")):""; } showGap(); });
   document.querySelectorAll("[data-mmrec]").forEach(i=> i.oninput=()=>{ const m=i.dataset.mmrec; const g=Math.round(+i.value||0)-(T.byMethod[m]||0); const b=document.querySelector(`[data-mmgap="${CSS.escape(m)}"]`);
     if(b) b.innerHTML = i.value===""?"":(g===0?'<span style="color:var(--vert)">OK</span>':`<span style="color:var(--rouge)">${g>0?"+":""}${fmt(g)}</span>`); });
   let busy=false;
   el("cc-ok").onclick=async ()=>{
-    if(busy) return; busy=true;
-    const c=Math.max(0,Math.round(+counted.value||0)); const bil=readBillet("ccb");
+    if(busy) return;
+    if(counted.value==="" && T.cashTheo!==0) return toast("Comptez les espèces : indiquez le nombre de chaque billet et pièce");
+    const c=Math.max(0,Math.round(+counted.value||0)), bil=BILV.lireGrille("ccb"), keep=keepVal();
+    if(keep!=null && keep>c) return toast("Le fonds gardé dépasse les espèces comptées");
+    busy=true; const garde = keep!=null ? BIL.garder(bil, keep) : null, bilan=BILV.figer(BIL.etat(s));
     const rec={}; document.querySelectorAll("[data-mmrec]").forEach(i=>{ if(i.value!=="") rec[i.dataset.mmrec]=Math.round(+i.value||0); });
-    const keep=el("cc-keep").value===""?null:Math.max(0,Math.round(+el("cc-keep").value||0));
     Object.assign(s, { closedAt:now(), closedBy:me().name, openingFloatSnap:s.openingFloat||0, totalIn:T.encaisse, totalOut:T.sorties+T.depots,
       cashIn:T.cashIn, cashOut:T.cashOut, expectedCash:T.cashTheo, countedAmount:c, gap:c-T.cashTheo, byMethodIn:T.byMethod,
-      billet:bil.total?bil.detail:null, mobileRec:rec, keepFloat:keep, depots:T.depots, apports:T.apports, sorties:T.sorties, note:el("cc-note").value.trim(),
+      billet:BIL.vide(bil)?null:bil, bilan, keepBillet:garde?garde.garde:null, mobileRec:rec, keepFloat:keep, depots:T.depots, apports:T.apports, sorties:T.sorties, note:el("cc-note").value.trim(),
       nbSales:mv.ins.filter(m=>m.kind==="pay").length });
     log("Caisse clôturée — compté "+fmt(c)+" / attendu "+fmt(T.cashTheo)+" (écart "+fmt(c-T.cashTheo)+")");
     closeModal(); render(); downloadCashClosingPDF(s); toast("Caisse clôturée ✓ — arrêté PDF généré"); await save();
@@ -10881,57 +10887,62 @@ window.openCashSession=openCashSession; window.closeCashSession=closeCashSession
 // ARRÊTÉ DE CAISSE en PDF
 function pdfCashClosing(s){
   const { jsPDF } = pdfLib(); const doc = new jsPDF({unit:"mm",format:"a4"});
-  const W = doc.internal.pageSize.getWidth();
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), G=14, D=W-14;
+  const BLEU=[15,42,74], GRIS=[70,70,70], VERT=[46,107,62], ROUGE=[163,59,59], TERRA=[173,79,29];
+  const net=x=>String(x??"").replace(/[\u202f\u00a0]/g," ").replace(/\u2212/g,"-"), nb=v=>net(qn(v)), sg=v=>(v>0?"+":"")+nb(v);
+  const ecrire=(x,X,Y,o)=>doc.text(net(x),X,Y,o);
   pdfBrandHeader(doc, {title:"ARRÊTÉ DE CAISSE", subtitle:"Session du "+frDateTime(s.openedAt)+" au "+frDateTime(s.closedAt)});
-  let y=56;
-  // méta
-  doc.setFont("helvetica","normal"); doc.setFontSize(9.5); doc.setTextColor(80,80,80);
-  doc.text("Ouverte par : "+(s.openedBy||"—"), 14, y); doc.text("Clôturée par : "+(s.closedBy||"—"), W-14, y, {align:"right"}); y+=10;
-  // tableau synthèse espèces
-  const line=(label,val,color,bold)=>{
-    doc.setFont("helvetica",bold?"bold":"normal"); doc.setTextColor(...(color||[60,60,60]));
-    doc.text(label, 16, y); doc.text(pdfMoney(val), W-16, y, {align:"right"}); y+=7;
-  };
-  doc.setFillColor(15,42,74); doc.rect(14,y-5,W-28,8,"F"); doc.setTextColor(255,255,255); doc.setFont("helvetica","bold"); doc.setFontSize(9.5);
-  doc.text("MOUVEMENTS EN ESPÈCES", 16, y); y+=9; doc.setFontSize(10);
-  line("Fonds de caisse initial", s.openingFloatSnap||0);
-  line("(+) Encaissements espèces", (s.cashIn||0)-(s.apports||0), [46,107,62]);
-  if(s.apports) line("(+) Apports en caisse", s.apports, [46,107,62]);
-  line("(−) Sorties espèces", -((s.cashOut||0)-(s.depots||0)), [163,59,59]);
-  if(s.depots) line("(−) Versements en banque", -s.depots, [163,59,59]);
-  doc.setDrawColor(200,200,200); doc.line(14,y-2,W-14,y-2);
-  line("= Solde théorique en caisse", s.expectedCash||0, [15,42,74], true);
-  line("Espèces comptées", s.countedAmount||0, [15,42,74], true);
-  // écart encadré
-  y+=2; const g=s.gap||0;
-  doc.setFillColor(g===0?233:(g>0?255:252), g===0?246:(g>0?243:232), g===0?236:(g>0?224:232));
-  doc.roundedRect(14,y,W-28,12,2,2,"F");
-  doc.setTextColor(g===0?46:(g>0?200:163), g===0?107:(g>0?94:59), g===0?62:(g>0?45:59));
-  doc.setFont("helvetica","bold"); doc.setFontSize(11);
-  doc.text(g===0?"ÉCART : aucun — caisse juste":(g>0?"ÉCART : excédent de "+pdfMoney(g):"ÉCART : manquant de "+pdfMoney(-g)), 18, y+8); y+=20;
-  // autres encaissements (Wave/OM)
+  let y=54;
+  const place=h=>{ if(y+h>H-22){ pdfFooter(doc, "Arrêté de caisse · DISTRIVIA"); doc.addPage(); y=20; } };
+  const police=(gras,t,c)=>{ doc.setFont("helvetica",gras?"bold":"normal"); doc.setFontSize(t); doc.setTextColor(...(c||GRIS)); };
+  const titre=x=>{ place(20); y+=3; police(true,10,BLEU); ecrire(x,G,y); y+=1.8; doc.setDrawColor(...BLEU); doc.setLineWidth(.4); doc.line(G,y,D,y); doc.setLineWidth(.2); y+=5; };
+  const ligne=(l,v,c,gras)=>{ place(6); police(gras,9.5,c); ecrire(l,G,y); ecrire(v,D,y,{align:"right"}); y+=5.4; };
+  police(false,9.5); ecrire("Ouverte par "+(s.openedBy||"—"),G,y); ecrire("Clôturée par "+(s.closedBy||"—"),D,y,{align:"right"}); y+=5;
+
+  titre("Espèces");
+  ligne("Fonds de caisse à l'ouverture", pdfMoney(s.openingFloatSnap||0));
+  ligne("+ Encaissements", pdfMoney((s.cashIn||0)-(s.apports||0)), VERT);
+  if(s.apports) ligne("+ Apports en caisse", pdfMoney(s.apports), VERT);
+  ligne("- Sorties", pdfMoney((s.cashOut||0)-(s.depots||0)), ROUGE);
+  if(s.depots) ligne("- Versements en banque", pdfMoney(s.depots), ROUGE);
+  doc.setDrawColor(200,200,200); doc.line(G,y-3.6,D,y-3.6); y+=.8;
+  ligne("Espèces attendues", pdfMoney(s.expectedCash||0), BLEU, true);
+  ligne("Espèces comptées", pdfMoney(s.countedAmount||0), BLEU, true);
+  const g=s.gap||0; place(12);
+  doc.setFillColor(...(g===0?[233,246,236]:g>0?[255,243,224]:[252,232,232])); doc.roundedRect(G,y-3,W-28,9,1.5,1.5,"F");
+  police(true,10.5,g===0?VERT:g>0?TERRA:ROUGE); ecrire(g===0?"Caisse juste, aucun écart":(g>0?"Excédent de "+pdfMoney(g):"Manquant de "+pdfMoney(-g)),G+4,y+2.9); y+=10;
+
+  /* Billetage : ce qu'il y avait à l'ouverture, ce qui est entré et sorti, ce qui a été compté, coupure par coupure */
+  titre("Billetage");
+  const c=s.billet||{}, B=s.bilan ? BILV.bilan(s) : null, suivi=B && !(BIL.vide(B.live) && BIL.vide(B.entres) && BIL.vide(B.sortis) && BIL.vide(B.ouverture));
+  if(!s.billet && !(s.countedAmount===0)){ police(false,9.5,TERRA); ecrire("Billetage non saisi à la clôture : seul le total des espèces a été indiqué.",G,y); y+=6; }
+  const gardes=s.keepBillet, C=[];
+  if(suivi){ C.push(["Ouverture",k=>B.ouverture[k]],["Entrés",k=>B.entres[k]],["Sortis",k=>B.sortis[k]]); if(!BIL.vide(B.ajuste)) C.push(["Corrigés",k=>B.ajuste[k]?sg(B.ajuste[k]):""]); C.push(["Prévu",k=>nb(B.live[k]||0)]); }
+  if(s.billet){ C.push(["Compté",k=>nb(c[k]||0),true]); if(suivi) C.push(["Écart",k=>{ const e=(c[k]||0)-(B.live[k]||0); return e?sg(e):""; }]); if(gardes) C.push(["Gardé",k=>gardes[k]],["À verser",k=>(c[k]||0)-(gardes[k]||0)]); }
+  C.push(["Valeur",k=>pdfMoney(((s.billet?c:B.live)[k]||0)*BIL.val(k))]);
+  const K = suivi ? BIL.cles(B.ouverture,B.entres,B.sortis,B.live,c) : BIL.cles(c);
+  if(K.length){
+    const x0=G+27, larg=(D-x0-26)/Math.max(1,C.length-1), X=i=>i===C.length-1?D-2:x0+larg*(i+1);
+    const tete=()=>{ doc.setFillColor(...BLEU); doc.rect(G,y-4,W-28,6.4,"F"); police(true,8.2,[255,255,255]); ecrire("Coupure",G+2,y+.3); C.forEach((q,i)=>ecrire(q[0],X(i),y+.3,{align:"right"})); y+=6.6; };
+    tete();
+    K.forEach((k,i)=>{ const p=doc.getNumberOfPages(); place(6); if(doc.getNumberOfPages()!==p) tete(); if(i%2){ doc.setFillColor(247,245,240); doc.rect(G,y-3.8,W-28,5.3,"F"); }
+      police(true,8.8,BLEU); ecrire(BIL.nom(k)+(k==="500p"||BIL.val(k)<500?" pièce":" billet"),G+2,y);
+      C.forEach((q,j)=>{ const v=q[1](k); if(v===undefined||v===""||v===0) return; police(q[2],8.8,q[0]==="Écart"?ROUGE:GRIS); ecrire(typeof v==="number"?nb(v):v,X(j),y,{align:"right"}); }); y+=5.3; });
+    doc.setDrawColor(200,200,200); doc.line(G,y-3.4,D,y-3.4); y+=.9; police(true,9.5,BLEU); ecrire("Total",G+2,y); ecrire(pdfMoney(BIL.total(s.billet?c:B.live)),D-2,y,{align:"right"}); y+=6;
+    if(B && B.aDetailler){ police(false,8.5,TERRA); ecrire("Dont "+pdfMoney(Math.abs(B.aDetailler))+" d'opérations enregistrées sans le détail des billets : le « prévu » n'en tient pas compte.",G,y); y+=5.5; }
+  }
+  const V=BIL.comptes(s);
+  if(V.length){ place(10); police(true,9,BLEU); ecrire("Comptages pendant la session",G,y); y+=4.8;
+    V.forEach(v=>{ place(5); police(false,8.8); const q=+v.g||0; const l=doc.splitTextToSize(net(frDateTime(v.ts)+" · "+(v.by||"")+" · compté "+pdfMoney(BIL.total(v.c))+", "+(q===0?"caisse juste":(q>0?"excédent ":"manquant ")+pdfMoney(Math.abs(q)))+(v.note?" · "+v.note:"")),W-28); doc.text(l,G,y); y+=4.6*l.length; }); y+=1; }
+  if(s.keepFloat!=null){ ligne("Fonds gardé pour la prochaine ouverture", pdfMoney(s.keepFloat)); if((s.countedAmount||0)-s.keepFloat>0) ligne("À verser en banque", pdfMoney((s.countedAmount||0)-s.keepFloat), TERRA, true); }
+
   const others=Object.entries(s.byMethodIn||{}).filter(([m])=>m!=="Espèces");
-  if(others.length){
-    doc.setFillColor(15,42,74); doc.rect(14,y-5,W-28,8,"F"); doc.setTextColor(255,255,255); doc.setFont("helvetica","bold"); doc.setFontSize(9.5);
-    doc.text("AUTRES ENCAISSEMENTS (hors caisse espèces)", 16, y); y+=9; doc.setFontSize(10);
-    others.forEach(([m,v])=>{ const r=(s.mobileRec||{})[m]; line(m+(r!=null?"  (relevé "+pdfMoney(r)+(r-v?", écart "+pdfMoney(r-v):", OK")+")":""), v, r!=null&&r!==v?[163,59,59]:[60,60,60]); });
-    doc.setFont("helvetica","bold"); doc.setTextColor(15,42,74); line("Total encaissé toutes méthodes", s.totalIn||0, [15,42,74], true);
-  }
-  if(s.billet && Object.keys(s.billet).length){
-    y+=2; doc.setFont("helvetica","bold"); doc.setFontSize(9.5); doc.setTextColor(15,42,74); doc.text("BILLETAGE", 16, y); y+=6;
-    doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(60,60,60);
-    const ent=Object.entries(s.billet).sort((a,b)=>+b[0]-+a[0]); let col=0;
-    ent.forEach(([d,n])=>{ doc.text(n+" × "+pdfMoney(+d)+" = "+pdfMoney(n*+d), 16+col*62, y); col++; if(col===3){ col=0; y+=5.5; } }); if(col) y+=5.5;
-  }
-  if(s.keepFloat!=null){ y+=2; line("Fonds conservé pour la prochaine ouverture", s.keepFloat, [60,60,60]); if((s.countedAmount||0)-s.keepFloat>0) line("À verser en banque", (s.countedAmount||0)-s.keepFloat, [200,94,45], true); }
-  if(s.note){ doc.setFont("helvetica","italic"); doc.setFontSize(9); doc.setTextColor(90,90,90); doc.text("Observations : "+String(s.note).slice(0,110), 16, y); y+=7; }
-  y+=6;
-  // signatures
-  doc.setDrawColor(170,170,170);
-  doc.line(20, y+16, 80, y+16); doc.line(W-80, y+16, W-20, y+16);
-  doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(120,120,120);
-  doc.text("Le caissier", 50, y+21, {align:"center"});
-  doc.text("La direction", W-50, y+21, {align:"center"});
+  if(others.length){ titre("Autres encaissements");
+    others.forEach(([m,v])=>{ const r=(s.mobileRec||{})[m]; ligne(m+(r!=null?"  (relevé "+pdfMoney(r)+(r-v?", écart "+pdfMoney(r-v):", conforme")+")":""), pdfMoney(v), r!=null&&r!==v?ROUGE:GRIS); });
+    ligne("Total encaissé, tous moyens de paiement", pdfMoney(s.totalIn||0), BLEU, true); }
+  if(s.note){ const l=doc.splitTextToSize(net("Observations : "+s.note),W-28); place(5*l.length); police(false,9.2); doc.text(l,G,y); y+=4.8*l.length; }
+  place(28); y+=18; doc.setDrawColor(170,170,170); doc.line(20,y,80,y); doc.line(W-80,y,W-20,y);
+  police(false,8.5,[120,120,120]); ecrire("Le caissier",50,y+5,{align:"center"}); ecrire("La direction",W-50,y+5,{align:"center"});
   pdfFooter(doc, "Arrêté de caisse · DISTRIVIA");
   return doc;
 }
@@ -10944,7 +10955,7 @@ function showCashHistory(){
     ${closed.length?closed.map(s=>`<tr><td>${frDateTime(s.openedAt)}</td><td>${frDateTime(s.closedAt)}</td><td class="muted">${esc(s.closedBy||"")}</td>
       <td class="num">${fmt(s.openingFloatSnap||0)}</td><td class="num" style="color:var(--vert)">${fmt(s.totalIn||0)}</td><td class="num">${fmt(s.countedAmount||0)}</td>
       <td class="num" style="color:${(s.gap||0)===0?'var(--vert)':(s.gap>0?'var(--terra)':'var(--rouge)')};font-weight:700">${s.gap>0?"+":""}${fmt(s.gap||0)}</td>
-      <td><button class="btn sm ghost" data-cspdf="${s.id}">Arrêté</button></td></tr>`).join(""):`<tr><td colspan="8" class="empty">Aucune session clôturée.</td></tr>`}
+      <td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm ghost" data-cspdf="${s.id}">Arrêté</button><button class="btn sm ghost" data-bil="suivi:${s.id}">Billetage</button></div></td></tr>`).join(""):`<tr><td colspan="8" class="empty">Aucune session clôturée.</td></tr>`}
     </table></div>`);
   el("modal").querySelectorAll("[data-cspdf]").forEach(b=> b.onclick=()=>{ const s=S.cashSessions.find(x=>x.id===+b.dataset.cspdf); if(s) downloadCashClosingPDF(s); });
 }
@@ -13524,7 +13535,7 @@ function bindApp(){
     // la correction est datée d'aujourd'hui : une caisse déjà clôturée reste exacte
     if(e.correctionOf!=null || S.expenses.some(x=>String(x.correctionOf)===String(e.id))) return toast("Dépense déjà corrigée");
     askMotif({title:"Corriger cette dépense", message:`Dépense « ${esc(e.label)} » de <b>${fmt(e.amount)}</b> du ${frDate(e.date)}.<br>Elle reste dans l'historique ; une correction de <b>−${fmt(e.amount)}</b> est ajoutée.`, okLabel:"Enregistrer la correction"}, async motif=>{
-      S.expenses.push({ id:nid(), date:today(), ts:now(), label:e.label, category:e.category, method:e.method||"Espèces", amount:-(+e.amount), correctionOf:e.id, motif, by:me().name });
+      S.expenses.push({ id:nid(), date:today(), ts:now(), label:e.label, category:e.category, method:e.method||"Espèces", amount:-(+e.amount), correctionOf:e.id, motif, by:me().name, ...BIL.inverse(e) });
       log("Dépense CORRIGÉE : "+e.label+" — "+fmt(e.amount)+" ("+e.date+") — motif : "+motif);
       await save(); render();
     });
@@ -13562,7 +13573,7 @@ function bindApp(){
   document.querySelectorAll("[data-delmove]").forEach(b=> b.onclick=()=>{
     const mv=(S.cashMoves||[]).find(m=>m.id===+b.dataset.delmove); if(!mv) return;
     askMotif({title:"Corriger ce mouvement", message:`${mv.kind==="deposit"?"Versement en banque":"Apport en caisse"} de <b>${fmt(mv.amount)}</b>. Il reste dans l'historique ; une correction inverse est ajoutée.`, okLabel:"Enregistrer la correction"}, async motif=>{
-      S.cashMoves.push({ id:nid(), kind:mv.kind, amount:-(+mv.amount), method:mv.method||"Espèces", label:mv.label||"", date:today(), ts:now(), correctionOf:mv.id, motif, by:me().name });
+      S.cashMoves.push({ id:nid(), kind:mv.kind, amount:-(+mv.amount), method:mv.method||"Espèces", label:mv.label||"", date:today(), ts:now(), correctionOf:mv.id, motif, by:me().name, ...BIL.inverse(mv) });
       log("Mouvement de caisse CORRIGÉ — "+fmt(mv.amount)+" — motif : "+motif); await save(); render(); }); });
   // Filtre période caisse (affichage)
   const cashApply = el("cash-apply");
