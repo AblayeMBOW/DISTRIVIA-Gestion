@@ -143,6 +143,8 @@ async def ordinateur(pw, log):
     chk("Clôture sans compter : refusée", "Comptez les espèces" in await toast() and await E("()=>!!cashSession()"))
     await grille("ccb", z["live"]); chk("Clôture : manquant de 1 000 F retrouvé", "Manquant 1 000 F" in NB(await g.inner_text("#cc-gap")), await g.inner_text("#cc-gap"))
     await g.fill("#cc-keep", "9000"); t = NB(await g.inner_text("#cc-garde")); chk("Clôture : billets à garder et à verser", "Gardez" in t and "Versez "+NB(f"{z['total']-9000:,}".replace(",", " "))+" F" in t, t)
+    # horloge arrêtée : la clôture et l'essai de réouverture tombent dans la même minute, quelle que soit la vitesse de la machine
+    await E("()=>{ const D=Date, fige=D.now(); window.__D=D; window.Date=class extends D{ constructor(...a){ if(a.length) super(...a); else super(fige); } }; }")
     await shot("cloture"); await w(1000); await g.click("#cc-ok"); await w(1500)
     s = await E("()=>S.cashSessions.at(-1)"); val = lambda q: sum(int(k.replace("p",""))*n for k, n in q.items())
     chk("Session clôturée : billetage, bilan et fonds gardé enregistrés", s["closedAt"] and s["billet"] == z["live"] and val(s["keepBillet"]) == 9000 and s["gap"] == -1000 and s["bilan"]["p"] == z["live"], json.dumps(s))
@@ -159,7 +161,7 @@ async def ordinateur(pw, log):
     await E("()=>{ closeModal(); openCashSession(); }"); await w(400); await g.click("#co-ok"); await w(300)
     chk("Rouvrir dans la même minute que la clôture : refusé (les opérations compteraient deux fois)", "dans une minute" in await toast() and not await E("()=>!!cashSession()"))
     # cinq minutes plus tard
-    await E("()=>{ const D=Date; window.Date=class extends D{ constructor(...a){ if(a.length) super(...a); else super(D.now()+3e5); } }; closeModal(); openCashSession(); }"); await w(1300)
+    await E("()=>{ const D=window.__D; window.Date=class extends D{ constructor(...a){ if(a.length) super(...a); else super(D.now()+3e5); } }; closeModal(); openCashSession(); }"); await w(1300)
     chk("Ouverture suivante : billets gardés repris", await g.input_value("#co-float") == "9000" and "vérifiez" in await g.inner_text("#modal"))
     await g.fill("#co-float", "8000"); await g.click("#co-ok"); await w(1500); e = await etat(); chk("Fonds corrigé à la main : billets inconnus, à préciser", e["live"] == {} and e["reste"] == 8000, str(e))
     # sortie de billets inconnus : jamais de tiroir négatif silencieux
