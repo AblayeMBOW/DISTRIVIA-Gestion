@@ -1717,6 +1717,7 @@ td.muted{font-size:var(--ds-fs-cell);}
 <link rel="stylesheet" href="previsions/previsions.css">
 <link rel="stylesheet" href="terrain/terrain.css">
 <link rel="stylesheet" href="lots/lots.css">
+<link rel="stylesheet" href="stock/stock.css">
 <link rel="stylesheet" href="caisse/billetage.css">
 <link rel="stylesheet" href="compta/compta.css">
 <style id="ds-nav">
@@ -1933,6 +1934,14 @@ if(typeof CATB==="undefined") window.CATB={ panneau:()=>"", brancher(){}, profil
 <script src="partage/distrivia-documents.js"></script>
 <script src="lots/lots.js"></script>
 <script src="lots/ecrans.js"></script>
+<!-- Stock vivant : places, confiance, comptage, enquêtes, rangement -->
+<script src="stock/moteur.js"></script>
+<script src="stock/ecrans.js"></script>
+<script>/* fichiers du stock vivant non reçus : le stock marche comme avant, sans les places */
+if(!window.VIF || !window.VIFV){
+  window.VIF={ placer:()=>null, prouver(){}, photo:()=>[], convertir(){}, garde:()=>[], alertes:()=>[] };
+  window.VIFV={ ouvert:()=>false, ouvrir(){}, panneau:()=>"", fiche:()=>"", guide:()=>"", guideApres(){}, guideFin(){}, etat:{} };
+}</script>
 <!-- Billetage de caisse en direct : règles, puis écrans -->
 <script src="caisse/billetage.js"></script>
 <script src="caisse/ecrans.js"></script>
@@ -2408,7 +2417,7 @@ function compressImage(file, maxSize, quality){
    Le stock existant est repris en « solde d'ouverture » (aucune quantité modifiée). */
 const MOVE_TYPES = { ouverture:"Solde d'ouverture", achat:"Réception d'achat", reception:"Réception directe", vente:"Livraison client",
   comptoir:"Vente comptoir", annulation:"Retour (commande annulée)", retour:"Retour client (avoir)", correction:"Correction de commande", creation:"Stock initial",
-  import:"Import", inventaire:"Inventaire / ajustement", transfert:"Transfert", conversion:"Changement d'unité", lot:"Lot attribué", perte:"Sortie en perte" };
+  import:"Import", inventaire:"Inventaire / ajustement", transfert:"Transfert", conversion:"Changement d'unité", lot:"Lot attribué", perte:"Sortie en perte", rangement:"Changement de place", comptage:"Comptage", enquete:"Écart expliqué" };
 function warehouses(){
   if(!S.settings) S.settings={};
   if(!Array.isArray(S.settings.warehouses) || !S.settings.warehouses.length) S.settings.warehouses=[{ id:"principal", name:"Entrepôt principal" }];
@@ -2429,6 +2438,8 @@ function ensureStockMoves(){
 function stockMove(p, qty, type, ref, note, wh, plus){
   if(!p) return 0;
   if(!Array.isArray(S.stockMoves)) S.stockMoves=[];
+  // produit rangé à une place du dépôt : le mouvement dit d'où il part (une ligne par place), voir stock/moteur.js
+  if(!(plus && plus.pl!=null)){ const R=VIF.placer(p, +qty||0, type, wh); if(R) return R.reduce((a,[pl,q])=>a+stockMove(p, q, type, ref, note, wh, { ...(plus||{}), pl }), 0); }
   const before = +p.stock||0;
   const after = Math.max(0, before + (+qty||0));
   const applied = after - before;
@@ -2464,7 +2475,7 @@ function availableQty(p){ return LOT.vendable(p) - reservedQty(p); }
 function movesTableHTML(list, withProduct){
   if(!list.length) return `<p class="muted">Aucun mouvement enregistré.</p>`;
   return `<div class="tablewrap"><table><tr><th>Date</th>${withProduct?"<th>Produit</th>":""}<th>Type</th><th>Entrepôt</th><th class="num">Quantité</th><th>Référence</th><th>Par</th></tr>
-    ${list.map(m=>`<tr><td class="muted">${esc(frDateTime(m.ts||m.date))}</td>${withProduct?`<td>${esc(prodName(m.productId)||"—")}</td>`:""}<td>${esc(MOVE_TYPES[m.type]||m.type)}${m.lot?` <span class="muted">· lot ${esc(LOT.nom({ id:m.lot }))}</span>`:""}${m.note?` <span class="muted">— ${esc(m.note)}</span>`:""}</td><td>${esc(whName(m.wh))}</td><td class="num" style="color:${m.qty<0?"var(--rouge)":"var(--vert)"};font-weight:700">${m.qty>0?"+":""}${m.qty}</td><td>${esc(m.ref||"")}</td><td class="muted">${esc(m.by||"")}</td></tr>`).join("")}
+    ${list.map(m=>`<tr><td class="muted">${esc(frDateTime(m.ts||m.date))}</td>${withProduct?`<td>${esc(prodName(m.productId)||"—")}</td>`:""}<td>${esc(MOVE_TYPES[m.type]||m.type)}${m.lot?` <span class="muted">· lot ${esc(LOT.nom({ id:m.lot }))}</span>`:""}${m.note?` <span class="muted">— ${esc(m.note)}</span>`:""}</td><td>${esc(whName(m.wh))}${m.pl?" · "+esc(m.pl):""}</td><td class="num" style="color:${m.qty<0?"var(--rouge)":"var(--vert)"};font-weight:700">${m.type==="comptage"?`<span style="color:var(--ds-text-2)">${qn(m.q)} compté${Math.abs(m.q)>1?"s":""}</span>`:m.type==="enquete"?"":(m.qty>0?"+":"")+m.qty}</td><td>${esc(m.ref||"")}</td><td class="muted">${esc(m.by||"")}</td></tr>`).join("")}
   </table></div>`;
 }
 /* Inventaire : quantité comptée dans un entrepôt → mouvement d'ajustement */
@@ -2484,9 +2495,9 @@ function openInventory(pid){
     const wh=el("inv-wh").value, counted=Math.round(+el("inv-qty").value), why=el("inv-why").value;
     if(!(counted>=0)) return toast("Quantité invalide");
     const diff = counted - (stockByWh(p)[wh]||0);
-    if(!diff){ closeModal(); return toast("Aucun écart ✓"); }
+    if(!diff){ VIF.prouver(p, wh); await save(); closeModal(); render(); return toast("Aucun écart ✓"); }
     const applied = stockMove(p, diff, "inventaire", "", why, wh);
-    log("Inventaire "+p.name+" ("+whName(wh)+") : "+(applied>0?"+":"")+applied+" — "+why);
+    VIF.prouver(p, wh); log("Inventaire "+p.name+" ("+whName(wh)+") : "+(applied>0?"+":"")+applied+" — "+why);
     await save(); closeModal(); render(); toast("Ajustement enregistré : "+(applied>0?"+":"")+applied);
   };
 }
@@ -2508,9 +2519,8 @@ function openTransfer(pid){
     if(!(q>0)) return toast("Quantité invalide");
     if(q>(stockByWh(p)[from]||0)) return toast("Quantité supérieure au stock de "+whName(from));
     if(!Array.isArray(S.stockMoves)) S.stockMoves=[];
-    const ref="TR-"+Date.now().toString(36).toUpperCase(), by=(me()&&me().name)||"";
-    S.stockMoves.push({ id:nid(), date:today(), ts:now(), productId:p.id, qty:-q, type:"transfert", ref, note:"vers "+whName(to), wh:from, by });
-    S.stockMoves.push({ id:nid(), date:today(), ts:now(), productId:p.id, qty:q, type:"transfert", ref, note:"depuis "+whName(from), wh:to, by });
+    const ref="TR-"+Date.now().toString(36).toUpperCase();
+    const n=-stockMove(p, -q, "transfert", ref, "vers "+whName(to), from); stockMove(p, n, "transfert", ref, "depuis "+whName(from), to);
     log("Transfert "+p.name+" : "+q+" de "+whName(from)+" vers "+whName(to));
     await save(); closeModal(); render(); toast("Transfert enregistré ✓");
   };
@@ -2615,7 +2625,7 @@ function distriviaAlerts(st, todayStr){
 const ALVL = { crit:{l:"Critique", c:"var(--al-crit)", bg:"var(--al-crit-bg)"}, warn:{l:"À surveiller", c:"var(--al-warn)", bg:"var(--al-warn-bg)"}, info:{l:"Information", c:"var(--al-info)", bg:"var(--al-info-bg)"} };
 let _alertsCache = { at:0, list:[] };
 function alertesPannes(){ return window.DistriviaPannesSuivi ? DistriviaPannesSuivi.alertes().map(a=>({ lvl:a.grave?"crit":"warn", cat:"Panne", title:a.titre, detail:a.detail, go:{ tab:"pannes", panne:a.sig } })) : []; }
-function currentAlerts(){ if(Date.now()-_alertsCache.at > 300){ _alertsCache = { at:Date.now(), list:alertesPannes().concat(LOT.alertes(), distriviaAlerts(S, today()).filter(a=>!ALERTE_CHIFFRE[a.cat] || voitChiffre(ALERTE_CHIFFRE[a.cat]))) }; } return _alertsCache.list; }
+function currentAlerts(){ if(Date.now()-_alertsCache.at > 300){ _alertsCache = { at:Date.now(), list:alertesPannes().concat(LOT.alertes(), VIF.alertes(), distriviaAlerts(S, today()).filter(a=>!ALERTE_CHIFFRE[a.cat] || voitChiffre(ALERTE_CHIFFRE[a.cat]))) }; } return _alertsCache.list; }
 function alertItemHTML(a, i){
   const L=ALVL[a.lvl];
   return `<div class="al-item al-${a.lvl}" data-alert="${i}" tabindex="0" role="button" aria-label="${esc(L.l+" — "+a.title)}">
@@ -2642,7 +2652,7 @@ function openAlerts(){
 function bindAlertItems(){
   const list=currentAlerts();
   document.querySelectorAll("[data-alert]").forEach(e=>{ const go=()=>{ const a=list[+e.dataset.alert]; if(!a||!a.go) return; closeModal();
-    if(a.go.type) goRecord(a.go.type, a.go.id); else { if(a.go.panne) DistriviaPannesSuivi.ouvrir(a.go.panne); if(a.go.lots) LOTV.ouvrir(a.go.lots); exitRecord(); flowTab=""; tab=a.go.tab; render(); window.scrollTo(0,0); } };
+    if(a.go.type) goRecord(a.go.type, a.go.id); else { if(a.go.panne) DistriviaPannesSuivi.ouvrir(a.go.panne); if(a.go.lots) LOTV.ouvrir(a.go.lots); if(a.go.vif) VIFV.ouvrir(a.go.vif); exitRecord(); flowTab=""; tab=a.go.tab; render(); window.scrollTo(0,0); } };
     e.onclick=go; e.onkeydown=ev=>{ if(ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); go(); } }; });
   const all=el("al-all"); if(all) all.onclick=openAlerts;
 }
@@ -2897,13 +2907,14 @@ var DistriviaMerge = (function(){
     merged = JSON.parse(JSON.stringify(merged));
     if((+merged.seq||0) < ctx.next) merged.seq = ctx.next;
     const renum = renumber(base, rm.local, merged);
-    const rejected = guardWsReimbursements(base, rm.local, remote, merged).concat(guardShipments(base, rm.local, remote, merged)).concat(guardDoubleDelivery(base, rm.local, remote, merged)).concat(guardOverpayments(remote, merged, rm.local)).concat(ACH.garde(base, rm.local, remote, merged)).concat(FACT.garde(base, rm.local, remote, merged));
+    const rejected = guardWsReimbursements(base, rm.local, remote, merged).concat(guardShipments(base, rm.local, remote, merged)).concat(guardDoubleDelivery(base, rm.local, remote, merged)).concat(guardOverpayments(remote, merged, rm.local)).concat(ACH.garde(base, rm.local, remote, merged)).concat(FACT.garde(base, rm.local, remote, merged)).concat(VIF.garde(base, rm.local, remote, merged));
     const LOGTXT = { dup:r=>"Justificatif déjà encaissé sur un autre poste : second encaissement non enregistré — "+r.num+" — "+r.amount+" F ["+r.method+"]",
                      rej:r=>"Versement REJETÉ (double encaissement) : "+r.num+" — "+r.amount+" F ["+r.method+"], la commande était déjà réglée sur un autre poste",
                      deliv:r=>"Livraison faite sur deux postes : stock sorti une seule fois — "+r.num,
                      wsexp:r=>"Remboursement en double refusé (note de frais déjà remboursée sur un autre poste) : "+r.num+" — "+r.amount+" F",
                      ship:r=>"Envoi en double refusé (livré en même temps sur un autre poste) : "+r.num+" — "+r.amount+" article(s) non sortis du stock",
                      recep:r=>"Réception en double refusée (même marchandise reçue en même temps sur un autre poste) : "+r.num+" — "+r.amount+" non entré(s) en stock",
+                     enq:r=>"Écart de comptage déjà expliqué sur un autre poste : correction en double retirée — "+r.num,
                      fact:r=>"Facture en double retirée (commande facturée en même temps sur un autre poste) : "+r.num+" — "+r.amount+" F" };
     if(Array.isArray(merged.logs)){
       rejected.forEach(r=> merged.logs.unshift({ d:r.d, u:r.by||"—", a:(LOGTXT[r.kind]||LOGTXT.rej)(r) }));
@@ -4894,9 +4905,11 @@ function splitUnit(pid, v){
   let np=p;
   if(!hist){
     const by=stockByWh(p), want=(+p.stock||0)*k;
+    const places0=VIF.photo(p);
     if(LOT.connu(p)) LOT.parts(p).forEach(x=>{ stockMove(p, x.qty*(k-1), "conversion", "", note, x.wh, x.lot?{ lot:x.lot }:undefined); by[x.wh]-=x.qty; });
     Object.keys(by).forEach(wh=>{ if(by[wh]>0) stockMove(p, by[wh]*(k-1), "conversion", "", note, wh); });
     if(p.stock!==want) stockMove(p, want-p.stock, "conversion", "", note);
+    VIF.convertir(p, k, places0);
     Object.assign(p, change, { name:v.title });
   } else {
     np=Object.assign(JSON.parse(JSON.stringify(p)), change, { id:nid(), name:v.title, stock:0, history:[] }); S.products.push(np);
@@ -5598,6 +5611,7 @@ function chartOpts(legend){ return {responsive:true,maintainAspectRatio:true,plu
 function vProducts(){
   const pm = can("products_manage"), sr = can("stock_receive"), vCout = voitChiffre("cout"), vVal = voitChiffre("prix");
   if(LOTV.ouvert()) return LOTV.vue();
+  if(VIFV.ouvert()) return VIFV.vue();
   return `
   <div class="ord-head"><div><h2 style="margin:0">Produits & Stock</h2><div class="muted">${S.products.length} référence(s)${vVal?` · valeur du stock ${fmt(S.products.reduce((a,p)=>a+Math.max(0,+p.stock||0)*(+p.cost||0),0))} au coût`:""}</div></div>
     <div class="row" style="gap:8px">${pm?`<button class="btn ghost" id="p-import">Importer une liste</button><button class="btn ghost" id="p-tariff-grid">Grille tarifaire</button><button class="btn" data-addtoggle="products">${addOpen.products?"Fermer":"+ Nouveau produit"}</button>`:""}</div></div>
@@ -5626,6 +5640,7 @@ function vProducts(){
     
     <span class="muted">Coût de revient = rendu entrepôt Dakar (achat + fret + douane)${tvaRate()?", sans la TVA récupérable. Marge = prix sans TVA − coût":""}.</span></div>
   </div>`:""}
+  ${VIFV.panneau()}
   ${ACHV.panneau()}
   ${LOTV.panneau()}
   ${scanPanelHTML()}
@@ -6084,7 +6099,7 @@ function vtSaved(k){
 /* ----- ouvrir, fermer ----- */
 function vtShow(k, d){
   vtReset(); vtSet(k, d); if(k==="order"){ editOrder=null; orderFormOpen=true; flowTab=""; tab="orders"; } else { quoteFormOpen=true; tab="quotes"; }
-  render(); window.scrollTo(0,0); if(!isMobileG()) setTimeout(()=>{ if(SCAN||modalContent) return; const f=el("o-clientq")||el("o-addsearch"); if(f) f.focus({ preventScroll:true }); }, 30);
+  render(); window.scrollTo(0,0); if(!isMobileG()) setTimeout(()=>{ if(SCAN||modalContent||document.activeElement.matches("#root input,#root select,#root textarea")) return; const f=el("o-clientq")||el("o-addsearch"); if(f) f.focus({ preventScroll:true }); }, 30);
 }
 /* saisie préparée (depuis une fiche, « Refaire ») : ne remplace jamais un brouillon sans le demander */
 function vtStart(k, d, after){
@@ -6820,7 +6835,7 @@ const QAll = s => document.querySelectorAll(s);
 function bindEspaces(){
   QAll("[data-mkatelier]").forEach(b=> b.onclick = ()=>{ mkAtelier=b.dataset.mkatelier; QAll("[data-mkatelier]").forEach(x=>x.classList.toggle("on", x===b)); QAll("[data-atl]").forEach(x=>x.classList.toggle("on", x.dataset.atl===mkAtelier)); });
   QAll("[data-mkgo]").forEach(b=> b.onclick = ()=>{ const k=b.dataset.mkgo; const t=document.querySelector('[data-mkatelier="'+k+'"]'); if(t) t.click(); const a=el("mk-atelier"); if(a) a.scrollIntoView({behavior:"smooth", block:"start"}); setTimeout(()=>{ const f=el(k==="campagne"?"mk-name":"an-title"); if(f) f.focus(); }, 350); });
-  QAll("[data-dxalert]").forEach(li=>{ const go=()=>{ const a=(window.__dxAlerts||[])[+li.dataset.dxalert]; if(!a||!a.go) return; if(a.go.type) goRecord(a.go.type, a.go.id); else { if(a.go.lots) LOTV.ouvrir(a.go.lots); exitRecord(); flowTab=""; tab=a.go.tab; render(); window.scrollTo(0,0); } };
+  QAll("[data-dxalert]").forEach(li=>{ const go=()=>{ const a=(window.__dxAlerts||[])[+li.dataset.dxalert]; if(!a||!a.go) return; if(a.go.type) goRecord(a.go.type, a.go.id); else { if(a.go.lots) LOTV.ouvrir(a.go.lots); if(a.go.vif) VIFV.ouvrir(a.go.vif); exitRecord(); flowTab=""; tab=a.go.tab; render(); window.scrollTo(0,0); } };
     li.onclick=go; li.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); go(); } }; });
 }
 /* ---------- invitation : l'employé crée SON accès (mot de passe choisi par lui) puis rejoint son entreprise ---------- */
@@ -7850,7 +7865,7 @@ SCAN_MODES.guide={ title:"Préparation guidée", hint:"Prenez l'article affiché
   max(pid){ return this.expected()[pid]||0; },
   pin(id){ SCAN.pos=String(id); const l=scanLine(id); if(l) delete l.miss; },
   add(p,v,pack){ const was=guideCur(), r=SCAN_MODES.prep.add.call(SCAN_MODES.prep,p,v,pack); if(!r.ok) return r;
-    const l=scanLine(p.id); delete l.miss; const done=guideDone(p.id); SCAN.pos=done?null:String(p.id); if(done || was!==String(p.id)) SCAN.moved=Date.now();
+    const l=scanLine(p.id); delete l.miss; const done=guideDone(p.id); if(done) VIFV.guideApres(p.id, l.qty); SCAN.pos=done?null:String(p.id); if(done || was!==String(p.id)) SCAN.moved=Date.now();
     const n=done?guideCur():null; return { ok:true, msg:r.msg, sub:done?(n?"Article suivant : "+guideName(n):"Tous les articles sont faits."):r.sub }; },
   body(){ return guideCur()?guideStepHTML():guideRecapHTML(); },
   foot(){ const c=guideCur(); if(!c) return `<button class="btn b" data-sc="ok" ${guideTotal()?"":"disabled"}>Terminer la préparation</button>`;
@@ -7868,7 +7883,7 @@ function guideName(id){ const p=scanProd(id)||{}; return (p.name||prodName(isNaN
 function guideQty(id, q){ const p=scanProd(id)||{}; return packsOf(p).length?packSplit(p,q):qn(q)+(p.unit?" × "+p.unit:q>1?" articles":" article"); }
 function guideStepHTML(){
   const id=guideCur(), ids=guideSteps(), e=SCAN_MODES.guide.expected()[id], p=scanProd(id)||{}, q=(scanLine(id)||{}).qty||0, n=ids.filter(guideDone).length, stk=LOT.vendable(p);
-  return `<div class="gd-top"><span>Article ${ids.indexOf(id)+1} sur ${ids.length}</span><span>${n} fait${n>1?"s":""}</span></div><div class="gd-bar"><i style="width:${Math.round(n/ids.length*100)}%"></i></div>
+  return `${VIFV.guide()}<div class="gd-top"><span>Article ${ids.indexOf(id)+1} sur ${ids.length}</span><span>${n} fait${n>1?"s":""}</span></div><div class="gd-bar"><i style="width:${Math.round(n/ids.length*100)}%"></i></div>
     <div class="gd-item">${p.img?`<img src="${esc(PHOTOS.src(p.img))}" alt="">`:""}<div style="min-width:0">${p.place?`<span class="gd-place">${esc(p.place)}</span>`:""}<div class="gd-name">${esc(p.name||prodName(+id)||"Produit supprimé")}</div>
       <div class="gd-qty">${esc(guideQty(id,e))}</div><div class="gd-sub">${packsOf(p).length?qn(e)+" "+esc(plur(e,unitOf(p)))+" en tout · ":""}${stk<e?`<b class="gd-miss">stock enregistré : ${qn(stk)}</b>`:"stock enregistré : "+qn(stk)}</div></div></div>${LOTV.guide(p,e)}
     <div class="gd-take"><span class="gd-sub">Pris${packsOf(p).length?" (en "+esc(plur(2,unitOf(p)))+")":""}</span><div class="scan-q"><button data-scq="${esc(id)}|-1" aria-label="Retirer 1">−</button><input type="number" min="0" step="1" inputmode="numeric" value="${q}" data-scv="${esc(id)}" aria-label="Quantité prise"><button data-scq="${esc(id)}|1" aria-label="Ajouter 1">+</button></div></div>
@@ -7878,7 +7893,7 @@ function guideListHTML(cur){ const e=SCAN_MODES.guide.expected();
   return `<div class="gd-list">${guideSteps().map(id=>{ const q=(scanLine(id)||{}).qty||0, d=guideDone(id); return `<button data-gd="go:${esc(id)}" aria-current="${id===cur}"><span>${esc(guideName(id))}</span><span class="${d?(q<e[id]?"gd-miss":"gd-ok"):""}">${d?(q<e[id]?"manque "+qn(e[id]-q):"✓ "+qn(q)):qn(q)+" / "+qn(e[id])}</span></button>`; }).join("")}</div>`; }
 function guideRecapHTML(){
   const e=SCAN_MODES.guide.expected(), M=guideSteps().filter(id=>((scanLine(id)||{}).qty||0)<e[id]);
-  return `<div class="gd-name">Tous les articles sont passés en revue</div>
+  return `${VIFV.guide()}<div class="gd-name">Tous les articles sont passés en revue</div>
     ${M.length?`<div class="alertbox" style="margin:10px 0">Il manque : ${M.map(id=>esc(guideName(id))+" ("+qn(e[id]-((scanLine(id)||{}).qty||0))+" sur "+qn(e[id])+")").join(", ")}. Le reste de la commande peut partir, le manque sera livré plus tard.</div>`:""}
     <label for="gd-colis">Nombre de colis (facultatif)</label><input id="gd-colis" type="number" min="1" max="999" step="1" inputmode="numeric" value="${SCAN.colis||""}" placeholder="ex. 3">
     ${guideListHTML(null)}`;
@@ -7890,7 +7905,7 @@ function guideClick(a){
   const next=(msg,ko)=>{ SCAN.pos=null; SCAN.moved=Date.now(); const n=guideCur(); SCAN.last=msg?{ ok:!ko, msg, sub:n?"Article suivant : "+guideName(n):"Tous les articles sont faits." }:null; scanKeep(); scanDraw(); el("scan-body").parentNode.scrollTop=0; };
   if(a==="next") return next("");
   const q=(scanLine(c)||{}).qty||0, nm=(scanProd(c)||{}).name||"Article";
-  if(a==="all"){ scanPut(c, e[c]); delete scanLine(c).miss; return next(nm+" : complet"); }
+  if(a==="all"){ scanPut(c, e[c]); delete scanLine(c).miss; VIFV.guideApres(c, e[c]); return next(nm+" : complet"); }
   if(a==="miss") return confirmAction({ title:"Il en manque ?", okLabel:"Confirmer le manque", message:`<b>${esc(nm)}</b> : vous avez pris <b>${qn(q)}</b> sur ${qn(e[c])}. ${q?"":"Si vous en avez pris une partie, indiquez d'abord la quantité avec + et −. "}La commande sera préparée sans le reste.` },
     ()=>{ if(!SCAN || SCAN.mode!=="guide" || !scanProd(c)) return; scanPut(c, q); scanLine(c).miss=e[c]; next(nm+" : manque "+qn(e[c]-q), true); });
 }
@@ -7901,7 +7916,7 @@ function scanSaveGuide(){
     const ask=remainingQty(o), ids=Object.keys(ask), miss={}; ids.forEach(k=>{ const m=ask[k]-((scanLine(k)||{}).qty||0); if(m>0) miss[k]=m; });
     const h={ prep:{ ask, ...(Object.keys(miss).length?{ miss }:{}), ...(SCAN.colis?{ colis:SCAN.colis }:{}), ...LOTV.lotsGuide(o, ask, miss), min:Math.max(1,Math.round((Date.now()-SCAN.t0)/60000)) } };
     const sc=ids.filter(k=>(scanLine(k)||{}).sc).length; if(sc) h.scan=sc+"/"+ids.length;
-    dlvLog(o, "preparee", h);
+    dlvLog(o, "preparee", h); VIFV.guideFin();
     log("Préparation guidée "+o.num+" : "+ids.length+" produit(s)"+(SCAN.colis?", "+SCAN.colis+" colis":"")+(h.prep.miss?" — MANQUE : "+Object.keys(miss).map(k=>prodName(isNaN(+k)?k:+k)+" "+miss[k]+" sur "+ask[k]).join(", "):""));
     return h.prep; }, r=>r.miss?"Commande préparée, avec un manque signalé ✓":"Commande préparée ✓");
 }
@@ -8177,6 +8192,7 @@ function scanSaveInventory(){
   confirmAction({ title:"Valider l'inventaire ?", okLabel:"Valider", message:`${L.length} produit(s) compté(s) dans ${esc(whName(wh))}. ${D.length?`Le stock sera corrigé pour :<br>${D.slice(0,20).map(x=>`• ${esc(x.name)} : <b>${x.d>0?"+":"−"}${Math.abs(x.d)}</b>`).join("<br>")}${D.length>20?"<br>… et "+(D.length-20)+" autre(s)":""}`:"Aucun écart : le stock ne change pas."}` }, ()=>scanCommit(()=>{
     const why=SCAN.why||"Inventaire périodique", done=[];
     D.forEach(x=>{ const q=scanProd(x.p), a=LOT.suivi(q)?LOT.ajuster(q, x.d, why, wh):stockMove(q, x.d, "inventaire", "", why, wh); if(a) done.push(x.name+" "+(a>0?"+":"")+a); });
+    L.forEach(l=>{ if(!LOT.suivi(scanProd(l.pid))) VIF.prouver(scanProd(l.pid), wh); });
     log("Inventaire par scan ("+whName(wh)+") : "+L.length+" produit(s) compté(s), "+(done.length?"écarts : "+done.join(", "):"aucun écart")+" — "+why); return done.length; }, n=>n?n+" écart(s) corrigé(s) ✓":"Inventaire enregistré : aucun écart ✓"));
 }
 /* Préparation : reporte les quantités scannées dans la fenêtre de livraison ; rien ne sort du stock avant « Remettre au client » */
@@ -9301,7 +9317,7 @@ function recProductPage(id){
   return recShell({ type:"product", id:p.id, title:p.name, sub:esc([p.sku,p.family].filter(Boolean).join(" · ")), status:pstatus, actions:A,
     tabCounts:{"Ventes":recent.length,"Achats":buys.length,"Notes":(p.notes||[]).length},
     sections:[ {tab:"Synthèse", title:"Informations principales", html:infoSection}, {tab:"Synthèse", title:"Formats et prix", html:packsSection(p)}, {tab:"Synthèse", title:"Rotation et couverture", html:rotSection},
-      {tab:"Stock", title:"Stock par entrepôt", html:whSection}, ...(LOT.connu(p)||can("products_manage") ? [{tab:"Stock", title:"Lots et péremption", html:LOTV.fiche(p)}] : []), {tab:"Stock", title:"Mouvements de stock", html:movesSection},
+      {tab:"Stock", title:"Stock par entrepôt", html:whSection}, {tab:"Stock", title:"Places et comptages", html:VIFV.fiche(p)}, ...(LOT.connu(p)||can("products_manage") ? [{tab:"Stock", title:"Lots et péremption", html:LOTV.fiche(p)}] : []), {tab:"Stock", title:"Mouvements de stock", html:movesSection},
       {tab:"Ventes", title:"Quantités vendues — 6 derniers mois", html:monthsSection}, {tab:"Ventes", title:"Ventes récentes", html:histSection},
       {tab:"Achats", title:"Achats et fournisseurs", html:buySection}, {tab:"Prix", title:"Historique des prix", html:priceSection},
       {tab:"Notes", title:"Notes internes", html:notesHTML("product",p)}, {tab:"Historique", title:"Historique des modifications", html:historyHTML(p)} ],
@@ -9319,7 +9335,7 @@ function openProductEdit(id){
       ${I("pe-name","Désignation",p.name)}
       <div><label for="pe-fam">Famille</label><select id="pe-fam">${fams.map(f=>`<option ${f===p.family?"selected":""}>${esc(f)}</option>`).join("")}</select></div>
       ${I("pe-sku","Référence interne",p.sku||"","text",'placeholder="ex. GOB-8OZ-1000"')}<div><label for="pe-barcode">Code-barres (EAN)</label><div class="bc-field"><input id="pe-barcode" inputmode="numeric" autocomplete="off" value="${esc(p.barcode||"")}"><button type="button" class="btn ghost" onclick="scanToField('pe-barcode')">Scanner</button></div></div>
-      ${I("pe-place","Emplacement en entrepôt",p.place||"","text",'maxlength="30" placeholder="ex. A-03, allée 2 étagère 4"')}${I("pe-brand","Marque",p.brand||"")}${I("pe-unit",packsOf(p).length?"Unité de base (la plus petite vendue)":"Unité de vente",p.unit||"","text",'maxlength="60" placeholder="carton de 1000, paquet de 50…"')}
+      ${I("pe-place",(p.places||[]).length?"Emplacement (se change dans Stock vivant)":"Emplacement en entrepôt",p.place||"","text",'maxlength="30" placeholder="ex. A-03, allée 2 étagère 4"'+((p.places||[]).length?" readonly":""))}${I("pe-brand","Marque",p.brand||"")}${I("pe-unit",packsOf(p).length?"Unité de base (la plus petite vendue)":"Unité de vente",p.unit||"","text",'maxlength="60" placeholder="carton de 1000, paquet de 50…"')}
       ${I("pe-price","Prix de vente TTC (F)",p.price,"number",'min="0" step="1"')}${I("pe-cost","Coût d'achat"+mLib()+" (F)",p.cost||0,"number",'min="0" step="any"')}
       ${I("pe-alert","Seuil d'alerte",p.alert||0,"number",'min="0" step="1"')}${I("pe-max","Stock maximum (surstock)",p.maxStock||"","number",'min="0" step="1" placeholder="facultatif"')}
     </div>

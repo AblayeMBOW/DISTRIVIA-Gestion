@@ -115,8 +115,8 @@ const LOTV = (() => {
     const p = LOT.produit(IV.pid), wh = IV.wh, why = el("iv-why").value, D = []; if(!p) return;
     for(const x of ivSoldes(p, wh)){ const i = document.querySelector(`[data-iv="${CSS.escape(x.l?x.l.id:"")}"]`), v = i ? +i.value : NaN; if(!i) return toast("Le stock vient de changer : rouvrez l'inventaire"); if(!(Number.isInteger(v) && v>=0) || i.value==="") return toast("Quantité invalide"); if(v!==x.q) D.push({ lot:x.l?x.l.id:"", d:v-x.q }); }
     const nq = Math.round(n0(el("iv-nq").value)); if(nq>0){ const r = lireSaisie(IV.ed); if(r.ko) return toast(r.ko); if(!r.rows.length) return toast("Indiquez le numéro du lot trouvé"); r.rows.forEach(x => D.push({ lot:x.lot, d:x.qty, neuf:x })); }
-    if(!D.length){ closeModal(); return toast("Aucun écart ✓"); }
-    closeModal(); return enregistrer(() => { D.sort((a, b) => b.d-a.d).forEach(x => { if(x.neuf) LOT.assurer(p, x.neuf, "Inventaire"); stockMove(p, x.d, "inventaire", "", why, wh, x.lot ? { lot:x.lot } : undefined); });
+    if(!D.length){ closeModal(); return enregistrer(() => { VIF.prouver(p, wh); }, "Aucun écart ✓"); }
+    closeModal(); return enregistrer(() => { D.sort((a, b) => b.d-a.d).forEach(x => { if(x.neuf) LOT.assurer(p, x.neuf, "Inventaire"); stockMove(p, x.d, "inventaire", "", why, wh, x.lot ? { lot:x.lot } : undefined); }); VIF.prouver(p, wh);
       log("Inventaire "+p.name+" ("+whName(wh)+") : "+D.map(x => (x.lot ? "lot "+x.lot : "sans lot")+" "+(x.d>0?"+":"")+x.d).join(", ")+" — "+why); }, "Inventaire enregistré ✓");
   }
   function transfert(p){
