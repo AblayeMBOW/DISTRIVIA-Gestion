@@ -21,8 +21,9 @@ const VIF = (() => {
   const plan = wh => ((S.settings||{}).depot||{})[wh||"principal"]||[];
   const code = (a, c, h) => a.n+c+(a.h>1 ? "-"+h : "");
   /* toutes les places, avec leur éloignement de la porte (0 = la plus proche, 1 = la plus loin) : allées dans l'ordre du plan */
-  function codes(wh){ const L = []; plan(wh).forEach((a, i) => { for(let c = 1; c<=a.c; c++) for(let h = 1; h<=a.h; h++) L.push({ code:code(a, c, h), a:a.n, c, h, d:i*3+c+(h-1)*2 }); });
-    const mn = Math.min(...L.map(x => x.d)), mx = Math.max(...L.map(x => x.d)); L.forEach(x => { x.loin = mx>mn ? (x.d-mn)/(mx-mn) : 0; }); return L; }
+  let CC = {};
+  function codes(wh){ const P = plan(wh), c = CC[wh||"principal"]; if(c && c.P===P) return c.L; const L = []; P.forEach((a, i) => { for(let c = 1; c<=a.c; c++) for(let h = 1; h<=a.h; h++) L.push({ code:code(a, c, h), a:a.n, c, h, d:i*3+c+(h-1)*2 }); });
+    const mn = Math.min(...L.map(x => x.d)), mx = Math.max(...L.map(x => x.d)); L.forEach(x => { x.loin = mx>mn ? (x.d-mn)/(mx-mn) : 0; }); CC[wh||"principal"] = { P, L, R:new Map(L.map((x, i) => [x.code, i])) }; return L; }
   /* enregistre un nouveau plan. Passer une allée d'un seul niveau à plusieurs (A3 → A3-1) ou l'inverse renomme les places ; une place qui sert encore ne disparaît pas. */
   function dessiner(wh, al){
     const avant = plan(wh), neuf = new Set(), nom = new Map(); al.forEach(a => { for(let c = 1; c<=a.c; c++) for(let h = 1; h<=a.h; h++) neuf.add(code(a, c, h)); const v = avant.find(x => x.n===a.n); if(v && (v.h>1)!==(a.h>1)) for(let c = 1; c<=v.c; c++) nom.set(code(v, c, 1), code(a, c, 1)); });
@@ -84,10 +85,58 @@ const VIF = (() => {
   function prepares(){
     const R = new Map(); (S.orders||[]).forEach(o => { if(o.delivered || o.status==="cancelled" || !(o.dlv && o.dlv.history)) return; const r = prepOf(o); if(!r) return;
       Object.keys(r.ask||{}).forEach(pid => { const p = produit(pid); let q = n0(r.ask[pid])-n0((r.miss||{})[pid]); if(!p || !(q>0)) return; const met = (wh, n) => repartir(p, n, wh, R).forEach(([pl, x]) => { const k = cle(p.id, wh, pl); R.set(k, n0(R.get(k))+x); q -= x; });
-        if(r.lots && r.lots[pid]) return r.lots[pid].forEach(l => met(l.wh||"principal", Math.min(q, n0(l.qty)))); const by = new Map(); unites(p).forEach(u => by.set(u.wh, n0(by.get(u.wh))+Math.max(0, u.q-n0(R.get(u.k)))));
-        warehouses().map(w => w.id).sort((a, b) => a==="principal"?-1:b==="principal"?1:0).forEach(w => { const n = Math.min(q, n0(by.get(w))); if(n>0) met(w, n); }); }); });
+        if(r.lots && r.lots[pid]) return r.lots[pid].forEach(l => met(l.wh||"principal", Math.min(q, n0(l.qty)))); prelever(p, q, R).forEach(x => R.set(cle(p.id, x.wh, x.pl), n0(R.get(cle(p.id, x.wh, x.pl)))+x.q)); }); });
     return R;
   }
+  /* où prendre q d'un produit, dans le même ordre que la sortie de stock : entrepôt principal d'abord, place de préparation, puis réserves. Le manque n'apparaît pas. */
+  function prelever(p, q, deja){
+    const by = new Map(), L = []; unites(p).forEach(u => by.set(u.wh, n0(by.get(u.wh))+Math.max(0, u.q-n0(deja && deja.get(u.k))))); let r = q;
+    warehouses().map(w => w.id).sort((a, b) => a==="principal"?-1:b==="principal"?1:0).forEach(w => { const n = Math.min(r, n0(by.get(w))); if(n>0){ repartir(p, n, w, deja).forEach(([pl, x]) => L.push({ wh:w, pl, q:x })); r -= n; } }); return L;
+  }
+  /* rang d'une place sur le chemin depuis la porte : allée, puis emplacement, puis niveau. Sans place ou hors du plan : à la fin */
+  function chemin(wh, pl){ codes(wh); return CC[wh||"principal"].R.get(pl)??1e6; }
+
+  /* ================== REGARNIR ==================
+     Un produit a une place de préparation et des réserves. On regarnit quand la place ne couvre plus les commandes à préparer et 2 jours de sorties,
+     et on apporte de quoi couvrir les commandes et 7 jours, par formats entiers. Rythme : sorties des 30 derniers jours dans cet entrepôt. */
+  const SEUIL_J = 2, CIBLE_J = 7;
+  function regarnir(wh, prets){
+    prets = prets||prepares(); const C = new Map(), d30 = index().d30, R = []; (S.orders||[]).forEach(o => { if(o.delivered || o.status==="cancelled" || prepOf(o)) return; const Q = remainingQty(o); Object.keys(Q).forEach(k => C.set(k, n0(C.get(k))+n0(Q[k]))); });
+    (S.products||[]).forEach(p => {
+      const t = placesDe(p, wh)[0]; if(!t) return; const U = unites(p).filter(u => u.wh===wh), dispo = u => Math.max(0, attendu(u, prets)), ord = placesDe(p, wh), rang = u => { const i = ord.indexOf(u.pl); return i<0 ? 99 : i; };
+      const res = U.filter(u => u.pl!==t && dispo(u)>0 && !etat(u).ouv).sort((a, b) => rang(a)-rang(b)); if(!res.length) return;
+      const a = dispo(unite(p.id, wh, t)), tot = a+res.reduce((x, u) => x+dispo(u), 0), q = n0(C.get(String(p.id))), cmd = q ? prelever(p, q, prets).filter(x => x.wh===wh).reduce((x, y) => x+y.q, 0) : 0;
+      let v = 0; U.forEach(u => { for(let i = u.L.length-1; i>=0; i--){ const m = u.L[i]; if(String(m.date||m.ts).slice(0, 10)<d30) break; if(SORTIE[m.type]) v -= n0(m.qty); } }); v = Math.max(0, v)/30; if(!(cmd+v>0) || a>=cmd+SEUIL_J*v) return;
+      let r = Math.min(tot-a, Math.ceil(cmd+CIBLE_J*v)-a); const de = []; res.forEach(u => { if(r<=0) return; const d = dispo(u), g = packsOf(p).map(k => +k.size).filter(k => k>1 && k<=d).sort((x, y) => y-x)[0]||1, n = Math.min(d, Math.ceil(r/g)*g); de.push({ u, q:n }); r -= n; });
+      R.push({ p, wh, t, a, cmd, v, de, q:de.reduce((x, y) => x+y.q, 0), urgent:a<cmd, jours:v>0 ? Math.max(0, a-cmd)/v : null });
+    });
+    return R.sort((x, y) => y.urgent-x.urgent || (x.jours??99)-(y.jours??99) || x.p.name.localeCompare(y.p.name, "fr"));
+  }
+  const apporter = x => x.de.forEach(({ u, q }) => deplacer(x.p, x.wh, u.pl, x.t, q));
+
+  /* ================== CODE D'UNE PLACE ================== */
+  /* imprimé sur l'étiquette, lu par la caméra ou un lecteur : « PL-A2-1 », et « PL-A2-1@entrepôt » hors de l'entrepôt principal */
+  const etiquettePlace = (wh, pl) => "PL-"+pl+(wh && wh!=="principal" ? "@"+wh : "");
+  function lirePlace(t, wh){ const m = /^(PL-)?([A-Z]{1,3}\d+(?:-\d+)?)(?:@(.+))?$/i.exec(String(t||"").trim()); if(!m) return null; const w = m[3] || (m[1] ? "principal" : wh||"principal"), pl = m[2].toUpperCase(); return codes(w).some(x => x.code===pl) ? { wh:w, pl } : { wh:w, pl, inconnue:true }; }
+
+  /* ================== FEUILLE DE COMPTAGE ================== */
+  const ordre = (a, b) => a.wh.localeCompare(b.wh) || chemin(a.wh, a.pl)-chemin(b.wh, b.pl) || String(a.pl).localeCompare(String(b.pl), "fr", { numeric:true }) || String((produit(a.pid)||{}).name||"").localeCompare(String((produit(b.pid)||{}).name||""), "fr");
+  /* la case a-t-elle bougé depuis l'heure t (« AAAA-MM-JJ HH:MM ») ? Une commande préparée depuis a aussi vidé l'étagère. */
+  function bouge(u, t){ if(u.L.some(m => n0(m.qty) && quand(m).replace("T", " ").slice(0, 16)>t)) return true;
+    return (S.orders||[]).some(o => { if(o.delivered || o.status==="cancelled" || !(o.dlv && o.dlv.history)) return false; const r = prepOf(o); return !!r && String(r.ts||"").replace("T", " ").slice(0, 16)>t && n0((r.ask||{})[u.pid])>0; }); }
+
+  /* ================== BILAN ================== */
+  function bilan(de, a){
+    const X = index(), dans = m => { const d = String(m.date||m.ts).slice(0, 10); return d>=de && d<=a; }, B = { n:0, justes:0, causes:{}, produits:new Map(), prouvees:0, cases:0, dort:[], perdu:0, ouverts:0 }, val = (pid, q) => q*n0((produit(pid)||{}).cost);
+    X.cpt.forEach(({ m, u }) => { if(!dans(m) || m.how==="inventaire" || m.how==="premier inventaire" || !produit(u.pid)) return; B.n++; if(n0(m.q)===n0(m.th)) B.justes++; else B.produits.set(u.pid, n0(B.produits.get(u.pid))+1); });
+    const V = new Map(), met = (c, v) => { const k = B.causes[c] = B.causes[c]||{ c, n:0, v:0 }; k.n++; k.v += v; };
+    X.U.forEach(u => u.L.forEach(m => { const q = n0(m.qty); if(!q || !produit(m.productId)) return; if(m.enq && m.type!=="rangement" && m.type!=="transfert") V.set(m.enq, n0(V.get(m.enq))+val(m.productId, q)); if(!dans(m)) return; if(m.type==="perte"){ B.perdu -= val(m.productId, q); if(!m.enq) met("note", val(m.productId, q)); } else if(m.type==="inventaire" && !m.enq && m.note!=="premier inventaire") met("inventaire", val(m.productId, q)); }));
+    X.clos.forEach((m, cid) => { if(dans(m) && m.cause!=="unite" && produit(m.productId)) met(m.cause, n0(V.get(cid))); });
+    const P = presentes(); B.cases = P.length; P.forEach(u => { const e = etat(u); if(e.ouv) B.ouverts++; if(e.e && dans(e.e)) B.prouvees++; }); return B;
+  }
+  /* stock sans aucune sortie depuis n jours, arrivé depuis au moins n jours : [{ p, q, der, dep, U }], la plus grosse valeur d'abord */
+  function dormants(n){ const lim = new Date(Date.parse(today())-n*JOUR).toISOString().slice(0, 10), R = []; (S.products||[]).forEach(p => { const U = unites(p), q = U.reduce((a, u) => a+u.q, 0); if(!(q>0)) return; let der = "", dep = "9"; U.forEach(u => u.L.forEach(m => { const d = String(m.date||m.ts).slice(0, 10); if(SORTIE[m.type] && d>der) der = d; if(n0(m.qty)>0 && m.type!=="rangement" && m.type!=="transfert" && d<dep) dep = d; }));
+      if(der<lim && dep<lim) R.push({ p, q, der, dep, v:q*n0(p.cost), U:U.filter(u => u.q>0) }); }); return R.sort((a, b) => b.v-a.v || b.q-a.q); }
   const attendu = (u, prets) => u.q-n0((prets||prepares()).get(u.k));
 
   /* ================== CONFIANCE ================== */
@@ -158,7 +207,7 @@ const VIF = (() => {
   }
   const ouvertes = () => { const X = index(), L = []; X.U.forEach(u => { const o = u.L.length && produit(u.pid) && etat(u).ouv; if(o) L.push(o.cid); }); return L; };
   const fermer = (c, u, cause, plus) => pousser({ id:u.pid }, u.wh, u.pl, 0, "enquete", { enq:c.cid, cause, ...(plus||{}) });
-  const NOM = { format:"mauvais format noté", double:"geste validé deux fois", produit:"produit confondu", place:"pris à une autre place", transfert:"déplacement non noté", oubli:"commande partie sans être remise", manquant:"livraison fournisseur incomplète", perte:"perte sans trace", inconnu:"cause inconnue", unite:"unité du produit changée" };
+  const NOM = { format:"mauvais format noté", double:"geste validé deux fois", produit:"produit confondu", place:"pris à une autre place", transfert:"déplacement non noté", oubli:"commande partie sans être remise", manquant:"livraison fournisseur incomplète", perte:"perte sans trace", inconnu:"cause inconnue", note:"perte notée directement", inventaire:"écart corrigé à l'inventaire habituel", unite:"unité du produit changée" };
   /* applique une piste. Renvoie { ko } si le stock ne permet pas la correction */
   function resoudre(E, h){
     const note = NOM[h.cause][0].toUpperCase()+NOM[h.cause].slice(1)+(h.m && h.m.ref ? " ("+h.m.ref+")" : h.o ? " ("+h.o.num+")" : ""), F = h.voie==="commande" ? [] : h.fix;
@@ -215,6 +264,6 @@ const VIF = (() => {
   }
   function alertes(){ const L = ouvertes(); if(!L.length) return []; return [{ lvl:"warn", cat:"Stock", title:L.length+" écart"+(L.length>1?"s":"")+" de comptage à expliquer", detail:L.slice(0, 4).map(c => { const { u, m } = index().cpt.get(c), p = produit(u.pid); return p.name+(u.pl ? " en "+u.pl : "")+" ("+(m.q>m.th?"+":"−")+qtyTxt(p, Math.abs(m.q-m.th))+")"; }).join(" · "), go:{ tab:"products", vif:"enquetes" } }]; }
 
-  return { RISQUE, SORTIE, plan, dessiner, codes, placesDe, index, unites, unite, parCle, presentes, repartir, placer, deplacer, ranger, oter, photo, convertir, prepares, attendu, etat, taux, ton, tournee, secondes, compter, prouver, sosies, voisines, enquete, ouvertes, resoudre, fermer, NOM, conseil, occupation, rangs, planifier, aRanger, echanges, echanger, sorties, aDate, flux, garde, alertes, produit, cle };
+  return { RISQUE, SORTIE, plan, dessiner, codes, placesDe, index, unites, unite, parCle, presentes, repartir, placer, deplacer, ranger, oter, photo, convertir, prepares, prelever, chemin, regarnir, apporter, etiquettePlace, lirePlace, ordre, bouge, bilan, dormants, attendu, etat, taux, ton, tournee, secondes, compter, prouver, sosies, voisines, enquete, ouvertes, resoudre, fermer, NOM, conseil, occupation, rangs, planifier, aRanger, echanges, echanger, sorties, aDate, flux, garde, alertes, produit, cle };
 })();
 window.VIF = VIF;

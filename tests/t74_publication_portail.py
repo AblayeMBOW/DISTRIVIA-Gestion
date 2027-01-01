@@ -52,6 +52,7 @@ async def main():
         chk("Dossier trop gros : sous 1 Mo, les plus récentes et les impayées gardées", r["t"] <= 900 * 1024 and r["n"] > 1500 and r["premier"] == "CMD-9000" and r["du"] and r["intact"] == 3000, r)
         # bouton « Publier » : tout est republié ; ancienne liste d'un appareil
         c = await a.evaluate("async()=>{ _invPubMap={}; return (" + PUB + ")(); }"); chk("Tout republier à la demande", c.get("portal_clientdata") == 60 and c.get("portal_track") == 99, c)
+        await suit(d, a)      # un poste en retard d'une révision laisse volontairement publier l'autre, et n'écrit rien
         r = await d.evaluate("async()=>{ clearTimeout(_invPubTimer); const f=" + FS + "; f.portal_track.abc123={ num:'CMD-0000', items:[] }; localStorage.setItem('__fakefs__', JSON.stringify(f)); await localStore.set(KEY_INVPUB, JSON.stringify({ 't:abc123':'ancien' })); _pub=null; _invPubMap=null; const c=await (" + PUB + ")(); return [(" + FS + ").portal_track.abc123.num, c]; }")
         chk("Ancienne liste de l'appareil : le suivi périmé est vidé, rien d'autre", r[0] == "" and r[1].get("portal_track") == 1 and not r[1].get("portal_clientdata"), r)
         await b.close()
