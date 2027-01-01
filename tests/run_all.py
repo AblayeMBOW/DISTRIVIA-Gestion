@@ -68,6 +68,8 @@ SUITE = [
     ("t79_comptabilite", "Comptabilité et factures : bilan toujours équilibré (calculs à la main et opérations au hasard), TVA et crédit reporté, règlements fournisseurs, écritures ajoutées, clôture figée, factures et avoirs numérotés, deux postes, hors réseau, droits, téléphone"),
     ("t80_stock_vivant", "Stock vivant : places, confiance, tournée à l'aveugle, enquête sur les écarts, rangement, question pendant la préparation, deux postes, opérations au hasard, 60 000 mouvements"),
     ("t81_stock_client", "Stock du client sur le Portail : calculs, comptage, paniers, alertes, agenda, deux appareils, sans réseau, cloisonnement, quatre langues, 360 à 1440 px"),
+    ("t82_stock_outils", "Stock vivant, la suite : places à regarnir, vraies places pendant la préparation, étiquettes et scan, feuille de comptage, Excel par place, bilan"),
+    ("t82_besoins_clients", "Suite de Mon stock : panier dans un budget ou jusqu'à une date, bilan du client, besoins partagés avec accord et leur écran dans Gestion"),
     ("t83_liste", "Ma liste sur le Portail : dictée, collée ou écrite, quatre langues et wolof, doutes jamais ajoutés seuls, choix retenus, voix, partage depuis WhatsApp, 360 à 1440 px"),
     ("t77_billetage", "Billetage de caisse en direct : billets reçus et rendus, dépense, banque, échange, comptage, deux postes, clôture, arrêté PDF, fonds repris, droits, téléphone"),
     ("t59_paiement_partiel", "Paiement partiel : jamais plus que le montant remis, à la Caisse et au comptoir, reste dû identique sur le Portail et le Workspace"),
@@ -91,6 +93,7 @@ SUITE = [
     ("t67_pannes", "Alerte en cas de panne : vraies erreurs provoquées dans les trois applications, rapport sans donnée personnelle, suivi par la direction"),
     ("t64_bases", "Base réelle et base d'essais : comptes, données, saisies en attente, paniers et liens séparés dans les trois applications, reprise du catalogue, téléphone"),
     ("t55_design_workspace", "Design du Workspace : accueil, menu, contrastes, aucun débordement, navigation sur téléphone"),
+    ("t84_pilotage", "Pilotage : argent à 90 jours, décisions chiffrées, meilleur plan, gain réel par client et zone, prévu puis constaté, droits, deux postes, 20 000 commandes, téléphone"),
 ]
 # Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots
 # correctifs ne sont pas faits ; elle n'est donc pas dans la suite bloquante. Lancer : python3 tests/t30_audit_probe.py
