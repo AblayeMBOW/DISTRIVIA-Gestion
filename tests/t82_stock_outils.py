@@ -1,6 +1,6 @@
 """Stock vivant, la suite : regarnir la place de préparation, vraies places pendant la préparation guidée, étiquettes de places et scan,
 feuille de comptage (PDF puis saisie), Excel par place, bilan. DISTRIVIA_SHOTS=dossier pour les captures."""
-import asyncio, sys, os, subprocess
+import asyncio, sys, os, zipfile, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import *
 SHOTS = os.environ.get("DISTRIVIA_SHOTS"); R = []
@@ -78,8 +78,9 @@ async def main():
 
         # ----- feuille de comptage -----
         await vue("compter"); chk("Feuille proposée", "Compter avec une feuille" in await txt()); await g.select_option("#vif-fq", "tout"); await shot("compter", True)
+        await E("()=>{ const base=DOC.pdf; window.__T=[]; DOC.pdf=o=>{ const D=base(o), t=D.doc.text; D.doc.text=function(s){ __T.push([].concat(s).join(' ')); return t.apply(this,arguments); }; DOC.pdf=base; return D; }; }")
         async with g.expect_download() as dl: await va("ffpdf")
-        f = "/tmp/feuille.pdf"; await (await dl.value).save_as(f); t = subprocess.run(["pdftotext", "-layout", f, "-"], capture_output=True, text=True).stdout; t = propre(t)
+        f = "/tmp/feuille.pdf"; await (await dl.value).save_as(f); t = propre("\n".join(await E("()=>__T")))
         chk("Feuille : toutes les places dans l'ordre, sans aucune quantité attendue", t.find("Vase") < t.find("Savon") < t.find("Gants") < t.find("Sac kraft") and "Allée A" in t and "Allée B" in t and "7000" not in t and "7 000" not in t and t.count("Gobelet") == 2, t[:1500])
         if SHOTS: subprocess.run(["pdftoppm", "-r", "110", "-png", "-f", "1", "-l", "1", f, os.path.join(SHOTS, "feuille")])
         await w(300); await va("ffreprendre"); await w(300); L = await E("()=>VIFV.etat.F.L.map(k=>k)"); ix = lambda i, pl: L.index(f"{i}|principal|{pl}"); chk("Saisie : les mêmes lignes, dans le même ordre", len(L) == 7 and ix(I["vase"], "A1") == 0, L)
@@ -104,7 +105,7 @@ async def main():
         # ----- Excel -----
         await vue("depot")
         async with g.expect_download() as dl: await va("excel")
-        f = "/tmp/places.xlsx"; await (await dl.value).save_as(f); t = subprocess.run(["unzip", "-p", f, "xl/worksheets/sheet1.xml"], capture_output=True, text=True).stdout; u = subprocess.run(["unzip", "-p", f, "xl/workbook.xml"], capture_output=True, text=True).stdout
+        f = "/tmp/places.xlsx"; await (await dl.value).save_as(f); z = zipfile.ZipFile(f); t = z.read("xl/worksheets/sheet1.xml").decode(); u = z.read("xl/workbook.xml").decode()
         chk("Excel : une ligne par place, et les places libres", t.count("Gobelet carton") == 2 and "Préparation" in t and "Réserve" in t and "Places libres" in u, [t[:300], u[-500:]]); chk("Places et stock d'accord, à la fin", await accord() == [])
 
         # ----- droits, téléphone, sombre -----

@@ -69,6 +69,7 @@ SUITE = [
     ("t80_stock_vivant", "Stock vivant : places, confiance, tournée à l'aveugle, enquête sur les écarts, rangement, question pendant la préparation, deux postes, opérations au hasard, 60 000 mouvements"),
     ("t81_stock_client", "Stock du client sur le Portail : calculs, comptage, paniers, alertes, agenda, deux appareils, sans réseau, cloisonnement, quatre langues, 360 à 1440 px"),
     ("t82_stock_outils", "Stock vivant, la suite : places à regarnir, vraies places pendant la préparation, étiquettes et scan, feuille de comptage, Excel par place, bilan"),
+    ("t82_besoins_clients", "Suite de Mon stock : panier dans un budget ou jusqu'à une date, bilan du client, besoins partagés avec accord et leur écran dans Gestion"),
     ("t77_billetage", "Billetage de caisse en direct : billets reçus et rendus, dépense, banque, échange, comptage, deux postes, clôture, arrêté PDF, fonds repris, droits, téléphone"),
     ("t59_paiement_partiel", "Paiement partiel : jamais plus que le montant remis, à la Caisse et au comptoir, reste dû identique sur le Portail et le Workspace"),
     ("t55_formats_portail", "Portail : choix pièce, paquet, carton et prix par quantité, mêmes prix que Gestion au franc près, stock commun, commande, devis, renouvellement"),

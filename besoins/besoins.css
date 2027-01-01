@@ -1,0 +1,6 @@
+/* DISTRIVIA Gestion — besoins partagés par les clients. Uniquement des jetons --ds-*, clair et sombre. */
+.bes>p{margin:4px 0 10px;} .bes-r{display:grid; grid-template-columns:minmax(150px,1fr) minmax(0,2.2fr) auto; gap:8px 20px; align-items:start; padding:12px 0; border-top:1px solid var(--ds-border);}
+.bes small{display:block; margin-top:2px; font-size:var(--ds-fs-meta); color:var(--ds-text-2);} .bes small.ko{color:var(--ds-danger);} .bes ul{list-style:none; margin:0; padding:0;}
+.bes-r li{display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 92px; gap:12px; padding:3px 0;} .bes-r li small{margin:0; text-align:right; align-self:center;} .bes-a{display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end;}
+.bes-m{margin-top:6px; padding-top:12px; border-top:1px solid var(--ds-border-strong);} .bes-m li{display:flex; flex-wrap:wrap; gap:2px 14px; padding:5px 0;} .bes-m span{color:var(--ds-text-2);} .bes-n a,.bes-m a{color:var(--ds-text); text-decoration:underline;}
+@media(max-width:900px){ .bes-r{grid-template-columns:minmax(0,1fr);} .bes-r li{grid-template-columns:minmax(0,1fr) auto;} .bes-r li small{grid-column:1/-1; text-align:left;} .bes-a{justify-content:flex-start;} .bes-a .btn{min-height:44px; display:inline-flex; align-items:center;} }
