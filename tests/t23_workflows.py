@@ -151,11 +151,8 @@ async def main():
         # 13. Cohérence globale
         bad = await E(CONSIST)
         chk("Cohérence : stock = somme des mouvements, aucun entrepôt négatif, écritures équilibrées, montants entiers", not bad, str(bad[:4]))
-        r = await E(f"""()=>{{ const sales=S.orders.filter(o=>o.status!=='cancelled'&&o.delivered); const E=buildEntries();
-           const v411=E.reduce((a,e)=>a+e.lines.filter(l=>l.account==='411').reduce((x,l)=>x+l.debit-l.credit,0),0);
-           const due=sales.reduce((a,o)=>a+orderDue(o),0) - S.orders.filter(o=>o.status!=='cancelled').reduce((a,o)=>a+orderCredit(o),0) + S.orders.reduce((a,o)=>a+(o.payments||[]).filter(p=>p.method==='Avoir client').reduce((x,p)=>x+p.amount,0),0);
-           return [Math.round(v411), Math.round(due)] }}""")
-        chk("Comptabilité : solde du compte clients 411 = restes dus − avoirs disponibles", r[0]==r[1], str(r))
+        r = await E("()=>{ const s=CPT.soldes(today()), b=CPT.bilan(today()); return [s['411']||0, DistriviaCalcul.receivables(S.orders).due, b.totalActif-b.totalPassif, s['571']||0]; }")
+        chk("Comptabilité : compte clients 411 = ce que doivent les clients livrés, bilan équilibré", r[0]==r[1] and r[2]==0, str(r))
         # 14. Tableau de bord = opérations enregistrées
         await E("()=>{ location.hash=''; history.replaceState(null,'',location.pathname); tab='dash'; render(); }"); await g.wait_for_timeout(300)
         ca = await E("()=>{ const m=today().slice(0,7); return S.orders.filter(o=>o.status!=='cancelled'&&o.delivered&&String(o.deliveredDate||o.date).slice(0,7)===m).reduce((a,o)=>a+orderTotal(o),0) }")

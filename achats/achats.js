@@ -211,17 +211,7 @@ const ACH = (function(){
   const depenseVive = id => { const e = (S.expenses||[]).find(x => x.id===id); return e && e.correctionOf==null && !S.expenses.some(x => x.correctionOf!=null && String(x.correctionOf)===String(id)) ? e : null; };
   /* sorties de caisse déjà comptées dans le coût des produits : dépense → { m, tva } (elles ne sont plus des charges à part) */
   function liees(){ const M = new Map(); (S.purchases||[]).forEach(p => frais(p).forEach(f => { if(f.expenseId==null || !depenseVive(f.expenseId)) return; const x = M.get(f.expenseId)||{ m:0, tva:0 }; x.m += n0(f.amount); x.tva += n0(f.tva); M.set(f.expenseId, x); })); return M; }
-  const libres = () => { const L = []; (S.purchases||[]).forEach(p => frais(p).forEach(f => { if(f.expenseId==null || !depenseVive(f.expenseId)) L.push({ p, f, date:f.date||p.date }); })); return L; };
-  /* écritures des frais encore dus ou réglés autrement que par une dépense de caisse */
-  function ecritures(ok){
-    return libres().filter(x => ok(x.date) && n0(x.f.amount)).map(({ p, f, date }) => { const a = n0(f.amount), t = n0(f.tva), net = a-t, s = a<0, D = (c, l, v) => ({ account:c, label:l, debit:s ? 0 : Math.abs(v), credit:s ? Math.abs(v) : 0 });
-      const L = [D("601", s ? "Remise sur achats" : "Frais sur achats", net)]; if(t) L.push(D("445", "TVA déductible", t));
-      L.push({ account:"401", label:f.payee || (s ? nomF(p) : nomFrais(f)), debit:s ? Math.abs(a) : 0, credit:s ? 0 : Math.abs(a) });
-      return { date, journal:"AC", num:p.num, label:nomFrais(f)+" — achat "+p.num, lines:L }; });
-  }
-  /* TVA récupérable des frais sur une période : { tva, ht } ; une dépense de caisse liée compte à la date de la dépense */
-  function tvaFrais(ok){ let tva = 0, ht = 0; (S.purchases||[]).forEach(p => frais(p).forEach(f => { const e = f.expenseId!=null && depenseVive(f.expenseId); if(ok((e && e.date) || f.date || p.date)){ tva += n0(f.tva); ht += n0(f.amount)-n0(f.tva); } })); return { tva, ht }; }
-  /* TVA de la marchandise seule */
+  /* TVA récupérable de la marchandise seule ; celle des frais est notée sur chaque frais */
   function tvaBiens(p){ const m = biens(p); if(p.tvaMode==="ttc") return m-m*horsTVA(p); if(!p.tvaDeductible || !tvaRate()) return 0; return m-m/(1+tvaRate()/100); }
 
   /* ================== FUSION ENTRE POSTES ==================
@@ -267,7 +257,7 @@ const ACH = (function(){
   function changerUnite(p, pid, npid, k){ receptions(p).forEach(r => r.lines.forEach(x => { if(x.productId!==pid) return; x.productId = npid; x.qty *= k; if(x.b!=null) x.b *= k; (x.lots||[]).forEach(y => { y.qty *= k; }); ["unit","prev"].forEach(f => { if(x[f]!=null) x[f] = r6(x[f]/k); }); })); }
 
   return { TYPES, BASES, BASE_AIDE, ETAPES, PARTIEL, RECU, COUL, lignes, frais, cle, receptions, recu, ouvert, attendu, resteTotal, avancement, fraisTotal, fraisTVA, biens, valeurLigne, tauxTVA, horsTVA, couts, poidsLignes, ecart, marge,
-    valoriser, majEtat, recaler, receptionner, toutRecevoir, detailler, poserFrais, oterFrais, clore, rouvrir, blocage, annulerReception, liees, depenseVive, ecritures, tvaFrais, tvaBiens, garde, pourAssistant, changerUnite,
+    valoriser, majEtat, recaler, receptionner, toutRecevoir, detailler, poserFrais, oterFrais, clore, rouvrir, blocage, annulerReception, liees, depenseVive, tvaBiens, garde, pourAssistant, changerUnite,
     parId, fourn, nomF, nomFrais, uid, voit, gere, recoit, pl };
 })();
 window.ACH = ACH;

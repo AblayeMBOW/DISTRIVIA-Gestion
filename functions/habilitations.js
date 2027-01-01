@@ -165,6 +165,7 @@
     cash_expense:    ["caisse.creer"],
     suppliers:       ["fournisseurs.creer", "fournisseurs.modifier", "fournisseurs.supprimer", "achats.creer", "achats.modifier", "achats.annuler", "APPROVE_PURCHASES"],
     accounting:      ["comptabilite.consulter"],
+    accounting_edit: ["comptabilite.creer", "comptabilite.valider"],
     control:         ["rapports.consulter"],
     logistics:       ["livraisons.creer", "livraisons.modifier", "livraisons.annuler", "preparation.modifier", "preparation.valider"],
     marketing:       ["marketing.consulter", "marketing.creer", "marketing.modifier", "marketing.supprimer"],

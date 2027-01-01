@@ -74,7 +74,7 @@ async def main():
         chk("Frais tardif : le coût est corrigé comme s'il avait été connu (1 310)", a["cost"] == 1310, a)
         chk("Charges : la sortie de caisse n'est pas comptée deux fois", av - await E("()=>controlKpis('','').charges") == 44000 and await E("()=>closingData('','').depenses") == av - 44000)
         ec = await E("()=>{ const E=buildEntries('',''); let d=0,c=0; E.forEach(e=>e.lines.forEach(l=>{d+=l.debit;c+=l.credit})); return { d, c, neg:E.some(e=>e.lines.some(l=>l.debit<0||l.credit<0)), dep:E.find(e=>e.num.startsWith('DEP')).lines, ac:E.filter(e=>e.journal==='AC').map(e=>e.lines.find(l=>l.account==='401').credit) }; }")
-        chk("Écritures équilibrées : marchandise 440 000, transport 110 000, douane en 601 sans deuxième dette", round(ec["d"]) == round(ec["c"]) and not ec["neg"] and sorted(ec["ac"]) == [110000, 440000] and ec["dep"][0]["account"] == "601", json.dumps(ec))
+        chk("Écritures équilibrées : marchandise arrivée 120 000, transport 110 000, douane en frais sur achats sans deuxième dette", round(ec["d"]) == round(ec["c"]) and not ec["neg"] and sorted(ec["ac"]) == [110000, 120000] and ec["dep"][0]["account"] == "6015", json.dumps(ec))
 
         # ----- le reste arrive -----
         await tab("suppliers"); await g.click(f".orow [data-rcvpu='{P}']"); await w(200); chk("Deuxième arrivée : seul le reste est proposé", await g.input_value("[data-rq='1']") == "100" and await g.input_value("[data-rq='2']") == "100"); await g.click("#rc-ok"); await w(1200); p = await achat(); a, bb = await prod(A), await prod(B)
