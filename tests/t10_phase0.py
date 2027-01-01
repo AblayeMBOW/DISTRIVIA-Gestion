@@ -18,7 +18,8 @@ async def blob(g):
     return await g.evaluate("""()=>{ const f=JSON.parse(localStorage.getItem('__fakefs__')); if(f.erp&&f.erp.meta){ const core=JSON.parse(f.erp.meta.core), sh={}; Object.entries(f.erp_shards||{}).forEach(([k,v])=>sh[k]=JSON.parse(v.items)); return StoreV2.assemble(core, sh); } return JSON.parse(f.distrivia.etat.blob); }""")
 async def fsdoc(g, c, d): return await g.evaluate(f"()=>{{const f=JSON.parse(localStorage.getItem('__fakefs__')); return (f['{c}']||{{}})['{d}']||null;}}")
 async def archive(g):
-    await g.evaluate("()=>archiveOrders('2026-02-01')"); await g.wait_for_timeout(300)
+    # l'archivage ne sert plus que pour une base d'un seul bloc : elle est simulée le temps du contrôle d'entrée
+    await g.evaluate("()=>{ const v=StoreV2.isActive; StoreV2.isActive=()=>false; try{ archiveOrders('2026-02-01'); } finally{ StoreV2.isActive=v; } }"); await g.wait_for_timeout(300)
     if await g.locator("#cf-yes").count(): await g.click("#cf-yes")
     await g.wait_for_timeout(1200)
 async def main():
@@ -26,6 +27,8 @@ async def main():
     async with async_playwright() as pw:
         # ---- A-03 archivage ----
         b, ctx = await new_ctx(pw); g = await setup(ctx)
+        await g.evaluate("()=>archiveOrders('2026-02-01')"); await g.wait_for_timeout(500); n=len((await blob(g))["orders"])
+        chk("Base en blocs : rien n'est archivé, la comptabilité garde toutes les commandes", n==6 and not await g.locator("#cf-yes").count(), f"{n} commandes")
         await g.evaluate("()=>{ window._w=DISTRIVIA_FB.appendArchiveVerified; DISTRIVIA_FB.appendArchiveVerified=async()=>{ throw new Error('refusé (simulation)'); }; }")
         await archive(g); n=len((await blob(g))["orders"])
         chk("A-03 écriture de l'archive refusée → aucune commande retirée", n==6, f"{n} commandes")

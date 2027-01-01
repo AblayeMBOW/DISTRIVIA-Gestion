@@ -38,6 +38,7 @@ async def main():
             for i in ids:
                 await g.evaluate(f"()=>{{ if(location.hash) history.replaceState(null,'',location.pathname); tab='{tab}'; render(); document.querySelectorAll('details').forEach(d=>{{ if(d.querySelector('#exp-{i}')) d.open=true; }}); }}")
                 await g.wait_for_timeout(250)
+                if tab == "accounting": await g.evaluate("v=>{ CPTV.etat.vue=v; render(); }", "etats" if i.startswith("balance") else "ecritures"); await g.wait_for_timeout(150)      # une partie par onglet
                 if tab == "suppliers": await g.evaluate("s=>{ ACHV.etat.sec=s; render(); }", "achats" if i.startswith("purchases") else "fournisseurs"); await g.wait_for_timeout(150)      # deux parties sur cet écran
                 if not await g.locator(f"#exp-{i}").count():
                     chk(f"Export {i} présent dans « {tab} »", False); continue

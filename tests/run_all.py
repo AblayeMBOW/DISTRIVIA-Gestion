@@ -65,6 +65,7 @@ SUITE = [
     ("t58_creation_ventes", "Création de commandes et devis : client, recherche, quantités, stock, brouillon, modification et reprise d'un devis, droits, téléphone"),
     ("t61_terrain", "Terrain : ouvrir et vendre sans réseau, reprise après fermeture, envoi au retour du réseau sans perte ni doublon, stock pris entre-temps, accès retiré, téléphone"),
     ("t57_promos_web", "Promotions : le client du Portail paie le prix affiché (remise, prix négocié, prix par quantité, promotion arrêtée ou expirée, devis), écart signalé"),
+    ("t79_comptabilite", "Comptabilité et factures : bilan toujours équilibré (calculs à la main et opérations au hasard), TVA et crédit reporté, règlements fournisseurs, écritures ajoutées, clôture figée, factures et avoirs numérotés, deux postes, hors réseau, droits, téléphone"),
     ("t77_billetage", "Billetage de caisse en direct : billets reçus et rendus, dépense, banque, échange, comptage, deux postes, clôture, arrêté PDF, fonds repris, droits, téléphone"),
     ("t59_paiement_partiel", "Paiement partiel : jamais plus que le montant remis, à la Caisse et au comptoir, reste dû identique sur le Portail et le Workspace"),
     ("t55_formats_portail", "Portail : choix pièce, paquet, carton et prix par quantité, mêmes prix que Gestion au franc près, stock commun, commande, devis, renouvellement"),

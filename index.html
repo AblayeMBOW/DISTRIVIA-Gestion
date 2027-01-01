@@ -1718,6 +1718,7 @@ td.muted{font-size:var(--ds-fs-cell);}
 <link rel="stylesheet" href="terrain/terrain.css">
 <link rel="stylesheet" href="lots/lots.css">
 <link rel="stylesheet" href="caisse/billetage.css">
+<link rel="stylesheet" href="compta/compta.css">
 <style id="ds-nav">
 /* Navigation (bouton Retour, fil d'Ariane, en-tête et recherche du téléphone) et listes en cartes sur téléphone */
 .gmain .nav-back{display:inline-flex; align-items:center; gap:4px; flex:0 0 auto; max-width:190px; min-height:38px; padding:0 12px 0 6px; border:1px solid rgba(255,255,255,.28); border-radius:var(--ds-r-md); background:rgba(255,255,255,.08); color:#fff; font:500 var(--ds-fs-sm)/1 var(--ds-font-ui); cursor:pointer;}
@@ -1935,6 +1936,15 @@ if(typeof CATB==="undefined") window.CATB={ panneau:()=>"", brancher(){}, profil
 <!-- Billetage de caisse en direct : règles, puis écrans -->
 <script src="caisse/billetage.js"></script>
 <script src="caisse/ecrans.js"></script>
+<!-- Comptabilité et factures : règles, puis écrans -->
+<script src="compta/compta.js"></script>
+<script src="compta/factures.js"></script>
+<script src="compta/ecrans.js"></script>
+<script>/* fichiers de la comptabilité non reçus : tout le reste de Gestion s'ouvre quand même */
+if(!window.CPT || !window.FACT || !window.CPTV){
+  window.CPT={ ecritures:()=>[], tva:()=>({ baseHT:0, collectee:0, ventesExo:0, deductible:0, achatsHT:0, report:0, aPayer:0 }), nom:a=>a, balance:()=>({ L:[], d:0, c:0, o:0, s:0 }), closJusqua:()=>"" };
+  window.FACT={ liste:o=>o.invoices||[], garde:()=>[], annulee:()=>null, auto:()=>({}), suite:()=>"", garder:()=>"", bloque:true };
+  window.CPTV={ vue:()=>'<div class="panel"><p class="empty">La comptabilité n\'a pas pu être chargée. Rechargez la page.</p></div>', surCommande:()=>null, boutonCommande:()=>"", pdfVente:()=>"", surAchat:()=>"" }; }</script>
 <script>/* fichiers des lots non reçus : tout le reste de Gestion s'ouvre quand même */
 if(!window.LOT || !window.LOTV){
   window.LOT={ suivi:()=>false, connu:()=>false, retire:()=>0, vendable:p=>+p.stock||0, miniDe:()=>0, alertes:()=>[], nom:l=>l.id, rentrer:(p,q,type,ref,note)=>stockMove(p,q,type,ref,note) };
@@ -2206,6 +2216,7 @@ const PERMS = [
   ["cash_expense","Enregistrer des dépenses"],
   ["suppliers","Gérer les fournisseurs et achats"],
   ["accounting","Voir la comptabilité (SYSCOHADA)"],
+  ["accounting_edit","Saisir et clore la comptabilité"],
   ["control","Voir le contrôle de gestion"],
   ["logistics","Gérer la logistique et les livraisons"],
   ["marketing","Voir et gérer le marketing"],
@@ -2226,26 +2237,7 @@ const HR_DEPARTMENTS = ["Direction","Commercial","Logistique / entrepôt","Admin
 const PAY_METHODS = ["Espèces","Wave","Orange Money","Free Money","Virement bancaire","Chèque"];
 const SUPPLIER_ZONES = ["Chine","Turquie","Maroc","Local Sénégal","Autre"];
 // Plan de comptes SYSCOHADA simplifié (classes principales)
-const COA = [
-  ["411","Clients","actif"],
-  ["401","Fournisseurs","passif"],
-  ["521","Banque","actif"],
-  ["571","Caisse","actif"],
-  ["311","Stocks de marchandises","actif"],
-  ["701","Ventes de marchandises","produit"],
-  ["601","Achats de marchandises","charge"],
-  ["6031","Variation de stocks","charge"],
-  ["612","Transport","charge"],
-  ["622","Locations (loyer)","charge"],
-  ["627","Services bancaires","charge"],
-  ["641","Impôts et taxes","charge"],
-  ["661","Charges de personnel","charge"],
-  ["627p","Publicité / marketing","charge"],
-  ["646","Charges diverses","charge"],
-  ["443","TVA facturée","passif"],
-  ["445","TVA déductible","actif"],
-];
-const JOURNALS = { VE:"Ventes", AC:"Achats", BQ:"Banque", CA:"Caisse", OD:"Opérations diverses" };
+/* plan de comptes, journaux et écritures : compta/compta.js */
 const KEY = window.DISTRIVIA_PREPROD ? "distrivia-erp-preprod" : "distrivia-erp-v1";
 const KEY_SESSION = "distrivia-session";
 
@@ -2315,7 +2307,7 @@ const store = {
 };
 
 /* ================== ÉTAT ================== */
-let S = { version:9, users:[], products:[], clients:[], orders:[], expenses:[], suppliers:[], purchases:[], campaigns:[], employees:[], announcements:[], promos:[], objectives:{}, settings:{tvaRate:18,tvaEnabled:true,pricesTTC:true,ninea:"",rccm:"",loyaltyEnabled:true,loyaltyRate:1,loyaltyPer:1000}, logs:[], seq:1, orderSeq:1, poSeq:1, invoiceSeq:1, clientSeq:1 };
+let S = { version:9, users:[], products:[], clients:[], orders:[], expenses:[], suppliers:[], purchases:[], campaigns:[], employees:[], announcements:[], promos:[], objectives:{}, ecritures:[], settings:{tvaRate:18,tvaEnabled:true,pricesTTC:true,ninea:"",rccm:"",loyaltyEnabled:true,loyaltyRate:1,loyaltyPer:1000}, logs:[], seq:1, orderSeq:1, poSeq:1, invoiceSeq:1, clientSeq:1 };
 let session = null;      // {userId}
 let route   = null;      // {type,id} fiche plein écran (Vague 4)
 let tab = "dash";
@@ -2905,13 +2897,14 @@ var DistriviaMerge = (function(){
     merged = JSON.parse(JSON.stringify(merged));
     if((+merged.seq||0) < ctx.next) merged.seq = ctx.next;
     const renum = renumber(base, rm.local, merged);
-    const rejected = guardWsReimbursements(base, rm.local, remote, merged).concat(guardShipments(base, rm.local, remote, merged)).concat(guardDoubleDelivery(base, rm.local, remote, merged)).concat(guardOverpayments(remote, merged, rm.local)).concat(ACH.garde(base, rm.local, remote, merged));
+    const rejected = guardWsReimbursements(base, rm.local, remote, merged).concat(guardShipments(base, rm.local, remote, merged)).concat(guardDoubleDelivery(base, rm.local, remote, merged)).concat(guardOverpayments(remote, merged, rm.local)).concat(ACH.garde(base, rm.local, remote, merged)).concat(FACT.garde(base, rm.local, remote, merged));
     const LOGTXT = { dup:r=>"Justificatif déjà encaissé sur un autre poste : second encaissement non enregistré — "+r.num+" — "+r.amount+" F ["+r.method+"]",
                      rej:r=>"Versement REJETÉ (double encaissement) : "+r.num+" — "+r.amount+" F ["+r.method+"], la commande était déjà réglée sur un autre poste",
                      deliv:r=>"Livraison faite sur deux postes : stock sorti une seule fois — "+r.num,
                      wsexp:r=>"Remboursement en double refusé (note de frais déjà remboursée sur un autre poste) : "+r.num+" — "+r.amount+" F",
                      ship:r=>"Envoi en double refusé (livré en même temps sur un autre poste) : "+r.num+" — "+r.amount+" article(s) non sortis du stock",
-                     recep:r=>"Réception en double refusée (même marchandise reçue en même temps sur un autre poste) : "+r.num+" — "+r.amount+" non entré(s) en stock" };
+                     recep:r=>"Réception en double refusée (même marchandise reçue en même temps sur un autre poste) : "+r.num+" — "+r.amount+" non entré(s) en stock",
+                     fact:r=>"Facture en double retirée (commande facturée en même temps sur un autre poste) : "+r.num+" — "+r.amount+" F" };
     if(Array.isArray(merged.logs)){
       rejected.forEach(r=> merged.logs.unshift({ d:r.d, u:r.by||"—", a:(LOGTXT[r.kind]||LOGTXT.rej)(r) }));
       merged.logs.sort((a,b)=> String(b&&b.d||"").localeCompare(String(a&&a.d||"")));
@@ -4065,6 +4058,7 @@ function notifyRejectedPayments(rej){
               deliv:["Livraison faite sur deux postes", r=>`<b>${esc(r.num)}</b> a été livrée en même temps sur un autre poste. Le stock n'a été sorti <b>qu'une fois</b>.`],
               wsexp:["Note de frais déjà remboursée", r=>`La note de <b>${esc(r.num)}</b> (${fmt(r.amount)}) a été remboursée sur un autre poste au même moment. Votre remboursement n'a <b>pas</b> été enregistré : ne payez pas une seconde fois.`],
               ship:["Envoi déjà fait sur un autre poste", r=>`<b>${esc(r.num)}</b> : un autre poste a livré en même temps. Votre envoi de ${r.amount} article(s) aurait dépassé la commande : il n'a <b>pas</b> été enregistré et le stock n'a pas bougé. Vérifiez avec le livreur.`],
+              fact:["Commande facturée sur deux postes", r=>`<b>${esc(r.num)}</b> : un autre poste a fait la facture avant vous. La vôtre (${fmt(r.amount)}) n'a <b>pas</b> été gardée : une seule facture existe.`],
               recep:["Marchandise déjà reçue sur un autre poste", r=>`<b>${esc(r.num)}</b> : un autre poste a enregistré la même arrivée. Votre réception (${qn(r.amount)} en unités de stock) n'a <b>pas</b> été ajoutée : le stock n'est compté qu'une fois.`] };
   const groups = {}; rej.forEach(r=>{ const k=T[r.kind]?r.kind:"rej"; (groups[k]=groups[k]||[]).push(r); });
   setTimeout(()=>openModal(`<h3 style="color:var(--terra)">Synchronisation : à savoir</h3>
@@ -4123,7 +4117,9 @@ function updateDbBanner(){
 }
 async function archiveOrders(beforeISO){
   if(!beforeISO) return toast("Choisissez une date");
-  const toArch = S.orders.filter(o=> o.date && o.date < beforeISO && orderTotal(o)>0 && orderPaid(o) >= orderTotal(o));
+  // les comptes et les factures se déduisent des commandes : la base en blocs n'a plus de limite, rien ne doit la quitter
+  if(FB.ok && StoreV2.isActive()) return toast("Archivage inutile : la base n'a plus de limite de taille, et la comptabilité a besoin des anciennes commandes.");
+  const toArch = S.orders.filter(o=> !(o.invoices||[]).length && o.date && o.date < beforeISO && orderTotal(o)>0 && orderPaid(o) >= orderTotal(o));
   if(!toArch.length) return toast("Aucune commande soldée avant cette date.");
   // SÉCURITÉ DES DONNÉES (phase 0, A-03) : les commandes ne quittent la base QU'APRÈS une écriture
   // de l'archive confirmée et relue sur le serveur. Toute erreur annule l'opération sans rien retirer.
@@ -4282,6 +4278,7 @@ function migrate(){
   if (!S.announcements) S.announcements = [];
   if (!S.promos) S.promos = [];
   if (!S.cashSessions) S.cashSessions = []; // sessions de caisse (ouverture/fermeture)
+  if (!S.ecritures) S.ecritures = [];       // écritures ajoutées, situation de départ, clôtures (compta/compta.js)
   if (!S.cashMoves) S.cashMoves = [];       // versements en banque / apports d'espèces
   // Coordonnées entreprise éditables (partagées Gestion + Portail)
   if (!S.settings.company) S.settings.company = {};
@@ -4546,7 +4543,7 @@ function orderHT(o){
   return prixHT(ttc, o);
 }
 // Pour un achat : TVA déductible incluse dans le montant (TTC)
-function purchaseTVA(p){ return ACH.tvaBiens(p); }   // marchandise seule ; la TVA des frais est à part (ACH.tvaFrais)
+function purchaseTVA(p){ return ACH.tvaBiens(p); }   // marchandise seule ; celle des frais est à part (ACH.fraisTVA)
 const clientName = id => S.clients.find(c=>c.id===id)?.name || "—";
 const prodName   = id => S.products.find(p=>p.id===id)?.name || "—";
 const lineName   = l => (l.productId!=null && S.products.some(p=>p.id===l.productId)) ? prodName(l.productId) : (l.name || "Article");
@@ -5058,7 +5055,7 @@ function recordShipment(o, lines, driver, extra, lots){          // lots : { pro
   if(complete){ o.delivered=true; o.deliveredDate=today(); o.deliveredBy=me().name; }
   dlvLog(o, complete?"livree":"partielle", { driver:sh.driver, qty:out.reduce((a,l)=>a+l.qty,0) });
   refreshStatus(o);
-  return { sh, complete };
+  return { sh, complete, fact:FACT.auto(o) };      // la facture part avec la marchandise (choix du 01/01/2027)
 }
 function payLabel(o){
   if(o.status==="cancelled") return "—";
@@ -5268,7 +5265,7 @@ function orderRow(o){
   if (o.status!=="cancelled") {
     if (!o.delivered && can("orders_deliver")) act += `<button class="btn sm b" data-deliver="${o.id}">Livrer</button> `;
     if (orderDue(o)>0 && can("orders_pay")) act += `<button class="btn sm" style="background:var(--vert)" data-gopay="${o.id}">Encaisser</button> `;
-    if (can("orders_edit")) act += `<button class="btn sm ghost" data-oedit="${o.id}">Modifier</button> `;
+    if (can("orders_edit") && !(o.delivered && (o.invoices||[]).length)) act += `<button class="btn sm ghost" data-oedit="${o.id}">Modifier</button> `;
     act += `<button class="btn sm ghost" data-oreceipt="${o.id}">Reçu</button> `;
     if (can("orders_cancel")) act += `<button class="btn sm" style="background:var(--rouge)" data-ocancel="${o.id}">Annuler</button>`;
   } else {
@@ -5284,105 +5281,6 @@ function orderTableHead(){
 }
 
 /* ================== FACTURES ================== */
-let invFilter = "all"; // all | paid | unpaid | partial
-let invSearch = "";
-let invFrom = "", invTo = "";
-function vInvoices(){
-  // Toutes les commandes ayant une facture générée
-  const invoiced = S.orders.filter(o=>o.invoiceNum && o.status!=="cancelled");
-  const withStatus = invoiced.map(o=>{
-    const paid=orderPaid(o), due=orderDue(o), total=orderTotal(o);
-    const st = due<=0 ? "paid" : (paid>0 ? "partial" : "unpaid");
-    return {o, paid, due, total, st};
-  }).sort((a,b)=> (a.o.invoiceNum<b.o.invoiceNum?1:-1));
-  const q = invSearch.trim().toLowerCase();
-  const filtered = withStatus.filter(x=>{
-    if(invFilter!=="all" && x.st!==invFilter) return false;
-    if(invFrom && x.o.date<invFrom) return false;
-    if(invTo && x.o.date>invTo) return false;
-    if(q){ const hay=(x.o.invoiceNum+" "+x.o.num+" "+clientName(x.o.clientId)).toLowerCase(); if(!hay.includes(q)) return false; }
-    return true;
-  });
-  const totalFac = withStatus.reduce((a,x)=>a+x.total,0);
-  const totalPaid = withStatus.reduce((a,x)=>a+x.paid,0);
-  const totalDue = withStatus.reduce((a,x)=>a+x.due,0);
-  const nbPaid = withStatus.filter(x=>x.st==="paid").length;
-  const nbUnpaid = withStatus.filter(x=>x.st!=="paid").length;
-  // commandes livrées sans facture (à facturer)
-  const toInvoice = S.orders.filter(o=>!o.invoiceNum && o.status!=="cancelled" && o.delivered);
-  const stLabel={paid:'<span class="badge paid">Payée</span>',partial:'<span class="badge credit">Partielle</span>',unpaid:'<span class="badge pending">Impayée</span>'};
-  return `
-  <h2>Factures</h2>
-  <div class="cards">
-    <div class="card"><div class="v">${withStatus.length}</div><div class="l">Factures émises</div></div>
-    <div class="card g"><div class="v">${nbPaid}</div><div class="l">Payées</div></div>
-    <div class="card t"><div class="v">${nbUnpaid}</div><div class="l">À encaisser</div></div>
-    <div class="card"><div class="v">${fmt(totalFac)}</div><div class="l">Total facturé</div></div>
-    <div class="card g"><div class="v">${fmt(totalPaid)}</div><div class="l">Total encaissé</div></div>
-    <div class="card ${totalDue?'t':''}"><div class="v">${fmt(totalDue)}</div><div class="l">Reste à encaisser</div></div>
-  </div>
-
-  ${toInvoice.length?`<div class="panel" style="border-left:4px solid var(--terra)"><h3>À facturer (${toInvoice.length})</h3>
-    <p class="muted" style="margin-bottom:8px">Commandes livrées sans facture. Générez la facture en un clic.</p>
-    <div class="tablewrap"><table><tr><th>Commande</th><th>Client</th><th>Date</th><th class="num">Montant</th><th></th></tr>
-    ${toInvoice.map(o=>`<tr><td><b>${esc(o.num)}</b></td><td>${esc(clientName(o.clientId))}</td><td>${frDate(o.date)}</td><td class="num">${fmt(orderTotal(o))}</td><td><button class="btn sm b" data-makeinv="${o.id}">Générer la facture</button></td></tr>`).join("")}
-    </table></div></div>`:""}
-
-  <div class="panel">
-    <div class="row" style="justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-      <div class="row" style="gap:6px;flex-wrap:wrap">
-        <button class="btn sm ${invFilter==='all'?'b':'ghost'}" data-invf="all">Toutes (${withStatus.length})</button>
-        <button class="btn sm ${invFilter==='paid'?'b':'ghost'}" data-invf="paid">Payées (${nbPaid})</button>
-        <button class="btn sm ${invFilter==='unpaid'?'b':'ghost'}" data-invf="unpaid">Impayées (${withStatus.filter(x=>x.st==='unpaid').length})</button>
-        <button class="btn sm ${invFilter==='partial'?'b':'ghost'}" data-invf="partial">Partielles (${withStatus.filter(x=>x.st==='partial').length})</button>
-      </div>
-      <button class="btn sm ghost" id="exp-invoices-csv">Export CSV</button>
-    </div>
-    <div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:end">
-      <div style="flex:1;min-width:180px"><label style="font-size:11px;color:var(--gris)">Recherche (n° facture, commande, client)</label><input id="inv-search" value="${esc(invSearch)}" placeholder="Ex. FAC-2026-0003 ou Teranga"></div>
-      <div><label style="font-size:11px;color:var(--gris)">Du</label><input type="date" id="inv-from" value="${invFrom}"></div>
-      <div><label style="font-size:11px;color:var(--gris)">Au</label><input type="date" id="inv-to" value="${invTo}"></div>
-      ${(invSearch||invFrom||invTo)?`<button class="btn sm ghost" id="inv-clear">Réinitialiser</button>`:""}
-    </div>
-    <div class="tablewrap"><table>
-      <tr><th>N° Facture</th><th>Commande</th><th>Client</th><th>Date</th><th class="num">Total TTC</th><th class="num">Payé</th><th class="num">Reste</th><th>Statut</th><th></th></tr>
-      ${filtered.length? filtered.map(x=>`<tr style="cursor:pointer">
-        <td><b style="color:var(--bleu)">${esc(x.o.invoiceNum)}</b></td>
-        <td>${esc(x.o.num)}</td>
-        <td>${esc(clientName(x.o.clientId))}</td>
-        <td class="muted">${frDate(x.o.date)}</td>
-        <td class="num">${fmt(x.total)}</td>
-        <td class="num">${fmt(x.paid)}</td>
-        <td class="num">${x.due?'<span style="color:var(--terra)">'+fmt(x.due)+'</span>':'—'}</td>
-        <td>${stLabel[x.st]}</td>
-        <td class="row"><button class="btn sm ghost" data-invview="${x.o.id}">Voir</button><button class="btn sm b" data-invpdf="${x.o.id}">PDF</button><button class="btn sm ghost" data-invprint="${x.o.id}">Imprimer</button></td>
-      </tr>`).join("") : `<tr><td colspan="9" class="empty">Aucune facture ${(invFilter!=="all"||invSearch||invFrom||invTo)?"pour ces critères":"— générez-en depuis une commande ou ci-dessus"}.</td></tr>`}
-    </table></div>
-  </div>`;
-}
-
-function bindInvoices(){
-  document.querySelectorAll("[data-invf]").forEach(b=> b.onclick = ()=>{ invFilter=b.dataset.invf; render(); });
-  document.querySelectorAll("[data-makeinv]").forEach(b=> b.onclick = async ()=>{ const o=S.orders.find(o=>o.id===+b.dataset.makeinv); if(o){ assignInvoiceNum(o); await save(); render(); toast("Facture "+o.invoiceNum+" générée ✓"); } });
-  document.querySelectorAll("[data-invview]").forEach(b=> b.onclick = ()=> openOrderDetail(+b.dataset.invview));
-  document.querySelectorAll("[data-invprint]").forEach(b=> b.onclick = ()=>{ const o=S.orders.find(o=>o.id===+b.dataset.invprint); if(o) printHTML(invoiceHTML(o)); });
-  document.querySelectorAll("[data-invpdf]").forEach(b=> b.onclick = ()=>{ const o=S.orders.find(o=>o.id===+b.dataset.invpdf); if(o) downloadInvoicePDF(o); });
-  const csv=el("exp-invoices-csv"); if(csv) csv.onclick = ()=> exportInvoicesCSV();
-  // Filtres : recherche + dates
-  const se=el("inv-search"); if(se) se.oninput=()=>{ invSearch=se.value; const pos=se.selectionStart; render(); const ns=el("inv-search"); if(ns){ ns.focus(); try{ns.setSelectionRange(pos,pos);}catch(e){} } };
-  const fr=el("inv-from"); if(fr) fr.onchange=()=>{ invFrom=fr.value; render(); };
-  const to=el("inv-to"); if(to) to.onchange=()=>{ invTo=to.value; render(); };
-  const cl=el("inv-clear"); if(cl) cl.onclick=()=>{ invSearch=""; invFrom=""; invTo=""; render(); };
-}
-function exportInvoicesCSV(){
-  const rows=[["N° Facture","Commande","Client","Date","Total TTC","Payé","Reste","Statut"]];
-  S.orders.filter(o=>o.invoiceNum && o.status!=="cancelled").forEach(o=>{
-    const due=orderDue(o), paid=orderPaid(o);
-    rows.push([o.invoiceNum,o.num,clientName(o.clientId),o.date,orderTotal(o),paid,due, due<=0?"Payée":(paid>0?"Partielle":"Impayée")]);
-  });
-  csvDownload("distrivia-factures-"+today()+".csv", rows);
-}
-
 /* ================== MESSAGERIE (chat WhatsApp) ================== */
 function vMessages(){
   if(!FB.ok) return `<h2>Messages</h2><div class="infobox">La messagerie temps réel nécessite Firebase. Renseignez vos clés pour discuter avec vos clients.</div>`;
@@ -6130,7 +6028,7 @@ function orderEntryHTML(e){
     <div class="o-act">${primary}
       <details class="omenu"><summary class="btn sm ghost" title="Plus d'actions">⋯</summary><div>
         <button data-odetail="${o.id}">Ouvrir la fiche</button>
-        ${o.status!=="cancelled"&&can("orders_edit")?`<button data-oedit="${o.id}">Modifier</button>`:""}
+        ${o.status!=="cancelled"&&!(o.delivered&&(o.invoices||[]).length)&&can("orders_edit")?`<button data-oedit="${o.id}">Modifier</button>`:""}
         ${o.status!=="cancelled"?`<button data-obl="${o.id}">Bon de livraison${o.blNum?" ("+esc(o.blNum)+")":""}</button>`:""}
         ${o.status!=="cancelled"&&e.due>0&&can("orders_pay")&&e.stage!=="collect"?`<button data-gopay="${o.id}">Encaisser un acompte (caisse)</button>`:""}
         <button data-oinvpdf="${o.id}">Bon de commande PDF</button>
@@ -7744,14 +7642,14 @@ function vSettings(){
     <p class="muted" style="margin-bottom:12px">Le <b>prochain numéro</b> attribué à chaque type de document. Utile pour reprendre une numérotation existante (ex. démarrer les commandes à 100). Ne diminuez jamais un compteur : risque de doublon de numéro.</p>
     <div class="grid2">
       <div><label>Prochaine commande (CMD-…)</label><input id="seq-order" type="number" min="1" value="${S.orderSeq||1}"></div>
-      <div style="display:none"><label>Prochaine facture</label><input id="seq-invoice" type="number" min="1" value="${S.invoiceSeq||1}"></div>
+      <div ${FACT.bloque||FACT.toutes().length?'style="display:none"':""}><label>Première facture (FAC-${new Date().getFullYear()}-…)</label><input id="seq-invoice" type="number" min="1" value="${S.invoiceSeq||1}"></div>
       <div><label>Prochain devis (DEV-…)</label><input id="seq-quote" type="number" min="1" value="${S.quoteSeq||1}"></div>
       <div><label>Prochain bon de livraison (BL-…)</label><input id="seq-bl" type="number" min="1" value="${S.blSeq||1}"></div>
       <div><label>Prochain achat fournisseur (ACH-…)</label><input id="seq-po" type="number" min="1" value="${S.poSeq||1}"></div>
       <div><label>Prochain matricule client (CLI-…)</label><input id="seq-client" type="number" min="1" value="${S.clientSeq||1}"></div>
     </div>
     <div class="row" style="margin-top:12px"><button class="btn b" id="seq-save">Enregistrer la numérotation</button>
-    <span class="muted">Aperçu : CMD-${String(S.orderSeq||1).padStart(4,"0")} · FAC-${new Date().getFullYear()}-${String(S.invoiceSeq||1).padStart(4,"0")} · DEV-${String(S.quoteSeq||1).padStart(4,"0")}</span></div>
+    <span class="muted">Aperçu : CMD-${String(S.orderSeq||1).padStart(4,"0")} · ${FACT.bloque?"":FACT.prochain()} · DEV-${String(S.quoteSeq||1).padStart(4,"0")}</span></div>
   </div>
 
   <div class="panel">
@@ -7828,13 +7726,13 @@ function vBackup(){
     <div style="height:14px;background:#EFEAdd;border-radius:8px;overflow:hidden;max-width:420px">
       <div style="height:100%;width:${Math.min(100,Math.round(dbHealth().pct*100))}%;background:${dbHealth().level==='crit'?'var(--rouge)':dbHealth().level==='warn'?'var(--jaune)':'var(--vert)'};border-radius:8px;transition:width .4s"></div>
     </div>
-    <p class="muted" style="font-size:12.5px;margin-top:8px">Une base Firebase est limitée à ~1 Mo. Quand tu approches de la limite, <b>archive les commandes soldées</b> ci-dessous pour gagner de la place (elles restent consultables).</p>
+    ${dbHealth().v2?`<p class="muted" style="font-size:12.5px;margin-top:8px">Rien à archiver : les anciennes commandes restent dans la base, la comptabilité en a besoin.</p><div class="row" style="margin-top:12px"><button class="btn ghost" id="bk-archives">Consulter les archives</button></div>`:`<p class="muted" style="font-size:12.5px;margin-top:8px">Une base Firebase est limitée à ~1 Mo. Quand tu approches de la limite, <b>archive les commandes soldées</b> ci-dessous pour gagner de la place (elles restent consultables).</p>
     <div class="row" style="margin-top:12px;align-items:center;gap:8px">
       <label style="margin:0">Archiver les commandes soldées avant le</label>
       <input type="date" id="bk-arch-date" style="max-width:170px">
       <button class="btn" id="bk-archive">Archiver</button>
       <button class="btn ghost" id="bk-archives">Consulter les archives</button>
-    </div>
+    </div>`}
   </div>`:""}
   <div class="infobox">Les paramètres fiscaux (TVA, NINEA), la fidélité et les coordonnées de l'entreprise sont désormais dans l'onglet <b>Paramètres</b>.</div>`;
 }
@@ -8492,7 +8390,7 @@ async function deliverOrder(id){
   }
   // Le paiement se fait uniquement à la Caisse (avant ou après livraison).
   await save(); render();
-  toast("Commande livrée ✓"+(orderDue(o)>0?" — reste "+fmt(orderDue(o))+" à encaisser à la Caisse":" — déjà payée"));
+  toast("Commande livrée ✓"+(orderDue(o)>0?" — reste "+fmt(orderDue(o))+" à encaisser à la Caisse":" — déjà payée")+FACT.suite(r.fact));
 }
 /* Fenêtre de livraison : préparer, expédier (livreur), remettre tout ou partie, échec, report — tout est tracé */
 let _dlvBusy=false, _dlvOpen=null;
@@ -8567,7 +8465,7 @@ function openDelivery(id){
         const per=S.settings.loyaltyPer||1000, rate=S.settings.loyaltyRate||1, pts=Math.floor(orderTotal(o)/per)*rate;
         if(pts>0){ const c=S.clients.find(c=>c.id===o.clientId); if(c){ c.points=(c.points||0)+pts; o.pointsAwarded=pts; log("Fidélité : +"+pts+" pts à "+c.name); } } }
       closeModal(); await save(); render();
-      toast(r.complete ? "Commande entièrement livrée ✓"+(orderDue(o)>0?" — reste "+fmt(orderDue(o))+" à encaisser à la Caisse":"") : "Livraison partielle enregistrée ✓ — reste à livrer : "+Object.values(remainingQty(o)).reduce((a,b)=>a+b,0)+" article(s)");
+      toast((r.complete ? "Commande entièrement livrée ✓"+(orderDue(o)>0?" — reste "+fmt(orderDue(o))+" à encaisser à la Caisse":"") : "Livraison partielle enregistrée ✓ — reste à livrer : "+Object.values(remainingQty(o)).reduce((a,b)=>a+b,0)+" article(s)")+FACT.suite(r.fact));
       if(proof) podFlush();
     } finally{ _dlvBusy=false; }
   };
@@ -8790,6 +8688,7 @@ async function quickPayOld(id){
 function startEditOrder(id){
   if(!can("orders_edit")) return toast("Droit insuffisant");
   const o=S.orders.find(o=>o.id===id); if(!o) return;
+  if((o.invoices||[]).length && o.delivered) return toast("Cette commande est facturée : elle ne peut plus être modifiée. Faites un retour, ou annulez-la : un avoir corrigera la facture.");
   if((o.returns||[]).length) return toast("Cette commande a un retour (avoir) : elle ne peut plus être modifiée. Faites un nouveau retour ou une nouvelle commande.");
   vtReset(); orderFormOpen = true; flowTab = ""; editOrder = o; draft = { clientId:o.clientId, date:o.date, payMode:o.payMode, dueDate:o.dueDate||"", lines:o.lines.map(l=>({...l})), tvaApplicable:o.tvaApplicable!==false,
     paidLock: orderNetPaid(o) > 0 };      // lot 2 (A10) : une commande déjà payée garde son client ; toute modification est motivée
@@ -8872,18 +8771,7 @@ function cancelPayment(orderId, payId){
     const ok = await save(); render(); if(el("modal").innerHTML) openOrderDetail(orderId); if(ok!==false) toast("Versement contrepassé ✓");
   });
 }
-function cancelInvoice(orderId){
-  if(!can("orders_pay")) return toast("Droit insuffisant");
-  const o=S.orders.find(o=>o.id===orderId); if(!o||!o.invoiceNum) return;
-  if(orderPaid(o)>0) return toast("Cette facture a des versements. Annulez d'abord les versements.");
-  confirmAction({title:"Annuler la facture", message:`Annuler la facture <b>${esc(o.invoiceNum)}</b> ?<br><br>Le numéro sera retiré et la commande pourra être refacturée. Une trace est conservée.`, okLabel:"Annuler la facture", danger:true}, async ()=>{
-    log("Facture ANNULÉE : "+o.invoiceNum+" (commande "+o.num+")");
-    o.cancelledInvoices = o.cancelledInvoices||[]; o.cancelledInvoices.push({num:o.invoiceNum, date:today(), by:me().name});
-    o.invoiceNum = null;
-    await save(); render(); closeModal(); toast("Facture annulée");
-  });
-}
-window.cancelPayment = cancelPayment; window.cancelInvoice = cancelInvoice;
+window.cancelPayment = cancelPayment;
 // Annulation de commande avec saisie du motif (dialogue stylé)
 function settleBlockHTML(o){
   const np=orderNetPaid(o); if(!(np>0)) return "";
@@ -8950,9 +8838,11 @@ function cancelOrderWithReason(orderId){
     if(o.delivered){ netLines(o).forEach(l=>{ const p=S.products.find(p=>p.id===l.productId); if(p) LOT.rentrer(p, +l.qty, "annulation", o.num, reason, o); }); }
     else if((o.shipments||[]).length){   // livrée en partie : ce qui était parti revient en stock (P1-1)
       const sh=shippedQty(o); for(const pid in sh){ const p=S.products.find(p=>String(p.id)===String(pid)); if(p && sh[pid]>0) LOT.rentrer(p, +sh[pid], "annulation", o.num, reason+" (livraison partielle reprise)", o); } }
+    const avoir=FACT.annulee(o, reason);   // commande facturée : la facture reste, un avoir la corrige
     o.status="cancelled"; o.delivered=false; o.cancelReason=reason; o.cancelledBy=me().name; o.cancelledAt=now();
     if(cs){ o.cancelSettle=cs; }
     log("Commande ANNULÉE : "+o.num+" — "+reason);
+    if(avoir) log("Facture d'avoir "+avoir.num+" : "+o.num+", "+fmt(avoir.amount));
     if(cs) settleLog(o, cs);
     el("confirm").innerHTML=""; await save(); render(); closeModal(); toast("Commande "+o.num+" annulée"+(cs?(cs.mode==="refund"?" — remboursement de "+fmt(cs.amount)+" en caisse":" — avoir client de "+fmt(cs.amount)):""));
   };
@@ -9126,7 +9016,8 @@ function recOrderPage(id){
 
   const A=[];
   if(!o.delivered&&o.status!=="cancelled"&&can("orders_deliver")) A.push(`<button class="btn b" data-md-deliver="${o.id}">${(o.shipments||[]).length?"Livrer le reste":"Livraison"}</button>`);
-  if(o.status!=="cancelled"&&can("orders_edit")) A.push(`<button class="btn ghost" data-md-edit="${o.id}">Modifier</button>`);
+  if(o.status!=="cancelled"&&!(o.delivered&&(o.invoices||[]).length)&&can("orders_edit")) A.push(`<button class="btn ghost" data-md-edit="${o.id}">Modifier</button>`);
+  A.push(CPTV.boutonCommande(o));
   A.push(`<button class="btn ghost" data-md-receipt="${o.id}">Reçu</button>`);
   A.push(`<button class="btn" style="background:var(--vert)" data-md-bl="${o.id}">Bon de livraison${o.blNum?" ("+esc(o.blNum)+")":""}</button>`);
   if(o.status!=="cancelled"&&due>0&&can("orders_pay")) A.push(`<button class="btn" style="background:var(--vert)" data-md-gopay="${o.id}">Encaisser à la Caisse</button>`);
@@ -9147,6 +9038,7 @@ function recOrderPage(id){
   const sub = isInv ? ("Commande "+esc(o.num)+" · "+esc(clientName(o.clientId))) : esc(clientName(o.clientId));
   return recShell({ type:"order", id:o.id, title, sub, status:st, actions:A, backTab:isInv?"invoices":"orders",
     sections:[ {title:"Informations principales", html:infoSection}, {title:"Articles ("+o.lines.length+")", html:linesSection}, {title:"Versements ("+(o.payments||[]).length+")", html:paysSection} ]
+      .concat(CPTV.surCommande(o)||[])
       .concat((o.returns||[]).length?[{title:"Retours et avoirs ("+o.returns.length+")", html:returnsTableHTML(o)}]:[]),
     summary:sum, summaryTitle:"Synthèse" });
 }
@@ -9270,6 +9162,8 @@ function openClientTerms(id){
     </div>
     ${LOTV.champClient(c)}
     <label for="ct-addr">Adresse de livraison</label><input id="ct-addr" value="${esc(c.address||"")}" placeholder="Quartier, rue, repère">
+    <div class="grid2"><div><label for="ct-fact">Nom sur les factures</label><input id="ct-fact" maxlength="120" value="${esc(c.factNom||"")}" placeholder="${esc(c.name)}"></div>
+      <div><label for="ct-ninea">NINEA du client</label><input id="ct-ninea" maxlength="40" value="${esc(c.ninea||"")}"></div></div>
     <p class="muted" style="font-size:12.5px;margin-top:10px">Avec une limite de crédit, une vente à crédit qui ferait dépasser l'encours est refusée. Un client qui a un impayé échu ne peut plus acheter à crédit. L'administrateur peut passer outre ; c'est alors tracé.</p>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="ct-ok">Enregistrer</button></div>`);
   el("ct-ok").onclick=async ()=>{
@@ -9277,7 +9171,7 @@ function openClientTerms(id){
     if(lim<0) return toast("Limite invalide");
     if(t!=="" && (t<0||t>90)) return toast("Délai de paiement : entre 0 et 90 jours");
     if(em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){ el("ct-email").setAttribute("aria-invalid","true"); return toast("E-mail invalide"); }
-    const ch=applyChanges(c, { creditLimit:lim||"", payTerms:t, email:em, contactName:el("ct-contact").value.trim(), address:el("ct-addr").value.trim(), ...LOTV.lireClient(c) }, "Client "+c.name);
+    const ch=applyChanges(c, { creditLimit:lim||"", payTerms:t, email:em, contactName:el("ct-contact").value.trim(), address:el("ct-addr").value.trim(), factNom:el("ct-fact").value.trim(), ninea:el("ct-ninea").value.trim(), ...LOTV.lireClient(c) }, "Client "+c.name);
     if(!ch.length){ closeModal(); return toast("Aucun changement"); }
     await save(); closeModal(); render(); toast("Conditions enregistrées ✓");
   };
@@ -9525,9 +9419,7 @@ function bindRecordPage(r){
     if(Q("[data-md-receipt]")) Q("[data-md-receipt]").onclick=()=>{ printHTML(orderReceiptHTML(o)); };
     if(Q("[data-md-bl]")) Q("[data-md-bl]").onclick=async ()=>{ await issueDeliveryNote(o.id); render(); };
     if(Q("[data-md-gopay]")) Q("[data-md-gopay]").onclick=()=>goPayAtCash(o.id);
-    if(Q("[data-md-invoice]")) Q("[data-md-invoice]").onclick=async ()=>{ assignInvoiceNum(o); await save(); render(); toast("Facture "+o.invoiceNum+" générée ✓ — encaissement à la Caisse"); printHTML(invoiceHTML(o)); };
     if(Q("[data-md-invpdf]")) Q("[data-md-invpdf]").onclick=()=>downloadInvoicePDF(o);
-    if(Q("[data-md-cancelinv]")) Q("[data-md-cancelinv]").onclick=()=> cancelInvoice(o.id);
     if(Q("[data-md-cancelorder]")) Q("[data-md-cancelorder]").onclick=()=> cancelOrderWithReason(o.id);
     QA("[data-cancelpay]").forEach(b=> b.onclick=()=> cancelPayment(o.id, +b.dataset.cancelpay));
     QA("[data-payok]").forEach(b=> b.onclick=()=> resolvePayment(o.id, +b.dataset.payok, true));
@@ -9583,7 +9475,7 @@ function openOrderDetail(id){
     <div class="tablewrap"><table><tr><th>Date</th><th>Moyen</th><th>Par</th><th class="num">Montant</th><th></th></tr>${pays}</table></div>
     <div class="row" style="margin-top:14px;flex-wrap:wrap">
       ${!o.delivered&&o.status!=="cancelled"&&can("orders_deliver")?`<button class="btn b" data-md-deliver="${o.id}">${(o.shipments||[]).length?"Livrer le reste":"Livraison"}</button>`:""}
-      ${o.status!=="cancelled"&&can("orders_edit")?`<button class="btn ghost" data-md-edit="${o.id}">Modifier</button>`:""}
+      ${o.status!=="cancelled"&&!(o.delivered&&(o.invoices||[]).length)&&can("orders_edit")?`<button class="btn ghost" data-md-edit="${o.id}">Modifier</button>`:""}
       <button class="btn ghost" data-md-receipt="${o.id}">Reçu / imprimer</button>
       <button class="btn" style="background:var(--vert)" data-md-bl="${o.id}">Bon de livraison${o.blNum?" ("+esc(o.blNum)+")":""}</button>
       ${o.status!=="cancelled"&&due>0&&can("orders_pay")?`<button class="btn" style="background:var(--vert)" data-md-gopay="${o.id}">Encaisser à la Caisse</button>`:""}
@@ -9598,10 +9490,8 @@ function openOrderDetail(id){
   if(q("[data-md-edit]")) q("[data-md-edit]").onclick=()=>{ closeModal(); startEditOrder(o.id); };
   if(q("[data-md-receipt]")) q("[data-md-receipt]").onclick=()=>{ printHTML(orderReceiptHTML(o)); };
   if(q("[data-md-bl]")) q("[data-md-bl]").onclick=async ()=>{ await issueDeliveryNote(o.id); };
-  if(q("[data-md-invoice]")) q("[data-md-invoice]").onclick=async ()=>{ assignInvoiceNum(o); await save(); closeModal(); render(); toast("Facture "+o.invoiceNum+" générée ✓ — encaissement à la Caisse"); printHTML(invoiceHTML(o)); };
   if(q("[data-md-invpdf]")) q("[data-md-invpdf]").onclick=()=>downloadInvoicePDF(o);
   if(q("[data-md-gopay]")) q("[data-md-gopay]").onclick=()=>goPayAtCash(o.id);
-  if(q("[data-md-cancelinv]")) q("[data-md-cancelinv]").onclick=()=> cancelInvoice(o.id);
   if(q("[data-md-cancelorder]")) q("[data-md-cancelorder]").onclick=()=> cancelOrderWithReason(o.id);
   el("modal").querySelectorAll("[data-cancelpay]").forEach(b=> b.onclick=()=> cancelPayment(o.id, +b.dataset.cancelpay));
   el("modal").querySelectorAll("[data-payok]").forEach(b=> b.onclick=()=> resolvePayment(o.id, +b.dataset.payok, true));
@@ -10046,6 +9936,7 @@ function cashMovesBetween(lo, hi){
   (S.cashMoves||[]).forEach(m=>{ if(!inTs(m.ts, m.date)) return;
     const row={ kind:m.kind, ts:m.ts||m.date, date:m.date, amount:+m.amount||0, method:m.method||"Espèces", by:m.by, bil:m.bil, label:(m.correctionOf!=null?"Correction — ":"")+(m.kind==="deposit"?"Versement en banque":"Apport en caisse")+(m.label?" — "+m.label:"")+(m.motif?" — "+m.motif:""), mid:m.id, correction:m.correctionOf!=null };
     (m.kind==="apport"?ins:outs).push(row); });
+  (S.purchases||[]).forEach(p=>(p.pays||[]).forEach(x=>{ if(inTs(x.ts, x.date)) outs.push({ kind:"supplier", ts:x.ts||x.date, date:x.date, amount:+x.amount||0, method:x.method||"Espèces", by:x.by, bil:x.bil, id:x.id, label:(x.reversalOf!=null?"Annulation du règlement ":"Règlement ")+p.num+" — "+ACH.nomF(p)+(x.motif?" — "+x.motif:""), correction:x.reversalOf!=null }); }));
   return { ins, outs };
 }
 function sessionMovements(openedAt, closedAt){ return cashMovesBetween(openedAt, closedAt || null); }
@@ -10055,7 +9946,7 @@ function cashTotals(mv, openingFloat){
   const byMethod = {}; pays.forEach(m=>{ byMethod[m.method]=(byMethod[m.method]||0)+m.amount; });
   const cashIn = sum(mv.ins.filter(m=>m.method==="Espèces"));
   const cashOut = sum(mv.outs.filter(m=>m.method==="Espèces"));
-  return { encaisse:sum(pays), nbPays:pays.length, byMethod, sorties:sum(mv.outs.filter(m=>m.kind==="expense")), depots:sum(mv.outs.filter(m=>m.kind==="deposit")),
+  return { encaisse:sum(pays), nbPays:pays.length, byMethod, sorties:sum(mv.outs.filter(m=>m.kind==="expense"||m.kind==="supplier")), depots:sum(mv.outs.filter(m=>m.kind==="deposit")),
     apports:sum(mv.ins.filter(m=>m.kind==="apport")), cashIn, cashOut, cashTheo:(openingFloat||0)+cashIn-cashOut };
 }
 
@@ -10330,7 +10221,7 @@ async function posValidate(){
     if(paid>0){ pay={ id:nid(), date:today(), amount:paid, method:posState.method, by:me().name, ts:now() }; if(posState.method==="Espèces" && recv>=paid){ pay.received=recv; pay.change=recv-paid; } if(posState.method==="Espèces") Object.assign(pay, BILV.zoneLire(paid)); o.payments.push(pay); }
     refreshStatus(o);
     if(!c.walkin && S.settings && S.settings.loyaltyEnabled){ const per=S.settings.loyaltyPer||1000, rate=S.settings.loyaltyRate||1; const pts=Math.floor(total/per)*rate; if(pts>0){ c.points=(c.points||0)+pts; o.pointsAwarded=pts; } }
-    S.orders.push(o);
+    S.orders.push(o); FACT.auto(o);
     log("Vente comptoir "+num+" — "+fmt(total)+(paid<total?" dont "+fmt(total-paid)+" à crédit":"")+" ["+(credit?"crédit":posState.method)+"]");
     const ok = await save();
     posState=null;
@@ -10351,6 +10242,7 @@ function showSaleDone(o, pay, ok){
     <div class="done-acts">
       <button class="btn ghost" id="sd-print">${mIco("print")} Ticket</button>
       <button class="btn ghost" id="sd-pdf">${mIco("file")} Bon de commande PDF</button>
+      ${CPTV.pdfVente(o)}
       ${wa?`<a class="btn" style="background:#25D366" href="${wa}" target="_blank" rel="noopener">${mIco("wa")} WhatsApp</a>`:""}
     </div>
     <div class="row" style="gap:8px;margin-top:14px"><button class="btn ghost" style="flex:1" id="sd-close">Terminer</button><button class="btn b" style="flex:1" id="sd-new">${mIco("cart")} Nouvelle vente</button></div>
@@ -10625,9 +10517,10 @@ function openCashTransfer(){
       <p class="muted" id="tk-help">Espèces sorties de la caisse et déposées à la banque (ce n'est pas une dépense). Espèces disponibles : <b>${fmt(T.cashTheo)}</b>.</p>
       <div class="grid2"><div><label>Montant (FCFA)</label><input id="tk-amt" type="number" min="1" inputmode="numeric" style="font-size:20px;font-weight:800"></div>
       <div><label>Référence</label><input id="tk-lbl" placeholder="Ex. bordereau CBAO n°…"></div></div>
+      <div id="tk-from" hidden><label for="tk-de">D'où vient cet argent ?</label><select id="tk-de"><option value="462">Prêté par un associé</option><option value="101">Capital de l'entreprise</option><option value="521">Retiré de la banque</option><option value="5521">Retiré de Wave</option><option value="5522">Retiré d'Orange Money</option><option value="5523">Retiré de Free Money</option></select></div>
       ${BILV.sortieHTML("Billets et pièces concernés")}
       <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn b" id="tk-ok">Enregistrer</button></div>`);
-    document.querySelectorAll("[data-tk]").forEach(b=> b.onclick=()=>{ document.querySelectorAll("[data-tk]").forEach(x=>x.classList.remove("on")); b.classList.add("on"); kind=b.dataset.tk;
+    document.querySelectorAll("[data-tk]").forEach(b=> b.onclick=()=>{ document.querySelectorAll("[data-tk]").forEach(x=>x.classList.remove("on")); b.classList.add("on"); kind=b.dataset.tk; el("tk-from").hidden = kind!=="apport";
       el("tk-help").innerHTML = kind==="deposit" ? `Espèces sorties de la caisse et déposées à la banque (ce n'est pas une dépense). Espèces disponibles : <b>${fmt(T.cashTheo)}</b>.` : "Espèces ajoutées dans la caisse (monnaie, apport d'un associé…). Ce n'est pas une vente."; el("bil-out").querySelector(".bil-px").hidden = kind!=="deposit"; });
     let busy=false;
     el("tk-ok").onclick=async ()=>{
@@ -10636,7 +10529,7 @@ function openCashTransfer(){
       const bil=BILV.sortieLire(amount, kind==="apport"); if(bil.ko) return toast(bil.ko);
       busy=true;
       if(!S.cashMoves) S.cashMoves=[];
-      S.cashMoves.push({ id:nid(), kind, amount, method:"Espèces", label:el("tk-lbl").value.trim(), date:today(), ts:now(), by:me().name, ...bil });
+      S.cashMoves.push({ id:nid(), kind, amount, method:"Espèces", label:el("tk-lbl").value.trim(), date:today(), ts:now(), by:me().name, ...(kind==="apport"?{ from:el("tk-de").value }:{}), ...bil });
       log((kind==="deposit"?"Versement en banque":"Apport en caisse")+" — "+fmt(amount));
       closeModal(); render(); toast((kind==="deposit"?"Versement":"Apport")+" de "+fmt(amount)+" enregistré ✓"); await save();
     };
@@ -10758,10 +10651,6 @@ function orderReceiptHTML(o){
     ${DOC.h.totaux([tva>0?["Total HT", fmt(orderHT(o))]:null, tva>0?["TVA "+tvaRate()+" %", fmt(tva)]:null, ["Total"+(tva>0?" TTC":""), fmt(orderTotal(o)), "f"], ...pays.map(p=>["Versé le "+frDate(p.date), fmt(p.amount), "v"]), due>0?["Reste dû", fmt(due), "o"]:["Commande soldée","","v"]])}
     <p class="dp-n">Merci de votre confiance.</p>` });
 }
-function assignInvoiceNum(o){
-  if(!o.invoiceNum){ o.invoiceNum = "FAC-"+new Date().getFullYear()+"-"+String(S.invoiceSeq++).padStart(4,"0"); }
-  return o.invoiceNum;
-}
 function invoiceHTML(o){
   const c=S.clients.find(c=>c.id===o.clientId)||{}, ttc=orderTotal(o), tva=orderTVA(o), paid=orderPaid(o), due=orderDue(o), k=tva>0?1+tvaRate()/100:1, ht=tva>0?" HT":"", qr=qrDataURL(orderTrackURL(o));
   return docLib().page({ titre:"Bon de commande", ref:o.num, corps:
@@ -10788,7 +10677,7 @@ function pdfTVA(from, to){
   const d=computeTVA(from, to), rate=tvaRate(), signe=n=>pdfMoney(n), D=pdfDoc({ titre:"Déclaration de TVA", ref:from&&to&&from.slice(0,7)===to.slice(0,7)?cap1(moisAnnee(from)):"", sous:"Période "+periodeTxt(from,to)+" · taux "+rate+" %" });
   D.chiffres([["TVA collectée sur les ventes", signe(d.collectee)], ["TVA déductible sur les achats", signe(d.deductible)], [d.aPayer>=0?"TVA à payer":"Crédit de TVA", signe(Math.abs(d.aPayer)), d.aPayer>=0?"terra":"vert"]]);
   D.tableau({ cols:[{t:"Rubrique"},{t:"Base HT",d:1},{t:"Montant de la TVA",d:1}], lignes:[{ groupe:1, c:["TVA collectée"] }, ["Ventes taxables au taux de "+rate+" %", signe(d.baseHT), signe(d.collectee)], ...(d.ventesExo?[["Ventes exonérées ou non assujetties", signe(d.ventesExo), ""]]:[]),
-    { groupe:1, c:["TVA déductible"] }, ["Achats et charges ouvrant droit à déduction", signe(d.achatsHT), signe(d.deductible)]], total:[d.aPayer>=0?"TVA nette à payer":"Crédit de TVA à reporter", "", signe(Math.abs(d.aPayer))] });
+    { groupe:1, c:["TVA déductible"] }, ["Achats et charges ouvrant droit à déduction", signe(d.achatsHT), signe(d.deductible)], ...(d.report?[["Crédit de TVA du mois précédent", "", signe(d.report)]]:[])], total:[d.aPayer>=0?"TVA nette à payer":"Crédit de TVA à reporter", "", signe(Math.abs(d.aPayer))] });
   D.note("Document préparé par DISTRIVIA Gestion, à rapprocher de votre déclaration officielle (régime du réel : dépôt mensuel avant le 15 du mois suivant).", { apres:6 });
   D.signatures(["Visa du responsable", "Cachet "+DOC.nomSociete()]);
   return D.fin();
@@ -10825,7 +10714,7 @@ function exportListe(kind, from, to){
     lignes:S.campaigns.map(c=>[c.name,c.channel,c.target||"",c.start||"",c.end||"",c.budget||0,c.reached||0,c.conversions||0,c.reached?Math.round((c.conversions||0)/c.reached*1000)/10:0,c.status,c.note||""]) };
   if(kind==="hr") return { titre:"Personnel", fichier:"rh", cols:[{t:"Nom"},{t:"Poste"},{t:"Département"},{t:"Contrat"},{t:"Téléphone",fixe:1},{t:"Embauche",type:"date"},{t:"Congés (jours)",type:N},{t:"État"},{t:"Salaire",type:M,total:T}],
     lignes:S.employees.map(e=>[e.name,e.role||"",e.dept||"",e.contract||"",(e.local?e.dial+" "+e.local:""),e.hire||"",e.leave||0,e.active!==false?"Actif":"Inactif",e.salary||0]) };
-  const mv=cashMovesBetween(from?from+" 00:00":null, to?to+" 23:59":null), lab={pay:"Encaissement", apport:"Apport", expense:"Dépense", deposit:"Versement banque", refund:"Remboursement"}, par={};
+  const mv=cashMovesBetween(from?from+" 00:00":null, to?to+" 23:59":null), lab={pay:"Encaissement", apport:"Apport", expense:"Dépense", deposit:"Versement banque", refund:"Remboursement", supplier:"Fournisseur"}, par={};
   const L=mv.ins.map(m=>({...m,e:m.amount,s:0})).concat(mv.outs.map(m=>({...m,e:0,s:m.amount}))).sort((x,y)=>String(x.ts).localeCompare(String(y.ts)));
   L.forEach(m=>{ const p=par[m.method]=par[m.method]||[0,0]; p[0]+=m.e; p[1]+=m.s; });
   return { titre:"Journal de caisse", fichier:"caisse", periode:true, cols:[{t:"Date",type:"date"},{t:"Heure",fixe:1},{t:"Type",fixe:1},{t:"Libellé"},{t:"Moyen",fixe:1},{t:"Par"},{t:"Entrée",type:M,total:T},{t:"Sortie",type:M,total:T}],
@@ -10949,184 +10838,12 @@ function vLogistics(){
   ${ACHV.logistique()}`;
 }
 
-/* ================== COMPTABILITÉ SYSCOHADA ================== */
-// Génère les écritures à partir des opérations (ventes, encaissements, achats, dépenses)
-function buildEntries(from, to){
-  const E = []; // {date, journal, num, label, lines:[{account, label, debit, credit}]}
-  const inRange = d => (!from || d>=from) && (!to || d<=to);
-  // Ventes (à la livraison) : 411 Clients D (TTC) / 701 Ventes C (HT) / 443 TVA facturée C
-  S.orders.filter(o=>o.status!=="cancelled" && o.delivered).forEach(o=>{
-    if(inRange(o.date)){
-      const ttc=orderGross(o); const tva=(o.tvaApplicable!==false&&tvaRate())?Math.round(ttc-ttc/(1+tvaRate()/100)):0; const ht=ttc-tva;
-      const lines=[{account:"411",label:"Client "+clientName(o.clientId),debit:ttc,credit:0},
-                   {account:"701",label:"Ventes marchandises",debit:0,credit:ht}];
-      if(tva>0) lines.push({account:"443",label:"TVA facturée",debit:0,credit:tva});
-      E.push({date:o.date, journal:"VE", num:o.num, label:"Vente "+clientName(o.clientId), lines});
-    }
-    // Avoirs (retours) : 701 D (HT) / 443 D (TVA) / 411 C ; remboursements : 411 D / 571-521 C
-    (o.returns||[]).forEach(r=>{ if(!inRange(r.date)) return;
-      const ttc=+r.amount||0, tva=(o.tvaApplicable!==false&&tvaRate())?Math.round(ttc-ttc/(1+tvaRate()/100)):0;
-      const L=[{account:"701",label:"Retour sur ventes",debit:ttc-tva,credit:0}]; if(tva>0) L.push({account:"443",label:"TVA sur avoir",debit:tva,credit:0});
-      L.push({account:"411",label:"Client "+clientName(o.clientId),debit:0,credit:ttc});
-      E.push({date:r.date, journal:"VE", num:r.num, label:"Avoir "+r.num+" sur "+o.num, lines:L});
-      if(+r.refund>0){ const acc=(r.refundMethod||"Espèces")==="Espèces"?"571":"521";
-        E.push({date:r.date, journal:acc==="571"?"CA":"BQ", num:r.num+"/R", label:"Remboursement "+clientName(o.clientId), lines:[{account:"411",label:"Client "+clientName(o.clientId),debit:+r.refund,credit:0},{account:acc,label:"Remboursement",debit:0,credit:+r.refund}]}); }
-    });
-    // Encaissements : 521/571 D / 411 C  (un avoir utilisé n'est pas un encaissement)
-    payEvents(o).forEach(p=>{ if(p.method==="Avoir client") return; if(inRange(p.date)){
-      const acc = (p.method==="Espèces")?"571":"521";
-      E.push({date:p.date, journal:acc==="571"?"CA":"BQ", num:o.num+"/P"+p.id, label:"Encaissement "+clientName(o.clientId)+" ("+(p.method||"")+")",
-        lines:[{account:acc,label:p.method||"Règlement",debit:p.amount,credit:0},{account:"411",label:"Client "+clientName(o.clientId),debit:0,credit:p.amount}]});
-    }});
-  });
-  // Achats : 601 Achats D (HT) / 445 TVA déductible D / 401 Fournisseurs C (TTC)
-  S.purchases.forEach(p=>{ if(inRange(p.date)){ const s=S.suppliers.find(x=>x.id===p.supplierId);
-    const tva=purchaseTVA(p), du=ACH.biens(p), ht=du-tva;      // marchandise ; les frais ont leurs propres écritures
-    if(!du) return;
-    const lines=[{account:"601",label:"Achats marchandises",debit:ht,credit:0}];
-    if(tva>0) lines.push({account:"445",label:"TVA déductible",debit:tva,credit:0});
-    lines.push({account:"401",label:"Fournisseur "+(s?s.name:""),debit:0,credit:du});
-    E.push({date:p.date, journal:"AC", num:p.num, label:"Achat "+(s?s.name:""), lines});
-  }});
-  ACH.ecritures(inRange).forEach(e=>E.push(e));
-  // Dépenses : 6xx D / 571 Caisse C ; la part déjà comptée dans le coût d'un achat va en 601
-  const lie=ACH.liees();
-  const catAcc = {"Loyer":"622","Salaires":"661","Transport / carburant":"612","Achat marchandise":"601","Douane / transit":"641","Marketing":"627p","Administratif":"646","Autre":"646"};
-  S.expenses.forEach(e=>{ if(inRange(e.date)){
-    E.push({date:e.date, journal:"CA", num:"DEP"+e.id, label:e.label,
-      lines:depLines(e, catAcc[e.category]||"646", lie.get(e.id))});
-  }});
-  E.sort((a,b)=> a.date<b.date?-1:1);
-  return E;
-}
-function depLines(e, compte, l){
-  const out=[], a=+e.amount||0; if(l){ out.push({account:"601",label:"Frais sur achats",debit:l.m-l.tva,credit:0}); if(l.tva) out.push({account:"445",label:"TVA déductible",debit:l.tva,credit:0}); }
-  if(!l || a-l.m) out.push({account:compte,label:e.label,debit:l?a-l.m:a,credit:0});
-  out.push({account:"571",label:"Caisse",debit:0,credit:a}); return out;
-}
-function accName(code){ const a=COA.find(c=>c[0]===code); return a?a[1]:code; }
-
-/* ===== Déclaration TVA ===== */
-function computeTVA(from, to){
-  const inRange = d => (!from || d>=from) && (!to || d<=to);
-  let baseHT=0, collectee=0, ventesExo=0, deductible=0, achatsHT=0;
-  S.orders.filter(o=>o.status!=="cancelled" && o.delivered && inRange(o.date)).forEach(o=>{
-    const tva=orderTVA(o); const ht=orderTotal(o)-tva;
-    if(tva>0){ baseHT+=ht; collectee+=tva; } else { ventesExo+=orderTotal(o); }
-  });
-  S.purchases.filter(p=>inRange(p.date)).forEach(p=>{
-    const tva=purchaseTVA(p); deductible+=tva; achatsHT+=ACH.biens(p)-tva;
-  });
-  const tf=ACH.tvaFrais(inRange); deductible+=tf.tva; achatsHT+=tf.ht;
-  const aPayer = collectee - deductible;
-  return { baseHT, collectee, ventesExo, deductible, achatsHT, aPayer };
-}
-function tvaDeclarationPanel(f,t){
-  if(!(S.settings && S.settings.tvaEnabled)) return `<div class="panel"><h3>Déclaration de TVA</h3><p class="muted">La TVA est désactivée. Activez-la dans l'onglet <b>Sauvegarde → Paramètres TVA</b> pour générer les déclarations.</p></div>`;
-  const d = computeTVA(f,t);
-  const rate = tvaRate();
-  return `
-  <div class="panel">
-    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px">
-      <h3 style="margin:0">Déclaration de TVA (${rate} %)</h3>
-      <button class="btn sm b" id="tva-pdf">Exporter la déclaration (PDF)</button>
-    </div>
-    <p class="muted" style="margin-bottom:10px">Période : ${f||"depuis le début"} → ${t||"aujourd'hui"}. ${f&&t?"":"Définissez une période ci-dessus pour une déclaration mensuelle officielle."}</p>
-    <div class="cards">
-      <div class="card"><div class="v" style="font-size:16px">${fmt(d.baseHT)}</div><div class="l">Base imposable (HT)</div></div>
-      <div class="card g"><div class="v" style="font-size:16px">${fmt(d.collectee)}</div><div class="l">TVA collectée (ventes)</div></div>
-      <div class="card t"><div class="v" style="font-size:16px">${fmt(d.deductible)}</div><div class="l">TVA déductible (achats)</div></div>
-      <div class="card ${d.aPayer>=0?'r':'g'}"><div class="v" style="font-size:16px">${fmt(Math.abs(d.aPayer))}</div><div class="l">${d.aPayer>=0?"TVA à payer":"Crédit de TVA"}</div></div>
-    </div>
-    <div class="tablewrap" style="margin-top:10px"><table>
-      <tr><th>Élément</th><th class="num">Base HT</th><th class="num">TVA</th></tr>
-      <tr><td>Ventes taxables (TVA ${rate} %)</td><td class="num">${fmt(d.baseHT)}</td><td class="num">${fmt(d.collectee)}</td></tr>
-      ${d.ventesExo?`<tr><td>Ventes exonérées / non assujetties</td><td class="num">${fmt(d.ventesExo)}</td><td class="num">—</td></tr>`:""}
-      <tr><td>Achats &amp; charges (TVA déductible)</td><td class="num">${fmt(d.achatsHT)}</td><td class="num">${fmt(d.deductible)}</td></tr>
-      <tr style="font-weight:800;background:var(--creme)"><td>${d.aPayer>=0?"TVA NETTE À PAYER":"CRÉDIT DE TVA À REPORTER"}</td><td class="num"></td><td class="num" style="color:${d.aPayer>=0?'var(--rouge)':'var(--vert)'}">${fmt(Math.abs(d.aPayer))}</td></tr>
-    </table></div>
-    <p class="muted" style="margin-top:8px">TVA à payer = TVA collectée − TVA déductible. Au Sénégal, la déclaration se dépose mensuellement (avant le 15 du mois suivant).</p>
-  </div>`;
-}
-
-function vAccounting(){
-  const f = acctFrom(); const t = acctTo();
-  const E = buildEntries(f,t);
-  // Balance
-  const bal = {};
-  E.forEach(e=>e.lines.forEach(l=>{ const b=bal[l.account]=bal[l.account]||{d:0,c:0}; b.d+=l.debit; b.c+=l.credit; }));
-  const totD = Object.values(bal).reduce((a,b)=>a+b.d,0), totC = Object.values(bal).reduce((a,b)=>a+b.c,0);
-  const accounts = Object.keys(bal).sort();
-  const glAccounts = acctAccount ? accounts.filter(a=>a===acctAccount) : accounts;
-  // mois disponibles pour le closing (du plus récent)
-  const now = new Date(); const curMonth = now.toISOString().slice(0,7);
-  const monthsList = []; for(let i=0;i<24;i++){ const d=new Date(now.getFullYear(), now.getMonth()-i, 1); monthsList.push(d.toISOString().slice(0,7)); }
-  const curYear = now.getFullYear();
-  const yearsList = [curYear, curYear-1, curYear-2];
-  return `
-  <h2>Comptabilité — SYSCOHADA</h2>
-  <div class="panel"><div class="row" style="align-items:flex-end;flex-wrap:wrap">
-    <div><label>Du</label><input type="date" id="ac-from" value="${f||""}"></div>
-    <div><label>Au</label><input type="date" id="ac-to" value="${t||""}"></div>
-    <button class="btn ghost sm" id="ac-apply">Appliquer la période</button>
-    ${(f||t)?`<button class="btn ghost sm" id="ac-clear">Tout</button>`:""}
-  </div><p class="muted" style="margin-top:6px">Écritures générées automatiquement depuis les ventes, encaissements, achats et dépenses. Plan de comptes SYSCOHADA simplifié.</p></div>
-
-  <div class="panel" style="border-left:4px solid var(--terra)">
-    <h3 style="margin-bottom:4px">Clôture comptable (closing)</h3>
-    <p class="muted" style="margin-bottom:10px">Générez un dossier de clôture professionnel en PDF : compte de résultat, bilan simplifié, balance et indicateurs clés.</p>
-    <div class="row" style="align-items:flex-end;flex-wrap:wrap;gap:10px">
-      <div><label>Clôture mensuelle</label><select id="cl-month">${monthsList.map(m=>`<option value="${m}">${monthLabelFr(m)}</option>`).join("")}</select></div>
-      <button class="btn b" id="cl-month-go">Générer le closing mensuel (PDF)</button>
-      <div style="width:1px;height:34px;background:#ddd;margin:0 6px"></div>
-      <div><label>Clôture annuelle</label><select id="cl-year">${yearsList.map(y=>`<option value="${y}">Exercice ${y}</option>`).join("")}</select></div>
-      <button class="btn b" id="cl-year-go">Générer le closing annuel (PDF)</button>
-    </div>
-  </div>
-
-  ${tvaDeclarationPanel(f,t)}
-
-  <div class="panel"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-    <h3 style="margin:0">Journal des écritures (${E.length})</h3>
-    <div class="row"><button class="btn sm ghost" id="exp-journal-csv">CSV</button><button class="btn sm b" id="exp-journal-pdf">PDF</button></div>
-  </div><div class="tablewrap"><table>
-    <tr><th>Date</th><th>Jrnl</th><th>Pièce</th><th>Compte</th><th>Libellé</th><th class="num">Débit</th><th class="num">Crédit</th></tr>
-    ${E.length?(acctJournalAll?E:E.slice(-80)).map(e=>e.lines.map((l,i)=>`<tr><td>${i===0?frDate(e.date):""}</td><td>${i===0?'<span class="badge role" style="background:var(--bleu2)">'+e.journal+'</span>':""}</td><td>${i===0?esc(e.num):""}</td>
-      <td><b>${l.account}</b> ${esc(accName(l.account))}</td><td class="muted">${esc(l.label)}</td>
-      <td class="num">${l.debit?fmt(l.debit):""}</td><td class="num">${l.credit?fmt(l.credit):""}</td></tr>`).join("")).join("")
-      :`<tr><td colspan="7" class="empty">Aucune écriture sur la période.</td></tr>`}
-  </table></div>
-  ${E.length>80?`<div style="text-align:center;margin-top:10px"><button class="btn ghost" id="acct-jall">${acctJournalAll?"Afficher seulement les 80 dernières écritures":"Afficher les "+E.length+" écritures"}</button> <span class="muted" style="font-size:12px">— l'export CSV / PDF contient toujours tout le journal</span></div>`:""}</div>
-
-  <div class="panel"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-    <h3 style="margin:0">Balance générale</h3>
-    <div class="row"><button class="btn sm ghost" id="exp-balance-csv">CSV</button><button class="btn sm b" id="exp-balance-pdf">PDF</button></div>
-  </div><div class="tablewrap"><table>
-    <tr><th>Compte</th><th>Intitulé</th><th class="num">Débit</th><th class="num">Crédit</th><th class="num">Solde</th></tr>
-    ${accounts.map(code=>{const b=bal[code];const solde=b.d-b.c;
-      return `<tr><td><b>${code}</b></td><td>${esc(accName(code))}</td><td class="num">${fmt(b.d)}</td><td class="num">${fmt(b.c)}</td>
-      <td class="num" style="color:${solde>=0?'var(--bleu)':'var(--terra)'}">${fmt(Math.abs(solde))} ${solde>=0?"D":"C"}</td></tr>`;}).join("")}
-    <tr style="font-weight:800;background:var(--creme)"><td colspan="2">TOTAUX</td><td class="num">${fmt(totD)}</td><td class="num">${fmt(totC)}</td><td class="num">${totD===totC?'<span class="badge ok">équilibrée</span>':'<span class="badge alert">déséquilibre</span>'}</td></tr>
-  </table></div></div>
-
-  <div class="panel"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-    <h3 style="margin:0">Grand-livre par compte</h3>
-    <div class="row" style="align-items:flex-end">
-      <div><label style="margin:0">Filtrer un compte</label>
-        <select id="gl-account"><option value="">Tous les comptes</option>${accounts.map(a=>`<option value="${a}" ${acctAccount===a?"selected":""}>${a} — ${esc(accName(a))}</option>`).join("")}</select></div>
-      <button class="btn sm ghost" id="exp-gl-csv">CSV</button><button class="btn sm b" id="exp-gl-pdf">PDF</button>
-    </div>
-  </div>
-    ${!acctAccount ? `<p class="muted" style="margin:10px 0 8px">Choisissez un compte pour afficher son détail (ou cliquez sur une ligne).</p><div class="tablewrap"><table><tr><th>Compte</th><th>Intitulé</th><th class="num">Mouvements</th><th class="num">Débit</th><th class="num">Crédit</th><th class="num">Solde</th></tr>
-      ${glAccounts.map(code=>{ let d=0,c=0,n=0; E.forEach(e=>e.lines.forEach(l=>{ if(l.account===code){ d+=l.debit||0; c+=l.credit||0; n++; } })); return `<tr data-glpick="${code}" style="cursor:pointer"><td><b>${code}</b></td><td>${esc(accName(code))}</td><td class="num">${n}</td><td class="num">${fmt(d)}</td><td class="num">${fmt(c)}</td><td class="num"><b>${fmt(Math.abs(d-c))}</b> ${d-c>=0?"D":"C"}</td></tr>`; }).join("")}</table></div>` :
-    glAccounts.map(code=>{const lignes=[]; E.forEach(e=>e.lines.forEach(l=>{if(l.account===code)lignes.push({date:e.date,num:e.num,label:l.label,d:l.debit,c:l.credit});}));
-      let solde=0;
-      return `<div style="margin-bottom:10px"><div style="font-weight:700;color:var(--bleu)">${code} — ${esc(accName(code))}</div>
-      <div class="tablewrap"><table><tr><th>Date</th><th>Pièce</th><th>Libellé</th><th class="num">Débit</th><th class="num">Crédit</th><th class="num">Solde</th></tr>
-      ${lignes.map(l=>{solde+=l.d-l.c;return `<tr><td>${frDate(l.date)}</td><td>${esc(l.num)}</td><td class="muted">${esc(l.label)}</td><td class="num">${l.d?fmt(l.d):""}</td><td class="num">${l.c?fmt(l.c):""}</td><td class="num">${fmt(Math.abs(solde))} ${solde>=0?"D":"C"}</td></tr>`;}).join("")}
-      </table></div></div>`;}).join("")}
-  </div>`;
-}
+/* ================== COMPTABILITÉ SYSCOHADA ==================
+   Règles dans compta/compta.js, écrans dans compta/ecrans.js */
+function buildEntries(from, to){ return CPT.ecritures(from||"", to||""); }
+function accName(code){ return CPT.nom(code); }
+function computeTVA(from, to){ return CPT.tva(from||"", to||""); }
+function vAccounting(){ return CPTV.vue(); }
 function monthLabelFr(m){ const [y,mo]=m.split("-"); const names=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"]; return names[+mo-1]+" "+y; }
 
 /* ============ EXPORTS COMPTABLES (Point 3) ============ */
@@ -11178,16 +10895,15 @@ function exportJournalCSV(){
   csvDownload("journal_"+(acctFrom()||"")+".csv", rows);
 }
 function exportBalanceCSV(){
-  const bal=acctBalance(buildEntries(acctFrom(),acctTo()));
-  const rows=[["Compte","Intitulé","Débit","Crédit","Solde","Sens"]];
-  Object.keys(bal).sort().forEach(c=>{const b=bal[c];const s=b.d-b.c;rows.push([c,accName(c),b.d,b.c,Math.abs(s),s>=0?"D":"C"]);});
-  csvDownload("balance_"+(acctFrom()||"")+".csv", rows);
+  const B=CPT.balance(acctFrom(),acctTo());
+  csvDownload("balance_"+(acctFrom()||"")+".csv", [["Compte","Intitulé","Solde au début","Débit","Crédit","Solde","Sens"]].concat(B.L.map(x=>[x.a,x.nom,x.o,x.d,x.c,Math.abs(x.s),x.s>=0?"D":"C"])));
 }
 function exportGrandLivreCSV(){
   const E=buildEntries(acctFrom(),acctTo()); const bal=acctBalance(E);
   const accounts=acctAccount?[acctAccount]:Object.keys(bal).sort();
   const rows=[["Compte","Intitulé","Date","Pièce","Libellé","Débit","Crédit","Solde"]];
-  accounts.forEach(code=>{ let solde=0; E.forEach(e=>e.lines.forEach(l=>{ if(l.account===code){ solde+=l.debit-l.credit; rows.push([code,accName(code),e.date,e.num,l.label,l.debit||"",l.credit||"",Math.abs(solde)+" "+(solde>=0?"D":"C")]); }})); });
+  const O=new Map(CPT.balance(acctFrom(),acctTo()).L.map(x=>[x.a,x.o]));
+  accounts.forEach(code=>{ let solde=O.get(code)||0; if(solde) rows.push([code,accName(code),acctFrom(),"","Solde au début","","",Math.abs(solde)+" "+(solde>0?"D":"C")]); E.forEach(e=>e.lines.forEach(l=>{ if(l.account===code){ solde+=l.debit-l.credit; rows.push([code,accName(code),e.date,e.num,l.label,l.debit||"",l.credit||"",Math.abs(solde)+" "+(solde>=0?"D":"C")]); }})); });
   csvDownload("grand_livre_"+(acctAccount||"tous")+".csv", rows);
 }
 // Journal, balance et grand-livre en PDF
@@ -11201,61 +10917,33 @@ function exportJournalPDF(){
   const L=[]; let d=0,c=0; buildEntries(acctFrom(),acctTo()).forEach(e=>e.lines.forEach((l,i)=>{ d+=l.debit||0; c+=l.credit||0; L.push([i?"":frDate(e.date), i?"":e.journal, i?"":e.num, l.account, accName(l.account), l.label, l.debit?pdfMoney(l.debit):"", l.credit?pdfMoney(l.credit):""]); }));
   pdfAccountingDoc("Journal des écritures", [{t:"Date",fixe:1},{t:"Journal"},{t:"Pièce",fixe:1},{t:"Compte",fixe:1},{t:"Intitulé"},{t:"Libellé"},{t:"Débit",d:1},{t:"Crédit",d:1}], L, L.length?["Total","","","","","",pdfMoney(d),pdfMoney(c)]:null, true).save(acctFichier("Journal")); toast("Journal PDF téléchargé ✓");
 }
-function balanceLignes(bal){ let d=0,c=0; const L=Object.keys(bal).sort().map(k=>{ const b=bal[k]; d+=b.d; c+=b.c; return [k, accName(k), pdfMoney(b.d), pdfMoney(b.c), sensTxt(b.d-b.c)]; }); return { L, total:L.length?["Total","",pdfMoney(d),pdfMoney(c),Math.round(d)===Math.round(c)?"équilibrée":"écart "+pdfMoney(d-c)]:null }; }
-const BAL_COLS = [{t:"Compte",fixe:1},{t:"Intitulé"},{t:"Débit",d:1},{t:"Crédit",d:1},{t:"Solde",d:1}];
 function exportBalancePDF(){
-  const B=balanceLignes(acctBalance(buildEntries(acctFrom(),acctTo())));
-  pdfAccountingDoc("Balance générale", BAL_COLS, B.L, B.total).save(acctFichier("Balance")); toast("Balance PDF téléchargée ✓");
+  const D=pdfDoc({ titre:"Balance générale", sous:"Période "+periodeTxt(acctFrom(),acctTo())+" · montants en F CFA" }); CPTV.balancePDF(D, CPT.balance(acctFrom(),acctTo()));
+  D.fin().save(acctFichier("Balance")); toast("Balance PDF téléchargée ✓");
 }
 function exportGrandLivrePDF(){
-  const E=buildEntries(acctFrom(),acctTo()), par={}, L=[]; E.forEach(e=>e.lines.forEach(l=>(par[l.account]=par[l.account]||[]).push([e,l])));
-  (acctAccount?[acctAccount]:Object.keys(par).sort()).forEach(code=>{ let s=0; const G=(par[code]||[]).map(([e,l])=>{ s+=l.debit-l.credit; return [frDate(e.date), e.num, l.label, l.debit?pdfMoney(l.debit):"", l.credit?pdfMoney(l.credit):"", sensTxt(s)]; }); L.push({ groupe:1, c:[code+" "+accName(code), "Solde "+sensTxt(s)] }, ...G); });
+  const E=buildEntries(acctFrom(),acctTo()), par={}, L=[], O=new Map(CPT.balance(acctFrom(),acctTo()).L.map(x=>[x.a,x.o])); E.forEach(e=>e.lines.forEach(l=>(par[l.account]=par[l.account]||[]).push([e,l])));
+  (acctAccount?[acctAccount]:Object.keys(par).sort()).forEach(code=>{ let s=O.get(code)||0; const o=s, G=(par[code]||[]).map(([e,l])=>{ s+=l.debit-l.credit; return [frDate(e.date), e.num, l.label, l.debit?pdfMoney(l.debit):"", l.credit?pdfMoney(l.credit):"", sensTxt(s)]; }); L.push({ groupe:1, c:[code+" "+accName(code), "Solde "+sensTxt(s)] }, ...(o?[["","","Solde au début","","",sensTxt(o)]]:[]), ...G); });
   pdfAccountingDoc("Grand-livre"+(acctAccount?", compte "+acctAccount:""), [{t:"Date",fixe:1},{t:"Pièce",fixe:1},{t:"Libellé"},{t:"Débit",d:1},{t:"Crédit",d:1},{t:"Solde",d:1}], L, null, true).save(acctFichier("Grand-livre", acctAccount)); toast("Grand-livre PDF téléchargé ✓");
 }
 
 /* ============ CLÔTURE COMPTABLE — CLOSING PDF (Point 4) ============ */
 // Agrège produits/charges/trésorerie/créances pour une plage de dates
 function closingData(from, to){
-  const E=buildEntries(from,to); const bal=acctBalance(E);
-  const sumClass = pref => Object.keys(bal).filter(c=>c.startsWith(pref)).reduce((a,c)=>a+(bal[c].c-bal[c].d),0); // produits = crédit
-  const sumClassD = pref => Object.keys(bal).filter(c=>c.startsWith(pref)).reduce((a,c)=>a+(bal[c].d-bal[c].c),0); // charges = débit
   const inR=d=>(!from||d>=from)&&(!to||d<=to);
   const R=caRows(from, to), live=R.map(r=>r.o);
   const ca=sumRows(R,"ca");
   const cogs=sumRows(R,"cost");
   // HT : la TVA d'une commande se répartit au prorata de ce qui tombe dans la période
   const ventesHT=sumRows(R,"ht");
-  let encaisse=0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(inR(p.date)) encaisse+=p.amount; }));
+  let encaisse=0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(inR(p.date) && p.method!=="Avoir client") encaisse+=p.amount; }));
   // les frais d'achat payés en caisse sont dans le coût des produits : ils ne comptent pas une seconde fois
   const lie=ACH.liees(), charge=e=>e.amount-((lie.get(e.id)||{}).m||0);
   const depenses=S.expenses.filter(e=>inR(e.date)).reduce((a,e)=>a+charge(e),0);
-  // charges par catégorie
-  const chargesByCat={}; S.expenses.filter(e=>inR(e.date) && charge(e)).forEach(e=>{ chargesByCat[e.category||"Autre"]=(chargesByCat[e.category||"Autre"]||0)+charge(e); });
-  // achats marchandises
-  const achats=(S.purchases||[]).filter(p=>inR(p.date||p.created||"")).reduce((a,p)=>a+(p.amount||0),0);
-  const creances=S.orders.filter(o=>o.status!=="cancelled"&&o.delivered&&orderDue(o)>0).reduce((a,o)=>a+orderDue(o),0);
   const tva=live.reduce((a,o)=>a+orderTVA(o),0);
-  const resultat=ventesHT - cogs - depenses;
-  return {ca,ventesHT,cogs,encaisse,depenses,chargesByCat,achats,creances,tva,resultat,nbOrders:live.length,nbClients:S.clients.length};
+  return {ca,ventesHT,cogs,encaisse,depenses,tva,nbOrders:live.length};
 }
-function pdfClosing(from, to, kind, label){
-  const d=closingData(from,to), an=kind==="year", titre=an?"Clôture annuelle":"Clôture mensuelle", D=pdfDoc({ titre, ref:cap1(label), sansEntete:true }), doc=D.doc, W=D.W, H=D.H, fin={ align:"left" };
-  // couverture : une fois la marque, le nom du dossier, la date
-  doc.setFillColor(15,42,74); doc.rect(0,0,W,H,"F"); D.marque(24,40,26,[255,255,255]); D.police(true,30,[255,255,255]); D.txt(an?["Dossier de","clôture annuelle"]:["Clôture","mensuelle"],24,H*.5,fin);
-  D.police(false,17,[245,241,232]); D.txt(cap1(label),24,H*.5+28); D.police(false,9.5,[190,202,218]); D.txt(["Document comptable établi le "+frDate(today())+(me()?" par "+me().name:""),"SYSCOHADA révisé, présentation simplifiée"],24,H-32);
-  const ligne=(k,v,op)=>({ c:[k,pdfMoney(v)], ...op }), charges=d.cogs+d.depenses;
-  doc.addPage(); D.y=26; D.titre("Compte de résultat");
-  D.tableau({ cols:[{t:"Poste"},{t:"Montant",d:1}], lignes:[{ groupe:1, c:["Produits d'exploitation"] }, ligne("Ventes de marchandises (HT)",d.ventesHT), ligne("Total des produits",d.ventesHT,{fort:1}), { groupe:1, c:["Charges d'exploitation"] }, ligne("Coût d'achat des marchandises vendues",d.cogs),
-    ...Object.entries(d.chargesByCat).sort((a,b)=>b[1]-a[1]).map(([c,v])=>ligne(c,v)), ligne("Total des charges",charges,{fort:1})] });
-  D.encadre(d.resultat>=0?"Résultat net : bénéfice":"Résultat net : perte", pdfMoney(d.resultat), d.resultat>=0?"vert":"rouge", "Marge brute de "+(d.ventesHT?Math.round((d.ventesHT-d.cogs)/d.ventesHT*100):0)+" % sur "+qn(d.nbOrders)+" commande"+(d.nbOrders>1?"s livrées":" livrée"));
-  D.titre("Chiffres clés");
-  D.chiffres([["Chiffre d'affaires TTC",pdfMoney(d.ca)],["Encaissements",pdfMoney(d.encaisse)],["Créances clients",pdfMoney(d.creances),d.creances>0?"terra":""],["TVA collectée",pdfMoney(d.tva)],["Dépenses de fonctionnement",pdfMoney(d.depenses)],["Clients enregistrés",qn(d.nbClients)]]);
-  const stock=(S.products||[]).reduce((a,p)=>a+(p.stock*(p.cost||0)),0), A=[["Stocks de marchandises",stock],["Créances clients",d.creances],["Trésorerie (encaissée sur la période)",d.encaisse]], P=[["Résultat de la période",d.resultat],["Dettes fournisseurs (achats)",d.achats],["TVA à reverser",d.tva]], som=L=>L.reduce((a,x)=>a+x[1],0);
-  D.saut(); D.y=26; D.titre("Bilan simplifié (estimation)");
-  D.tableau({ cols:[{t:"Actif"},{t:"Montant",d:1},{t:"Passif"},{t:"Montant",d:1}], lignes:A.map((a,i)=>[a[0],pdfMoney(a[1]),P[i][0],pdfMoney(P[i][1])]), total:["Total de l'actif",pdfMoney(som(A)),"Total du passif",pdfMoney(som(P))] });
-  const B=balanceLignes(acctBalance(buildEntries(from,to))); D.titre("Balance générale"); D.tableau({ cols:BAL_COLS, lignes:B.L, total:B.total, taille:8, dense:1, vide:"Aucune écriture sur la période." });
-  return D.fin({ couverture:true });
-}
+function pdfClosing(from, to, kind, label){ return CPTV.pdfDossier(from, to, kind, label); }
 function downloadMonthlyClosing(month){
   const from=month+"-01"; const [y,m]=month.split("-").map(Number); const last=new Date(y,m,0).getDate(); const to=month+"-"+String(last).padStart(2,"0");
   const doc=pdfClosing(from,to,"month",monthLabelFr(month)); doc.save(DOC.nom("Clôture mensuelle", month)+".pdf"); toast("Clôture mensuelle générée ✓");
@@ -12900,6 +12588,7 @@ function bindApp(){
           const sh=shippedQty(o), need={}; draft.lines.forEach(l=>{ need[l.productId]=(need[l.productId]||0)+(+l.qty||0); });
           for(const pid in sh){ if((need[pid]||0)<sh[pid]) return toast(prodName(+pid)+" : "+sh[pid]+" déjà livré(s) au client. Faites un retour plutôt que de réduire la commande."); }
         }
+        if((o.invoices||[]).length){ const ko=FACT.garder(o, draft.lines); if(ko) return toast(ko); if((draft.tvaApplicable!==false)!==(o.tvaApplicable!==false)) return toast("Une partie est déjà facturée : la TVA de cette commande ne peut plus changer."); if(draft.clientId!==o.clientId) return toast("Une partie est déjà facturée : le client ne peut plus changer."); }
         const before = { total:orderTotal(o), lines:o.lines.map(lineTxt).join(", ") };
         // Si déjà livrée : réajuster le stock (remettre l'ancien, retirer le nouveau)
         if(o.delivered){
@@ -12927,7 +12616,7 @@ function bindApp(){
   // ===== Formulaires à la demande + recherche instantanée dans les listes
   document.querySelectorAll("[data-addtoggle]").forEach(b=> b.onclick=()=>{ const k=b.dataset.addtoggle; addOpen[k]=!addOpen[k]; render(); if(addOpen[k]) setTimeout(()=>{ const f=document.querySelector(".oform input"); if(f) f.focus(); },30); });
   document.querySelectorAll("[data-tblfilter]").forEach(inp=>{ const tid=inp.dataset.tblfilter; inp.oninput=()=>{ tblFilterState[tid]=inp.value; applyTblFilter(tid); }; applyTblFilter(tid); });
-  document.querySelectorAll("[data-glpick]").forEach(r=> r.onclick=()=>{ acctAccount=r.dataset.glpick; render(); setTimeout(()=>{ const g=el("gl-account"); if(g) g.scrollIntoView({block:"center"}); },40); });
+  document.querySelectorAll("[data-glpick]").forEach(r=> r.onclick=()=>{ acctAccount=r.dataset.glpick; CPTV.etat.vue="ecritures"; render(); setTimeout(()=>{ const g=el("gl-account"); if(g) g.scrollIntoView({block:"center"}); },40); });
   const ajAll=el("acct-jall"); if(ajAll) ajAll.onclick=()=>{ acctJournalAll=!acctJournalAll; render(); };
   // ===== Commandes v2
   document.querySelectorAll("[data-gopay]").forEach(b=> b.onclick=()=>goPayAtCash(+b.dataset.gopay));
@@ -12972,11 +12661,6 @@ function bindApp(){
 
   // Livrer / Encaisser (délèguent aux fonctions réutilisables, avec confirmation)
   document.querySelectorAll("[data-deliver]").forEach(b=> b.onclick = ()=> openDelivery(+b.dataset.deliver));
-  document.querySelectorAll("[data-makeinv-row]").forEach(b=> b.onclick = async ()=>{
-    const o=S.orders.find(o=>o.id===+b.dataset.makeinvRow); if(!o) return;
-    assignInvoiceNum(o); await save(); render(); toast("Facture "+o.invoiceNum+" générée ✓ — encaissez à la Caisse");
-  });
-
   // Versement depuis la Caisse (point 7 : uniquement sur factures ; point 6 : plafonné ; point 5 : confirmation)
   const vAdd = el("v-add");
   if(vAdd) vAdd.onclick = async ()=>{
@@ -13053,7 +12737,7 @@ function bindApp(){
   document.querySelectorAll("[data-delmove]").forEach(b=> b.onclick=()=>{
     const mv=(S.cashMoves||[]).find(m=>m.id===+b.dataset.delmove); if(!mv) return;
     askMotif({title:"Corriger ce mouvement", message:`${mv.kind==="deposit"?"Versement en banque":"Apport en caisse"} de <b>${fmt(mv.amount)}</b>. Il reste dans l'historique ; une correction inverse est ajoutée.`, okLabel:"Enregistrer la correction"}, async motif=>{
-      S.cashMoves.push({ id:nid(), kind:mv.kind, amount:-(+mv.amount), method:mv.method||"Espèces", label:mv.label||"", date:today(), ts:now(), correctionOf:mv.id, motif, by:me().name, ...BIL.inverse(mv) });
+      S.cashMoves.push({ id:nid(), kind:mv.kind, ...(mv.from?{ from:mv.from }:{}), amount:-(+mv.amount), method:mv.method||"Espèces", label:mv.label||"", date:today(), ts:now(), correctionOf:mv.id, motif, by:me().name, ...BIL.inverse(mv) });
       log("Mouvement de caisse CORRIGÉ — "+fmt(mv.amount)+" — motif : "+motif); await save(); render(); }); });
   // Filtre période caisse (affichage)
   const cashApply = el("cash-apply");
@@ -13403,7 +13087,7 @@ function bindApp(){
     for(const [id,key,label] of fields){
       const v=Math.floor(+el(id).value||0);
       if(v<1) return toast("Numéro invalide pour les "+label);
-      if(v < (S[key]||1)) return toast("Impossible de diminuer le compteur des "+label+" ("+(S[key]||1)+" actuel) : risque de doublon.");
+      if(v < (S[key]||1) && !(key==="invoiceSeq" && !FACT.bloque && !FACT.toutes().length)) return toast("Impossible de diminuer le compteur des "+label+" ("+(S[key]||1)+" actuel) : risque de doublon.");
     }
     if(!confirm("Appliquer la nouvelle numérotation des documents ?")) return;
     fields.forEach(([id,key])=>{ S[key]=Math.floor(+el(id).value); });
@@ -13482,7 +13166,7 @@ function bindApp(){
     el("bk-reset").onclick = async ()=>{
       if(!confirm("Effacer TOUTES les données (y compris les comptes) ? Irréversible."))return;
       if(!confirm("Vraiment sûr ? Exportez d'abord une sauvegarde."))return;
-      S={version:9, users:[], products:[], clients:[], orders:[], expenses:[], suppliers:[], purchases:[], campaigns:[], employees:[], announcements:[], promos:[], objectives:{}, settings:{tvaRate:18,tvaEnabled:true,pricesTTC:true,ninea:"",rccm:"",loyaltyEnabled:true,loyaltyRate:1,loyaltyPer:1000}, logs:[], seq:1, orderSeq:1, poSeq:1, invoiceSeq:1, clientSeq:1};
+      S={version:9, users:[], products:[], clients:[], orders:[], expenses:[], suppliers:[], purchases:[], campaigns:[], employees:[], announcements:[], promos:[], objectives:{}, ecritures:[], settings:{tvaRate:18,tvaEnabled:true,pricesTTC:true,ninea:"",rccm:"",loyaltyEnabled:true,loyaltyRate:1,loyaltyPer:1000}, logs:[], seq:1, orderSeq:1, poSeq:1, invoiceSeq:1, clientSeq:1};
       session=null; await saveForce(); await saveSession(); render();
     };
     const bkArch=el("bk-archive"); if(bkArch) bkArch.onclick=()=> archiveOrders(el("bk-arch-date").value);

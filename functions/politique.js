@@ -167,6 +167,19 @@
         // retours / avoirs : ajout contrôlé, jamais modifiés ni supprimés
         const rOld = mapOf(p.returns), rNew = mapOf(o.returns);
         for (const [rk, r] of rNew) if (!rOld.has(rk)) checkReturn(r, num);
+        // factures : ajout seulement, jamais modifiées ni supprimées ; une commande facturée ne change plus
+        const fOld = mapOf(p.invoices), fNew = mapOf(o.invoices);
+        for (const [fk, f] of fNew) if (!fOld.has(fk)) { if (!any(["ENCASH", "comptabilite.creer"]) && !(P("VALIDATE_DELIVERY") && f.auto && (shAdded || (o.delivered && !p.delivered)))) deny("invoice_add", "Facture sur " + num + " sans la permission " + lib("ENCASH")); ev("facture_emise", { commande: num, facture: f.num || "", montant: n(f.ttc) }); }
+        for (const [fk, f] of fOld) if (!fNew.has(fk) || !same(f, fNew.get(fk))) deny("invoice_change", "Facture de " + num + " modifiée ou supprimée : interdit (facture d'avoir obligatoire)");
+        // livrée en partie : le reste peut changer, pas ce qui est déjà facturé (même produit, même prix)
+        const parPrix = L => (L || []).reduce((m, l) => { const k = l.productId + "|" + n(l.price); m[k] = (m[k] || 0) + n(l.qty); return m; }, {}), qNew = parPrix(o.lines), cle = x => x.productId + "|" + n(x.u), du = {};
+        for (const [, f] of fOld) (f.lines || []).forEach(x => { du[cle(x)] = (du[cle(x)] || 0) + n(x.qty); });
+        (p.avoirsFact || []).forEach(a => (a.lines || []).forEach(x => { du[cle(x)] = (du[cle(x)] || 0) - n(x.qty); }));
+        if (fOld.size && !same(p.lines, o.lines) && (p.delivered || Object.keys(du).some(k => du[k] > (qNew[k] || 0)))) deny("invoice_lines", "Commande facturée " + num + " modifiée : interdit (retour ou annulation)");
+        const cOld = mapOf(p.avoirsFact), cNew = mapOf(o.avoirsFact);
+        for (const [ck, c] of cNew) if (!cOld.has(ck)) { if (!any(["ENCASH", "comptabilite.creer"])) deny("invoice_add", "Facture corrigée sur " + num + " sans la permission " + lib("ENCASH")); ev("facture_corrigee", { commande: num, avoir: c.num || "", montant: n(c.amount) }); }
+        for (const [ck, c] of cOld) if (!cNew.has(ck) || !same(c, cNew.get(ck))) deny("invoice_change", "Avoir de " + num + " modifié ou supprimé : interdit");
+        if (p.avoirAnnul && !same(p.avoirAnnul, o.avoirAnnul)) deny("invoice_change", "Facture d'avoir de " + num + " modifiée : interdit");
         for (const [rk, r] of rOld) if (!rNew.has(rk) || !same(r, rNew.get(rk))) deny("return_change", "Retour / avoir de " + num + " modifié ou supprimé : interdit (opération corrective obligatoire)");
       }
       for (const [k, p] of O.old) if (!O.neu.has(k)) { if (!isAdm) deny("order_remove", "Suppression de la commande " + (p.num || k) + " : administrateur (archivage)"); ev("commande_retiree", { commande: p.num || k, versements: (p.payments || []).reduce((a, x) => a + n(x.amount), 0) }); }
@@ -352,6 +365,9 @@
       return N.size > mapOf(was.receipts).size;
     }
 
+    /* ---------- Règlements aux fournisseurs : jamais modifiés ni effacés ---------- */
+    { const S = sec("purchases"); if (S.touched) for (const [k, p] of S.old) { const a = mapOf(p.pays), q = S.neu.get(k), b = mapOf(q && q.pays); for (const [x, r] of a) if (!b.has(x) || !same(r, b.get(x))) { deny("supplier_pay", "Règlement de l'achat " + (p.num || k) + " modifié ou supprimé : interdit (opération inverse obligatoire)"); break; } } }
+
     /* ---------- Sections secondaires ---------- */
     Object.keys(SECONDAIRES).forEach(name => {
       const S = sec(name); if (!S.touched) return;
@@ -360,9 +376,18 @@
       for (const [k] of S.old) if (!S.neu.has(k) && !P(su)) deny(name + "_remove", "Suppression (" + name + ") sans la permission " + lib(su));
     });
 
-    /* ---------- Utilisateurs et paramètres (en-tête) ---------- */
+    /* ---------- Utilisateurs, écritures et paramètres (en-tête) ---------- */
     const co = avant.core || {}, cn = apres.core || {};
     if (avant.core && apres.core) {
+      const K = { old: mapOf(co.ecritures), neu: mapOf(cn.ecritures) };
+      for (const [k, e] of K.neu) { const was = K.old.get(k);
+        if (!was) { const cl = e.kind === "cloture"; if (!P(cl ? "comptabilite.valider" : "comptabilite.creer")) deny("entry_add", (cl ? "Clôture comptable" : "Écriture comptable") + " sans la permission " + lib(cl ? "comptabilite.valider" : "comptabilite.creer"));
+          const t = (e.lines || []).reduce((a, l) => a + n(l.d) - n(l.c), 0); if (t) deny("entry_balance", "Écriture « " + (e.label || "") + " » déséquilibrée"); continue; }
+        if (same(was, e)) continue;
+        const rouvre = was.kind === "cloture" && !was.off && e.off && same({ ...e, off: null }, { ...was, off: null });
+        if (!rouvre) deny("entry_change", "Écriture comptable modifiée : interdit (écriture inverse obligatoire)"); else if (!isAdm) deny("entry_reopen", "Réouverture d'un mois clos : administrateur"); else if (!motifOk(e.off.motif)) deny("entry_reopen", "Réouverture d'un mois clos : motif obligatoire");
+      }
+      for (const [k] of K.old) if (!K.neu.has(k)) deny("entry_remove", "Écriture comptable supprimée : interdit (écriture inverse obligatoire)");
       const U = { old: mapOf(co.users), neu: mapOf(cn.users) };
       for (const [k, u] of U.neu) {
         const was = U.old.get(k);
