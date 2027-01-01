@@ -51,6 +51,13 @@ async def main():
             if await g.locator("[data-vif='valider']").count(): await w(1000); await va("valider"); await w(500)
         async def accord(n): a = await E("()=>accord()"); chk(n + " : places, entrepôts et stock d'accord", a == [], a)
 
+        # ----- catalogue neuf, tout à zéro : premier inventaire -----
+        r = await E("""()=>{ window.__s=S; window.__save=save; save=async()=>{}; S=JSON.parse(JSON.stringify(S)); S.stockMoves=[]; S.products.forEach(p=>{ p.stock=0; }); return VIFV.panneau(); }"""); chk("Stock à zéro : l'entrée est visible", "7 produits sans quantité" in r and "Premier inventaire" in r, r[:300])
+        await E("()=>{ tab='products'; render(); }"); await w(150); await va("premier"); await w(200); n0 = await txt("#vif-cp .gd-name"); await g.fill("#vif-cp [data-vc]", "3"); await va("valider"); await w(600)
+        r = await E("n=>{ const p=S.products.find(p=>p.name===n), k=Math.max(1,...(p.packs||[]).map(x=>x.size)); return [p.stock===3*k,S.stockMoves.filter(m=>m.qty).map(m=>m.type),VIF.ouvertes().length,VIF.etat(VIF.unites(p)[0]).c>.99,accord()]; }", n0); chk("Premier inventaire : stock de départ, prouvé, sans enquête", r == [True, ["creation"], 0, True, []], r); await shot("premier-inventaire")
+        await w(1000); await va("rien"); await w(600); chk("Un produit absent est noté à zéro, et n'est plus demandé", await E("()=>[VIFV.etat.C.L.length,S.stockMoves.filter(m=>m.type==='comptage').length,VIFV.etat.C.i]") == [7, 2, 2])
+        await E("async()=>{ S=window.__s; save=window.__save; VIFV.etat.C=null; VIFV.etat.vue=''; await save(); render(); }"); await w(300)
+
         # ----- sans plan : rien ne change, l'entrée est proposée -----
         await E("()=>{ tab='products'; render(); }"); await w(200); t = await txt(); chk("Entrée dans Produits & Stock", "Stock vivant" in t and "Compter 5 minutes" in t, t[:300])
         chk("Sans place : mouvements écrits comme avant", await E("()=>S.stockMoves.every(m=>m.pl===undefined)")); await accord("Départ")
