@@ -67,6 +67,7 @@ SUITE = [
     ("t57_promos_web", "Promotions : le client du Portail paie le prix affiché (remise, prix négocié, prix par quantité, promotion arrêtée ou expirée, devis), écart signalé"),
     ("t79_comptabilite", "Comptabilité et factures : bilan toujours équilibré (calculs à la main et opérations au hasard), TVA et crédit reporté, règlements fournisseurs, écritures ajoutées, clôture figée, factures et avoirs numérotés, deux postes, hors réseau, droits, téléphone"),
     ("t80_stock_vivant", "Stock vivant : places, confiance, tournée à l'aveugle, enquête sur les écarts, rangement, question pendant la préparation, deux postes, opérations au hasard, 60 000 mouvements"),
+    ("t81_stock_client", "Stock du client sur le Portail : calculs, comptage, paniers, alertes, agenda, deux appareils, sans réseau, cloisonnement, quatre langues, 360 à 1440 px"),
     ("t77_billetage", "Billetage de caisse en direct : billets reçus et rendus, dépense, banque, échange, comptage, deux postes, clôture, arrêté PDF, fonds repris, droits, téléphone"),
     ("t59_paiement_partiel", "Paiement partiel : jamais plus que le montant remis, à la Caisse et au comptoir, reste dû identique sur le Portail et le Workspace"),
     ("t55_formats_portail", "Portail : choix pièce, paquet, carton et prix par quantité, mêmes prix que Gestion au franc près, stock commun, commande, devis, renouvellement"),
