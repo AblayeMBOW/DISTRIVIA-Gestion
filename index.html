@@ -1715,6 +1715,7 @@ td.muted{font-size:var(--ds-fs-cell);}
 <link rel="stylesheet" href="projets/projets.css">
 <link rel="stylesheet" href="achats/achats.css">
 <link rel="stylesheet" href="previsions/previsions.css">
+<link rel="stylesheet" href="besoins/besoins.css">
 <link rel="stylesheet" href="terrain/terrain.css">
 <link rel="stylesheet" href="lots/lots.css">
 <link rel="stylesheet" href="stock/stock.css">
@@ -1971,6 +1972,9 @@ if(!window.PREV || !window.PREVV) window.PREVV={ vue:function(){ return '<div cl
 <script src="pilotage/ecrans.js"></script>
 <script>/* fichiers du pilotage non reçus : tout le reste de Gestion s'ouvre quand même */
 if(!window.PIL || !window.PILV) window.PILV={ droit:()=>can("control")&&can("accounting"), panneau:()=>"", vue:()=>'<div class="panel"><p class="empty">Le pilotage n\'a pas pu être chargé. Rechargez la page.</p></div>' };</script>
+<script src="besoins/besoins.js"></script>
+<script>/* fichier des besoins non reçu : tout le reste de Gestion s'ouvre quand même */
+if(typeof BESOINS==="undefined") window.BESOINS={ vue:()=>"", alerte:()=>null, liste:()=>[] };</script>
 <script src="terrain/terrain.js"></script>
 <script src="partage/distrivia-pannes-suivi.js"></script>
 <script>/* fichier du mode Terrain non reçu : tout le reste de Gestion s'ouvre quand même */
@@ -2606,6 +2610,8 @@ function distriviaAlerts(st, todayStr){
     else if(+p.price>0 && +l.price>0 && +l.price < 0.75*refUnitPrice(p,l,l.promo)) disc.push({o,p,l}); }); });
   if(loss.length) add("warn","Prix", loss.length+" vente(s) sous le coût d'achat (30 j)", loss.slice(0,4).map(x=>x.o.num+" : "+x.p.name+" à "+fmtF(net(x.o,x.l)*lineSize(x.l))+(taux?" hors TVA":"")+" (coût "+fmtF(x.p.cost*lineSize(x.l))+")").join(" · "), {type:"order", id:loss[0].o.id});
   if(disc.length) add("info","Prix", disc.length+" remise(s) de plus de 25 % (30 j)", disc.slice(0,4).map(x=>x.o.num+" : "+x.p.name+" "+Math.round((1-x.l.price/refUnitPrice(x.p,x.l))*100)+" %").join(" · "), {type:"order", id:disc[0].o.id});
+  // --- Besoins partagés par les clients du Portail ---
+  const bes=BESOINS.alerte(); if(bes) add(...bes);
   // --- Caisse ---
   (st.cashSessions||[]).filter(s=>s.closedAt && day(s.closedAt)<=30 && Math.abs(+s.gap||0)>=1000).forEach(s=>{
     add(Math.abs(+s.gap)>=10000?"crit":"warn","Caisse","Écart de caisse de "+fmtF(s.gap), "Clôture du "+String(s.closedAt).slice(0,10)+" par "+(s.closedBy||"—")+" : compté "+fmtF(s.countedAmount)+", attendu "+fmtF(s.expectedCash)+".", {tab:"cash"});
@@ -3598,7 +3604,8 @@ async function loadAll(){
         if(webOrdersSeen && after>before){ toast("Nouvelle commande du portail — onglet Commandes « À valider »"); }
         webOrdersSeen=true;
         if((tab==="orders"||tab==="weborders")&&me()&&!modalContent&&!document.activeElement?.matches?.("input,select,textarea")) render(); refreshWebBadge(); syncWebOrderStatuses(); });
-      FB.ecouter("portal_clients", { champ:"created", ouverts:[] }, rows=>{ webSignups=rows; if((tab==="weborders"||tab==="clients")&&me()) render(); refreshWebBadge(); });
+      FB.ecouter("portal_clients", { champ:"created", ouverts:[["partage","==",true]] }, rows=>{ webSignups=rows;
+        if((tab==="weborders"||(tab==="clients"&&!editClientId&&!addOpen.clients))&&me()&&!document.activeElement?.matches?.("input,select,textarea")) render(); refreshWebBadge(); });
       FB.ecouter("portal_appointments", { champ:"created", ouverts:[["status","==","pending"]] }, rows=>{ webAppointments=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
       FB.ecouter("portal_threads", { champ:"updated", ouverts:[["unreadForAdmin","==",true]] }, rows=>{ webThreads=rows; if((tab==="weborders"||tab==="messages")&&me()) render(); refreshWebBadge(); });
       FB.ecouter("portal_quotes", { champ:"created", ouverts:[["status","==","pending"]] }, rows=>{ webQuotes=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
@@ -5690,6 +5697,7 @@ function vClients(){
       ${ec?'<button class="btn ghost" id="c-cancel">Annuler</button>':""}
     </div>
   </div>`:""}
+  ${BESOINS.vue()}
   <div class="panel">
     <div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Base clientèle (${S.clients.length})</h3>
       <div class="row"><button class="btn sm b" id="exp-clients-xlsx">Excel</button><button class="btn sm ghost" id="exp-clients-csv">CSV</button><button class="btn sm ghost" id="exp-clients-pdf">PDF</button></div></div>
