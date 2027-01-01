@@ -92,6 +92,7 @@ SUITE = [
     ("t67_pannes", "Alerte en cas de panne : vraies erreurs provoquées dans les trois applications, rapport sans donnée personnelle, suivi par la direction"),
     ("t64_bases", "Base réelle et base d'essais : comptes, données, saisies en attente, paniers et liens séparés dans les trois applications, reprise du catalogue, téléphone"),
     ("t55_design_workspace", "Design du Workspace : accueil, menu, contrastes, aucun débordement, navigation sur téléphone"),
+    ("t84_pilotage", "Pilotage : argent à 90 jours, décisions chiffrées, meilleur plan, gain réel par client et zone, prévu puis constaté, droits, deux postes, 20 000 commandes, téléphone"),
 ]
 # Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots
 # correctifs ne sont pas faits ; elle n'est donc pas dans la suite bloquante. Lancer : python3 tests/t30_audit_probe.py

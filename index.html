@@ -1721,6 +1721,7 @@ td.muted{font-size:var(--ds-fs-cell);}
 <link rel="stylesheet" href="stock/stock.css">
 <link rel="stylesheet" href="caisse/billetage.css">
 <link rel="stylesheet" href="compta/compta.css">
+<link rel="stylesheet" href="pilotage/pilotage.css">
 <style id="ds-nav">
 /* Navigation (bouton Retour, fil d'Ariane, en-tête et recherche du téléphone) et listes en cartes sur téléphone */
 .gmain .nav-back{display:inline-flex; align-items:center; gap:4px; flex:0 0 auto; max-width:190px; min-height:38px; padding:0 12px 0 6px; border:1px solid rgba(255,255,255,.28); border-radius:var(--ds-r-md); background:rgba(255,255,255,.08); color:#fff; font:500 var(--ds-fs-sm)/1 var(--ds-font-ui); cursor:pointer;}
@@ -1967,6 +1968,11 @@ if(!window.LOT || !window.LOTV){
 <script src="previsions/ecrans.js"></script>
 <script>/* fichier des prévisions non reçu : tout le reste de Gestion s'ouvre quand même */
 if(!window.PREV || !window.PREVV) window.PREVV={ vue:function(){ return '<div class="panel"><p class="empty">Les prévisions n\'ont pas pu être chargées. Rechargez la page.</p></div>'; }, panneau:function(){ return ""; }, phrase:function(){ return ""; } };</script>
+<!-- Pilotage : calculs, puis écrans. Après la comptabilité, les achats et les prévisions, dont il se sert -->
+<script src="pilotage/moteur.js"></script>
+<script src="pilotage/ecrans.js"></script>
+<script>/* fichiers du pilotage non reçus : tout le reste de Gestion s'ouvre quand même */
+if(!window.PIL || !window.PILV) window.PILV={ droit:()=>can("control")&&can("accounting"), panneau:()=>"", vue:()=>'<div class="panel"><p class="empty">Le pilotage n\'a pas pu être chargé. Rechargez la page.</p></div>' };</script>
 <script src="besoins/besoins.js"></script>
 <script>/* fichier des besoins non reçu : tout le reste de Gestion s'ouvre quand même */
 if(typeof BESOINS==="undefined") window.BESOINS={ vue:()=>"", alerte:()=>null, liste:()=>[] };</script>
@@ -5153,6 +5159,7 @@ function chrome(content){
   try{ document.body.classList.toggle("gside-mini", localStorage.getItem("distrivia-side")==="mini"); }catch(e){}
   const tabs = [
     ["dash","Tableau de bord",true],
+    ["pilotage","Pilotage",PILV.droit()],
     ["projects","Projets",true],
     ["orders","Commandes",true],
     ["terrain","Terrain",can("orders_create")],
@@ -5176,7 +5183,7 @@ function chrome(content){
     ["pannes","Pannes",isAdmin()],
   ];
   const GROUPS = [
-    ["Pilotage", ["dash","projects","reports","monitoring"]],
+    ["Pilotage", ["dash","pilotage","projects","reports","monitoring"]],
     ["Ventes", ["orders","terrain","quotes","weborders","messages","clients"]],
     ["Stock & achats", ["products","suppliers","logistics"]],
     ["Finance", ["cash","accounting","control"]],
@@ -5564,6 +5571,7 @@ function vDash(){
   ${alertsPanelHTML(5)}
   ${vDu&&overdue.length?`<div class="alertbox"><b>${overdue.length} crédit(s) échu(s) :</b> ${overdue.slice(0,5).map(o=>esc(o.num)+" — "+esc(clientName(o.clientId))+" ("+fmt(orderDue(o))+", éch. "+frDate(o.dueDate)+")").join(" · ")} — relancez en un clic ci-dessous.</div>`:""}
   ${k.alerts.length?`<div class="alertbox"><b>Stock bas :</b> ${k.alerts.map(p=>esc(p.name)+" ("+p.stock+")").join(" · ")} — voir « À commander » ci-dessous.</div>`:""}
+  ${PILV.panneau()}
   ${restockPanel()}
   ${vDu?relancesPanel(toCollect):""}
   ${vCa?`<div class="grid2">
@@ -11975,9 +11983,9 @@ function renderEcran(){
   route = parseRoute();
   if (isMobileG()) { return renderMobileG(); }
   if (route) { root.innerHTML = chrome(renderRecordPage(route)); bindApp(); bindRecordPage(route); setTimeout(refreshWebBadge, 20); updateDbBanner(); setTimeout(uiEnhance, 40); return; }
-  const views = {dash:vDash, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, terrain:TR.vue, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, pannes:vPannes, profile:vProfile};
+  const views = {dash:vDash, pilotage:PILV.vue, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, terrain:TR.vue, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, pannes:vPannes, profile:vProfile};
   const guard = {weborders:"orders_create", quotes:"orders_create", terrain:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
-  if (guard[tab] && !can(guard[tab])) tab="dash";
+  if (guard[tab] && !can(guard[tab])) tab="dash"; if (tab==="pilotage" && !PILV.droit()) tab="dash";
   if ((tab==="backup"||tab==="settings"||tab==="pannes") && !isAdmin()) tab = "dash";
   if (tab==="users" && !(isAdmin()||peut("utilisateurs.consulter"))) tab = "dash";
   root.innerHTML = chrome(views[tab]());
@@ -12122,9 +12130,10 @@ function isMobileG(){
 let _lastMobileModeG = isMobileG();
 window.addEventListener("resize", ()=>{ clearTimeout(window.__mrszG); window.__mrszG=setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 250); });
 window.addEventListener("orientationchange", ()=>{ setTimeout(()=>{ const m=isMobileG(); if(m!==_lastMobileModeG){ _lastMobileModeG=m; try{ render(); }catch(e){} } }, 350); });
-const MG_LABELS = {dash:"Tableau de bord",projects:"Projets",weborders:"Portail",messages:"Messages",quotes:"Devis",terrain:"Terrain",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",reports:"Rapports",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde",pannes:"Pannes",profile:"Mon profil"};
+const MG_LABELS = {dash:"Tableau de bord",pilotage:"Pilotage",projects:"Projets",weborders:"Portail",messages:"Messages",quotes:"Devis",terrain:"Terrain",orders:"Commandes",invoices:"Factures",clients:"Clients",products:"Produits & Stock",suppliers:"Fournisseurs",logistics:"Logistique",cash:"Caisse",accounting:"Comptabilité",control:"Contrôle de gestion",reports:"Rapports",marketing:"Marketing",hr:"Ressources humaines",monitoring:"Monitoring",users:"Utilisateurs",settings:"Paramètres",backup:"Sauvegarde",pannes:"Pannes",profile:"Mon profil"};
 function mgIco(name){
   const P={dash:'<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>',
+    pilotage:'<path d="M3 20h18M4 15l4.5-5 4 3.5L20 5"/><path d="M15.5 5H20v4.5"/>',
     projects:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
     orders:'<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/>',
     weborders:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>',
@@ -12156,10 +12165,11 @@ function mgIco(name){
 }
 function mgAllowed(){
   // sections accessibles selon les permissions, dans l'ordre
-  const order=["dash","weborders","messages","quotes","orders","terrain","projects","clients","products","suppliers","logistics","cash","accounting","control","marketing","hr","monitoring","users","settings","backup","pannes"];
+  const order=["dash","pilotage","weborders","messages","quotes","orders","terrain","projects","clients","products","suppliers","logistics","cash","accounting","control","marketing","hr","monitoring","users","settings","backup","pannes"];
   const guard = {weborders:"orders_create", quotes:"orders_create", terrain:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
   return order.filter(k=>{
     if(k==="users") return isAdmin() || peut("utilisateurs.consulter");
+    if(k==="pilotage") return PILV.droit();
     if(["settings","backup","pannes"].includes(k)) return isAdmin();
     if(guard[k]) return can(guard[k]);
     return true;
@@ -12170,10 +12180,10 @@ function mgTabLabel(k){ return {dash:"Accueil",orders:"Commandes",invoices:"Fact
 function renderMobileG(){
   const root=el("root");
   const onHome = tab==="dash" && !route;
-  const views = {dash:vDash, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, terrain:TR.vue, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, pannes:vPannes, profile:vProfile};
+  const views = {dash:vDash, pilotage:PILV.vue, projects:PJ.vueListe, weborders:vWebOrders, messages:vMessages, quotes:vQuotes, terrain:TR.vue, orders:vOrders, invoices:()=>{ tab="orders"; return vOrders(); }, clients:vClients, products:vProducts, suppliers:vSuppliers, logistics:vLogistics, cash:vCash, accounting:vAccounting, control:vControl, reports:vReports, marketing:vMarketing, hr:vHR, monitoring:vMonitoring, users:vUsers, settings:vSettings, backup:vBackup, pannes:vPannes, profile:vProfile};
   // garde de permission
   const guard = {weborders:"orders_create", quotes:"orders_create", terrain:"orders_create", reports:"control", cash:"cash_view", suppliers:"suppliers", accounting:"accounting", control:"control", logistics:"logistics", marketing:"marketing", hr:"hr", monitoring:"monitoring"};
-  if (guard[tab] && !can(guard[tab])) tab="dash";
+  if (guard[tab] && !can(guard[tab])) tab="dash"; if (tab==="pilotage" && !PILV.droit()) tab="dash";
   if ((tab==="backup"||tab==="settings"||tab==="pannes") && !isAdmin()) tab="dash";
   if (tab==="users" && !(isAdmin()||peut("utilisateurs.consulter"))) tab="dash";
   root.innerHTML = `
