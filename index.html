@@ -1943,8 +1943,8 @@ if(typeof CATB==="undefined") window.CATB={ panneau:()=>"", brancher(){}, profil
 <script>/* fichiers de la comptabilité non reçus : tout le reste de Gestion s'ouvre quand même */
 if(!window.CPT || !window.FACT || !window.CPTV){
   window.CPT={ ecritures:()=>[], tva:()=>({ baseHT:0, collectee:0, ventesExo:0, deductible:0, achatsHT:0, report:0, aPayer:0 }), nom:a=>a, balance:()=>({ L:[], d:0, c:0, o:0, s:0 }), closJusqua:()=>"" };
-  window.FACT={ liste:o=>o.invoices||[], garde:()=>[], annulee:()=>null, bloque:true };
-  window.CPTV={ vue:()=>'<div class="panel"><p class="empty">La comptabilité n\'a pas pu être chargée. Rechargez la page.</p></div>', surCommande:()=>null, boutonCommande:()=>"", surAchat:()=>"" }; }</script>
+  window.FACT={ liste:o=>o.invoices||[], garde:()=>[], annulee:()=>null, auto:()=>({}), suite:()=>"", garder:()=>"", bloque:true };
+  window.CPTV={ vue:()=>'<div class="panel"><p class="empty">La comptabilité n\'a pas pu être chargée. Rechargez la page.</p></div>', surCommande:()=>null, boutonCommande:()=>"", pdfVente:()=>"", surAchat:()=>"" }; }</script>
 <script>/* fichiers des lots non reçus : tout le reste de Gestion s'ouvre quand même */
 if(!window.LOT || !window.LOTV){
   window.LOT={ suivi:()=>false, connu:()=>false, retire:()=>0, vendable:p=>+p.stock||0, miniDe:()=>0, alertes:()=>[], nom:l=>l.id, rentrer:(p,q,type,ref,note)=>stockMove(p,q,type,ref,note) };
@@ -4058,6 +4058,7 @@ function notifyRejectedPayments(rej){
               deliv:["Livraison faite sur deux postes", r=>`<b>${esc(r.num)}</b> a été livrée en même temps sur un autre poste. Le stock n'a été sorti <b>qu'une fois</b>.`],
               wsexp:["Note de frais déjà remboursée", r=>`La note de <b>${esc(r.num)}</b> (${fmt(r.amount)}) a été remboursée sur un autre poste au même moment. Votre remboursement n'a <b>pas</b> été enregistré : ne payez pas une seconde fois.`],
               ship:["Envoi déjà fait sur un autre poste", r=>`<b>${esc(r.num)}</b> : un autre poste a livré en même temps. Votre envoi de ${r.amount} article(s) aurait dépassé la commande : il n'a <b>pas</b> été enregistré et le stock n'a pas bougé. Vérifiez avec le livreur.`],
+              fact:["Commande facturée sur deux postes", r=>`<b>${esc(r.num)}</b> : un autre poste a fait la facture avant vous. La vôtre (${fmt(r.amount)}) n'a <b>pas</b> été gardée : une seule facture existe.`],
               recep:["Marchandise déjà reçue sur un autre poste", r=>`<b>${esc(r.num)}</b> : un autre poste a enregistré la même arrivée. Votre réception (${qn(r.amount)} en unités de stock) n'a <b>pas</b> été ajoutée : le stock n'est compté qu'une fois.`] };
   const groups = {}; rej.forEach(r=>{ const k=T[r.kind]?r.kind:"rej"; (groups[k]=groups[k]||[]).push(r); });
   setTimeout(()=>openModal(`<h3 style="color:var(--terra)">Synchronisation : à savoir</h3>
@@ -5054,7 +5055,7 @@ function recordShipment(o, lines, driver, extra, lots){          // lots : { pro
   if(complete){ o.delivered=true; o.deliveredDate=today(); o.deliveredBy=me().name; }
   dlvLog(o, complete?"livree":"partielle", { driver:sh.driver, qty:out.reduce((a,l)=>a+l.qty,0) });
   refreshStatus(o);
-  return { sh, complete };
+  return { sh, complete, fact:FACT.auto(o) };      // la facture part avec la marchandise (choix du 01/01/2027)
 }
 function payLabel(o){
   if(o.status==="cancelled") return "—";
@@ -5264,7 +5265,7 @@ function orderRow(o){
   if (o.status!=="cancelled") {
     if (!o.delivered && can("orders_deliver")) act += `<button class="btn sm b" data-deliver="${o.id}">Livrer</button> `;
     if (orderDue(o)>0 && can("orders_pay")) act += `<button class="btn sm" style="background:var(--vert)" data-gopay="${o.id}">Encaisser</button> `;
-    if (can("orders_edit")) act += `<button class="btn sm ghost" data-oedit="${o.id}">Modifier</button> `;
+    if (can("orders_edit") && !(o.delivered && (o.invoices||[]).length)) act += `<button class="btn sm ghost" data-oedit="${o.id}">Modifier</button> `;
     act += `<button class="btn sm ghost" data-oreceipt="${o.id}">Reçu</button> `;
     if (can("orders_cancel")) act += `<button class="btn sm" style="background:var(--rouge)" data-ocancel="${o.id}">Annuler</button>`;
   } else {
@@ -6027,7 +6028,7 @@ function orderEntryHTML(e){
     <div class="o-act">${primary}
       <details class="omenu"><summary class="btn sm ghost" title="Plus d'actions">⋯</summary><div>
         <button data-odetail="${o.id}">Ouvrir la fiche</button>
-        ${o.status!=="cancelled"&&can("orders_edit")?`<button data-oedit="${o.id}">Modifier</button>`:""}
+        ${o.status!=="cancelled"&&!(o.delivered&&(o.invoices||[]).length)&&can("orders_edit")?`<button data-oedit="${o.id}">Modifier</button>`:""}
         ${o.status!=="cancelled"?`<button data-obl="${o.id}">Bon de livraison${o.blNum?" ("+esc(o.blNum)+")":""}</button>`:""}
         ${o.status!=="cancelled"&&e.due>0&&can("orders_pay")&&e.stage!=="collect"?`<button data-gopay="${o.id}">Encaisser un acompte (caisse)</button>`:""}
         <button data-oinvpdf="${o.id}">Bon de commande PDF</button>
@@ -8389,7 +8390,7 @@ async function deliverOrder(id){
   }
   // Le paiement se fait uniquement à la Caisse (avant ou après livraison).
   await save(); render();
-  toast("Commande livrée ✓"+(orderDue(o)>0?" — reste "+fmt(orderDue(o))+" à encaisser à la Caisse":" — déjà payée"));
+  toast("Commande livrée ✓"+(orderDue(o)>0?" — reste "+fmt(orderDue(o))+" à encaisser à la Caisse":" — déjà payée")+FACT.suite(r.fact));
 }
 /* Fenêtre de livraison : préparer, expédier (livreur), remettre tout ou partie, échec, report — tout est tracé */
 let _dlvBusy=false, _dlvOpen=null;
@@ -8464,7 +8465,7 @@ function openDelivery(id){
         const per=S.settings.loyaltyPer||1000, rate=S.settings.loyaltyRate||1, pts=Math.floor(orderTotal(o)/per)*rate;
         if(pts>0){ const c=S.clients.find(c=>c.id===o.clientId); if(c){ c.points=(c.points||0)+pts; o.pointsAwarded=pts; log("Fidélité : +"+pts+" pts à "+c.name); } } }
       closeModal(); await save(); render();
-      toast(r.complete ? "Commande entièrement livrée ✓"+(orderDue(o)>0?" — reste "+fmt(orderDue(o))+" à encaisser à la Caisse":"") : "Livraison partielle enregistrée ✓ — reste à livrer : "+Object.values(remainingQty(o)).reduce((a,b)=>a+b,0)+" article(s)");
+      toast((r.complete ? "Commande entièrement livrée ✓"+(orderDue(o)>0?" — reste "+fmt(orderDue(o))+" à encaisser à la Caisse":"") : "Livraison partielle enregistrée ✓ — reste à livrer : "+Object.values(remainingQty(o)).reduce((a,b)=>a+b,0)+" article(s)")+FACT.suite(r.fact));
       if(proof) podFlush();
     } finally{ _dlvBusy=false; }
   };
@@ -8687,7 +8688,7 @@ async function quickPayOld(id){
 function startEditOrder(id){
   if(!can("orders_edit")) return toast("Droit insuffisant");
   const o=S.orders.find(o=>o.id===id); if(!o) return;
-  if((o.invoices||[]).length) return toast("Cette commande est facturée : elle ne peut plus être modifiée. Faites un retour, ou annulez-la : un avoir corrigera la facture.");
+  if((o.invoices||[]).length && o.delivered) return toast("Cette commande est facturée : elle ne peut plus être modifiée. Faites un retour, ou annulez-la : un avoir corrigera la facture.");
   if((o.returns||[]).length) return toast("Cette commande a un retour (avoir) : elle ne peut plus être modifiée. Faites un nouveau retour ou une nouvelle commande.");
   vtReset(); orderFormOpen = true; flowTab = ""; editOrder = o; draft = { clientId:o.clientId, date:o.date, payMode:o.payMode, dueDate:o.dueDate||"", lines:o.lines.map(l=>({...l})), tvaApplicable:o.tvaApplicable!==false,
     paidLock: orderNetPaid(o) > 0 };      // lot 2 (A10) : une commande déjà payée garde son client ; toute modification est motivée
@@ -9015,7 +9016,7 @@ function recOrderPage(id){
 
   const A=[];
   if(!o.delivered&&o.status!=="cancelled"&&can("orders_deliver")) A.push(`<button class="btn b" data-md-deliver="${o.id}">${(o.shipments||[]).length?"Livrer le reste":"Livraison"}</button>`);
-  if(o.status!=="cancelled"&&can("orders_edit")) A.push(`<button class="btn ghost" data-md-edit="${o.id}">Modifier</button>`);
+  if(o.status!=="cancelled"&&!(o.delivered&&(o.invoices||[]).length)&&can("orders_edit")) A.push(`<button class="btn ghost" data-md-edit="${o.id}">Modifier</button>`);
   A.push(CPTV.boutonCommande(o));
   A.push(`<button class="btn ghost" data-md-receipt="${o.id}">Reçu</button>`);
   A.push(`<button class="btn" style="background:var(--vert)" data-md-bl="${o.id}">Bon de livraison${o.blNum?" ("+esc(o.blNum)+")":""}</button>`);
@@ -9474,7 +9475,7 @@ function openOrderDetail(id){
     <div class="tablewrap"><table><tr><th>Date</th><th>Moyen</th><th>Par</th><th class="num">Montant</th><th></th></tr>${pays}</table></div>
     <div class="row" style="margin-top:14px;flex-wrap:wrap">
       ${!o.delivered&&o.status!=="cancelled"&&can("orders_deliver")?`<button class="btn b" data-md-deliver="${o.id}">${(o.shipments||[]).length?"Livrer le reste":"Livraison"}</button>`:""}
-      ${o.status!=="cancelled"&&can("orders_edit")?`<button class="btn ghost" data-md-edit="${o.id}">Modifier</button>`:""}
+      ${o.status!=="cancelled"&&!(o.delivered&&(o.invoices||[]).length)&&can("orders_edit")?`<button class="btn ghost" data-md-edit="${o.id}">Modifier</button>`:""}
       <button class="btn ghost" data-md-receipt="${o.id}">Reçu / imprimer</button>
       <button class="btn" style="background:var(--vert)" data-md-bl="${o.id}">Bon de livraison${o.blNum?" ("+esc(o.blNum)+")":""}</button>
       ${o.status!=="cancelled"&&due>0&&can("orders_pay")?`<button class="btn" style="background:var(--vert)" data-md-gopay="${o.id}">Encaisser à la Caisse</button>`:""}
@@ -10220,7 +10221,7 @@ async function posValidate(){
     if(paid>0){ pay={ id:nid(), date:today(), amount:paid, method:posState.method, by:me().name, ts:now() }; if(posState.method==="Espèces" && recv>=paid){ pay.received=recv; pay.change=recv-paid; } if(posState.method==="Espèces") Object.assign(pay, BILV.zoneLire(paid)); o.payments.push(pay); }
     refreshStatus(o);
     if(!c.walkin && S.settings && S.settings.loyaltyEnabled){ const per=S.settings.loyaltyPer||1000, rate=S.settings.loyaltyRate||1; const pts=Math.floor(total/per)*rate; if(pts>0){ c.points=(c.points||0)+pts; o.pointsAwarded=pts; } }
-    S.orders.push(o);
+    S.orders.push(o); FACT.auto(o);
     log("Vente comptoir "+num+" — "+fmt(total)+(paid<total?" dont "+fmt(total-paid)+" à crédit":"")+" ["+(credit?"crédit":posState.method)+"]");
     const ok = await save();
     posState=null;
@@ -10241,6 +10242,7 @@ function showSaleDone(o, pay, ok){
     <div class="done-acts">
       <button class="btn ghost" id="sd-print">${mIco("print")} Ticket</button>
       <button class="btn ghost" id="sd-pdf">${mIco("file")} Bon de commande PDF</button>
+      ${CPTV.pdfVente(o)}
       ${wa?`<a class="btn" style="background:#25D366" href="${wa}" target="_blank" rel="noopener">${mIco("wa")} WhatsApp</a>`:""}
     </div>
     <div class="row" style="gap:8px;margin-top:14px"><button class="btn ghost" style="flex:1" id="sd-close">Terminer</button><button class="btn b" style="flex:1" id="sd-new">${mIco("cart")} Nouvelle vente</button></div>
@@ -12586,6 +12588,7 @@ function bindApp(){
           const sh=shippedQty(o), need={}; draft.lines.forEach(l=>{ need[l.productId]=(need[l.productId]||0)+(+l.qty||0); });
           for(const pid in sh){ if((need[pid]||0)<sh[pid]) return toast(prodName(+pid)+" : "+sh[pid]+" déjà livré(s) au client. Faites un retour plutôt que de réduire la commande."); }
         }
+        if((o.invoices||[]).length){ const ko=FACT.garder(o, draft.lines); if(ko) return toast(ko); if((draft.tvaApplicable!==false)!==(o.tvaApplicable!==false)) return toast("Une partie est déjà facturée : la TVA de cette commande ne peut plus changer."); if(draft.clientId!==o.clientId) return toast("Une partie est déjà facturée : le client ne peut plus changer."); }
         const before = { total:orderTotal(o), lines:o.lines.map(lineTxt).join(", ") };
         // Si déjà livrée : réajuster le stock (remettre l'ancien, retirer le nouveau)
         if(o.delivered){

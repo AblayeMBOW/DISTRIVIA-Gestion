@@ -169,9 +169,16 @@
         for (const [rk, r] of rNew) if (!rOld.has(rk)) checkReturn(r, num);
         // factures : ajout seulement, jamais modifiées ni supprimées ; une commande facturée ne change plus
         const fOld = mapOf(p.invoices), fNew = mapOf(o.invoices);
-        for (const [fk, f] of fNew) if (!fOld.has(fk)) { if (!any(["ENCASH", "comptabilite.creer"])) deny("invoice_add", "Facture sur " + num + " sans la permission " + lib("ENCASH")); ev("facture_emise", { commande: num, facture: f.num || "", montant: n(f.ttc) }); }
+        for (const [fk, f] of fNew) if (!fOld.has(fk)) { if (!any(["ENCASH", "comptabilite.creer"]) && !(P("VALIDATE_DELIVERY") && f.auto && (shAdded || (o.delivered && !p.delivered)))) deny("invoice_add", "Facture sur " + num + " sans la permission " + lib("ENCASH")); ev("facture_emise", { commande: num, facture: f.num || "", montant: n(f.ttc) }); }
         for (const [fk, f] of fOld) if (!fNew.has(fk) || !same(f, fNew.get(fk))) deny("invoice_change", "Facture de " + num + " modifiée ou supprimée : interdit (facture d'avoir obligatoire)");
-        if (fOld.size && !same(p.lines, o.lines)) deny("invoice_lines", "Commande facturée " + num + " modifiée : interdit (retour ou annulation)");
+        // livrée en partie : le reste peut changer, pas ce qui est déjà facturé (même produit, même prix)
+        const parPrix = L => (L || []).reduce((m, l) => { const k = l.productId + "|" + n(l.price); m[k] = (m[k] || 0) + n(l.qty); return m; }, {}), qNew = parPrix(o.lines), cle = x => x.productId + "|" + n(x.u), du = {};
+        for (const [, f] of fOld) (f.lines || []).forEach(x => { du[cle(x)] = (du[cle(x)] || 0) + n(x.qty); });
+        (p.avoirsFact || []).forEach(a => (a.lines || []).forEach(x => { du[cle(x)] = (du[cle(x)] || 0) - n(x.qty); }));
+        if (fOld.size && !same(p.lines, o.lines) && (p.delivered || Object.keys(du).some(k => du[k] > (qNew[k] || 0)))) deny("invoice_lines", "Commande facturée " + num + " modifiée : interdit (retour ou annulation)");
+        const cOld = mapOf(p.avoirsFact), cNew = mapOf(o.avoirsFact);
+        for (const [ck, c] of cNew) if (!cOld.has(ck)) { if (!any(["ENCASH", "comptabilite.creer"])) deny("invoice_add", "Facture corrigée sur " + num + " sans la permission " + lib("ENCASH")); ev("facture_corrigee", { commande: num, avoir: c.num || "", montant: n(c.amount) }); }
+        for (const [ck, c] of cOld) if (!cNew.has(ck) || !same(c, cNew.get(ck))) deny("invoice_change", "Avoir de " + num + " modifié ou supprimé : interdit");
         if (p.avoirAnnul && !same(p.avoirAnnul, o.avoirAnnul)) deny("invoice_change", "Facture d'avoir de " + num + " modifiée : interdit");
         for (const [rk, r] of rOld) if (!rNew.has(rk) || !same(r, rNew.get(rk))) deny("return_change", "Retour / avoir de " + num + " modifié ou supprimé : interdit (opération corrective obligatoire)");
       }
