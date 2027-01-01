@@ -156,11 +156,11 @@ const LOT = (() => {
       stockMove(p, -r.qty, "lot", ref, note, wh); stockMove(p, r.qty, "lot", ref, note, wh, { lot:r.lot }); });
   }
   /* correction de stock sans précision de lot (comptage par scan) : le sans-lot d'abord, puis le lot le plus proche de sa date */
-  function ajuster(p, d, note, wh){
-    if(d>=0) return stockMove(p, d, "inventaire", "", note, wh);
+  function ajuster(p, d, note, wh, plus, type){
+    type = type||"inventaire"; if(d>=0) return stockMove(p, d, type, "", note, wh, plus);
     let r = -d, n = 0; const E = etat(p), T = [["", n0(E.sans[wh])]].concat(E.lots.map(l => [l.id, n0(l.by[wh])]));
-    T.forEach(([lot, q]) => { q = Math.min(r, q); if(q>0){ n += stockMove(p, -q, "inventaire", "", note, wh, lot ? { lot } : undefined); r -= q; } });
-    if(r>0) n += stockMove(p, -r, "inventaire", "", note, wh); return n;
+    T.forEach(([lot, q]) => { q = Math.min(r, q); if(q>0){ n += stockMove(p, -q, type, "", note, wh, lot ? { ...(plus||{}), lot } : plus); r -= q; } });
+    if(r>0) n += stockMove(p, -r, type, "", note, wh, plus); return n;
   }
   /* entrée d'une réception, lot par lot ; ce qui n'a pas de lot entre « à identifier ». rows : [{ lot, exp, qty }] */
   function entrer(p, qty, rows, type, ref, note, wh, plus){

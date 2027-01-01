@@ -28,7 +28,7 @@ async def main():
         # inventaire
         await g.evaluate("()=>openInventory(2)"); await g.wait_for_timeout(300)
         await g.fill("#inv-qty","20"); await g.select_option("#inv-why","Casse / produit abîmé"); await g.click("#inv-ok"); await g.wait_for_timeout(800)
-        r = await g.evaluate("()=>({stock:S.products[0].stock, last:S.stockMoves.slice(-1)[0]})")
+        r = await g.evaluate("()=>({stock:S.products[0].stock, last:S.stockMoves.filter(m=>m.qty).slice(-1)[0]})")
         chk("Inventaire : écart -2 enregistré avec motif", r["stock"]==20 and r["last"]["type"]=="inventaire" and r["last"]["qty"]==-2 and "Casse" in r["last"]["note"], json.dumps(r["last"]))
         # entrepôt + transfert
         await g.fill("#wh-new","Dépôt Pikine"); await g.click("#wh-add"); await g.wait_for_timeout(700)

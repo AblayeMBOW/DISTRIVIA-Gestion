@@ -150,7 +150,7 @@ const CPT = (function(){
   function stockDepart(){
     const J = new Map(), vus = new Set(), P = new Map((S.products||[]).map(p => [p.id, p]));
     (S.stockMoves||[]).slice().sort((a, b) => String(a.ts||a.date)<String(b.ts||b.date)?-1:String(a.ts||a.date)>String(b.ts||b.date)?1:a.id-b.id).forEach(m => { const p = P.get(m.productId); if(!p || vus.has(p.id)) return;
-      if(!DEPART[m.type]){ if(m.type!=="transfert" && m.type!=="lot") vus.add(p.id); return; } const d = j10(m.date); J.set(d, (J.get(d)||0)+n0(m.qty)*coutAu(p, d)); });
+      if(!DEPART[m.type]){ if(!/^(transfert|lot|rangement|comptage|enquete)$/.test(m.type)) vus.add(p.id); return; } const d = j10(m.date); J.set(d, (J.get(d)||0)+n0(m.qty)*coutAu(p, d)); });
     return J;
   }
   /* frais déjà payés pour de la marchandise pas encore arrivée */
@@ -252,7 +252,7 @@ const CPT = (function(){
   }
   /* pertes et écarts d'inventaire de la période, au coût du jour : déjà compris dans la variation de stock */
   function pertes(from, to){ const P = new Map((S.products||[]).map(p => [p.id, p])), dep = new Set(), r = { perte:0, inventaire:0 }, debutP = new Map();
-    (S.stockMoves||[]).slice().sort((a, b) => a.id-b.id).forEach(m => { const p = P.get(m.productId); if(!p) return; if(!debutP.has(p.id) && DEPART[m.type]){ dep.add(m.id); return; } debutP.set(p.id, 1); if(dep.has(m.id)) return; const d = j10(m.date); if((from && d<from) || (to && d>to)) return; if(m.type==="perte") r.perte -= n0(m.qty)*coutAu(p, d); else if(m.type==="inventaire") r.inventaire -= n0(m.qty)*coutAu(p, d); });
+    (S.stockMoves||[]).slice().sort((a, b) => a.id-b.id).forEach(m => { const p = P.get(m.productId); if(!p || !n0(m.qty) || m.type==="rangement") return; if(!debutP.has(p.id) && DEPART[m.type]){ dep.add(m.id); return; } debutP.set(p.id, 1); if(dep.has(m.id)) return; const d = j10(m.date); if((from && d<from) || (to && d>to)) return; if(m.type==="perte") r.perte -= n0(m.qty)*coutAu(p, d); else if(m.type==="inventaire") r.inventaire -= n0(m.qty)*coutAu(p, d); });
     return { perte:r0(r.perte), inventaire:r0(r.inventaire) }; }
 
   /* ================== CLÔTURE ================== */
