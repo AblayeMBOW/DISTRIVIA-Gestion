@@ -6099,7 +6099,7 @@ function vtSaved(k){
 /* ----- ouvrir, fermer ----- */
 function vtShow(k, d){
   vtReset(); vtSet(k, d); if(k==="order"){ editOrder=null; orderFormOpen=true; flowTab=""; tab="orders"; } else { quoteFormOpen=true; tab="quotes"; }
-  render(); window.scrollTo(0,0); if(!isMobileG()) setTimeout(()=>{ if(SCAN||modalContent) return; const f=el("o-clientq")||el("o-addsearch"); if(f) f.focus({ preventScroll:true }); }, 30);
+  render(); window.scrollTo(0,0); if(!isMobileG()) setTimeout(()=>{ if(SCAN||modalContent||document.activeElement.matches("#root input,#root select,#root textarea")) return; const f=el("o-clientq")||el("o-addsearch"); if(f) f.focus({ preventScroll:true }); }, 30);
 }
 /* saisie préparée (depuis une fiche, « Refaire ») : ne remplace jamais un brouillon sans le demander */
 function vtStart(k, d, after){
