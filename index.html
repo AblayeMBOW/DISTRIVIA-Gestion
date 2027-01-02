@@ -2478,7 +2478,7 @@ function stockByWh(p){
   return out;
 }
 function reservedQty(p){
-  let r=0; (S.orders||[]).forEach(o=>{ if(o.status==="cancelled" || o.delivered) return; (o.lines||[]).forEach(l=>{ if(l.productId===p.id) r+=(+l.qty||0); }); });
+  let r=0; (S.orders||[]).forEach(o=>{ if(o.delivered || o.status==="cancelled") return; if((o.lines||[]).some(l=>l.productId===p.id)) r+=DistriviaCalcul.remainingQty(o)[p.id]||0; });   // ce qui est déjà parti n'est plus réservé
   return r;
 }
 /* un lot périmé ou bloqué est encore là, mais il ne peut plus être vendu */
@@ -2567,9 +2567,9 @@ function distriviaAlerts(st, todayStr){
   // --- Stock ---
   const sold30 = new Map(), reserved = new Map();
   orders.forEach(o=>{
+    if(!o.delivered){ const R=DistriviaCalcul.remainingQty(o); new Set((o.lines||[]).map(l=>l.productId)).forEach(id=>{ if(R[id]>0) reserved.set(id, (reserved.get(id)||0)+R[id]); }); }   // ce qui est déjà parti n'est plus réservé
     netLines(o).forEach(l=>{
-      if(!o.delivered) reserved.set(l.productId, (reserved.get(l.productId)||0)+(+l.qty||0));
-      else if(o.date && day(o.date)<=30) sold30.set(l.productId, (sold30.get(l.productId)||0)+(+l.qty||0));
+      if(o.delivered && o.date && day(o.date)<=30) sold30.set(l.productId, (sold30.get(l.productId)||0)+(+l.qty||0));
     });
   });
   products.forEach(p=>{
@@ -2595,7 +2595,7 @@ function distriviaAlerts(st, todayStr){
   // --- Impayés ---
   const byClient = new Map();
   orders.forEach(o=>{
-    const due = total(o)-paid(o); if(due<=0) return;
+    const due = DistriviaCalcul.orderReceivable(o); if(due<=0) return;   // dû sur la marchandise livrée
     const overdue = o.dueDate ? o.dueDate < T : (o.delivered && o.deliveredDate && day(o.deliveredDate)>30);
     if(!overdue) return;
     const k=o.clientId, e=byClient.get(k)||{ due:0, n:0, oldest:o.dueDate||o.deliveredDate };
@@ -3352,9 +3352,12 @@ var StoreV2 = (function(){
   }
   /* Ventes et clients créés ici et pas encore connus du serveur : version du dernier envoi, par uid (voir DistriviaMerge.dejaRecu) */
   let essais = {};
-  function noterEssais(B, L){
+  const uidsDe = B => Object.fromEntries(Object.keys(DistriviaMerge.RECUS).map(sec=>[sec, new Set((B[sec]||[]).map(x=>x && x.uid))]));
+  /* Blocs de notre dernier envoi accepté, déjà écrits en texte : la base de l'envoi suivant, sans la relire ni la redécouper. */
+  let dernier = null;
+  function noterEssais(bus, L){
     const n = {};
-    Object.keys(DistriviaMerge.RECUS).forEach(sec=>{ const bu = new Set((B[sec]||[]).map(x=>x && x.uid)); (L[sec]||[]).forEach(x=>{ if(x && x.uid && !bu.has(x.uid)) n[x.uid] = JSON.parse(JSON.stringify(x)); }); });
+    Object.keys(DistriviaMerge.RECUS).forEach(sec=>{ const bu = bus[sec]; (L[sec]||[]).forEach(x=>{ if(x && x.uid && !bu.has(x.uid)) n[x.uid] = JSON.parse(JSON.stringify(x)); }); });
     essais = n;
   }
   /* Blocs du serveur où nos créations ont pu arriver : du premier identifiant créé ici au dernier du serveur */
@@ -3373,9 +3376,10 @@ var StoreV2 = (function(){
     const callable = serverCallable();
     const RUN = callable ? (fn=>viaServer(callable, fn, seen)) : (fn=>fs.runTransaction(fn));
     const L0 = canon(JSON.parse(blob));
-    const B = base && base.blob ? canon(JSON.parse(base.blob)) : null;
+    const connu = dernier && base && base.blob && dernier.blob===base.blob ? dernier : null, lireB = ()=>canon(JSON.parse(base.blob));
+    let B = base && base.blob && !connu ? lireB() : null;
     const baseRev = +(base && base.rev) || 0;
-    return await RUN(async t=>{
+    const out = await RUN(async t=>{
       const info = { conflicts:0, remapped:0, renumbered:0, rejectedPayments:[], idMap:[] };
       const ms = await t.get(META());
       const meta = ms.exists ? ms.data() : null;
@@ -3385,15 +3389,15 @@ var StoreV2 = (function(){
       const lp = split(L0);
       if(force || remoteRev===baseRev || !meta){
         if(!force && !meta && remoteRev!==baseRev) throw { code:"no-base" };
-        if(!force && !B && meta) throw { code:"no-base" };
-        noterEssais(B || {}, L0);
-        const bp = B ? split(B) : { core:{}, shards:{} };
-        const keys = new Set(Object.keys(lp.shards).concat(force ? Object.keys(index) : Object.keys(bp.shards)));
-        const strs = {}; keys.forEach(k=>{ if(lp.shards[k] && lp.shards[k].length) strs[k]=JSON.stringify(lp.shards[k]); });
-        const coreStr = JSON.stringify(lp.core); checkSizes(coreStr, strs);
+        if(!force && !B && !connu && meta) throw { code:"no-base" };
+        noterEssais(connu ? connu.uids : uidsDe(B || {}), L0);
+        let avant = connu && connu.strs; if(!avant){ avant = {}; const bs = B ? split(B).shards : {}; Object.keys(bs).forEach(k=>{ avant[k]=JSON.stringify(bs[k]); }); }
+        const keys = new Set(Object.keys(lp.shards).concat(force ? Object.keys(index) : Object.keys(avant)));
+        const strs = {}, changes = {}; keys.forEach(k=>{ if(lp.shards[k] && lp.shards[k].length){ strs[k]=JSON.stringify(lp.shards[k]); if(force || strs[k]!==avant[k]) changes[k]=strs[k]; } });
+        const coreStr = JSON.stringify(lp.core); checkSizes(coreStr, changes);      // un bloc inchangé a déjà été accepté
         const newRev = Math.max(remoteRev, baseRev)+1;
         keys.forEach(k=>{
-          const l = strs[k], b = bp.shards[k] ? JSON.stringify(bp.shards[k]) : undefined;
+          const l = strs[k], b = avant[k];
           if(!force && l===b) return;
           if(l){ t.set(SHARDS().doc(k), { items:l, rev:newRev, updated:Date.now() }); index[k]=true; }
           else if(index[k] || b){ t.delete(SHARDS().doc(k)); delete index[k]; }
@@ -3401,13 +3405,14 @@ var StoreV2 = (function(){
         t.set(META(), { schema:2, rev:newRev, core:coreStr, shards:index, updated:Date.now() }, { merge:false });
         lastRev = newRev;
         // tout est connu si rien n'a été écrit ailleurs depuis une copie elle-même complète
-        return { rev:newRev, blob:JSON.stringify(L0), merged:false, info, entier:!!(force || !meta || (+(base && base.sur)||0)===baseRev) };
+        return { strs, rev:newRev, blob:JSON.stringify(L0), merged:false, info, entier:!!(force || !meta || (+(base && base.sur)||0)===baseRev) };
       }
       // ---- le serveur a changé depuis notre dernière lecture : fusion des seuls blocs touchés ----
+      if(!B && connu) B = lireB();
       if(!B) throw { code:"no-base" };
       const R0core = JSON.parse(meta.core||"{}");
       const vus = await dejaServeur(t, B, L0, R0core, index), B1 = vus ? canon(vus.base) : B, L1 = vus ? canon(vus.local) : L0;
-      noterEssais(B1, L1);
+      noterEssais(uidsDe(B1), L1);
       const L = canon(shiftNew(B1, L1, R0core, info));
       const bp = split(B1), lq = split(L);
       const touched = new Set((vus ? vus.pris : []).map(p=>shardKey(p.sec, p.id)));
@@ -3444,6 +3449,8 @@ var StoreV2 = (function(){
       lastRev = newRev;
       return { rev:newRev, blob:JSON.stringify(assemble(full.core, full.shards)), merged:true, info };
     });
+    dernier = out && out.strs ? { blob:out.blob, strs:out.strs, uids:uidsDe(L0) } : null; if(out) delete out.strs;
+    return out;
   }
   /* ---- Temps réel : en-tête + blocs, réassemblés (les écritures sont atomiques côté serveur) ----
      L'écoute part de la copie déjà lue : seuls les blocs écrits depuis arrivent. */
@@ -3458,6 +3465,7 @@ var StoreV2 = (function(){
       if(no!==ecoute || core===null || !gotShards) return;
       const b = getBase ? getBase() : { rev:0 };
       if(rev < (+b.rev||0)) return;
+      if(rev && rev===+b.rev && rev===+b.sur) return;  // notre copie est déjà complète à cette révision : rien de nouveau, inutile de tout réassembler
       let blocs = completer(connus, recus, index);
       if(!blocs){                                      // l'en-tête précède ses blocs de peu ; sinon il en manque un : tout relire
         if(++manque<8) return fire();
@@ -3651,8 +3659,13 @@ let _baseAt = 0;              // heure de la dernière version reçue du serveur
 async function readLocalJSON(k){ try{ const r = await localStore.get(k); return r ? JSON.parse(r) : null; }catch(e){ return null; } }
 function setBase(blob, rev, sur, complet){
   _base = { blob, rev:+rev||0, sur:+sur||0 }; _baseAt = Date.now(); if(complet) _complet = complet;
-  try{ localStore.set(KEY_CACHE, JSON.stringify({ blob, rev:_base.rev, sur:_base.sur, complet:_complet, ent:window.DISTRIVIA_TENANT||null, at:_baseAt })); }catch(e){}
+  const ecrire = _copieAEcrire = ()=>{ if(_copieAEcrire!==ecrire) return; _copieAEcrire = null;
+    try{ localStore.set(KEY_CACHE, JSON.stringify({ blob:_base.blob, rev:_base.rev, sur:_base.sur, complet:_complet, ent:window.DISTRIVIA_TENANT||null, at:_baseAt })); }catch(e){} };
+  if(blob && blob.length>2e6) setTimeout(()=>auRepos(ecrire), 200); else ecrire();     // grosse base : copie écrite juste après, sans retarder l'écran
 }
+let _copieAEcrire = null;
+window.addEventListener("pagehide", ()=>{ if(_copieAEcrire) _copieAEcrire(); });       // jamais perdue si la page se ferme avant
+document.addEventListener("visibilitychange", ()=>{ if(document.hidden && _copieAEcrire) _copieAEcrire(); });
 function mergeBlobs(baseBlob, localBlob, remoteBlob){
   const r = DistriviaMerge.mergeStates(JSON.parse(baseBlob), JSON.parse(localBlob), JSON.parse(remoteBlob));
   return { blob: JSON.stringify(r.state), info: { conflicts:r.conflicts, remapped:r.remapped, renumbered:r.renumbered, rejectedPayments:r.rejectedPayments||[] } };
@@ -3701,6 +3714,7 @@ async function _doSave(opts){
       if(apporte(r)){ if(modalContent){ pendingRemoteBlob = r; showSyncBanner(); } else applyRemoteBlob(r.blob, r.rev); } }
   }
 }
+const taille = s => { try{ return new Blob([s]).size; }catch(e){ return s.length; } };
 async function _doSaveInner(opts){
   _lastSaveOk = false;
   if (S && S._rev !== undefined) delete S._rev;          // ancien compteur intégré au bloc : remplacé par la révision serveur
@@ -3714,8 +3728,7 @@ async function _doSaveInner(opts){
   if(staffAuth && staffAuth.user){ const cu=firebase.auth().currentUser; if(!cu || cu.uid!==staffAuth.user.uid){ await keepPending(); setNetState("denied"); return false; } }
   // ouverte sans réseau avec les droits gardés sur l'appareil : rien ne part avant que le serveur les ait confirmés
   if(_accesCopie){ const v=await verifierAcces(); if(v!==true){ if(v===null){ await keepPending(); setNetState("offline"); scheduleRetry(); updateDbBanner(); } return false; } }
-  let bytes = snap.length; try{ bytes = new Blob([snap]).size; }catch(e){}
-  if (!(FB.ok && StoreV2.isActive()) && bytes > BLOB_LIMIT - 2048){ await keepPending(); setNetState("full"); updateDbBanner(); return false; }
+  if (!(FB.ok && StoreV2.isActive()) && taille(snap) > BLOB_LIMIT - 2048){ await keepPending(); setNetState("full"); updateDbBanner(); return false; }
   try{
     _lastSaveOk = false;
     const sur0 = _base.sur, res = await FB.commit(snap, _base, mergeBlobs, !!opts.force);
@@ -3860,6 +3873,7 @@ function clientDeliveryPayload(o){
     track: (dv.history||[]).filter(h=>h && ["preparee","expediee","echouee","reportee"].includes(h.state)).slice(-20).map(h=>({ t:h.state, at:h.ts||"", ...(h.state==="reportee"&&h.planned?{ planned:h.planned }:{}) })),
     ships: ships.map(sh=>({ date:sh.date||"", at:sh.ts||"", lines:(sh.lines||[]).map(l=>publicQty(o, l.productId, +l.qty||0)),
       ...(sh.proof?{ by:sh.proof.name||"", sig:!!sh.proof.sig, photo:!!sh.proof.photo }:{}) })),
+    back: (o.returns||[]).map(r=>({ date:r.date||"", at:r.ts||"", lines:(r.lines||[]).filter(x=>(o.lines||[])[x.i] && +x.qty>0).map(x=>{ const l=publicLine(Object.assign({}, o.lines[x.i], { qty:+x.qty })); return { name:l.name, qty:l.qty }; }) })),
     left: ships.length && !o.delivered ? Object.keys(left).map(pid=>publicQty(o, pid, left[pid])) : [] };
 }
 function clientInvoicesPayload(cli, commandes){
@@ -4122,9 +4136,15 @@ function showSyncBanner(){
   el0.style.display="block";
 }
 function hideSyncBanner(){ const e=document.getElementById("syncbanner"); if(e) e.style.display="none"; }
+const auRepos = f => window.requestIdleCallback ? requestIdleCallback(f, { timeout:5000 }) : setTimeout(f, 0);
 let _santeBase = { rev:-1, t:0, h:null };       // mesurer la base est long quand elle est grosse : une fois par enregistrement, ou par minute
 function updateDbBanner(){
-  const rev=_base&&_base.rev; if(!_santeBase.h || _santeBase.rev!==rev || Date.now()-_santeBase.t>6e4) _santeBase={ rev, t:Date.now(), h:dbHealth() };
+  const rev=_base&&_base.rev;
+  if(FB.ok && StoreV2.isActive()){          // base en blocs : mesurée à part, quand l'appareil est au repos, pour ne pas retarder un enregistrement
+    if(!_santeBase.attente && (!_santeBase.h || (_santeBase.rev!==rev && Date.now()-_santeBase.t>6e4))){ _santeBase.attente=true;
+      setTimeout(()=>auRepos(()=>{ _santeBase={ rev:_base&&_base.rev, t:Date.now(), h:dbHealth() }; updateDbBanner(); }), 5000); }
+    if(!_santeBase.h) return;
+  } else if(!_santeBase.h || _santeBase.rev!==rev || Date.now()-_santeBase.t>6e4) _santeBase={ rev, t:Date.now(), h:dbHealth() };
   const h=_santeBase.h;
   let el0=document.getElementById("dbbanner");
   if(h.level==="ok"){ if(el0) el0.style.display="none"; _lastDbLevel="ok"; return; }
@@ -4360,6 +4380,7 @@ function phoneExists(dial, local, exceptId){
    - Commandes prises = montant net des commandes non annulées, à la date de la commande (livrées ou non).
    - Encaissé = versements réellement reçus (en attente : à la confirmation ; échec : jamais), contrepassations
      et remboursements déduits, à leur date ; commandes annulées comprises (l'argent a bougé).
+     Un avoir utilisé pour payer n'est pas un encaissement : cet argent est déjà entré une première fois.
    - Reste dû = net − (encaissé − remboursé), commandes non annulées.
    - Créance = reste dû sur la marchandise LIVRÉE : commande livrée → reste dû ; livrée en partie →
      max(0, livré net − encaissé net) ; pas encore livrée → aucune créance (un acompte n'est pas une dette du client).
@@ -4368,7 +4389,7 @@ function phoneExists(dial, local, exceptId){
      pas un gain. Le chiffre d'affaires reste affiché TVA comprise ; le taux de marge se calcule sur le hors TVA. */
 var DistriviaCalcul = (function(){
   "use strict";
-  const VERSION = "2026-12-25-1";
+  const VERSION = "2027-01-02-1";
   const num = v => (+v || 0);
   const lineAmt       = l => Math.round(num(l.qty) * num(l.price));
   const orderGross    = o => ((o && o.lines) || []).reduce((a, l) => a + lineAmt(l), 0);
@@ -4393,6 +4414,9 @@ var DistriviaCalcul = (function(){
     });
     return out;
   }
+  /* Versements qui font entrer de l'argent : tous, sauf ceux payés avec un avoir du client */
+  const AVOIR = "Avoir client";
+  const moneyEvents  = o => payEvents(o).filter(p => p.method !== AVOIR);
   const orderPaid    = o => payEvents(o).reduce((a, p) => a + num(p.amount), 0);
   const orderNetPaid = o => orderPaid(o) - orderRefunded(o);
   const orderDue     = o => Math.max(0, orderTotal(o) - orderNetPaid(o));       // les écrans écartent les annulées
@@ -4417,7 +4441,21 @@ var DistriviaCalcul = (function(){
   function revenueEvents(o, costOf, taux){
     return ecritures(o, costOf).map(e => Object.assign(e, { ht: e.amount - Math.round(e.amount - horsTVA(e.amount, taux, o)) }));
   }
-  function ecritures(o, costOf){
+  /* Le même chiffre d'affaires, produit par produit : [{ date, i, productId, qty, amount, ht, cost, kind }], i = rang de la ligne.
+     La somme des lignes d'une écriture est l'écriture elle-même, au franc près (l'arrondi va à la dernière ligne). */
+  function productEvents(o, costOf, taux){
+    const out = [];
+    ecritures(o, costOf, true).forEach(e => {
+      const ht = e.amount - Math.round(e.amount - horsTVA(e.amount, taux, o)), n = e.parts.length; let a = 0, h = 0;
+      e.parts.forEach((x, k) => {
+        const amount = k === n - 1 ? e.amount - a : x.amount, hx = k === n - 1 ? ht - h : amount - Math.round(amount - horsTVA(amount, taux, o));
+        a += amount; h += hx; out.push({ date: e.date, i: x.i, productId: x.productId, qty: x.qty, amount, ht: hx, cost: x.cost, kind: e.kind });
+      });
+    });
+    return out;
+  }
+  /* detail : chaque écriture porte aussi ses lignes (parts) */
+  function ecritures(o, costOf, detail){
     if (!o || o.status === "cancelled") return [];
     const cu = pid => (costOf ? num(costOf(pid)) : 0);
     const lines = o.lines || [];
@@ -4426,29 +4464,34 @@ var DistriviaCalcul = (function(){
       if (!o.delivered) return [];
       // livrée avant le 22/12 : en entier, retours compris, à la date de la commande (règle inchangée)
       const cost = lines.reduce((a, l, i) => a + Math.max(0, num(l.qty) - lineReturned(o, i)) * cu(l.productId), 0);
-      return [{ date: o.date, amount: orderTotal(o), cost, kind: "livraison" }];
+      const e = { date: o.date, amount: orderTotal(o), cost, kind: "livraison" };
+      if (detail) e.parts = lines.map((l, i) => { const q = Math.max(0, num(l.qty) - lineReturned(o, i)); return { i, productId: l.productId, qty: q, amount: Math.round(q * num(l.price)), cost: q * cu(l.productId) }; }).filter(x => x.qty > 0);
+      return [e];
     }
     // au fil des envois : chaque envoi consomme les lignes du même produit dans l'ordre ; montant télescopique
     // (arrondi(fait+q) − arrondi(fait)) pour que la somme des envois soit exactement le brut au franc près
     const done = lines.map(() => 0), out = [];
     ships.forEach(sh => {
-      let amount = 0, cost = 0;
+      let amount = 0, cost = 0; const parts = [];
       (sh.lines || []).forEach(sl => {
         let q = num(sl.qty);
         for (let i = 0; i < lines.length && q > 0; i++){
           if (String(lines[i].productId) !== String(sl.productId)) continue;
           const room = Math.max(0, num(lines[i].qty) - done[i]); if (!room) continue;
           const take = Math.min(room, q), p = num(lines[i].price);
-          amount += Math.round((done[i] + take) * p) - Math.round(done[i] * p);
-          cost += take * cu(lines[i].productId);
+          const m = Math.round((done[i] + take) * p) - Math.round(done[i] * p), c = take * cu(lines[i].productId);
+          amount += m; cost += c; if (detail) parts.push({ i, productId: lines[i].productId, qty: take, amount: m, cost: c });
           done[i] += take; q -= take;
         }
       });
-      out.push({ date: sh.date || o.date, amount, cost, kind: "envoi" });
+      const e = { date: sh.date || o.date, amount, cost, kind: "envoi" }; if (detail) e.parts = parts;
+      out.push(e);
     });
     (o.returns || []).forEach(r => {
       const cost = (r.lines || []).reduce((a, x) => { const l = lines[x.i]; return a + num(x.qty) * (l ? cu(l.productId) : 0); }, 0);
-      out.push({ date: r.date || o.date, amount: -num(r.amount), cost: -cost, kind: "retour" });
+      const e = { date: r.date || o.date, amount: -num(r.amount), cost: -cost, kind: "retour" };
+      if (detail) e.parts = (r.lines || []).map(x => { const l = lines[x.i], q = num(x.qty); return { i: x.i, productId: l ? l.productId : x.productId, qty: -q, amount: -Math.round(q * num(l && l.price)), cost: -q * (l ? cu(l.productId) : 0) }; }).filter(x => x.qty);
+      out.push(e);
     });
     return out;
   }
@@ -4461,6 +4504,15 @@ var DistriviaCalcul = (function(){
     return (o && o.delivered) ? orderedQty(o) : q;      // commandes livrées avant le 22/12 : tout est livré
   }
   function remainingQty(o){ const O = orderedQty(o), Sh = shippedQty(o), r = {}; Object.keys(O).forEach(k => { const v = Math.max(0, O[k] - (Sh[k] || 0)); if (v > 0) r[k] = v; }); return r; }
+  /* Avancement d'une livraison, compté comme le client a commandé (un carton = 1), et non en unités de base : { done, total } */
+  function deliveryCount(o){
+    const Sh = shippedQty(o); let done = 0, total = 0;
+    ((o && o.lines) || []).forEach(l => {
+      const size = l.pack && +l.pack.size > 1 ? +l.pack.size : 1, q = num(l.qty), fait = Math.min(q, Sh[l.productId] || 0);
+      Sh[l.productId] = (Sh[l.productId] || 0) - fait; done += fait / size; total += q / size;
+    });
+    const r1 = v => Math.round(v * 10) / 10; return { done: r1(done), total: r1(total) };
+  }
   /* État de livraison : a_preparer, preparee, expediee, partielle, echouee, reportee, livree, retournee, annulee */
   function deliveryState(o){
     if (!o) return "a_preparer";
@@ -4493,11 +4545,11 @@ var DistriviaCalcul = (function(){
     (orders || []).forEach(o => { if (!o || o.status === "cancelled" || !inRange(o.date, from, to)) return; amount += orderTotal(o); n++; });
     return { amount, orders: n };
   }
-  /* Encaissé sur la période : versements reçus − remboursements (retours et annulations remboursées) */
+  /* Encaissé sur la période : argent reçu (sans les avoirs utilisés) − remboursements (retours et annulations remboursées) */
   function collected(orders, from, to){
     let inn = 0, refunds = 0;
     (orders || []).forEach(o => {
-      payEvents(o).forEach(p => { if (inRange(p.date, from, to)) inn += num(p.amount); });
+      moneyEvents(o).forEach(p => { if (inRange(p.date, from, to)) inn += num(p.amount); });
       (o.returns || []).forEach(r => { if (num(r.refund) && inRange(r.date || o.date, from, to)) refunds += num(r.refund); });
       const cs = o.cancelSettle; if (cs && cs.mode === "refund" && inRange(cs.date || o.date, from, to)) refunds += num(cs.amount);
     });
@@ -4523,9 +4575,9 @@ var DistriviaCalcul = (function(){
     return months.map(k => ({ month: k, ca: m[k].ca, ht: m[k].ht, cost: m[k].cost, marge: m[k].ht - m[k].cost }));
   }
 
-  return { VERSION, lineAmt, lineReturned, orderGross, orderReturned, orderRefunded, orderTotal, payResolution, payEvents,
-           orderPaid, orderNetPaid, orderDue, orderCredit, returnedByProduct, tauxTVA, horsTVA, revenueEvents, revenue, ordersTaken, collected,
-           orderReceivable, receivables, revenueByMonth, orderedQty, shippedQty, remainingQty, deliveryState, inRange };
+  return { VERSION, lineAmt, lineReturned, orderGross, orderReturned, orderRefunded, orderTotal, payResolution, payEvents, moneyEvents,
+           orderPaid, orderNetPaid, orderDue, orderCredit, returnedByProduct, tauxTVA, horsTVA, revenueEvents, productEvents, revenue, ordersTaken, collected,
+           orderReceivable, receivables, revenueByMonth, orderedQty, shippedQty, remainingQty, deliveryCount, deliveryState, inRange };
 })();
 /*<</DISTRIVIA-CALCUL>>*/
 /* Noms historiques de Gestion → module partagé (P1-2) : les écrans gardent leurs appels, le calcul est unique */
@@ -4569,7 +4621,10 @@ function orderHT(o){
 }
 // Pour un achat : TVA déductible incluse dans le montant (TTC)
 function purchaseTVA(p){ return ACH.tvaBiens(p); }   // marchandise seule ; celle des frais est à part (ACH.fraisTVA)
-const clientName = id => S.clients.find(c=>c.id===id)?.name || "—";
+/* fiche d'un client par son identifiant : l'index est refait dès que la liste change */
+let _cliIdx = { l:null, n:-1, m:null };
+const clientDe = id => { const L=S.clients; if(_cliIdx.l!==L || _cliIdx.n!==L.length){ const m=new Map(); L.forEach(c=>{ if(!m.has(c.id)) m.set(c.id,c); }); _cliIdx={ l:L, n:L.length, m }; } return _cliIdx.m.get(id); };
+const clientName = id => clientDe(id)?.name || "—";
 const prodName   = id => S.products.find(p=>p.id===id)?.name || "—";
 const lineName   = l => (l.productId!=null && S.products.some(p=>p.id===l.productId)) ? prodName(l.productId) : (l.name || "Article");
 /* Étape visible par le client (portail) — calculée UNIQUEMENT à partir de Gestion (source de vérité) */
@@ -5027,14 +5082,14 @@ function payState(o){
 function deliveryLabel(o){
   const k=deliveryState(o), d=DLV_STATES[k]||DLV_STATES.a_preparer;
   let extra="";
-  if(k==="partielle"){ const O=orderedQty(o), Sh=shippedQty(o); const a=Object.values(Sh).reduce((x,y)=>x+y,0), b=Object.values(O).reduce((x,y)=>x+y,0); extra=" "+a+"/"+b; }
+  if(k==="partielle"){ const n=DistriviaCalcul.deliveryCount(o); extra=" "+qn(n.done)+"/"+qn(n.total); }
   if(k==="reportee" && o.dlv && o.dlv.planned) extra=" au "+frDate(o.dlv.planned);
   return `<span class="badge ${d.badge}">${d.label}${extra}</span>`;
 }
 /* Texte court publié au Portail sous l'étape de la commande */
 function deliveryNote(o){
   const k=deliveryState(o);
-  if(k==="partielle"){ const O=orderedQty(o), Sh=shippedQty(o); const a=Object.values(Sh).reduce((x,y)=>x+y,0), b=Object.values(O).reduce((x,y)=>x+y,0); return "Livrée en partie : "+a+" article(s) sur "+b+", le reste suit"; }
+  if(k==="partielle"){ const n=DistriviaCalcul.deliveryCount(o); return "Livrée en partie : "+qn(n.done)+" article(s) sur "+qn(n.total)+", le reste suit"; }
   if(k==="reportee") return "Livraison reportée"+(o.dlv&&o.dlv.planned?" au "+frDate(o.dlv.planned):"");
   if(k==="echouee") return "Livraison non aboutie : nous vous recontactons";
   if(k==="expediee") return "En cours de livraison";
@@ -5099,16 +5154,26 @@ const prixHT = (ttc, o) => DistriviaCalcul.horsTVA(ttc, tvaRate(), o);
 const mTaux = (marge, ht) => ht ? Math.round(marge/ht*100) : 0;
 const mLib = () => tvaRate() ? " hors TVA" : "";
 const costOfProduct = pid => { const p=S.products.find(p=>p.id===pid); return p ? (+p.cost||0) : 0; };
-function caRows(from, to){
+const coutsProduits = () => { const m=new Map(); S.products.forEach(p=>{ if(!m.has(p.id)) m.set(p.id,+p.cost||0); }); return id=>m.get(id)||0; };   // pour parcourir beaucoup de commandes
+/* Ventes livrées ligne par ligne, à la date de chaque envoi, retours en négatif : f(écriture, commande). La somme est le chiffre d'affaires. */
+function ventesProduits(from, to, f, orders){ const cu=coutsProduits(), tx=tvaRate(); (orders||S.orders).forEach(o=>DistriviaCalcul.productEvents(o, cu, tx).forEach(e=>{ if(DistriviaCalcul.inRange(e.date, from, to)) f(e, o); })); }
+const moneyEvents = DistriviaCalcul.moneyEvents;   // argent reçu : sans les avoirs utilisés
+/* Espèces qui doivent être dans la caisse : caisse ouverte → attendu ; fermée → dernier comptage ; jamais ouverte → tous les mouvements */
+function soldeCaisse(){
+  const s=cashSession(); if(s) return cashTotals(sessionMovements(s.openedAt, null), s.openingFloat).cashTheo;
+  const d=(S.cashSessions||[]).filter(x=>x.closedAt && x.countedAmount!=null).sort((a,b)=>String(b.closedAt).localeCompare(String(a.closedAt)))[0];
+  return d ? +d.countedAmount||0 : cashTotals(cashMovesBetween(null, null), 0).cashTheo;
+}
+function caRows(from, to){ const cu=coutsProduits(), tx=tvaRate();
   const rows=[];
   S.orders.forEach(o=>{ let ca=0, ht=0, cost=0, hit=false;
-    DistriviaCalcul.revenueEvents(o, costOfProduct, tvaRate()).forEach(e=>{ if(DistriviaCalcul.inRange(e.date, from, to)){ ca+=e.amount; ht+=e.ht; cost+=e.cost; hit=true; } });
+    DistriviaCalcul.revenueEvents(o, cu, tx).forEach(e=>{ if(DistriviaCalcul.inRange(e.date, from, to)){ ca+=e.amount; ht+=e.ht; cost+=e.cost; hit=true; } });
     if(hit) rows.push({ o, ca, ht, cost }); });
   return rows;
 }
 const monthBounds = mk => [mk+"-01", mk+"-31"];
 /* Chiffre d'affaires cumulé d'un client (livré, net des retours, envois partiels compris) */
-const clientCA = cid => S.orders.filter(o=>String(o.clientId)===String(cid)).reduce((a,o)=>a+DistriviaCalcul.revenueEvents(o).reduce((x,e)=>x+e.amount,0),0);
+const clientCA = (cid, orders) => (orders||S.orders).filter(o=>String(o.clientId)===String(cid)).reduce((a,o)=>a+DistriviaCalcul.revenueEvents(o).reduce((x,e)=>x+e.amount,0),0);
 const sumRows = (rows, k) => rows.reduce((a,r)=>a+r[k],0);
 function kpis(){
   const m = monthKey();
@@ -5117,15 +5182,13 @@ function kpis(){
   const R = caRows(...monthBounds(m));
   const caMonth = sumRows(R,"ca");
   const margeMonth = sumRows(R,"ht") - sumRows(R,"cost");
-  // encaissé = tous les versements reçus, comme la Caisse (A14 : ceux des commandes annulées depuis comptent aussi)
-  let encMonth=0, cashIn=0;
-  S.orders.forEach(o=>payEvents(o).forEach(p=>{ cashIn+=p.amount; if(monthKey(p.date)===m) encMonth+=p.amount; }));
+  // encaissé = tous les versements reçus, comme la Caisse (A14 : ceux des commandes annulées depuis comptent aussi), sans les avoirs utilisés
+  const encMonth = DistriviaCalcul.collected(S.orders, ...monthBounds(m)).received;
   const credit = DistriviaCalcul.receivables(S.orders).due;   // P1-2 : dû sur la marchandise livrée (partielles comprises)
   const activeClients = new Set(live.filter(o=>monthKey(o.date)===m).map(o=>o.clientId)).size;
   const alerts = S.products.filter(p=>(+p.stock||0)<=(+(p.alert??p.min)||0));
   const stockValue = S.products.reduce((a,p)=>a+p.stock*p.cost,0);
-  const cashOut = S.expenses.reduce((a,e)=>a+e.amount,0);
-  return {caMonth, margeMonth, encMonth, credit, activeClients, alerts, stockValue, solde:cashIn-cashOut};
+  return {caMonth, margeMonth, encMonth, credit, activeClients, alerts, stockValue};
 }
 
 /* ================== VUES : AUTH ================== */
@@ -5245,7 +5308,7 @@ function globalSearchHTML(){
   if (!cs.length && !os.length && !ps.length && !ss.length && !pus.length) return `<div class="hsr-empty">Aucun résultat pour « ${esc(searchQ)} »</div>`;
   let h = "";
   if(cs.length){ h += `<div class="hsr-cat">Clients</div>` + cs.map(c=>{
-    const cr = S.orders.filter(o=>o.clientId===c.id && o.status==="delivered").reduce((a,o)=>a+orderDue(o),0);
+    const cr = DistriviaCalcul.receivables(S.orders.filter(o=>o.clientId===c.id)).due;
     return `<div class="hsr-item" data-goclient="${c.id}"><b>${esc(c.name)}</b> · ${esc(fullPhone(c)||"—")} · ${esc(c.zone||"")}${cr?` <span style="color:var(--terra)">— doit ${fmt(cr)}</span>`:""}</div>`;
   }).join(""); }
   if(os.length){ h += `<div class="hsr-cat">Commandes</div>` + os.map(o=>{
@@ -5509,7 +5572,7 @@ function relancesPanel(toCollect){
   toCollect.forEach(o=>{ (byClient[o.clientId]=byClient[o.clientId]||[]).push(o); });
   const rows=Object.entries(byClient).map(([cid,orders])=>{
     const c=S.clients.find(x=>x.id===+cid)||{};
-    const due=orders.reduce((a,o)=>a+orderDue(o),0);
+    const due=orders.reduce((a,o)=>a+DistriviaCalcul.orderReceivable(o),0);
     const overdue=orders.some(o=>o.payMode==="credit"&&o.dueDate&&o.dueDate<today());
     return {c, due, overdue, refs:orders.map(o=>o.num)};
   }).sort((a,b)=>(b.overdue-a.overdue)||(b.due-a.due)).slice(0,10);
@@ -5538,7 +5601,7 @@ function kpisPrevMonth(){
   const R = caRows(...monthBounds(m));
   const ca = sumRows(R,"ca");
   const marge = sumRows(R,"ht") - sumRows(R,"cost");
-  let enc=0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(monthKey(p.date)===m) enc+=p.amount; }));
+  const enc = DistriviaCalcul.collected(S.orders, ...monthBounds(m)).received;
   return {ca, marge, enc};
 }
 function deltaBadge(cur, prev){
@@ -5549,10 +5612,10 @@ function deltaBadge(cur, prev){
   return `<div class="delta flat" title="Par rapport au mois dernier : ${fmt(prev)}">= stable</div>`;
 }
 function vDash(){
-  const k = kpis();
+  const k = kpis(), solde = voitChiffre("caisse") ? soldeCaisse() : 0;
   const kp = kpisPrevMonth();
   const toDeliver = S.orders.filter(o=>o.status!=="cancelled" && !o.delivered);
-  const toCollect = S.orders.filter(o=>o.status!=="cancelled" && o.delivered && orderDue(o)>0);
+  const toCollect = S.orders.filter(o=>DistriviaCalcul.orderReceivable(o)>0);   // dû sur la marchandise livrée, livraisons partielles comprises
   const overdue = toCollect.filter(o=>o.payMode==="credit" && o.dueDate && o.dueDate<today());
   const vCa=voitChiffre("ca"), vMarge=voitChiffre("marge"), vCaisse=voitChiffre("caisse"), vDu=voitChiffre("creances"), vPrix=voitChiffre("prix");
   const complet = vCa&&vMarge&&vCaisse&&vDu&&vPrix;
@@ -5564,12 +5627,12 @@ function vDash(){
     ${vCaisse?`<div class="card nav-card" data-gotab="cash"><div class="v">${fmt(k.encMonth)}</div><div class="l">Encaissé ce mois ›</div>${deltaBadge(k.encMonth, kp.enc)}</div>`:""}
     ${vDu?`<div class="card t nav-card" data-gotab="orders"><div class="v">${fmt(k.credit)}</div><div class="l">Crédit client en cours ›</div></div>`:""}
     ${vPrix?`<div class="card nav-card" data-gotab="products"><div class="v">${fmt(k.stockValue)}</div><div class="l">Valeur du stock (coût) ›</div></div>`:""}
-    ${vCaisse?`<div class="card ${k.solde<0?'r':'g'} nav-card" data-gotab="cash"><div class="v">${fmt(k.solde)}</div><div class="l">Solde de caisse ›</div></div>`:""}
+    ${vCaisse?`<div class="card ${solde<0?'r':'g'} nav-card" data-gotab="cash"><div class="v">${fmt(solde)}</div><div class="l">${cashSession()?"Solde de caisse (espèces) ›":"Solde de caisse (fermée) ›"}</div></div>`:""}
     ${complet?"":`<div class="card nav-card" data-gotab="orders"><div class="v">${toDeliver.length}</div><div class="l">Commandes à livrer ›</div></div>
     <div class="card ${k.alerts.length?'r':'g'} nav-card" data-gotab="products"><div class="v">${k.alerts.length}</div><div class="l">Produits en stock bas ›</div></div>`}
   </div>
   ${alertsPanelHTML(5)}
-  ${vDu&&overdue.length?`<div class="alertbox"><b>${overdue.length} crédit(s) échu(s) :</b> ${overdue.slice(0,5).map(o=>esc(o.num)+" — "+esc(clientName(o.clientId))+" ("+fmt(orderDue(o))+", éch. "+frDate(o.dueDate)+")").join(" · ")} — relancez en un clic ci-dessous.</div>`:""}
+  ${vDu&&overdue.length?`<div class="alertbox"><b>${overdue.length} crédit(s) échu(s) :</b> ${overdue.slice(0,5).map(o=>esc(o.num)+" — "+esc(clientName(o.clientId))+" ("+fmt(DistriviaCalcul.orderReceivable(o))+", éch. "+frDate(o.dueDate)+")").join(" · ")} — relancez en un clic ci-dessous.</div>`:""}
   ${k.alerts.length?`<div class="alertbox"><b>Stock bas :</b> ${k.alerts.map(p=>esc(p.name)+" ("+p.stock+")").join(" · ")} — voir « À commander » ci-dessous.</div>`:""}
   ${PILV.panneau()}
   ${restockPanel()}
@@ -5606,14 +5669,14 @@ function drawCharts(){
   const caM=DistriviaCalcul.revenueByMonth(S.orders, months, costOfProduct).map(x=>x.ca);
   const ctx1=el("ch-ca"); if(ctx1) new Chart(ctx1,{type:"bar",data:{labels:lbl,datasets:[{label:"CA",data:caM,backgroundColor:dsC(1)}]},options:chartOpts()});
   // CA par famille
-  const fam={}; live.filter(o=>o.delivered).forEach(o=>netLines(o).forEach(l=>{const p=S.products.find(p=>p.id===l.productId); const f=p?p.family:"Autre"; fam[f]=(fam[f]||0)+l.qty*l.price;}));
-  const ctx2=el("ch-fam"); if(ctx2) new Chart(ctx2,{type:"doughnut",data:{labels:Object.keys(fam),datasets:[{data:Object.values(fam),backgroundColor:[dsC(1),dsC(2),dsC(3),dsC(6),dsC(5),dsC(4),dsC(3),dsC(2)]}]},options:{plugins:{legend:{position:"right",labels:{font:{size:10}}}}}});
+  const fams=new Map(S.products.map(p=>[p.id,p.family])), fam={}; ventesProduits("","",e=>{ const f=fams.get(e.productId)||"Autre"; fam[f]=(fam[f]||0)+e.amount; });
+  const ctx2=el("ch-fam"); if(ctx2) new Chart(ctx2,{type:"doughnut",data:{labels:Object.keys(fam),datasets:[{data:Object.values(fam),backgroundColor:[dsC(1),dsC(2),dsC(3),dsC(6),dsC(5),dsC(4),dsC(3),dsC(2)]}]},options:{aspectRatio:2,plugins:{legend:{position:"right",labels:{font:{size:10}}}}}});
   // Top clients
   const cli={}; caRows("","").forEach(r=>{cli[r.o.clientId]=(cli[r.o.clientId]||0)+r.ca;});
   const top=Object.entries(cli).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const ctx3=el("ch-cli"); if(ctx3) new Chart(ctx3,{type:"bar",data:{labels:top.map(t=>clientName(+t[0])),datasets:[{label:"CA",data:top.map(t=>t[1]),backgroundColor:dsC(2)}]},options:{indexAxis:"y",...chartOpts()}});
   // Encaissé vs dépensé
-  const enc=months.map(m=>{let s=0; live.forEach(o=>payEvents(o).forEach(p=>{if(monthKey(p.date)===m)s+=p.amount;})); return s;});
+  const enc=months.map(m=>{return DistriviaCalcul.collected(S.orders, ...monthBounds(m)).received;});
   const dep=months.map(m=>S.expenses.filter(e=>monthKey(e.date)===m).reduce((a,e)=>a+e.amount,0));
   const ctx4=el("ch-cash"); if(ctx4) new Chart(ctx4,{type:"line",data:{labels:lbl,datasets:[{label:"Encaissé",data:enc,borderColor:dsC(3),backgroundColor:dsA(3,.12),fill:true,tension:.3},{label:"Dépensé",data:dep,borderColor:dsC(2),backgroundColor:dsA(2,.10),fill:true,tension:.3}]},options:chartOpts(true)});
 }
@@ -5680,6 +5743,7 @@ function vClients(){
   const cm = can("clients_manage");
   const ce = can("clients_edit") || cm;
   const ec = editClientId ? S.clients.find(c=>c.id===editClientId) : null;
+  const parClient=new Map(); S.orders.forEach(o=>{ if(o.status==="cancelled") return; const l=parClient.get(o.clientId); if(l) l.push(o); else parClient.set(o.clientId,[o]); });
   return `
   <div class="ord-head"><div><h2 style="margin:0">Clients</h2><div class="muted">${S.clients.filter(c=>!c.walkin).length} client(s) · encours ${fmt(S.orders.filter(o=>o.status!=="cancelled"&&o.delivered).reduce((a,o)=>a+orderDue(o),0))}</div></div>
     ${cm&&!ec?`<button class="btn" data-addtoggle="clients">${addOpen.clients?"Fermer":"+ Nouveau client"}</button>`:""}</div>
@@ -5706,9 +5770,9 @@ function vClients(){
     <div class="tablewrap"><table id="tbl-clients" class="t-cartes">
     <tr><th>Matricule</th><th>Client</th><th>Type</th><th>Zone</th><th>Téléphone</th><th class="num">CA total</th><th class="num">Crédit en cours</th>${ce?"<th></th>":""}</tr>
     ${S.clients.length? S.clients.map(c=>{
-      const co = S.orders.filter(o=>o.clientId===c.id && o.status!=="cancelled");
-      const ca = clientCA(c.id);
-      const cr = co.filter(o=>o.status==="delivered").reduce((a,o)=>a+orderDue(o),0);
+      const co = parClient.get(c.id)||[];
+      const ca = clientCA(c.id, co);
+      const cr = DistriviaCalcul.receivables(co).due;
       return `<tr><td class="muted tc-mat"><b style="color:var(--bleu)">${esc(c.matricule||"—")}</b></td><td class="tc-nom"><b><a href="#" data-cdetail="${c.id}" style="color:var(--bleu);text-decoration:underline;cursor:pointer">${esc(c.name)}</a></b></td><td class="muted">${esc(c.type)}</td><td>${esc(c.zone)}</td><td>${esc(fullPhone(c))}</td>
       <td class="num" data-l="CA">${fmt(ca)}</td><td class="num" data-l="Crédit">${cr?'<span class="badge credit">'+fmt(cr)+'</span>':'—'}</td>
       ${ce?`<td class="row"><button class="btn sm ghost" data-cdetail="${c.id}">Détails</button>${(can("clients_edit")||cm)?`<button class="btn sm ghost" data-cedit="${c.id}">Modifier</button>`:""}${cm?`<button class="del" data-delc="${c.id}" title="Supprimer">✕</button>`:""}</td>`:""}</tr>`;
@@ -6458,8 +6522,8 @@ function venteControle(d, ed){
   if(!(ed && ed.delivered)){          // jamais plus que le stock disponible, sauf commande déjà livrée (contrôlée à part)
     const need={}; d.lines.forEach(l=>{ need[l.productId]=(need[l.productId]||0)+(+l.qty||0); });
     for(const pid in need){ const p=S.products.find(p=>p.id===+pid); if(!p) continue;
-      const mine = ed ? (S.orders.find(o=>o.id===ed.id)||{lines:[]}).lines.filter(l=>l.productId===p.id).reduce((a,l)=>a+(+l.qty||0),0) : 0, avail = availableQty(p) + mine;
-      if(need[pid]>avail) return { ko:p.name+" : "+qtyTxt(p,Math.max(0,avail))+" disponible(s) ("+p.stock+" en stock, "+(reservedQty(p)-mine)+" déjà réservé(s) par d'autres commandes à livrer). Réduisez la quantité ou réapprovisionnez." }; }
+      const mine = ed ? (S.orders.find(o=>o.id===ed.id)||{lines:[]}).lines.filter(l=>l.productId===p.id).reduce((a,l)=>a+(+l.qty||0),0) : 0, avail = availableQty(p) + mine, mienne = ed ? remainingQty(S.orders.find(o=>o.id===ed.id)||{})[p.id]||0 : 0;
+      if(need[pid]>avail) return { ko:p.name+" : "+qtyTxt(p,Math.max(0,avail))+" disponible(s) ("+p.stock+" en stock, "+(reservedQty(p)-mienne)+" déjà réservé(s) par d'autres commandes à livrer). Réduisez la quantité ou réapprovisionnez." }; }
     for(const l of d.lines){ if(!(Number.isInteger(+l.qty) && +l.qty>0)) return { ko:"Quantité invalide : nombre entier positif attendu." }; if(!(+l.price>=0)) return { ko:"Prix invalide." }; }
   }
   if(d.payMode!=="credit") return { dueDate:null };
@@ -6969,7 +7033,7 @@ function rpData(from, to){
   const cancelled = S.orders.filter(o=>o.status==="cancelled" && inR(o.date));
   const ca = ev.reduce((a,e)=>a+e.ca,0), ht = ev.reduce((a,e)=>a+e.ht,0), cost = ev.reduce((a,e)=>a+e.cost,0);
   const taken = DistriviaCalcul.ordersTaken(S.orders, from, to);   // commandes prises (livrées ou non)
-  const pays=[]; S.orders.forEach(o=>{ if(o.status==="cancelled") return; payEvents(o).forEach(p=>{ if(inR(p.date)) pays.push({ o, p }); }); });
+  const pays=[]; S.orders.forEach(o=>moneyEvents(o).forEach(p=>{ if(inR(p.date)) pays.push({ o, p }); }));
   const enc = pays.reduce((a,x)=>a+(+x.p.amount||0),0);
   const encByMethod={}; pays.forEach(x=>{ const m=x.p.method||"Espèces"; encByMethod[m]=(encByMethod[m]||0)+(+x.p.amount||0); });
   const exps = (S.expenses||[]).filter(e=>inR(e.date));
@@ -6983,19 +7047,18 @@ function rpData(from, to){
     bc.ca+=r.ca; bc.n++; bc.margin+=r.ht-r.cost; if(r.last>bc.last) bc.last=r.last;
     const t=c.walkin?"Comptoir (non identifié)":(c.type||"Non renseigné"); byType[t]=(byType[t]||0)+r.ca;
     const z=c.walkin?"Comptoir":(c.zone||"Non renseignée"); byZone[z]=(byZone[z]||0)+r.ca;
-    // par produit : part de la commande tombée dans la période (1 pour une commande livrée en entier)
-    // commande entièrement dans la période : lignes telles quelles (comme avant) ; sinon au prorata du montant tombé dans la période
-    const tot=orderGross(o), f = r.ca===orderTotal(o) ? 1 : (tot ? r.ca/tot : 0);
-    o.lines.forEach(l=>{
-      const p=S.products.find(x=>x.id===l.productId); const k=p?p.id:"x:"+(l.name||"?");
-      const bp=byProd[k]=byProd[k]||{ id:p?p.id:null, name:p?p.name:(l.name||"Article"), fam:p?(p.family||"Autres"):"Autres", qty:0, ca:0, ht:0, margin:0 };
-      const q=l.qty*f, lv=q*l.price; bp.qty+=Math.round(q); bp.ca+=lv; bp.ht+=prixHT(lv,o); bp.margin+=prixHT(lv,o)-(p?(+p.cost||0)*q:0);
-      byFam[bp.fam]=(byFam[bp.fam]||0)+lv;
-    });
   });
+  // par produit : ce qui est vraiment parti dans la période, retours déduits ; la somme est le chiffre d'affaires
+  const prods=new Map(S.products.map(p=>[p.id,p]));
+  ventesProduits(from, to, (e, o)=>{
+      const l=o.lines[e.i]||{}, p=prods.get(e.productId); const k=p?p.id:"x:"+(l.name||"?");
+      const bp=byProd[k]=byProd[k]||{ id:p?p.id:null, name:p?p.name:(l.name||"Article"), fam:p?(p.family||"Autres"):"Autres", qty:0, ca:0, ht:0, margin:0 };
+      bp.qty+=e.qty; bp.ca+=e.amount; bp.ht+=e.ht; bp.margin+=e.ht-e.cost;
+      byFam[bp.fam]=(byFam[bp.fam]||0)+e.amount;
+  }, [...per.values()].map(r=>r.o));
   const firstOrder={}; S.orders.forEach(o=>{ if(o.status==="cancelled") return; if(!firstOrder[o.clientId]||o.date<firstOrder[o.clientId]) firstOrder[o.clientId]=o.date; });
   const clientsActive=Object.keys(byCli).length;
-  const newClients=Object.keys(byCli).filter(id=>firstOrder[id] && inR(firstOrder[id])).length;
+  const newClients=Object.keys(byCli).filter(id=>firstOrder[id] && inR(firstOrder[id]) && !(S.clients.find(c=>String(c.id)===id)||{}).walkin).length;   // le client comptoir n'est pas un nouveau client
   return { from, to, orders, ev, evFirst, taken, cancelled, ca, ht, cost, margin:ht-cost, n:orders.length, avg:orders.length?ca/orders.length:0,
     enc, encByMethod, pays, dep, depByCat, exps, byProd, byFam, byCli, byType, byZone, byCh, clientsActive, newClients };
 }
@@ -7007,10 +7070,10 @@ function rpSeries(D, B, f, list){
 function rpShift(D, Dp, B, Bp, f, which){ // série de la période précédente alignée sur l'axe courant
   const m={}; (which==="first"?Dp.evFirst:Dp.ev).forEach(e=>{ const k=Bp.key(e.date); m[k]=(m[k]||0)+f(e); }); return Bp.keys.map(k=>Math.round(m[k]||0)).slice(0,B.keys.length);
 }
-function rpCredit(){ // créances au jour : commandes livrées avec reste dû, ancienneté depuis la livraison
-  const rows=S.orders.filter(o=>o.status!=="cancelled" && o.delivered && orderDue(o)>0).map(o=>{
-    const ref=o.deliveredDate||o.date; const age=Math.max(0,Math.round((new Date(today())-new Date(ref))/864e5));
-    return { o, due:orderDue(o), age, late: o.dueDate ? o.dueDate<today() : age>30 }; });
+function rpCredit(){ // créances au jour : dû sur la marchandise livrée (livraisons partielles comprises), ancienneté depuis la livraison
+  const rows=S.orders.filter(o=>DistriviaCalcul.orderReceivable(o)>0).map(o=>{
+    const ref=o.deliveredDate||(!o.delivered && (o.shipments||[]).length && o.shipments[o.shipments.length-1].date)||o.date; const age=Math.max(0,Math.round((new Date(today())-new Date(ref))/864e5));
+    return { o, due:DistriviaCalcul.orderReceivable(o), age, late: o.dueDate ? o.dueDate<today() : age>30 }; });
   const buckets=[["0–30 j",0,30],["31–60 j",31,60],["61–90 j",61,90],["+ de 90 j",91,1e9]].map(([l,a,b])=>({ l, v:rows.filter(r=>r.age>=a&&r.age<=b).reduce((s,r)=>s+r.due,0), n:rows.filter(r=>r.age>=a&&r.age<=b).length }));
   const byCli={}; rows.forEach(r=>{ const k=r.o.clientId; byCli[k]=byCli[k]||{ name:clientName(k), due:0, n:0, oldest:0, phone:(S.clients.find(c=>c.id===k)||{}).phone||"" }; byCli[k].due+=r.due; byCli[k].n++; byCli[k].oldest=Math.max(byCli[k].oldest,r.age); });
   return { rows, total:rows.reduce((s,r)=>s+r.due,0), late:rows.filter(r=>r.late).reduce((s,r)=>s+r.due,0), buckets, byCli:Object.values(byCli).sort((a,b)=>b.due-a.due) };
@@ -7729,6 +7792,7 @@ function vSettings(){
 }
 
 function vBackup(){
+  const sante=store.mode==="firebase"?dbHealth():null;      // mesurée une seule fois : c'est long sur une grosse base
   const modeTxt = store.mode==="firebase" ? "Base de données en ligne Firebase (partagée, temps réel)" : store.mode==="claude" ? "Application Claude (stockage du compte)" : store.mode==="local" ? "Navigateur de cet appareil (localStorage)" : "Mémoire temporaire ";
   return `
   <h2>Sauvegarde & export</h2>
@@ -7754,11 +7818,11 @@ function vBackup(){
   ${CATB.panneau()}
   ${store.mode==="firebase"?`<div class="panel">
     <h3>Santé de la base de données</h3>
-    <p style="margin-bottom:8px">${dbHealth().v2 ? `Base découpée en <b>${dbHealth().v2.count} blocs</b> (${fmtKo(dbHealth().v2.total)} Ko au total, sans limite globale). Plus gros bloc : <b>${fmtKo(dbHealth().bytes)} Ko</b> / 1024 Ko (<b>${Math.round(dbHealth().pct*100)}%</b>)` : `Espace utilisé : <b>${fmtKo(dbHealth().bytes)} Ko</b> / 1024 Ko (<b>${Math.round(dbHealth().pct*100)}%</b>)`}</p>
+    <p style="margin-bottom:8px">${sante.v2 ? `Base découpée en <b>${sante.v2.count} blocs</b> (${fmtKo(sante.v2.total)} Ko au total, sans limite globale). Plus gros bloc : <b>${fmtKo(sante.bytes)} Ko</b> / 1024 Ko (<b>${Math.round(sante.pct*100)}%</b>)` : `Espace utilisé : <b>${fmtKo(sante.bytes)} Ko</b> / 1024 Ko (<b>${Math.round(sante.pct*100)}%</b>)`}</p>
     <div style="height:14px;background:#EFEAdd;border-radius:8px;overflow:hidden;max-width:420px">
-      <div style="height:100%;width:${Math.min(100,Math.round(dbHealth().pct*100))}%;background:${dbHealth().level==='crit'?'var(--rouge)':dbHealth().level==='warn'?'var(--jaune)':'var(--vert)'};border-radius:8px;transition:width .4s"></div>
+      <div style="height:100%;width:${Math.min(100,Math.round(sante.pct*100))}%;background:${sante.level==='crit'?'var(--rouge)':sante.level==='warn'?'var(--jaune)':'var(--vert)'};border-radius:8px;transition:width .4s"></div>
     </div>
-    ${dbHealth().v2?`<p class="muted" style="font-size:12.5px;margin-top:8px">Rien à archiver : les anciennes commandes restent dans la base, la comptabilité en a besoin.</p><div class="row" style="margin-top:12px"><button class="btn ghost" id="bk-archives">Consulter les archives</button></div>`:`<p class="muted" style="font-size:12.5px;margin-top:8px">Une base Firebase est limitée à ~1 Mo. Quand tu approches de la limite, <b>archive les commandes soldées</b> ci-dessous pour gagner de la place (elles restent consultables).</p>
+    ${sante.v2?`<p class="muted" style="font-size:12.5px;margin-top:8px">Rien à archiver : les anciennes commandes restent dans la base, la comptabilité en a besoin.</p><div class="row" style="margin-top:12px"><button class="btn ghost" id="bk-archives">Consulter les archives</button></div>`:`<p class="muted" style="font-size:12.5px;margin-top:8px">Une base Firebase est limitée à ~1 Mo. Quand tu approches de la limite, <b>archive les commandes soldées</b> ci-dessous pour gagner de la place (elles restent consultables).</p>
     <div class="row" style="margin-top:12px;align-items:center;gap:8px">
       <label style="margin:0">Archiver les commandes soldées avant le</label>
       <input type="date" id="bk-arch-date" style="max-width:170px">
@@ -8500,7 +8564,7 @@ function openDelivery(id){
         const per=S.settings.loyaltyPer||1000, rate=S.settings.loyaltyRate||1, pts=Math.floor(orderTotal(o)/per)*rate;
         if(pts>0){ const c=S.clients.find(c=>c.id===o.clientId); if(c){ c.points=(c.points||0)+pts; o.pointsAwarded=pts; log("Fidélité : +"+pts+" pts à "+c.name); } } }
       closeModal(); await save(); render();
-      toast((r.complete ? "Commande entièrement livrée ✓"+(orderDue(o)>0?" — reste "+fmt(orderDue(o))+" à encaisser à la Caisse":"") : "Livraison partielle enregistrée ✓ — reste à livrer : "+Object.values(remainingQty(o)).reduce((a,b)=>a+b,0)+" article(s)")+FACT.suite(r.fact));
+      toast((r.complete ? "Commande entièrement livrée ✓"+(orderDue(o)>0?" — reste "+fmt(orderDue(o))+" à encaisser à la Caisse":"") : "Livraison partielle enregistrée ✓ — reste à livrer : "+(n=>qn(Math.round((n.total-n.done)*10)/10))(DistriviaCalcul.deliveryCount(o))+" article(s)")+FACT.suite(r.fact));
       if(proof) podFlush();
     } finally{ _dlvBusy=false; }
   };
@@ -8678,7 +8742,7 @@ async function podLoad(p){
   const h=await podHash(d); return { doc:d, ok:h&&p.hash?h===p.hash:null };
 }
 function podField(o){ const L=(o.shipments||[]).filter(sh=>sh.proof||sh.noProof); if(!L.length || !podVisible()) return "";
-  return `<div class="recfield"><div class="reclbl">Preuve de livraison</div><div class="recval">${L.map(sh=>`<div>${sh.proof?`${esc(sh.date)} · ${esc(sh.proof.name||"Photo")} <button class="btn sm ghost" onclick="openProof(${o.id},${sh.id})">Voir</button>`:`${esc(sh.date)} · <span class="gd-miss">sans preuve : ${esc(sh.noProof)}</span>`}</div>`).join("")}</div></div>`; }
+  return `<div class="recfield"><div class="reclbl">Preuve de livraison</div><div class="recval">${L.map(sh=>`<div>${sh.proof?`${esc(frDate(sh.date))} · ${esc(sh.proof.name||"Photo")} <button class="btn sm ghost" onclick="openProof(${o.id},${sh.id})">Voir</button>`:`${esc(frDate(sh.date))} · <span class="gd-miss">sans preuve : ${esc(sh.noProof)}</span>`}</div>`).join("")}</div></div>`; }
 async function openProof(oid, shId){
   if(!podVisible()) return toast("Droit insuffisant");
   const o=S.orders.find(x=>x.id===+oid); if(!o) return; const L=(o.shipments||[]).filter(sh=>sh.proof && (shId==null || String(sh.id)===String(shId))); if(!L.length) return toast("Aucune preuve pour cette livraison");
@@ -9036,7 +9100,7 @@ function recOrderPage(id){
     <div class="recfield"><div class="reclbl">Zone</div><div class="recval">${esc(c.zone||"—")}</div></div>
     <div class="recfield"><div class="reclbl">Date</div><div class="recval">${frDate(o.date)||"—"}</div></div>
     <div class="recfield"><div class="reclbl">Paiement</div><div class="recval">${o.payMode==="credit"?("Crédit"+(o.dueDate?" · éch. "+frDate(o.dueDate):"")):"Comptant"} ${overdue?'<span class="badge alert">échue</span>':""}</div></div>
-    <div class="recfield"><div class="reclbl">Livraison</div><div class="recval">${deliveryLabel(o)} ${o.delivered&&o.deliveredDate?" le "+frDate(o.deliveredDate)+(o.deliveredBy?" · "+esc(o.deliveredBy):""):""}${!o.delivered&&o.dlv&&o.dlv.driver?" · livreur "+esc(o.dlv.driver):""}${(o.shipments||[]).length>1||((o.shipments||[]).length&&!o.delivered)?`<div class="muted" style="font-size:12px;margin-top:4px">${o.shipments.map(sh=>esc(sh.date)+" : "+sh.lines.map(l=>{ const p=S.products.find(p=>p.id===l.productId); return packsOf(p).length?esc(packSplit(p,l.qty)+" de "+p.name):l.qty+"× "+esc(prodName(l.productId)); }).join(", ")+(sh.driver?" ("+esc(sh.driver)+")":"")).join("<br>")}</div>`:""}${((o.dlv&&o.dlv.history)||[]).filter(h=>h.state==="echouee"||h.state==="reportee").length?`<div class="muted" style="font-size:12px;margin-top:4px">${o.dlv.history.filter(h=>h.state==="echouee"||h.state==="reportee").map(h=>esc(String(h.ts||"").slice(0,10))+" · "+(h.state==="echouee"?"échec":"report au "+frDate(h.planned))+" — "+esc(h.motif||"")).join("<br>")}</div>`:""}</div></div>
+    <div class="recfield"><div class="reclbl">Livraison</div><div class="recval">${deliveryLabel(o)} ${o.delivered&&o.deliveredDate?" le "+frDate(o.deliveredDate)+(o.deliveredBy?" · "+esc(o.deliveredBy):""):""}${!o.delivered&&o.dlv&&o.dlv.driver?" · livreur "+esc(o.dlv.driver):""}${(o.shipments||[]).length>1||((o.shipments||[]).length&&!o.delivered)?`<div class="muted" style="font-size:12px;margin-top:4px">${o.shipments.map(sh=>esc(frDate(sh.date))+" : "+sh.lines.map(l=>{ const p=S.products.find(p=>p.id===l.productId); return packsOf(p).length?esc(packSplit(p,l.qty)+" de "+p.name):l.qty+"× "+esc(prodName(l.productId)); }).join(", ")+(sh.driver?" ("+esc(sh.driver)+")":"")).join("<br>")}</div>`:""}${((o.dlv&&o.dlv.history)||[]).filter(h=>h.state==="echouee"||h.state==="reportee").length?`<div class="muted" style="font-size:12px;margin-top:4px">${o.dlv.history.filter(h=>h.state==="echouee"||h.state==="reportee").map(h=>esc(frDate(String(h.ts||"").slice(0,10)))+" · "+(h.state==="echouee"?"échec":"report au "+frDate(h.planned))+" — "+esc(h.motif||"")).join("<br>")}</div>`:""}</div></div>
     ${o.note?`<div class="recfield"><div class="reclbl">${o.terrain?"Consigne de livraison":"Note du client"}</div><div class="recval">${esc(o.note)}</div></div>`:""}
     ${isInv?`<div class="recfield"><div class="reclbl">N° de facture</div><div class="recval"><b style="color:var(--bleu)">${esc(o.invoiceNum)}</b></div></div>`:""}
     <div class="recfield"><div class="reclbl">Projets</div><div class="recval">${PJ.lien("commandes", o.id)}</div></div>
@@ -9121,8 +9185,8 @@ function recClientPage(id){
   const pays = []; co.forEach(o=>{ payEvents(o).forEach(p=>pays.push({o,p,amt:+p.amount})); (o.returns||[]).forEach(r=>{ if(+r.refund>0) pays.push({o,p:{date:r.date,method:"Remboursement "+r.num+" ("+(r.refundMethod||"Espèces")+")",by:r.by},amt:-r.refund}); }); });
   pays.sort((x,y)=>String(y.p.date).localeCompare(String(x.p.date)));
   const rets = []; co.forEach(o=>(o.returns||[]).forEach(r=>rets.push({o,r}))); rets.sort((x,y)=>String(y.r.date).localeCompare(String(x.r.date)));
-  const prodAgg = {}; delivered.forEach(o=>netLines(o).forEach(l=>{ if(!l.qty) return; const k=l.productId; const x=prodAgg[k]||(prodAgg[k]={qty:0,ca:0,last:""}); x.qty+=l.qty; x.ca+=lineAmt(l); if(String(o.date)>x.last) x.last=o.date; }));
-  const prodRows = Object.entries(prodAgg).sort((a,b)=>b[1].ca-a[1].ca);
+  const prodAgg = {}; ventesProduits("","",(e, o)=>{ const k=e.productId, x=prodAgg[k]||(prodAgg[k]={qty:0,ca:0,last:""}); x.qty+=e.qty; x.ca+=e.amount; if(e.qty>0 && String(o.date)>x.last) x.last=o.date; }, co);
+  const prodRows = Object.entries(prodAgg).filter(x=>x[1].qty>0).sort((a,b)=>b[1].ca-a[1].ca);
   const alerts=[];
   if(overdue.length) alerts.push(`${overdue.length} impayé(s) échu(s) pour ${fmt(echu)} : ${overdue.map(o=>esc(o.num)).join(", ")}. Les ventes à crédit sont bloquées jusqu'au règlement.`);
   if(limit && encours>limit) alerts.push(`Encours (${fmt(encours)}) au-dessus de la limite de crédit (${fmt(limit)}).`);
@@ -9154,10 +9218,10 @@ function recClientPage(id){
     ${pays.map(x=>`<tr style="cursor:pointer" data-rec-order="${x.o.id}"><td>${esc(x.p.date||"")}</td><td><b>${esc(x.o.num)}</b></td><td>${esc(x.p.method||"—")}</td><td class="muted">${esc(x.p.by||"")}</td><td class="num" style="color:${x.amt<0?"var(--ds-danger)":"var(--ds-success)"}">${x.amt<0?"− ":""}${fmt(Math.abs(x.amt))}</td></tr>`).join("")}</table></div>`
     : `<p class="empty">Aucun paiement enregistré.</p>`;
   const retSection = rets.length ? `<div class="tablewrap"><table><tr><th>Avoir</th><th>Date</th><th>Commande</th><th>Motif</th><th class="num">Montant</th><th>Règlement</th></tr>
-    ${rets.map(x=>`<tr style="cursor:pointer" data-rec-order="${x.o.id}"><td><b>${esc(x.r.num)}</b></td><td>${esc(x.r.date)}</td><td>${esc(x.o.num)}</td><td class="muted">${esc(x.r.reason||"")}</td><td class="num">${fmt(x.r.amount)}</td><td>${+x.r.refund>0?"Remboursé":(+x.r.credit>0?"Avoir client":"Déduit du dû")}</td></tr>`).join("")}</table></div>`
+    ${rets.map(x=>`<tr style="cursor:pointer" data-rec-order="${x.o.id}"><td><b>${esc(x.r.num)}</b></td><td>${esc(frDate(x.r.date))}</td><td>${esc(x.o.num)}</td><td class="muted">${esc(x.r.reason||"")}</td><td class="num">${fmt(x.r.amount)}</td><td>${+x.r.refund>0?"Remboursé":(+x.r.credit>0?"Avoir client":"Déduit du dû")}</td></tr>`).join("")}</table></div>`
     : `<p class="empty">Aucun retour ni avoir.</p>`;
   const prodSection = prodRows.length ? `<div class="tablewrap"><table><tr><th>Produit</th><th class="num">Quantité</th><th class="num">CA</th><th>Dernier achat</th></tr>
-    ${prodRows.map(([pid,x])=>`<tr style="cursor:pointer" data-rec-product="${pid}"><td><b>${esc(prodName(+pid))}</b></td><td class="num">${x.qty}</td><td class="num">${fmt(x.ca)}</td><td>${esc(x.last)}</td></tr>`).join("")}</table></div>`
+    ${prodRows.map(([pid,x])=>`<tr style="cursor:pointer" data-rec-product="${pid}"><td><b>${esc(prodName(+pid))}</b></td><td class="num">${x.qty}</td><td class="num">${fmt(x.ca)}</td><td>${esc(frDate(x.last))}</td></tr>`).join("")}</table></div>`
     : `<p class="empty">Aucun produit livré.</p>`;
 
   const A=[];
@@ -9241,7 +9305,7 @@ function recSupplierPage(id){
   </div>`;
   const histSection = `<div class="tablewrap"><table><tr><th>N°</th><th>Date</th><th>Référence</th><th>Produits</th><th class="num">Montant</th><th>Statut</th><th>Reçu le</th></tr>${rows}</table></div>`;
   const prodSection = prodRows.length ? `<div class="tablewrap"><table><tr><th>Produit</th><th class="num">Quantité achetée</th><th class="num">Montant</th><th class="num">Dernier coût</th><th>Dernier achat</th></tr>
-    ${prodRows.map(([pid,x])=>`<tr style="cursor:pointer" data-rec-product="${pid}"><td><b>${esc(prodName(+pid))}</b></td><td class="num">${x.qty}</td><td class="num">${fmt(x.amt)}</td><td class="num">${fmt(x.lastCost)}</td><td>${esc(x.last)}</td></tr>`).join("")}</table></div>`
+    ${prodRows.map(([pid,x])=>`<tr style="cursor:pointer" data-rec-product="${pid}"><td><b>${esc(prodName(+pid))}</b></td><td class="num">${x.qty}</td><td class="num">${fmt(x.amt)}</td><td class="num">${fmt(x.lastCost)}</td><td>${esc(frDate(x.last))}</td></tr>`).join("")}</table></div>`
     : `<p class="empty">Aucun produit enregistré sur les achats de ce fournisseur (achats sans lignes).</p>`;
   const A=[];
   if(can("suppliers")) A.push(`<button class="btn" data-ach="achatchez:${s.id}">Nouvel achat</button>`, `<button class="btn ghost" data-md-sedit="${s.id}">Modifier la fiche</button>`);
@@ -9261,9 +9325,9 @@ function recSupplierPage(id){
 function productStats(p){
   const now0=new Date(today()); const ago=d=>d?Math.round((now0-new Date(d))/864e5):9999;
   let q30=0,q90=0,q365=0,ca90=0,last=""; const byMonth={};
-  S.orders.forEach(o=>{ if(o.status==="cancelled"||!o.delivered) return; const d=o.deliveredDate||o.date; const a=ago(d);
-    netLines(o).forEach(l=>{ if(l.productId!==p.id||!l.qty) return; if(a<=30) q30+=l.qty; if(a<=90){ q90+=l.qty; ca90+=lineAmt(l); } if(a<=365) q365+=l.qty; if(String(d)>last) last=d;
-      const m=String(d).slice(0,7); byMonth[m]=(byMonth[m]||0)+l.qty; }); });
+  ventesProduits("","",(e, o)=>{ if(e.productId!==p.id) return; const d=e.kind==="livraison"?o.deliveredDate||o.date:e.date, a=ago(d);
+    if(a<=30) q30+=e.qty; if(a<=90){ q90+=e.qty; ca90+=e.amount; } if(a<=365) q365+=e.qty; if(e.qty>0 && String(d)>last) last=d;
+    const m=String(d).slice(0,7); byMonth[m]=(byMonth[m]||0)+e.qty; }, S.orders.filter(o=>(o.lines||[]).some(l=>l.productId===p.id)));
   const perDay=q90/90, avail=availableQty(p);
   const cover = perDay>0 ? Math.floor(Math.max(0,avail)/perDay) : null;
   const rotation = (+p.stock||0)>0 ? Math.round(q365/(+p.stock)*10)/10 : null;
@@ -9275,9 +9339,9 @@ function recProductPage(id){
   const p = S.products.find(p=>p.id===+id); if(!p) return null;
   let qtyVendue=0, caGen=0, margeGen=0; const recent=[];
   S.orders.filter(o=>o.status!=="cancelled").sort((a,b)=>b.id-a.id).forEach(o=>{
-    netLines(o).forEach(l=>{ if(l.productId!==+id) return;
-      if(o.delivered){ qtyVendue+=l.qty; caGen+=lineAmt(l); margeGen+=l.qty*(prixHT(l.price,o)-(p.cost||0)); } if(recent.length<20) recent.push({o,l}); });
+    netLines(o).forEach(l=>{ if(l.productId===+id && recent.length<20) recent.push({o,l}); });
   });
+  ventesProduits("","",e=>{ if(e.productId===+id){ qtyVendue+=e.qty; caGen+=e.amount; margeGen+=e.ht-e.cost; } }, S.orders.filter(o=>(o.lines||[]).some(l=>l.productId===+id)));
   const st=productStats(p), vCout=voitChiffre("cout"), vVal=voitChiffre("prix"), vMarge=voitChiffre("marge");
   const marge = prixHT(p.price)-(p.cost||0);
   const margePct = mTaux(marge, prixHT(p.price));
@@ -9306,12 +9370,12 @@ function recProductPage(id){
   const months=[]; { const d=new Date(today()); d.setDate(1); for(let i=5;i>=0;i--){ const x=new Date(d); x.setMonth(d.getMonth()-i); months.push(x.toISOString().slice(0,7)); } }
   const mx=Math.max(1,...months.map(m=>st.byMonth[m]||0));
   const monthsSection = `<div class="ds-bars" role="img" aria-label="Quantités vendues sur les 6 derniers mois">${months.map(m=>`<div class="ds-bar"><div class="ds-bar-v">${st.byMonth[m]||0}</div><div class="ds-bar-c"><span style="height:${Math.round((st.byMonth[m]||0)/mx*100)}%"></span></div><div class="ds-bar-l">${esc(new Date(m+"-01").toLocaleDateString("fr-FR",{month:"short"}))}</div></div>`).join("")}</div>`;
-  const rows = recent.length? recent.map(({o,l})=>`<tr style="cursor:pointer" data-rec-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${frDate(o.date)}</td><td>${esc(clientName(o.clientId))}</td><td class="num">${lineN(l)}${lineSub(l)}</td><td class="num">${fmtU(lineUP(l))}</td><td class="num">${fmt(lineAmt(l))}</td><td>${o.delivered?"Livrée":"À livrer"}</td></tr>`).join("") : `<tr><td colspan="7" class="empty">Aucune vente.</td></tr>`;
+  const rows = recent.length? recent.map(({o,l})=>`<tr style="cursor:pointer" data-rec-order="${o.id}"><td><b>${esc(o.num)}</b></td><td>${frDate(o.date)}</td><td>${esc(clientName(o.clientId))}</td><td class="num">${lineN(l)}${lineSub(l)}</td><td class="num">${fmtU(lineUP(l))}</td><td class="num">${fmt(lineAmt(l))}</td><td>${o.delivered?"Livrée":deliveryState(o)==="partielle"?"En partie":"À livrer"}</td></tr>`).join("") : `<tr><td colspan="7" class="empty">Aucune vente.</td></tr>`;
   const histSection = `<div class="tablewrap"><table><tr><th>N°</th><th>Date</th><th>Client</th><th class="num">Qté</th><th class="num">P.U.</th><th class="num">Montant</th><th>État</th></tr>${rows}</table></div>`;
   const buys=[]; S.purchases.forEach(pu=>(pu.lines||[]).forEach(l=>{ if(l.productId===p.id) buys.push({pu,l}); })); buys.sort((a,b)=>String(b.pu.date).localeCompare(String(a.pu.date)));
   const sups={}; buys.forEach(({pu,l})=>{ const k=pu.supplierId; const x=sups[k]||(sups[k]={qty:0,last:"",lastCost:0,n:0}); x.qty+=(+l.qty||0); x.n++; if(String(pu.date)>=x.last){ x.last=pu.date; x.lastCost=+l.cost||0; } });
   const buySection = `${Object.keys(sups).length?`<h4 class="ds-subh">Fournisseurs</h4><div class="tablewrap"><table><tr><th>Fournisseur</th><th class="num">Achats</th><th class="num">Quantité</th>${vCout?`<th class="num">Dernier prix</th>`:""}<th>Dernier achat</th></tr>
-      ${Object.entries(sups).map(([sid,x])=>`<tr><td><a href="${recordHref("supplier",sid)}">${esc((S.suppliers.find(z=>z.id===+sid)||{}).name||"—")}</a></td><td class="num">${x.n}</td><td class="num">${x.qty}</td>${vCout?`<td class="num">${fmtU(x.lastCost)}</td>`:""}<td>${esc(x.last)}</td></tr>`).join("")}</table></div>`:""}
+      ${Object.entries(sups).map(([sid,x])=>`<tr><td><a href="${recordHref("supplier",sid)}">${esc((S.suppliers.find(z=>z.id===+sid)||{}).name||"—")}</a></td><td class="num">${x.n}</td><td class="num">${x.qty}</td>${vCout?`<td class="num">${fmtU(x.lastCost)}</td>`:""}<td>${esc(frDate(x.last))}</td></tr>`).join("")}</table></div>`:""}
     <h4 class="ds-subh">Achats</h4>${ACHV.achatsProduit(p.id)}`;
   const priceHist=(p.history||[]).filter(h=>h.ch.some(c=>c[0]==="price"||(vCout&&c[0]==="cost"))).slice().reverse();
   const priceSection = priceHist.length ? `<div class="tablewrap"><table><tr><th>Date</th><th>Par</th><th>Prix de vente</th>${vCout?"<th>Coût</th>":""}</tr>
@@ -9623,9 +9687,9 @@ function openProductDetail(id){
   let qtyVendue=0, caGen=0, margeGen=0;
   const recent=[];
   S.orders.filter(o=>o.status!=="cancelled").sort((a,b)=>b.id-a.id).forEach(o=>{
-    o.lines.filter(l=>l.productId===id).forEach(l=>{ if(o.delivered){ qtyVendue+=l.qty; caGen+=lineAmt(l); margeGen+=l.qty*(prixHT(l.price,o)-(p.cost||0)); }
-      if(recent.length<8) recent.push({o,l}); });
+    o.lines.forEach(l=>{ if(l.productId===id && recent.length<8) recent.push({o,l}); });
   });
+  ventesProduits("","",e=>{ if(e.productId===id){ qtyVendue+=e.qty; caGen+=e.amount; margeGen+=e.ht-e.cost; } }, S.orders.filter(o=>(o.lines||[]).some(l=>l.productId===id)));
   const marge = prixHT(p.price)-(p.cost||0);
   const margePct = mTaux(marge, prixHT(p.price));
   const stockLow = p.stock<=(p.alert||0);
@@ -10738,7 +10802,7 @@ function exportListe(kind, from, to){
         lignes:O.flatMap(o=>o.lines.map(l=>[o.num,o.date,clientName(o.clientId),prodName(l.productId),l.qty,lineSold(l),Math.round(l.price*1e4)/1e4,lineAmt(l),ordTxt(o)])) } };
   }
   if(kind==="clients") return { titre:"Clients", fichier:"clients", cols:[{t:"N° client",fixe:1},{t:"Nom"},{t:"Type"},{t:"Zone"},{t:"Téléphone",fixe:1},{t:"Commandes",type:N,total:T},{t:"Chiffre d'affaires",type:M,total:T},{t:"Crédit en cours",type:M,total:T}],
-    lignes:S.clients.map(c=>{ const co=S.orders.filter(o=>o.clientId===c.id&&o.status!=="cancelled"); return [c.matricule||"",c.name,c.type||"",c.zone||"",fullPhone(c),co.length,clientCA(c.id),co.filter(o=>o.delivered).reduce((a,o)=>a+orderDue(o),0)]; }) };
+    lignes:S.clients.map(c=>{ const co=S.orders.filter(o=>o.clientId===c.id&&o.status!=="cancelled"); return [c.matricule||"",c.name,c.type||"",c.zone||"",fullPhone(c),co.length,clientCA(c.id,co),DistriviaCalcul.receivables(co).due]; }) };
   if(kind==="suppliers") return { titre:"Fournisseurs", fichier:"fournisseurs", cols:[{t:"Fournisseur"},{t:"Pays"},{t:"Contact"},{t:"Téléphone",fixe:1},{t:"Achats",type:N,total:T},{t:"Total des achats",type:M,total:T}],
     lignes:S.suppliers.map(s=>{ const pu=S.purchases.filter(p=>p.supplierId===s.id); return [s.name,s.country||"",s.contact||"",s.phone||"",pu.length,pu.reduce((a,p)=>a+(+p.amount||0),0)]; }) };
   if(kind==="purchases") return { titre:"Achats", fichier:"achats", periode:true, cols:[{t:"N°",fixe:1},{t:"Date",type:"date"},{t:"Fournisseur"},{t:"Référence"},{t:"Statut"},{t:"Produits"},{t:"Montant",type:M,total:T},{t:"Dont frais",type:M,total:T},{t:"Reçu",type:"pct"},{t:"Réceptionné le",type:"date"},{t:"En stock"}],
@@ -10971,11 +11035,11 @@ function closingData(from, to){
   const cogs=sumRows(R,"cost");
   // HT : la TVA d'une commande se répartit au prorata de ce qui tombe dans la période
   const ventesHT=sumRows(R,"ht");
-  let encaisse=0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(inR(p.date) && p.method!=="Avoir client") encaisse+=p.amount; }));
+  let encaisse=0; S.orders.forEach(o=>moneyEvents(o).forEach(p=>{ if(inR(p.date)) encaisse+=p.amount; }));
   // les frais d'achat payés en caisse sont dans le coût des produits : ils ne comptent pas une seconde fois
   const lie=ACH.liees(), charge=e=>e.amount-((lie.get(e.id)||{}).m||0);
   const depenses=S.expenses.filter(e=>inR(e.date)).reduce((a,e)=>a+charge(e),0);
-  const tva=live.reduce((a,o)=>a+orderTVA(o),0);
+  const tva=ca-ventesHT;   // celle de ce qui est livré dans la période
   return {ca,ventesHT,cogs,encaisse,depenses,tva,nbOrders:live.length};
 }
 function pdfClosing(from, to, kind, label){ return CPTV.pdfDossier(from, to, kind, label); }
@@ -10996,8 +11060,8 @@ function monthActuals(mk){
   const ca = sumRows(R,"ca");
   const marge = sumRows(R,"ht") - sumRows(R,"cost");
   const orders = R.filter(r=>r.ca>0).length;
-  let encaissement = 0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(inM(p.date)) encaissement+=p.amount; }));
-  const newClients = S.clients.filter(c=>c.created && inM(c.created)).length;
+  let encaissement = 0; S.orders.forEach(o=>moneyEvents(o).forEach(p=>{ if(inM(p.date)) encaissement+=p.amount; }));
+  const newClients = S.clients.filter(c=>c.created && !c.walkin && inM(c.created)).length;
   return { ca, marge, orders, encaissement, newClients };
 }
 // Liste des mois couverts par la période (ou les 6 derniers si non bornée)
@@ -11037,7 +11101,7 @@ function controlKpis(f, t){
   const nbCmd=live.length;
   const panier=nbCmd?ca/nbCmd:0;
   const achats=S.purchases.filter(p=>inR(p.date)).reduce((a,p)=>a+p.amount,0);
-  let encaisse=0; S.orders.forEach(o=>payEvents(o).forEach(p=>{ if(inR(p.date)) encaisse+=p.amount; }));
+  let encaisse=0; S.orders.forEach(o=>moneyEvents(o).forEach(p=>{ if(inR(p.date)) encaisse+=p.amount; }));
   return { live, ca, ht, tva:ca-ht, cost, marge, charges, resultat, nbCmd, panier, achats, encaisse };
 }
 /** période précédente de même durée (jours inclus), uniquement si la période est complète (du … au …) */
@@ -11217,7 +11281,7 @@ function vControl(){
   const K = controlKpis(f, t);
   const { live, ca, ht, tva, cost, marge, charges, resultat, encaisse } = K;
   // marge par famille
-  const fam={}; live.forEach(o=>netLines(o).forEach(l=>{const p=S.products.find(p=>p.id===l.productId);const f2=p?p.family:"Autre";const m=(fam[f2]=fam[f2]||{ca:0,ht:0,marge:0});m.ca+=l.qty*l.price;m.ht+=prixHT(l.qty*l.price,o);m.marge+=l.qty*(prixHT(l.price,o)-(p?+p.cost||0:0));}));
+  const fams=new Map(S.products.map(p=>[p.id,p.family])), fam={}; ventesProduits(f,t,e=>{const f2=fams.get(e.productId)||"Autre";const m=(fam[f2]=fam[f2]||{ca:0,ht:0,marge:0});m.ca+=e.amount;m.ht+=e.ht;m.marge+=e.ht-e.cost;}, live);
   // Objectifs : mois de la période + cumul
   const months = periodMonths(f,t);
   const obj = S.objectives||{};
@@ -11314,23 +11378,24 @@ function vControl(){
 
   <div class="dx-zone-title">Analyses complémentaires</div>
   <div class="dx-legacy" data-zone="analyses">
-  ${topProductsPanel(live)}
+  ${topProductsPanel(live,f,t)}
   ${rfmPanel()}
-  ${discountsPanel(live)}
+  ${discountsPanel(live,f,t)}
   </div>
   </div>`;
 }
 
 /* ===== Analytique avancée — Top produits & produits dormants ===== */
-function topProductsPanel(live){
+function topProductsPanel(live, f, t){
   const agg={};
-  live.forEach(o=>netLines(o).forEach(l=>{
-    const p=S.products.find(p=>p.id===l.productId); if(!p) return;
+  const prods=new Map(S.products.map(p=>[p.id,p]));
+  ventesProduits(f, t, e=>{
+    const p=prods.get(e.productId); if(!p) return;
     const a=(agg[p.id]=agg[p.id]||{p, qty:0, ca:0, ht:0, marge:0});
-    a.qty+=l.qty; a.ca+=l.qty*l.price; a.ht+=prixHT(l.qty*l.price,o); a.marge+=l.qty*(prixHT(l.price,o)-(+p.cost||0));
-  }));
+    a.qty+=e.qty; a.ca+=e.amount; a.ht+=e.ht; a.marge+=e.ht-e.cost;
+  }, live);
   const top=Object.values(agg).sort((a,b)=>b.ca-a.ca).slice(0,10);
-  const soldIds=new Set(Object.keys(agg).map(Number));
+  const soldIds=new Set(Object.values(agg).filter(a=>a.qty>0).map(a=>a.p.id));
   const dormants=S.products.filter(p=>p.stock>0 && !soldIds.has(p.id)).sort((a,b)=>b.stock*b.cost-a.stock*a.cost);
   const dormVal=dormants.reduce((a,p)=>a+p.stock*p.cost,0);
   return `
@@ -11354,13 +11419,13 @@ function topProductsPanel(live){
 function clientRFM(){
   const now = today();
   const daysBetween=(a,b)=>Math.round((new Date(b)-new Date(a))/86400000);
-  const delivered = S.orders.filter(o=>o.status!=="cancelled" && o.delivered);
-  const caAll={};
-  delivered.forEach(o=>{ caAll[o.clientId]=(caAll[o.clientId]||0)+orderTotal(o); });
+  const caAll={}, parClient=new Map();   // livré, livraisons partielles comprises
+  S.orders.forEach(o=>{ if(o.status==="cancelled" || !(o.delivered || (o.shipments||[]).length)) return;
+    (parClient.get(o.clientId)||parClient.set(o.clientId,[]).get(o.clientId)).push(o); caAll[o.clientId]=(caAll[o.clientId]||0)+DistriviaCalcul.revenueEvents(o).reduce((a,e)=>a+e.amount,0); });
   const caVals=Object.values(caAll).sort((a,b)=>b-a);
   const vipThreshold = caVals.length ? caVals[Math.max(0,Math.floor(caVals.length*0.2)-0)]??caVals[caVals.length-1] : 0;
   return S.clients.map(c=>{
-    const co = delivered.filter(o=>o.clientId===c.id).sort((a,b)=>a.date<b.date?1:-1);
+    const co = (parClient.get(c.id)||[]).sort((a,b)=>a.date<b.date?1:-1);
     if(!co.length) return {c, seg:"nouveau", recence:null, freq90:0, ca:0, last:null};
     const last = co[0].date;
     const recence = daysBetween(last, now);
@@ -11415,17 +11480,16 @@ function rfmPanel(){
 }
 
 /* ===== Analyse des remises accordées (effet Vague 3 sur la marge) ===== */
-function discountsPanel(live){
+function discountsPanel(live, f, t){
   const byClient={};
   let totalCat=0, totalNet=0;
-  live.forEach(o=>{
-    netLines(o).forEach(l=>{
-      const p=S.products.find(p=>p.id===l.productId); if(!p) return;
-      const cat=refUnitPrice(p,l)*l.qty, net=(+l.price||0)*l.qty;   // tarif du format et de la quantité vendus
+  const prods=new Map(S.products.map(p=>[p.id,p]));
+  ventesProduits(f, t, (e, o)=>{
+      const l=o.lines[e.i], p=prods.get(e.productId); if(!p || !l) return;
+      const ref=refUnitPrice(p,l), cat=ref*e.qty, net=(+l.price||0)*e.qty;   // tarif du format et de la quantité vendus
       totalCat+=cat; totalNet+=net;
-      if(cat>net){ const b=(byClient[o.clientId]=byClient[o.clientId]||{cat:0,net:0}); b.cat+=cat; b.net+=net; }
-    });
-  });
+      if(ref>(+l.price||0)){ const b=(byClient[o.clientId]=byClient[o.clientId]||{cat:0,net:0}); b.cat+=cat; b.net+=net; }
+  }, live);
   const totalRemise = Math.max(0, totalCat-totalNet);
   const tops=Object.entries(byClient).map(([cid,b])=>({cid:+cid, remise:b.cat-b.net, cat:b.cat})).filter(t=>t.remise>0).sort((a,b)=>b.remise-a.remise).slice(0,5);
   return `
@@ -11446,8 +11510,7 @@ function discountsPanel(live){
 function drawControlCharts(){
   if(typeof Chart==="undefined") return;
   const f=ctrlFrom(), t=ctrlTo(); const inR=d=>(!f||d>=f)&&(!t||d<=t);
-  const live=S.orders.filter(o=>o.status!=="cancelled"&&o.delivered&&inR(o.date));
-  const fam={}; live.forEach(o=>netLines(o).forEach(l=>{const p=S.products.find(p=>p.id===l.productId);const f2=p?p.family:"Autre";fam[f2]=(fam[f2]||0)+l.qty*(prixHT(l.price,o)-(p?+p.cost||0:0));}));
+  const fams=new Map(S.products.map(p=>[p.id,p.family])), fam={}; ventesProduits(f,t,e=>{const f2=fams.get(e.productId)||"Autre";fam[f2]=(fam[f2]||0)+e.ht-e.cost;});
   const famE = Object.entries(fam).sort((a,b)=>b[1]-a[1]);
   const ctx=el("ct-fam"); if(ctx&&famE.length) new Chart(ctx,{type:"bar",data:{labels:famE.map(x=>x[0]),datasets:[{label:"Marge",data:famE.map(x=>x[1]),backgroundColor:famE.map(x=>x[1]<0?"#A33B3B":"#2E6B3E"),borderRadius:6,maxBarThickness:26}]},options:{indexAxis:"y",...dxChartOpts()}});
   // Réalisé (barres) face à l'objectif (repère) : lisible même pour un seul mois
@@ -11470,7 +11533,7 @@ function monitorStats(f, t){
     if(o.status==="cancelled") return;
     if(o.createdBy && inR(o.date)){ const s=ensure(o.createdBy); s.created++; s.createdAmount+=orderTotal(o); }
     if(o.delivered && o.deliveredBy && inR(o.deliveredDate||o.date)){ const s=ensure(o.deliveredBy); s.delivered++; s.deliveredAmount+=orderTotal(o); }
-    payEvents(o).forEach(p=>{ if(p.by && inR(p.date)){ const s=ensure(p.by); s.collected+=p.amount; } });
+    moneyEvents(o).forEach(p=>{ if(p.by && inR(p.date)){ const s=ensure(p.by); s.collected+=p.amount; } });
   });
   return stats;
 }
@@ -12236,8 +12299,7 @@ function vMobileHomeG(){
   const greet = hour<12?"Bonjour":hour<18?"Bon après-midi":"Bonsoir";
   // mini-stats rapides
   const orders=(S.orders||[]).filter(o=>o.status!=="cancelled");
-  const ca=orders.reduce((a,o)=>a+(o.lines||[]).reduce((x,l)=>x+(l.qty||0)*(l.price||0),0),0);
-  const impaye=orders.reduce((a,o)=>{ const t=(o.lines||[]).reduce((x,l)=>x+(l.qty||0)*(l.price||0),0); const p=payEvents(o).reduce((x,y)=>x+(y.amount||0),0); return a+Math.max(0,t-p); },0);
+  const impaye=DistriviaCalcul.receivables(S.orders).due;   // dû sur la marchandise livrée, comme au tableau de bord
   const stockBas=(S.products||[]).filter(p=>(p.stock||0)<=(p.alert||0)).length;
   const fmt=n=>Math.round(n).toLocaleString("fr-FR").replace(/[\s\u202f\u00a0]/g,"\u00a0");
   const tiles=mgAllowed().filter(k=>k!=="dash");

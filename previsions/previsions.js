@@ -69,7 +69,7 @@ const PREV = (function(){
       netLines(o).forEach(l => { if(!(n0(l.qty)>0)) return; const [id, f] = vers(l.productId); ajoute(V, id, { j, q:l.qty*f, o:o.id, c:o.clientId }); }); });
     (S.stockMoves||[]).forEach(m => { if(m) ajoute(M, m.productId, { j:jour(m.date||m.ts), q:n0(m.qty) }); });
     const E = evenements(R, T-800, T+HORIZON+120);
-    const res = {}; (S.orders||[]).forEach(o => { if(o.status!=="cancelled" && !o.delivered) (o.lines||[]).forEach(l => { const [id, f] = vers(l.productId); if(id!==l.productId) res[id] = (res[id]||0)+n0(l.qty)*f; }); });
+    const res = {}; (S.orders||[]).forEach(o => { if(o.status==="cancelled" || o.delivered) return; const R = DistriviaCalcul.remainingQty(o); new Set((o.lines||[]).map(l => l.productId)).forEach(pid => { const [id, f] = vers(pid); if(id!==pid && R[pid]>0) res[id] = (res[id]||0)+R[pid]*f; }); });
     const jours = []; V.forEach(L => L.forEach(x => jours.push(x.j)));
     return { R, T, V, M, E, vers, ancien:res, depuisLe:j => jours.filter(x => x>=j).length };
   }
