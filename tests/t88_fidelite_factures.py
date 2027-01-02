@@ -78,19 +78,22 @@ async def main():
         t = await onglet("home"); chk("Portail, accueil : 300 points, 3 000 F", "300 points" in t and "3 000 F" in t, t); await photo(p, "f4-accueil")
         await p.locator('[data-fp="voir"]').click(); t = N(await p.inner_text(".fp-m")); chk("Détail : règle, gains et utilisations, sans motif interne", "Chaque point vaut 10 F" in t and "− 202" in t and "livraison" not in t, t); await photo(p, "f5-detail")
         await P("()=>{ closeModal(); finTab='factures'; }"); t = await onglet("invoices"); nums = await G(f"()=>S.orders.filter(o=>o.clientId==={c}).flatMap(o=>(o.invoices||[]).map(f=>f.num))")
-        chk("Factures et avoir du client, et seulement les siens", len(nums)==3 and all(n in t for n in nums) and "AV-0001" in t and "Corrigée par AV-0001" in t and await p.locator(".fa").count()==4, [nums, t]); await photo(p, "f6-factures")
+        chk("Factures et avoir du client, et seulement les siens", len(nums)==3 and all(n in t for n in nums) and "AV-0001" in t and "Corrigée par AV-0001" in t and await p.locator("article.fa").count()==4, [nums, t]); await photo(p, "f6-factures")
         if SHOTS:
             async with p.expect_download() as dl: await p.locator(f'[data-fa="{f["num"]}"]').first.click()
             await (await dl.value).save_as(f"{SHOTS}/facture.pdf")
             async with p.expect_download() as dl: await p.locator('[data-fa="AV-0001"]').first.click()
             await (await dl.value).save_as(f"{SHOTS}/avoir.pdf")
-            await p.wait_for_timeout(1300)
+            async with p.expect_download() as dl: await p.click("[data-fam]")
+            await (await dl.value).save_as(f"{SHOTS}/mois.pdf"); await p.wait_for_timeout(1300)
         # même PDF des deux côtés
-        cap = "()=>{ window.__d=[]; const o=DOC.pdf; DOC.pdf=function(a){ const D=o.apply(this,arguments), L=[a.titre,a.ref]; ['parties','tableau','totaux','note','signatures'].forEach(k=>{ const f=D[k]; D[k]=function(...x){ L.push(JSON.stringify(x)); return f.apply(D,x); }; }); window.__d.push(L); D.fin=()=>({ save:n=>L.push(n) }); return D; }; }"
+        cap = "()=>{ window.__d=[]; const o=DOC.pdf; DOC.pdf=function(a){ const D=o.apply(this,arguments), L=[a.titre,a.ref]; ['parties','tableau','totaux','note','signatures'].forEach(k=>{ const f=D[k]; D[k]=function(...x){ L.push(JSON.stringify(x)); return f.apply(D,x); }; }); window.__d.push(L); const fin=D.fin; D.fin=function(...x){ const d=fin.apply(D,x); d.save=n=>L.push(n); return d; }; return D; }; }"
         await P(cap); await G(cap); n4 = f["num"]
         await p.locator(f'[data-fa="{n4}"]').first.click(); await p.locator('[data-fa="AV-0001"]').first.click(); dp = await P("()=>__d")
         dg = await G(f"()=>{{ const o=S.orders.find(o=>o.id==={o4}); FACT.pdf(o,o.invoices[0]); FACT.pdfAvoir(o,FACT.suivi(o).avoirs[0]); return __d; }}")
         chk("Facture et avoir : même contenu que dans Gestion, au mot près", len(dp)==2 and [x[:-1] for x in dp]==dg, [dp, dg]); s = N(json.dumps(dp, ensure_ascii=False)); chk("Mentions : NINEA, TVA, remise, motif de l'avoir", all(k in s for k in ["DISTRIVIA GROUP", "TVA 18 %", "Remise fidélité de 2 500 F", "Cartons mouillés"]), s)
+        await P("()=>{ __d.length=0; window.__n=0; }"); await p.click("[data-fam]"); m = await P("()=>__d.map(x=>x[0]+' '+x[1])"); tt = N(json.dumps(await P("()=>__d[0]"), ensure_ascii=False))
+        chk("Mois complet : liste avec totaux, puis les 4 documents", len(m)==5 and m[0].startswith("Factures du mois") and m[-1]=="Facture d'avoir AV-0001" and "301 330 F" in tt, [m, tt])
         await P(f"()=>{{ setTab('orders'); showOrder(Object.keys(_ordersCache).find(k=>_ordersCache[k].ref==='{(await O(o4))['num']}')); }}"); await p.wait_for_timeout(600); t = N(await p.inner_text("#acct-body")); chk("Fiche commande : facture, avoir, remise", n4 in t and "AV-0001" in t and "Remise fidélité déjà déduite (250 points)" in t, t); await photo(p, "f7-commande")
         t = await onglet("notifs"); chk("Notification de facture", "Facture disponible" in t, t[:600])
         # commande avec points

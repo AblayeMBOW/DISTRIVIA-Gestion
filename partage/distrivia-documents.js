@@ -49,9 +49,10 @@ DOC.telecharger=function(nom, blob){ const a=document.createElement("a"); a.href
 
 /* =====================================================================  PDF  ===================================================================== */
 DOC.pdf=function(o){
-  const J=window.jspdf.jsPDF, doc=new J({ unit:"mm", format:o.format||"a4", orientation:o.paysage?"landscape":"portrait", compress:true });
+  const J=window.jspdf.jsPDF, doc=o.suite||new J({ unit:"mm", format:o.format||"a4", orientation:o.paysage?"landscape":"portrait", compress:true });   // suite : document ajouté à la suite d'un autre, avec son propre en-tête et ses propres numéros de page
+  if(o.suite) doc.addPage(); const p0=o.suite?doc.internal.getNumberOfPages():1;
   const pol=window.DISTRIVIA_POLICES; let ok=false;
-  if(pol) try{ pol.forEach(([n,s,b])=>{ const f=n+"-"+s+".ttf"; doc.addFileToVFS(f,b); doc.addFont(f,n,s); }); ok=true; }catch(e){}
+  if(pol) try{ if(!o.suite) pol.forEach(([n,s,b])=>{ const f=n+"-"+s+".ttf"; doc.addFileToVFS(f,b); doc.addFont(f,n,s); }); ok=true; }catch(e){}
   const W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight(), A5=o.format==="a5", M=A5?12:16, c=cfg(), BAS=H-(A5?17:19);
   /* caractères absents de la police : espaces insécables, émojis ; sans nos polices, jsPDF ne connaît que le latin de base */
   const T=s=>{ s=String(s==null?"":s).replace(/[\u202f\u00a0\t]/g," ").replace(/[\u{1F000}-\u{1FFFF}\u2600-\u27bf\ufe0f\u200b-\u200f]/gu,"").trim(); return ok ? s : s.replace(/→/g,"-").replace(/−/g,"-").replace(/[’‘]/g,"'").replace(/≥/g,">=").replace(/≤/g,"<="); };
@@ -123,9 +124,9 @@ DOC.pdf=function(o){
   D.signatures=(L,h)=>{ h=h||(A5?20:26); D.place(h+8); const g=8, l=Math.min((W-2*M-g*(L.length-1))/L.length,84), x0=L.length===1?W-M-l:M, pas=L.length===1?0:(W-2*M-l)/(L.length-1); L.forEach((t,i)=>{ const x=x0+i*pas; pol1(false,A5?7.6:8.4,GRIS); txt(t,x,D.y); doc.setDrawColor(...FILET); doc.setLineWidth(.3); doc.rect(x,D.y+2.4,l,h-3); doc.setLineWidth(.2); }); D.y+=h+5; };
   D.fin=function(op){
     op=op||{}; const n=doc.internal.getNumberOfPages();
-    for(let i=op.couverture?2:1;i<=n;i++){ doc.setPage(i); const y=H-(A5?11:12.5);
-      if(i>1){ marque(M,A5?10:12,A5?9:10.5); pol1(false,A5?7:8,GRIS); txt([o.titre,o.ref].filter(Boolean).join(" · "),W-M,A5?10:12,{ align:"right" }); filet(A5?14:16.5); }
-      filet(y-(A5?3.4:4)); pol1(false,A5?6.2:7,GRIS); txt(legal(c),M,y); const pg=n>1?"Page "+i+" sur "+n:""; txt(["Édité le "+auj()+(c.par&&!o.public?" par "+c.par:""),A5?"":pg].filter(Boolean).join(" · "),W-M,A5?y+3.4:y,{ align:"right" }); if(A5&&pg) txt(pg,W-M,y,{ align:"right" }); }
+    for(let i=op.couverture?p0+1:p0;i<=n;i++){ doc.setPage(i); const y=H-(A5?11:12.5);
+      if(i>p0){ marque(M,A5?10:12,A5?9:10.5); pol1(false,A5?7:8,GRIS); txt([o.titre,o.ref].filter(Boolean).join(" · "),W-M,A5?10:12,{ align:"right" }); filet(A5?14:16.5); }
+      filet(y-(A5?3.4:4)); pol1(false,A5?6.2:7,GRIS); txt(legal(c),M,y); const pg=n>p0?"Page "+(i-p0+1)+" sur "+(n-p0+1):""; txt(["Édité le "+auj()+(c.par&&!o.public?" par "+c.par:""),A5?"":pg].filter(Boolean).join(" · "),W-M,A5?y+3.4:y,{ align:"right" }); if(A5&&pg) txt(pg,W-M,y,{ align:"right" }); }
     doc.setProperties({ title:[o.titre,o.ref].filter(Boolean).join(" "), author:c.nom, creator:"DISTRIVIA" }); return doc;
   };
   if(!o.sansEntete) entete(); D.entete=entete;
