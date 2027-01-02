@@ -39,7 +39,7 @@ async def main():
         L = lambda: P("()=>Object.fromEntries(SKV._liste().map(m=>[m.k,{q:m.c.q,r:m.c.r,et:m.c.et,src:m.c.src,jrs:m.c.jrs}]))")
         t = N(await p.inner_text("#acct-body")); chk("Accueil : carte du stock", "Mon stock" in t and "Voir le panier prêt" in t, t[:400])
         t = await vue("stock"); l = await L()
-        chk("Stock : livraisons reprises seules, 9 produits", len(l)==9 and "Papier A4" in t and "6 rames reçus" in t, l)
+        chk("Stock : livraisons reprises seules, 9 produits", len(l)==9 and "Papier A4" in t and "reçu : 6 rames" in t.lower(), l)
         chk("Stock : formats convertis en pièces (cartons de 1000)", 900 < l["p2"]["q"] < 1150 and 190 < l["p2"]["r"] < 205, l["p2"])
         chk("Stock : livraison datée qui arrive à temps, pas d'alerte", l["p6"]["et"]=="ok" and "5 paquets en route" in t, l["p6"])
         chk("Stock : pas de texte cassé", not re.search(r"undefined|NaN|\{[a-z]\}|null", t), t)

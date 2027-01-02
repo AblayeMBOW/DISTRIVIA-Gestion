@@ -95,7 +95,7 @@ async def main():
         await shot("4-pretes"); await g.click("#fl-depart"); await g.wait_for_timeout(1000)
         a, b = await persisted(O1), await persisted(O2)
         chk("Départ groupé : deux commandes en livraison, livreur noté", all(x["dlv"]["state"] == "expediee" and x["dlv"]["driver"] == "Ablaye" for x in (a, b)), json.dumps([a["dlv"], b["dlv"]]))
-        t = await T("#fl-root"); chk("En livraison : adresse, appel et itinéraire", "12 rue Carnot, Plateau" in t and await g.locator("a[href^='tel:+221771112233']").count() == 1 and await g.locator("a[href*='google.com/maps']").count() == 2, t); await shot("5-en-livraison")
+        t = await T("#fl-root"); chk("En livraison : adresse, appel et itinéraire", "12 rue Carnot, Plateau" in t and await g.locator("a[href^='tel:+221771112233']").count() == 1 and await g.locator("a[href*='google.com/maps/search']").count() == 2, t); await shot("5-en-livraison")
 
         # ----- remise signée, sans réseau -----
         async def signer(p):
