@@ -98,6 +98,7 @@ SUITE = [
     ("t88_fidelite_factures", "Fidélité et factures : points gagnés, utilisés comme remise, rendus par un retour ou une annulation, demandés depuis le Portail et au comptoir ; factures et avoirs téléchargés par le client, identiques à Gestion"),
     ("t87_tournees", "Tournées : zones et jours de passage, journée préparée, ordre des arrêts et habitude, itinéraire, feuille de route, argent à rapporter, clôture, dates annoncées sur le Portail"),
     ("t86_journee", "Journée complète sur les 3 applications : commande du Portail, achat, deux livraisons, trois paiements, comptoir, retours, mêmes chiffres sur tous les écrans"),
+    ("t92_simulateur", "Simulateur de lancement : parties rejouées à l'identique, argent et stock recomptés, vraie Gestion ouverte à la date simulée avec les mêmes chiffres, aucune base touchée, reprise, 360 à 1440 px"),
     ("t84_pilotage", "Pilotage : argent à 90 jours, décisions chiffrées, meilleur plan, gain réel par client et zone, prévu puis constaté, droits, deux postes, 20 000 commandes, téléphone"),
     ("t89_design_2027", "Design 2027, trois applications : décor commun, chiffres reliés aux commandes, annuaire, podium, écrans vides, décor absent, mouvements réduits, 360 à 1440 px"),
 ]
