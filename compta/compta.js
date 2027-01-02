@@ -137,7 +137,8 @@ const CPT = (function(){
   /* ================== STOCK ================== */
   const DEPART = { ouverture:1, creation:1, import:1, inventaire:1 };
   /* coût moyen d'un produit à la fin d'un jour, d'après son historique ; un coût d'abord inconnu vaut le premier coût connu */
-  function coutAu(p, jour){ let c = n0(p.cost); const H = p.history||[]; for(let i = H.length-1; i>=0; i--){ if(j10(H[i].ts)<=jour) break; (H[i].ch||[]).forEach(x => { if(x[0]==="cost" && n0(x[1])>0) c = n0(x[1]); }); } return c; }
+  /* avec ts : coût au moment ts, avant les réceptions d'achat arrivées plus tard le même jour */
+  function coutAu(p, jour, ts){ let c = n0(p.cost); const H = p.history||[]; for(let i = H.length-1; i>=0; i--){ if(j10(H[i].ts)<=jour && !(ts && H[i].src && String(H[i].ts)>String(ts))) break; (H[i].ch||[]).forEach(x => { if(x[0]==="cost" && n0(x[1])>0) c = n0(x[1]); }); } return c; }
   /* valeur du stock à plusieurs dates (croissantes) : quantité du jour − mouvements postérieurs */
   function valeurs(jours){
     const par = new Map(); (S.stockMoves||[]).forEach(m => { let L = par.get(m.productId); if(!L) par.set(m.productId, L = []); L.push(m); });
@@ -150,7 +151,7 @@ const CPT = (function(){
   function stockDepart(){
     const J = new Map(), vus = new Set(), P = new Map((S.products||[]).map(p => [p.id, p]));
     (S.stockMoves||[]).slice().sort((a, b) => String(a.ts||a.date)<String(b.ts||b.date)?-1:String(a.ts||a.date)>String(b.ts||b.date)?1:a.id-b.id).forEach(m => { const p = P.get(m.productId); if(!p || vus.has(p.id)) return;
-      if(!DEPART[m.type]){ if(!/^(transfert|lot|rangement|comptage|enquete)$/.test(m.type)) vus.add(p.id); return; } const d = j10(m.date); J.set(d, (J.get(d)||0)+n0(m.qty)*coutAu(p, d)); });
+      if(!DEPART[m.type]){ if(!/^(transfert|lot|rangement|comptage|enquete)$/.test(m.type)) vus.add(p.id); return; } const d = j10(m.date); J.set(d, (J.get(d)||0)+n0(m.qty)*coutAu(p, d, m.ts)); });
     return J;
   }
   /* frais déjà payés pour de la marchandise pas encore arrivée */

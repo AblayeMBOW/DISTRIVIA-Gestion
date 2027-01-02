@@ -11,6 +11,7 @@
    - Commandes prises = montant net des commandes non annulées, à la date de la commande (livrées ou non).
    - Encaissé = versements réellement reçus (en attente : à la confirmation ; échec : jamais), contrepassations
      et remboursements déduits, à leur date ; commandes annulées comprises (l'argent a bougé).
+     Un avoir utilisé pour payer n'est pas un encaissement : cet argent est déjà entré une première fois.
    - Reste dû = net − (encaissé − remboursé), commandes non annulées.
    - Créance = reste dû sur la marchandise LIVRÉE : commande livrée → reste dû ; livrée en partie →
      max(0, livré net − encaissé net) ; pas encore livrée → aucune créance (un acompte n'est pas une dette du client).
@@ -19,7 +20,7 @@
      pas un gain. Le chiffre d'affaires reste affiché TVA comprise ; le taux de marge se calcule sur le hors TVA. */
 var DistriviaCalcul = (function(){
   "use strict";
-  const VERSION = "2026-12-25-1";
+  const VERSION = "2027-01-02-1";
   const num = v => (+v || 0);
   const lineAmt       = l => Math.round(num(l.qty) * num(l.price));
   const orderGross    = o => ((o && o.lines) || []).reduce((a, l) => a + lineAmt(l), 0);
@@ -44,6 +45,9 @@ var DistriviaCalcul = (function(){
     });
     return out;
   }
+  /* Versements qui font entrer de l'argent : tous, sauf ceux payés avec un avoir du client */
+  const AVOIR = "Avoir client";
+  const moneyEvents  = o => payEvents(o).filter(p => p.method !== AVOIR);
   const orderPaid    = o => payEvents(o).reduce((a, p) => a + num(p.amount), 0);
   const orderNetPaid = o => orderPaid(o) - orderRefunded(o);
   const orderDue     = o => Math.max(0, orderTotal(o) - orderNetPaid(o));       // les écrans écartent les annulées
@@ -68,7 +72,21 @@ var DistriviaCalcul = (function(){
   function revenueEvents(o, costOf, taux){
     return ecritures(o, costOf).map(e => Object.assign(e, { ht: e.amount - Math.round(e.amount - horsTVA(e.amount, taux, o)) }));
   }
-  function ecritures(o, costOf){
+  /* Le même chiffre d'affaires, produit par produit : [{ date, i, productId, qty, amount, ht, cost, kind }], i = rang de la ligne.
+     La somme des lignes d'une écriture est l'écriture elle-même, au franc près (l'arrondi va à la dernière ligne). */
+  function productEvents(o, costOf, taux){
+    const out = [];
+    ecritures(o, costOf, true).forEach(e => {
+      const ht = e.amount - Math.round(e.amount - horsTVA(e.amount, taux, o)), n = e.parts.length; let a = 0, h = 0;
+      e.parts.forEach((x, k) => {
+        const amount = k === n - 1 ? e.amount - a : x.amount, hx = k === n - 1 ? ht - h : amount - Math.round(amount - horsTVA(amount, taux, o));
+        a += amount; h += hx; out.push({ date: e.date, i: x.i, productId: x.productId, qty: x.qty, amount, ht: hx, cost: x.cost, kind: e.kind });
+      });
+    });
+    return out;
+  }
+  /* detail : chaque écriture porte aussi ses lignes (parts) */
+  function ecritures(o, costOf, detail){
     if (!o || o.status === "cancelled") return [];
     const cu = pid => (costOf ? num(costOf(pid)) : 0);
     const lines = o.lines || [];
@@ -77,29 +95,34 @@ var DistriviaCalcul = (function(){
       if (!o.delivered) return [];
       // livrée avant le 22/12 : en entier, retours compris, à la date de la commande (règle inchangée)
       const cost = lines.reduce((a, l, i) => a + Math.max(0, num(l.qty) - lineReturned(o, i)) * cu(l.productId), 0);
-      return [{ date: o.date, amount: orderTotal(o), cost, kind: "livraison" }];
+      const e = { date: o.date, amount: orderTotal(o), cost, kind: "livraison" };
+      if (detail) e.parts = lines.map((l, i) => { const q = Math.max(0, num(l.qty) - lineReturned(o, i)); return { i, productId: l.productId, qty: q, amount: Math.round(q * num(l.price)), cost: q * cu(l.productId) }; }).filter(x => x.qty > 0);
+      return [e];
     }
     // au fil des envois : chaque envoi consomme les lignes du même produit dans l'ordre ; montant télescopique
     // (arrondi(fait+q) − arrondi(fait)) pour que la somme des envois soit exactement le brut au franc près
     const done = lines.map(() => 0), out = [];
     ships.forEach(sh => {
-      let amount = 0, cost = 0;
+      let amount = 0, cost = 0; const parts = [];
       (sh.lines || []).forEach(sl => {
         let q = num(sl.qty);
         for (let i = 0; i < lines.length && q > 0; i++){
           if (String(lines[i].productId) !== String(sl.productId)) continue;
           const room = Math.max(0, num(lines[i].qty) - done[i]); if (!room) continue;
           const take = Math.min(room, q), p = num(lines[i].price);
-          amount += Math.round((done[i] + take) * p) - Math.round(done[i] * p);
-          cost += take * cu(lines[i].productId);
+          const m = Math.round((done[i] + take) * p) - Math.round(done[i] * p), c = take * cu(lines[i].productId);
+          amount += m; cost += c; if (detail) parts.push({ i, productId: lines[i].productId, qty: take, amount: m, cost: c });
           done[i] += take; q -= take;
         }
       });
-      out.push({ date: sh.date || o.date, amount, cost, kind: "envoi" });
+      const e = { date: sh.date || o.date, amount, cost, kind: "envoi" }; if (detail) e.parts = parts;
+      out.push(e);
     });
     (o.returns || []).forEach(r => {
       const cost = (r.lines || []).reduce((a, x) => { const l = lines[x.i]; return a + num(x.qty) * (l ? cu(l.productId) : 0); }, 0);
-      out.push({ date: r.date || o.date, amount: -num(r.amount), cost: -cost, kind: "retour" });
+      const e = { date: r.date || o.date, amount: -num(r.amount), cost: -cost, kind: "retour" };
+      if (detail) e.parts = (r.lines || []).map(x => { const l = lines[x.i], q = num(x.qty); return { i: x.i, productId: l ? l.productId : x.productId, qty: -q, amount: -Math.round(q * num(l && l.price)), cost: -q * (l ? cu(l.productId) : 0) }; }).filter(x => x.qty);
+      out.push(e);
     });
     return out;
   }
@@ -112,6 +135,15 @@ var DistriviaCalcul = (function(){
     return (o && o.delivered) ? orderedQty(o) : q;      // commandes livrées avant le 22/12 : tout est livré
   }
   function remainingQty(o){ const O = orderedQty(o), Sh = shippedQty(o), r = {}; Object.keys(O).forEach(k => { const v = Math.max(0, O[k] - (Sh[k] || 0)); if (v > 0) r[k] = v; }); return r; }
+  /* Avancement d'une livraison, compté comme le client a commandé (un carton = 1), et non en unités de base : { done, total } */
+  function deliveryCount(o){
+    const Sh = shippedQty(o); let done = 0, total = 0;
+    ((o && o.lines) || []).forEach(l => {
+      const size = l.pack && +l.pack.size > 1 ? +l.pack.size : 1, q = num(l.qty), fait = Math.min(q, Sh[l.productId] || 0);
+      Sh[l.productId] = (Sh[l.productId] || 0) - fait; done += fait / size; total += q / size;
+    });
+    const r1 = v => Math.round(v * 10) / 10; return { done: r1(done), total: r1(total) };
+  }
   /* État de livraison : a_preparer, preparee, expediee, partielle, echouee, reportee, livree, retournee, annulee */
   function deliveryState(o){
     if (!o) return "a_preparer";
@@ -144,11 +176,11 @@ var DistriviaCalcul = (function(){
     (orders || []).forEach(o => { if (!o || o.status === "cancelled" || !inRange(o.date, from, to)) return; amount += orderTotal(o); n++; });
     return { amount, orders: n };
   }
-  /* Encaissé sur la période : versements reçus − remboursements (retours et annulations remboursées) */
+  /* Encaissé sur la période : argent reçu (sans les avoirs utilisés) − remboursements (retours et annulations remboursées) */
   function collected(orders, from, to){
     let inn = 0, refunds = 0;
     (orders || []).forEach(o => {
-      payEvents(o).forEach(p => { if (inRange(p.date, from, to)) inn += num(p.amount); });
+      moneyEvents(o).forEach(p => { if (inRange(p.date, from, to)) inn += num(p.amount); });
       (o.returns || []).forEach(r => { if (num(r.refund) && inRange(r.date || o.date, from, to)) refunds += num(r.refund); });
       const cs = o.cancelSettle; if (cs && cs.mode === "refund" && inRange(cs.date || o.date, from, to)) refunds += num(cs.amount);
     });
@@ -174,8 +206,8 @@ var DistriviaCalcul = (function(){
     return months.map(k => ({ month: k, ca: m[k].ca, ht: m[k].ht, cost: m[k].cost, marge: m[k].ht - m[k].cost }));
   }
 
-  return { VERSION, lineAmt, lineReturned, orderGross, orderReturned, orderRefunded, orderTotal, payResolution, payEvents,
-           orderPaid, orderNetPaid, orderDue, orderCredit, returnedByProduct, tauxTVA, horsTVA, revenueEvents, revenue, ordersTaken, collected,
-           orderReceivable, receivables, revenueByMonth, orderedQty, shippedQty, remainingQty, deliveryState, inRange };
+  return { VERSION, lineAmt, lineReturned, orderGross, orderReturned, orderRefunded, orderTotal, payResolution, payEvents, moneyEvents,
+           orderPaid, orderNetPaid, orderDue, orderCredit, returnedByProduct, tauxTVA, horsTVA, revenueEvents, productEvents, revenue, ordersTaken, collected,
+           orderReceivable, receivables, revenueByMonth, orderedQty, shippedQty, remainingQty, deliveryCount, deliveryState, inRange };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = DistriviaCalcul;

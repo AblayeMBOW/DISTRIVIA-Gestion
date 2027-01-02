@@ -62,7 +62,7 @@
   const depenses = (ctx, du, au) => (ctx.etat.expenses || []).filter(e => ctx.calcul.inRange(e.date, du, au)).reduce((s, e) => s + num(e.amount), 0);
   function chiffres(ctx, du, au) {
     const C = ctx.calcul, P = index(ctx.etat.products), r = C.revenue(ctx.etat.orders, du, au, id => num((P.get(String(id)) || {}).cost), C.tauxTVA(ctx.etat.settings));
-    return { ca: r.ca, marge: r.marge, commandes: C.ordersTaken(ctx.etat.orders, du, au), encaisse: C.collected(ctx.etat.orders, du, au).net, depenses: depenses(ctx, du, au) };
+    return { ca: r.ca, marge: r.marge, commandes: C.ordersTaken(ctx.etat.orders, du, au), encaisse: C.collected(ctx.etat.orders, du, au).received, rendu: C.collected(ctx.etat.orders, du, au).refunds, depenses: depenses(ctx, du, au) };
   }
   const aLivrer = ctx => vivantes(ctx.etat).filter(o => !o.delivered).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   function inactifs(ctx) {
@@ -92,7 +92,7 @@
       const J = ctx.jour, jj = +J.slice(8), deb = J.slice(0, 8) + "01", finP = plus(deb, -1), debP = finP.slice(0, 8) + "01", auP = jj >= +finP.slice(8) ? finP : finP.slice(0, 8) + J.slice(8);
       const a = chiffres(ctx, deb, J), b = chiffres(ctx, debP, auP), l = (t, x, y) => ({ t, s: "Mois dernier, mêmes jours : " + F(y), v: F(x), d: pct(x, y) });
       return { phrase: "Du " + dateFr(deb) + " au " + dateFr(J) + " : " + F(a.ca) + " de ventes livrées" + (b.ca > 0 ? ", " + pct(a.ca, b.ca) + " par rapport aux mêmes jours du mois dernier." : "."),
-        lignes: [l("Ventes livrées", a.ca, b.ca), l("Marge brute" + (ctx.calcul.tauxTVA(ctx.etat.settings) ? " hors TVA" : ""), a.marge, b.marge), l("Commandes prises (" + a.commandes.orders + ")", a.commandes.amount, b.commandes.amount), l("Encaissé, remboursements déduits", a.encaisse, b.encaisse), l("Dépenses", a.depenses, b.depenses)],
+        lignes: [l("Ventes livrées", a.ca, b.ca), l("Marge brute" + (ctx.calcul.tauxTVA(ctx.etat.settings) ? " hors TVA" : ""), a.marge, b.marge), l("Commandes prises (" + a.commandes.orders + ")", a.commandes.amount, b.commandes.amount), l("Encaissé", a.encaisse, b.encaisse), ...(a.rendu || b.rendu ? [l("Remboursé aux clients", a.rendu, b.rendu)] : []), l("Dépenses", a.depenses, b.depenses)],
         note: "Comparé à la période du " + dateFr(debP) + " au " + dateFr(auP) + ", à nombre de jours égal. Le tableau de bord compare au mois dernier entier : ses pourcentages sont donc différents." };
     } },
     livrer: { q: "Que reste-t-il à livrer ?", r(ctx) {
@@ -163,7 +163,7 @@
       if (n) faire.unshift({ t: pl(n, "demande attend votre décision", "demandes attendent votre décision"), s: "Validations, congés, notes de frais", q: "decisions" });
       if (t.length) faire.push({ t: pl(t.length, "tâche en retard", "tâches en retard"), s: t[0].title, q: "taches" });
     }
-    return { hier: h, chiffres: [["Ventes livrées", a.ca, b.ca], ["Encaissé", a.encaisse, b.encaisse], ["Dépenses", a.depenses, b.depenses]], faire, alertes: (ctx.alertes() || []).length };
+    return { hier: h, chiffres: [["Ventes livrées", a.ca, b.ca], ["Encaissé", a.encaisse, b.encaisse], ...(a.rendu || b.rendu ? [["Remboursé", a.rendu, b.rendu]] : []), ["Dépenses", a.depenses, b.depenses]], faire, alertes: (ctx.alertes() || []).length };
   }
 
   /* ================= RELANCES (modèles) ================= */
