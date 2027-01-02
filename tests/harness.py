@@ -8,8 +8,12 @@ PORT = int(os.environ.get("DISTRIVIA_TEST_PORT", "8800"))
 
 def serve():
     h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=ROOT)
-    http.server.ThreadingHTTPServer.allow_reuse_address = True
-    s = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), h)
+    class Serveur(http.server.ThreadingHTTPServer):
+        allow_reuse_address = True
+        def handle_error(self, request, client_address):
+            """Page fermée pendant un téléchargement : ce n'est pas une panne. Toute autre erreur reste affichée, et compte comme un échec."""
+            if not isinstance(sys.exc_info()[1], ConnectionError): super().handle_error(request, client_address)
+    s = Serveur(("127.0.0.1", PORT), h)
     h.log_message = lambda *a: None
     threading.Thread(target=s.serve_forever, daemon=True).start()
 
