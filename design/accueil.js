@@ -99,7 +99,7 @@ window.DESIGN = (function(){
 
   /* ---------- Dessins de produits : la photo si elle existe, sinon le dessin du type de produit ---------- */
   const fond = n => { let k=0; for(const c of String(n||"")) k=(k*31+c.charCodeAt(0))%9973; return "pv"+k%6; };
-  const produit = (p, cl, x) => !p ? "" : `<span class="pv ${cl||""} ${p.img?"":fond(ART.kind(p.name))}" ${x||""}>${p.img?`<img src="${esc(PHOTOS.src(p.img))}" alt="" loading="lazy">`:ART.draw(ART.kind(p.name))}</span>`;
+  const produit = (p, cl, x) => !p ? "" : `<span class="pv ${cl||""} ${p.img?"":fond(ART.kind(p.name))}" ${p.img?"":x||""}>${p.img?`<img ${x||""} src="${esc(PHOTOS.src(p.img))}" alt="" loading="lazy">`:ART.draw(ART.kind(p.name))}</span>`;
   function vignettes(lignes, max){
     const L=(lignes||[]).map(l=>({ name:l.name||(l.productId!=null?prodName(l.productId):""), p:S.products.find(p=>p.id===l.productId) })).filter(l=>l.name), n=max||3;
     return L.length ? `<span class="o-v" aria-hidden="true">${L.slice(0,n).map(l=>produit(l.p||{ name:l.name })).join("")}${L.length>n?`<em>+${L.length-n}</em>`:""}</span>` : "";
@@ -123,7 +123,7 @@ window.DESIGN = (function(){
   /* Entrée en douceur, seulement quand l'écran change : un enregistrement ne doit pas faire clignoter la page */
   function entree(){
     const k=(route?route.type+route.id:tab+"/"+flowTab), z=document.querySelector(".gmain main, .mg-content"); if(z && k!==cle) z.classList.add("pg-in"); cle=k;
-    document.querySelectorAll(".oempty:not([data-dv]), .empty:not([data-dv])").forEach(e=>{ e.dataset.dv="1"; e.insertAdjacentHTML("afterbegin", `<span class="dv">${ART.draw(DV[tab]||"carton")}</span>`); });
+    document.querySelectorAll(".oempty:not([data-vd]), .empty:not([data-vd])").forEach(e=>{ e.dataset.vd="1"; e.insertAdjacentHTML("afterbegin", `<span class="vd">${ART.draw(DV[tab]||"carton")}</span>`); });
   }
   document.addEventListener("click", e=>{ const t=e.target.closest&&e.target.closest("[data-jr],[data-ac]"); if(!t) return;
     if(t.dataset.ac){ per=t.dataset.ac; const z=document.getElementById("ac"); if(z){ z.innerHTML=corps(); const b=z.querySelector(`[data-ac="${per}"]`); if(b) b.focus(); } return; }
