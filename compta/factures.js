@@ -54,7 +54,8 @@ const FACT = (function(){
     const R = suivi(o); if(!R.reste.length) return { ko:"Rien à facturer sur cette commande" }; const M = manque(); if(M.length) return { ko:"Il manque "+M.join(", ")+" dans les paramètres" };
     const date = today(); if(derniere()>date) return { ko:"La dernière facture est datée du "+frDate(derniere())+" : vérifiez la date de cet appareil" };
     const tx = taux(o), ttc = R.aFacturer, tva = tvaDe(ttc, tx), c = S.settings.company, an = annee(date), k = prochain(S, an);
-    const f = { id:"f"+Date.now().toString(36)+Math.random().toString(36).slice(2,8), num:num(an, k), date, ts:now(), by:(me()||{}).name||"", rate:tx, ht:ttc-tva, tva, ttc, client, ...(plus||{}),
+    const fid = R.reste.reduce((t, x) => { const l = o.lines[x.i]; return t+(l.fidP!=null ? r0(x.qty*n0(l.fidP))-x.amt : 0); }, 0);
+    const f = { id:"f"+Date.now().toString(36)+Math.random().toString(36).slice(2,8), num:num(an, k), date, ts:now(), by:(me()||{}).name||"", rate:tx, ht:ttc-tva, tva, ttc, client, ...(fid>0?{ fid }:{}), ...(plus||{}),
       lines:R.reste.map(x => { const l = { ...o.lines[x.i], qty:x.qty }, pk = linePk(l), rond = !pk || Number.isInteger(x.qty/pk.size); return { i:x.i, productId:l.productId, u:n0(l.price), nom:rond ? docLineName(l) : lineName(l), qte:rond ? lineN(l) : x.qty, pu:rond ? lineUP(l) : n0(l.price), qty:x.qty, amt:x.amt }; }),
       soc:{ name:c.name, address:c.address, ninea:S.settings.ninea, rccm:S.settings.rccm||"" } };
     o.invoices = liste(o).concat([f]); S.invoiceSeq = k+1; return { f };
@@ -103,25 +104,21 @@ const FACT = (function(){
   }
 
   /* ================== DOCUMENTS ================== */
-  const avecSociete = (soc, f) => { const D = docLib(), old = D.config; if(soc) D.config = () => { const c = old(); return { ...c, societe:{ ...c.societe, name:soc.name, address:soc.address }, ninea:soc.ninea, rccm:soc.rccm }; }; try{ return f(); } finally{ D.config = old; } };
-  const partie = (lib, c) => ({ libelle:lib, nom:c.nom||"Client", lignes:[c.adresse, c.ninea?"NINEA "+c.ninea:"", c.mat?"N° client "+c.mat:"", c.tel] });
   const clientDe = o => { const c = S.clients.find(x => x.id===o.clientId)||{}; return { nom:c.factNom||c.name||"Client", adresse:c.address||c.zone||"", ninea:c.ninea||"", tel:fullPhone(c), mat:c.matricule||"" }; };
-  function lignesDoc(D, L, tx, ht, tva, ttc, avoir){ const k = 1+tx/100, h = tx ? " HT" : "";
-    D.tableau({ cols:[{ t:"Désignation" },{ t:"Qté", d:1 },{ t:"Prix unitaire"+h, d:1 },{ t:"Montant"+h, d:1 }], lignes:L.map(l => [l.nom, qn(l.qte), pdfMoney(l.pu/k), pdfMoney(l.amt/k)]) });
-    D.totaux(tx ? [["Total HT", pdfMoney(ht)], ["TVA "+qn(tx)+" %", pdfMoney(tva)], [avoir?"Total TTC de l'avoir":"Total TTC", pdfMoney(ttc), { fort:true }]] : [[avoir?"Total de l'avoir":"Total à payer", pdfMoney(ttc), { fort:true }]]); }
-  function pdf(o, f){ return avecSociete(f.soc, () => {
-    const D = pdfDoc({ titre:"Facture", ref:f.num, public:true });
-    D.parties(partie("Facturé à", f.client), [["Date", frDate(f.date)], ["Commande", o.num+" du "+frDate(o.date)], ["Livraison", o.deliveredDate?frDate(o.deliveredDate):(o.shipments||[]).length?frDate(o.shipments[o.shipments.length-1].date):""], ["Paiement", o.payMode==="credit" ? "À crédit"+(o.dueDate?", échéance le "+frDate(o.dueDate):"") : "Comptant"]]);
-    lignesDoc(D, f.lines, f.rate, f.ht, f.tva, f.ttc);
-    D.note("Arrêtée la présente facture à la somme de "+DOC.somme(f.ttc)+(f.rate?", toutes taxes comprises":"")+".", { gras:true });
-    D.note("Règlement par espèces, Wave, Orange Money, virement ou chèque à l'ordre de "+f.soc.name+".", { apres:6 });
-    D.signatures(["Pour "+f.soc.name]); return D.fin(); }); }
-  function pdfAvoir(o, a){ const fs = liste(o), f = fs.find(x => a.sur.some(s => s.num===x.num))||fs[0]; return avecSociete(f&&f.soc, () => {
-    const tx = f ? f.rate : taux(o), tva = tvaDe(a.amount, tx), D = pdfDoc({ titre:"Facture d'avoir", ref:a.num, public:true });
-    D.parties(partie("Avoir accordé à", f ? f.client : clientDe(o)), [["Date", frDate(a.date)], [a.sur.length>1?"Corrige les factures":"Corrige la facture", a.sur.map(s => s.num).join(", ")], [a.sur.length>1?"Datées du":"Datée du", a.sur.map(s => frDate(s.date)).join(", ")], ["Commande", o.num]]);
-    lignesDoc(D, a.lines.map(x => { const l = o.lines[x.i]; return { nom:lineName(l), qte:x.qty, pu:n0(l.price), amt:x.amt }; }), tx, a.amount-tva, tva, a.amount, true);
-    D.note("Arrêtée la présente facture d'avoir à la somme de "+DOC.somme(a.amount)+".", { gras:true }); if(a.motif) D.note("Motif : "+a.motif+".", { apres:6 });
-    D.signatures(["Pour "+((f&&f.soc)||{}).name]); return D.fin(); }); }
+  /* ce que le document montre, et rien d'autre : même contenu dans Gestion et sur le Portail (partage/distrivia-factures.js) */
+  const docFacture = (o, f) => ({ num:f.num, date:f.date, cmd:o.num, cmdDate:o.date, liv:o.deliveredDate||((o.shipments||[]).length?o.shipments[o.shipments.length-1].date:""), credit:o.payMode==="credit"?1:0, due:o.payMode==="credit"?o.dueDate||"":"", rate:f.rate, ht:f.ht, tva:f.tva, ttc:f.ttc, ...(f.fid?{ fid:f.fid }:{}),
+    lines:f.lines.map(l => ({ nom:l.nom, qte:l.qte, pu:l.pu, amt:l.amt })), client:f.client, soc:f.soc });
+  function docAvoir(o, a){ const fs = liste(o), f = fs.find(x => a.sur.some(s => s.num===x.num))||fs[0], tx = f ? f.rate : taux(o), tva = tvaDe(a.amount, tx);
+    return { num:a.num, date:a.date, cmd:o.num, sur:a.sur, motif:a.motif||"", rate:tx, ht:a.amount-tva, tva, ttc:a.amount, lines:a.lines.map(x => { const l = o.lines[x.i]; return { nom:lineName(l), qte:x.qty, pu:n0(l.price), amt:x.amt }; }), client:f ? f.client : clientDe(o), soc:f&&f.soc }; }
+  const pdf = (o, f) => { pdfLib(); docLib(); return FACTPDF.facture(docFacture(o, f)); }, pdfAvoir = (o, a) => { pdfLib(); docLib(); return FACTPDF.avoir(docAvoir(o, a)); };
+  /* numéros reçus par le serveur, lus une seule fois par état de la base */
+  let _vus = { b:null, s:new Set() };
+  const surs = () => { const b = String((_base&&_base.blob)||""); if(_vus.b!==b) _vus = { b, s:new Set([...b.matchAll(/"num":"((?:FAC|AV)-[\d-]+)"/g)].map(m => m[1])) }; return _vus.s; };
+  /* factures et avoirs du client pour son espace : numéros définitifs seulement ; l'identité de l'entreprise, répétée partout, n'y est qu'une fois par version */
+  function publier(commandes){ const V = FB.ok && FB.commit ? surs() : null, ok = n => !V || V.has(n), soc = [], F = [], A = [];
+    const r = x => { const k = JSON.stringify(x.soc||null); let i = soc.findIndex(y => JSON.stringify(y)===k); if(i<0) i = soc.push(x.soc||null)-1; const { soc:_, ...d } = x; return { ...d, s:i }; };
+    commandes.forEach(o => { if(!liste(o).length) return; liste(o).forEach(f => { if(ok(f.num)) F.push(r(docFacture(o, f))); }); suivi(o).avoirs.forEach(a => { if(ok(a.num) && a.sur.every(s => ok(s.num))) A.push(r(docAvoir(o, a))); }); });
+    const tri = (a, b) => a.date<b.date ? 1 : a.date>b.date ? -1 : a.num<b.num ? 1 : -1; return F.length||A.length ? { factures:F.sort(tri), avoirs:A.sort(tri), soc } : {}; }
 
-  return { liste, suivi, manque, emettre, auto, suite, corriger, garder, annulee, confirmee, garde, pdf, pdfAvoir, clientDe, taux, tvaDe, prochain:() => num(annee(today()), prochain(S, annee(today()))), toutes:() => toutes(S) };
+  return { liste, suivi, manque, emettre, auto, suite, corriger, garder, annulee, confirmee, garde, pdf, pdfAvoir, publier, clientDe, taux, tvaDe, prochain:() => num(annee(today()), prochain(S, annee(today()))), toutes:() => toutes(S) };
 })();

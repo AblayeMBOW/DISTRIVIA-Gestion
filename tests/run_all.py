@@ -93,6 +93,7 @@ SUITE = [
     ("t64_bases", "Base réelle et base d'essais : comptes, données, saisies en attente, paniers et liens séparés dans les trois applications, reprise du catalogue, téléphone"),
     ("t55_design_workspace", "Design du Workspace : accueil, menu, contrastes, aucun débordement, navigation sur téléphone"),
     ("t86_devis_suivis", "Devis suivis : relances, contacts, devis perdus et motifs, devis expiré, demande d'ajustement ou de mise à jour depuis le Portail, réponse, commande unique, bilan, droits, téléphone"),
+    ("t88_fidelite_factures", "Fidélité et factures : points gagnés, utilisés comme remise, rendus par un retour ou une annulation, demandés depuis le Portail et au comptoir ; factures et avoirs téléchargés par le client, identiques à Gestion"),
     ("t87_tournees", "Tournées : zones et jours de passage, journée préparée, ordre des arrêts et habitude, itinéraire, feuille de route, argent à rapporter, clôture, dates annoncées sur le Portail"),
     ("t84_pilotage", "Pilotage : argent à 90 jours, décisions chiffrées, meilleur plan, gain réel par client et zone, prévu puis constaté, droits, deux postes, 20 000 commandes, téléphone"),
 ]

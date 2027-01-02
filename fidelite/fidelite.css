@@ -1,0 +1,7 @@
+/* DISTRIVIA Gestion — fidélité. Uniquement des jetons --ds-*, clair et sombre. */
+.fd-k{display:flex; flex-wrap:wrap; gap:12px 40px; margin:0 0 8px;} .fd-k dt{font-size:var(--ds-fs-secondary); color:var(--ds-text-2);} .fd-k dd{margin:2px 0 0; font-size:20px; font-weight:600;}
+.fd-h{list-style:none; margin:12px 0; padding:0;} .fd-h li{display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-top:1px solid var(--ds-border);} .fd-h span{min-width:0; overflow-wrap:anywhere;} .fd-h b{white-space:nowrap; color:var(--ds-success);} .fd-h b.m{color:var(--ds-text);}
+.fd small,.fd-pos small{display:block; font-size:var(--ds-fs-meta); color:var(--ds-text-2); font-weight:400;} .fd-r{margin:8px 0 0; font-weight:600;}
+.fd-p{display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:20px;}
+.fd-pos{display:flex !important; align-items:center; gap:10px; min-height:44px; margin:8px 0 0; cursor:pointer;} .fd-pos input{width:20px; height:20px; flex:none; margin:0;} .fd-pos span{flex:1;} .fd-pos b{white-space:nowrap; color:var(--ds-success);}
+@media(max-width:900px){ .fd .btn,.fd-p .btn{min-height:44px;} .fd-p .btn{flex:1;} }
