@@ -53,10 +53,11 @@ const TOUR = (function(){
   function habitude(){
     const m = new Map(); toutes().sort((a, b) => a.ts.localeCompare(b.ts)).forEach(t => t.L.forEach(x => { if(x.rang) m.set(x.o.clientId, t.L.length>1 ? (x.rang-1)/(t.L.length-1) : .5); })); return m;
   }
-  function ranger(L){
-    const H = habitude(), p = P(), Z = {}; L.forEach(o => { const z = zone(o, p).n, h = H.has(o.clientId) ? H.get(o.clientId) : .5; (Z[z] = Z[z]||[]).push(h); });
+  function ranger(tous){ let L = tous;
+    const H = habitude(), p = P(), Z = {}; L = L.filter(o => !(o.grp && L.some(x => x!==o && x.grp && x.grp.c===o.grp.c && x.id<o.id)));        // une commande groupée = un seul arrêt, placé une fois
+    const suite = o => o.grp ? tous.filter(x => x.grp && x.grp.c===o.grp.c).sort((a, b) => a.id-b.id) : [o]; L.forEach(o => { const z = zone(o, p).n, h = H.has(o.clientId) ? H.get(o.clientId) : .5; (Z[z] = Z[z]||[]).push(h); });
     const moy = z => Z[z].reduce((a, b) => a+b, 0)/Z[z].length, h = o => H.has(o.clientId) ? H.get(o.clientId) : .5;
-    return L.slice().sort((a, b) => { const x = zone(a, p).n, y = zone(b, p).n; return x!==y ? moy(x)-moy(y)||x.localeCompare(y) : h(a)-h(b) || PASSAGES.sobre(adresse(a)).localeCompare(PASSAGES.sobre(adresse(b))) || a.clientId-b.clientId || a.id-b.id; });
+    return L.slice().sort((a, b) => { const x = zone(a, p).n, y = zone(b, p).n; return x!==y ? moy(x)-moy(y)||x.localeCompare(y) : h(a)-h(b) || PASSAGES.sobre(adresse(a)).localeCompare(PASSAGES.sobre(adresse(b))) || a.clientId-b.clientId || a.id-b.id; }).flatMap(suite);
   }
   /* Appelé au départ (flowDepart) : renvoie ce que l'historique garde, commande par commande. */
   function depart(L){

@@ -47,7 +47,7 @@ service cloud.firestore {
     function onlyChanges(keys){ return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
     function validPayproof(){
       let d = request.resource.data;
-      return d.status == 'submitted' && d.client_email == myEmail()
+      return d.status == 'submitted' && d.client_email.lower() == myEmail()
         && d.amount is number && d.amount > 0 && d.amount < 1000000000
         && d.orderNum is string && d.orderNum.size() < 40
         && (!('image' in d) || (d.image is string && d.image.size() < 700000))
@@ -152,6 +152,43 @@ service cloud.firestore {
       allow read: if isStaff() || mine('client_id');
       allow create: if verified() && makesMine('client_id') && validPayproof();
       allow update: if staffPerm('orders_pay');
+      allow delete: if false;
+    }
+    // ===== PORTAIL — commandes groupées de quartier (v2.6) =====
+    // Un groupe se lit avec son code (lien partagé) et ne se liste pas. Chaque client n'écrit que sa propre ligne, avant la fin,
+    // et sa ligne publique va toujours avec sa part privée (écrites ensemble). L'équipe seule clôture ; les montants affichés sont recomptés dans Gestion.
+    function grTexte(v, n) { return v is string && v.size() > 0 && v.size() <= n; }
+    function grPart(g)     { return /databases/$(database)/documents/portal_groupes_parts/$(g + '_' + request.auth.uid); }
+    function grMembre(d) {
+      let x = d.m[request.auth.uid];
+      return x.keys().hasOnly(['n','v','c','at']) && grTexte(x.n, 60) && x.v is number && x.v >= 0 && x.v < 1000000000 && x.c is number && x.c >= 0 && x.c <= 200 && x.at is int;
+    }
+    match /portal_groupes/{code} {
+      allow get: if true;
+      allow list: if isStaff();
+      allow create: if verified() && code.matches('^[A-HJ-NP-Z2-9]{8}$') && request.resource.data.code == code && makesMine('par') && request.resource.data.st == 'ouvert'
+        && request.resource.data.keys().hasOnly(['code','n','lieu','par','created','updated','fin','st','v','m'])
+        && grTexte(request.resource.data.n, 60) && grTexte(request.resource.data.lieu, 160) && grTexte(request.resource.data.created, 30) && grTexte(request.resource.data.updated, 30) && request.resource.data.v is int
+        && request.resource.data.fin is int && request.resource.data.fin > request.time.toMillis() && request.resource.data.fin < request.time.toMillis() + 1296000000
+        && request.resource.data.m.keys().hasOnly([request.auth.uid]) && grMembre(request.resource.data) && getAfter(grPart(code)).data.status == 'new';
+      allow update: if isStaff() || (verified() && resource.data.st == 'ouvert' && request.time.toMillis() < resource.data.fin && onlyChanges(['m','updated']) && grTexte(request.resource.data.updated, 30)
+        && request.resource.data.m.diff(resource.data.m).affectedKeys().hasOnly([request.auth.uid]) && request.resource.data.m.size() <= 40
+        && (request.auth.uid in request.resource.data.m ? grMembre(request.resource.data) && getAfter(grPart(code)).data.status == 'new' : getAfter(grPart(code)).data.status == 'retire'));
+      allow delete: if false;
+    }
+    match /portal_groupes_parts/{id} {
+      function grPartValide() {
+        let d = request.resource.data;
+        let g = getAfter(/databases/$(database)/documents/portal_groupes/$(d.g)).data;
+        return verified() && makesMine('client_id') && id == d.g + '_' + request.auth.uid && d.id == id && d.client_email.lower() == myEmail()
+          && d.keys().hasOnly(['id','g','ref','client_id','client_name','client_email','client_phone','items','inc','note','status','created','updated'])
+          && d.ref is string && d.ref.matches('^GRP-' + d.g + '-[A-Z0-9]{5}$') && grTexte(d.created, 30) && grTexte(d.updated, 30)
+          && d.items is list && d.items.size() > 0 && d.items.size() <= 200 && d.inc in ['garder','annuler'] && d.note is string && d.note.size() <= 500
+          && g.st == 'ouvert' && request.time.toMillis() < g.fin && (d.status == 'new' ? request.auth.uid in g.m : d.status == 'retire' && !(request.auth.uid in g.m));
+      }
+      allow read: if isStaff() || mine('client_id');
+      allow create: if request.resource.data.status == 'new' && grPartValide();
+      allow update: if isStaff() || (mine('client_id') && resource.data.status in ['new','retire'] && keepsOwner('g') && grPartValide());
       allow delete: if false;
     }
     match /portal_claims/{id} { allow read, update: if isStaff(); allow create: if false; allow delete: if false; }

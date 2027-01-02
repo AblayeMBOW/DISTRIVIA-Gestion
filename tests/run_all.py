@@ -99,6 +99,7 @@ SUITE = [
     ("t87_tournees", "Tournées : zones et jours de passage, journée préparée, ordre des arrêts et habitude, itinéraire, feuille de route, argent à rapporter, clôture, dates annoncées sur le Portail"),
     ("t86_journee", "Journée complète sur les 3 applications : commande du Portail, achat, deux livraisons, trois paiements, comptoir, retours, mêmes chiffres sur tous les écrans"),
     ("t84_pilotage", "Pilotage : argent à 90 jours, décisions chiffrées, meilleur plan, gain réel par client et zone, prévu puis constaté, droits, deux postes, 20 000 commandes, téléphone"),
+    ("t90_commande_groupee", "Commandes groupées de quartier : créer, partager, rejoindre, modifier, quitter, paliers et prix le plus bas, clôture, groupe incomplet, changement pendant la lecture, coupure en route, annulation, tournée, 4 langues, téléphone"),
     ("t89_design_2027", "Design 2027, trois applications : décor commun, chiffres reliés aux commandes, annuaire, podium, écrans vides, décor absent, mouvements réduits, 360 à 1440 px"),
 ]
 # Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots

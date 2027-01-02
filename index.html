@@ -1718,6 +1718,7 @@ td.muted{font-size:var(--ds-fs-cell);}
 <link rel="stylesheet" href="besoins/besoins.css">
 <link rel="stylesheet" href="devis/devis.css">
 <link rel="stylesheet" href="fidelite/fidelite.css">
+<link rel="stylesheet" href="groupes/groupes.css">
 <link rel="stylesheet" href="tournee/tournee.css">
 <link rel="stylesheet" href="terrain/terrain.css">
 <link rel="stylesheet" href="lots/lots.css">
@@ -1988,6 +1989,10 @@ if(typeof FID==="undefined") window.FID=new Proxy({},{ get:(_,k)=>({ comptoirPts
 <script src="devis/devis.js"></script>
 <script>/* fichier du suivi des devis non reçu : tout le reste de Gestion s'ouvre quand même */
 if(typeof DEVI==="undefined") window.DEVI={ vue:()=>"", fiche:()=>"", actions:()=>[], alerte:()=>null, expire:()=>false, garde:()=>false, envoye:async()=>{}, oublie:()=>{}, fermerPortail:async()=>{}, reglages:()=>({ garantie:30 }) };</script>
+<script src="partage/distrivia-groupes.js"></script>
+<script src="groupes/groupes.js"></script>
+<script>/* fichier des commandes groupées non reçu : tout le reste de Gestion s'ouvre quand même */
+if(typeof GROUPES==="undefined" || typeof GRPG==="undefined") window.GRPG={ vue:()=>"", reglages:()=>"", publier:()=>undefined, ecouter:()=>{}, alerte:()=>null, aClore:()=>[], texte:()=>"" };</script>
 <script src="besoins/besoins.js"></script>
 <script>/* fichier des besoins non reçu : tout le reste de Gestion s'ouvre quand même */
 if(typeof BESOINS==="undefined") window.BESOINS={ vue:()=>"", alerte:()=>null, liste:()=>[] };</script>
@@ -2638,6 +2643,7 @@ function distriviaAlerts(st, todayStr){
   // --- Besoins partagés par les clients du Portail ---
   const bes=BESOINS.alerte(); if(bes) add(...bes);
   const dva=DEVI.alerte(); if(dva) add(...dva);
+  const gra=GRPG.alerte(); if(gra) add(...gra);
   // --- Caisse ---
   (st.cashSessions||[]).filter(s=>s.closedAt && day(s.closedAt)<=30 && Math.abs(+s.gap||0)>=1000).forEach(s=>{
     add(Math.abs(+s.gap)>=10000?"crit":"warn","Caisse","Écart de caisse de "+fmtF(s.gap), "Clôture du "+String(s.closedAt).slice(0,10)+" par "+(s.closedBy||"—")+" : compté "+fmtF(s.countedAmount)+", attendu "+fmtF(s.expectedCash)+".", {tab:"cash"});
@@ -3644,6 +3650,7 @@ async function loadAll(){
       FB.ecouter("portal_threads", { champ:"updated", ouverts:[["unreadForAdmin","==",true]] }, rows=>{ webThreads=rows; if((tab==="weborders"||tab==="messages")&&me()) render(); refreshWebBadge(); });
       FB.ecouter("portal_quotes", { champ:"created", ouverts:[["status","==","pending"]] }, rows=>{ webQuotes=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
       FB.ecouter("portal_devis", { champ:"created", ouverts:[["status","==","new"]] }, rows=>{ webDevis=rows; if((tab==="weborders"||tab==="quotes")&&me()) render(); refreshWebBadge(); });
+      GRPG.ecouter();
       FB.ecouter("portal_payproofs", { champ:"created", ouverts:[["status","==","submitted"]] }, rows=>{ webPayProofs=rows; if(tab==="weborders"&&me()&&!modalContent) render(); refreshWebBadge(); });
     }
   }
@@ -3654,7 +3661,7 @@ function refreshWebBadge(){
     let b = btn.querySelector(".navbadge");
     if(n>0){ if(!b){ b=document.createElement("span"); b.className="navbadge"; btn.appendChild(b); } b.textContent=n; }
     else if(b){ b.remove(); } }); };
-  setBadge("orders", webOrders.filter(o=>o.status==="new" && !S.orders.some(x=>x.webRef===o.ref)).length + orphanWebOrders().length);
+  setBadge("orders", webOrders.filter(o=>o.status==="new" && !S.orders.some(x=>x.webRef===o.ref)).length + orphanWebOrders().length + GRPG.aClore().length);
   setBadge("weborders", webAppointments.filter(a=>a.status==="pending").length + webQuotes.filter(q=>q.status==="pending").length + webPayProofs.filter(x=>x.status==="submitted").length);
   setBadge("pannes", window.DistriviaPannesSuivi && isAdmin() ? DistriviaPannesSuivi.nombre() : 0);
   setBadge("quotes", webDevis.filter(d=>d.status==="new").length);
@@ -3856,7 +3863,8 @@ function buildPublicCatalog(){
   const tiers = (S.settings && Array.isArray(S.settings.priceTiers) && S.settings.priceTiers.length)
     ? S.settings.priceTiers.map(tr=>({ name:tr.name, discount:+tr.discount||0 })) : [];
   const passages = TOUR.publier();      // jours de passage par zone, annoncés sur le Portail
-  return { products, company:co, tiers, ...(passages!==undefined?{ passages }:{}), updated: Date.now() };
+  const groupes = GRPG.publier();       // commandes groupées : paliers et produits hors remise
+  return { products, company:co, tiers, ...(passages!==undefined?{ passages }:{}), ...(groupes!==undefined?{ groupes }:{}), updated: Date.now() };
 }
 let _lastCatalogSig = "";
 async function publishPublicCatalog(force){
@@ -4690,6 +4698,21 @@ function webOrderLines(wo, cli){
 function findWebClient(wo){
   const em=String(wo.client_email||"").toLowerCase();
   return S.clients.find(c=> (em && c.email && c.email.toLowerCase()===em)) || S.clients.find(c=> wo.client_name && normName(c.name)===normName(wo.client_name)) || null;
+}
+
+/* client d'une demande du Portail : retrouvé et complété, sinon créé */
+function webClient(wo){
+  let cli = findWebClient(wo);
+  const woPhoneLocal = (wo.client_phone||"").replace(/^\+?221/,"").replace(/[^\d]/g,"");
+  if(!cli){
+    cli = { id:nid(), matricule:nextMatricule(), name:wo.client_name||"Client web", type:"Boutique / revendeur", zone:wo.zone||"", dial:"+221", local:woPhoneLocal, phone:(wo.client_phone||""), email:(wo.client_email||""), points:0, tier:"detail", remise:0, customPrices:{}, created:today(), source:"portail" };
+    S.clients.push(cli);
+  } else {
+    if(!cli.local && woPhoneLocal){ cli.local=woPhoneLocal; cli.phone=wo.client_phone||cli.phone; }
+    if(!cli.email && wo.client_email){ cli.email=wo.client_email; }
+    if(cli.prospect){ cli.prospect=false; }
+  }
+  return cli;
 }
 
 /* ===== Vague 3 : Tarifs & remises par client ===== */
@@ -6097,6 +6120,7 @@ function vOrders(){
     </div>
   </div>
   ${vtDoneHTML("order")}${vtResumeHTML("order")}
+  ${GRPG.vue()}
   <div class="pipes">
     ${tile("active","En cours",activeN,"",  "#0F2A4A")}
     ${tile("validate","À valider",cnt("validate"), cnt("validate")?"portail":"", ORD_STAGES.validate.color)}
@@ -6138,7 +6162,7 @@ function orderEntryHTML(e){
   else if(e.stage==="collect" && can("orders_pay")) primary=`<button class="btn sm" style="background:var(--vert)" data-gopay="${o.id}" title="Encaissement à la Caisse">Encaisser</button>`;
   const items=(o.lines||[]).map(l=>esc(lineTxt(l))).join(", ");
   return `<div class="orow ${o.__hl?"hl":""}" style="--c:${st.color}" data-oopen="${o.id}">
-    <div class="o-id"><b>${esc(o.num)}</b>${chTag}${o.needsReview&&o.lines.some(l=>l.productId==null||!(l.price>0))?`<span class="och" style="background:#FBE9E9;color:var(--rouge)">À compléter</span>`:""}<div class="muted">${frDate(o.date)}${relDays(o.date)?" · "+relDays(o.date):""}</div></div>
+    <div class="o-id"><b>${esc(o.num)}</b>${chTag}${o.needsReview&&o.lines.some(l=>l.productId==null||!(l.price>0))?`<span class="och" style="background:#FBE9E9;color:var(--rouge)">À compléter</span>`:""}${o.grp?`<span class="och" title="${esc(GRPG.texte(o))}">Groupe</span>`:""}<div class="muted">${frDate(o.date)}${relDays(o.date)?" · "+relDays(o.date):""}</div></div>
     <div class="o-cli"><b>${esc(c.name||"—")}</b><div class="muted">${esc(c.phone||"")}${c.zone?" · "+esc(c.zone):""}</div></div>
     <div class="o-items">${DESIGN.vignettes(o.lines)}<span class="o-tx">${items}</span></div>
     <div class="o-amt"><b>${fmt(e.total)}</b>${e.due>0&&e.due<e.total?`<div class="muted">reste <b style="color:var(--terra)">${fmt(e.due)}</b></div>`:e.due>0&&o.delivered?`<div class="muted">non payée</div>`:""}</div>
@@ -7813,7 +7837,8 @@ function vSettings(){
     </div>
     ${FID.reglages()}
     <div class="row" style="margin-top:10px"><button class="btn" id="set-loysave">Enregistrer la fidélité</button></div>
-  </div>`;
+  </div>
+  ${GRPG.reglages()}`;
 }
 
 function vBackup(){
@@ -8641,6 +8666,7 @@ function flowCard(o, st){
     ${DESIGN.vignettes(ids.map(i=>({ productId:isNaN(+i)?i:+i })),6)}
     <div class="fl-meta">${st==="prep"?ids.length+" produit"+(ids.length>1?"s":"")+" : "+esc(ids.slice(0,3).map(i=>guideQty(i,rem[i])+" "+prodName(isNaN(+i)?i:+i)).join(", "))+(ids.length>3?"…":""):(p&&p.colis?p.colis+" colis · ":"")+(p&&p.by&&st==="ready"?"préparée par "+esc(p.by):ids.length+" produit"+(ids.length>1?"s":""))}</div>
     ${st!=="prep"?`<div class="fl-meta">${pickup?"Retrait à l'entrepôt":esc(addr||"Adresse non renseignée")}${st==="road"&&o.dlv.driver?" · livreur "+esc(o.dlv.driver):""}</div>`:""}
+    ${o.grp?`<div class="fl-meta">Groupe « ${esc(o.grp.n)} », livraison commune</div>`:""}
     ${o.note?`<div class="fl-meta">${o.terrain?"Consigne":"Note du client"} : ${esc(o.note)}</div>`:""}
     ${st==="road"&&due>0?`<div class="fl-meta"><b>Reste à payer : ${fmt(due)}</b></div>`:""}
     ${st==="prep"&&short.length?`<div class="fl-warn">Stock insuffisant : ${esc(short.map(x=>x.p.name+" ("+qn(LOT.vendable(x.p))+" pour "+qn(rem[x.i])+")").join(", "))}</div>`:""}
@@ -9152,6 +9178,7 @@ function recOrderPage(id){
   if(orderTVA(o)>0){ sum.push({k:"Sous-total HT", v:fmt(orderHT(o))}); sum.push({k:"TVA ("+tvaRate()+" %)", v:fmt(orderTVA(o))}); }
   if(orderReturned(o)>0){ sum.push({k:"Montant commandé", v:fmt(orderGross(o))}); sum.push({k:"Avoirs (retours)", v:"− "+fmt(orderReturned(o))}); }
   if(FID.montant(o)>0) sum.push({k:"Remise fidélité ("+qn(o.fid.pts)+" points), déjà déduite", v:fmt(FID.montant(o))});
+  if(o.grp) sum.push({k:"Commande groupée", v:esc(o.grp.n)+(+o.grp.r?" (−"+(+o.grp.r)+" % déjà déduits)":"")});
   sum.push({k:"Total TTC", v:fmt(total), cls:"total"});
   sum.push({k:"Payé", v:fmt(paid), cls:"paid"});
   if(orderRefunded(o)>0) sum.push({k:"Remboursé", v:"− "+fmt(orderRefunded(o))});
@@ -12459,16 +12486,7 @@ function bindApp(){
   }
   async function _acceptWebOrderNow(wo){
     // 1) trouver ou créer le client (par email, puis par nom)
-    let cli = findWebClient(wo);
-    const woPhoneLocal = (wo.client_phone||"").replace(/^\+?221/,"").replace(/[^\d]/g,"");
-    if(!cli){
-      cli = { id:nid(), matricule:nextMatricule(), name:wo.client_name||"Client web", type:"Boutique / revendeur", zone:wo.zone||"", dial:"+221", local:woPhoneLocal, phone:(wo.client_phone||""), email:(wo.client_email||""), points:0, tier:"detail", remise:0, customPrices:{}, created:today(), source:"portail" };
-      S.clients.push(cli);
-    } else {
-      if(!cli.local && woPhoneLocal){ cli.local=woPhoneLocal; cli.phone=wo.client_phone||cli.phone; }
-      if(!cli.email && wo.client_email){ cli.email=wo.client_email; }
-      if(cli.prospect){ cli.prospect=false; }
-    }
+    const cli = webClient(wo);
     // 2) lignes aux tarifs du client (ou prix négociés du devis d'origine)
     const { srcQuote, lines, unknown } = webOrderLines(wo, cli);
     if(srcQuote && srcQuote.orderNum){ toast("Le devis "+srcQuote.num+" a déjà donné la commande "+srcQuote.orderNum+"."); return; }
