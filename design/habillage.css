@@ -125,7 +125,7 @@ html[data-theme="dark"] .o-id b,html[data-theme="dark"] .o-amt>b,html[data-theme
 .empty:has(>.vd)::before{display:none;} .empty .vd{width:84px; height:84px;} tr:hover>td.empty{background:none;}
 .sv{margin:0 0 18px; padding:14px 18px 12px; border-radius:var(--ds-card-r); background:var(--pb);} .sv .sc-route{display:block; width:100%; height:auto; max-height:96px;} .sv ol{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; max-width:800px; margin:8px auto 0; padding:0; list-style:none;} .sv li{text-align:center; color:var(--ds-text-2); font-size:12.5px;} .sv li:first-child{text-align:left;} .sv li:last-child{text-align:right;} .sv li b{display:block; font-size:13.5px; font-weight:400;} .sv li.fait b{font-weight:600; color:var(--ds-text);}
 .ln-v{display:flex; align-items:center; gap:10px;} .b-ko,.btn.ghost.b-ko{color:var(--ds-danger);}
-.sceau{display:inline-grid; place-items:center; width:32px; height:32px; margin-right:10px; border-radius:50%; color:var(--ds-text); font-size:12px; font-weight:600; vertical-align:middle;}
+.sceau::before{content:attr(data-i);} .sceau{display:inline-grid; place-items:center; width:32px; height:32px; margin-right:10px; border-radius:50%; color:var(--ds-text); font-size:12px; font-weight:600; vertical-align:middle;}
 .fl-card .o-v .pv{width:42px; height:42px;} .pv-g{float:left; width:132px; height:132px; margin:0 20px 14px 0; padding:10px;} .pv-g+.recgrid{overflow:hidden; min-height:146px;} .recgrid+*{clear:left;}
 @media(max-width:620px){ .pv-g{float:none; margin:0 auto 14px;} }
 /* Plus de liseré de couleur sur un seul côté : le fond et le libellé suffisent */

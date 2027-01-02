@@ -105,7 +105,7 @@ window.DESIGN = (function(){
     return L.length ? `<span class="o-v" aria-hidden="true">${L.slice(0,n).map(l=>produit(l.p||{ name:l.name })).join("")}${L.length>n?`<em>+${L.length-n}</em>`:""}</span>` : "";
   }
   /* Initiales sur un pastel : toujours le même pour un même nom */
-  const sceau = n => `<span class="sceau ${fond(n)}" aria-hidden="true">${esc(initials(String(n||"?").replace(/^(restaurant|h[oô]tel|pharmacie|clinique|cabinet|boulangerie|traiteur|dibiterie)\s+/i,"")))}</span>`;
+  const sceau = n => `<span class="sceau ${fond(n)}" aria-hidden="true" data-i="${esc(initials(String(n||"?").replace(/^(restaurant|h[oô]tel|pharmacie|clinique|cabinet|boulangerie|traiteur|dibiterie)\s+/i,"")))}"></span>`;
   /* Fiche commande : le camion est à l'étape réelle de la livraison */
   function suivi(o){
     if(o.status==="cancelled") return "";
