@@ -83,7 +83,10 @@ async def main():
         await a.evaluate("()=>goView('tasks')"); await a.click(f"[data-task='{i7}']"); await a.click("#tk-ign"); await a.click("#cf-ok"); await a.wait_for_timeout(400); await calme(a)
         chk("Ignorée : disparaît et ne revient pas", await a.locator(f"[data-task='{i7}']").count() == 0 and len([t for t in par(await taches(a), "livraison") if "liv:7" in t["auto"]["cles"]]) == 1)
         await a.evaluate(PATCH, ["ws_tasks", i5, {"status": "done", "doneBy": 1, "doneAt": await a.evaluate(JADIS, 1)}]); await calme(a); n1 = len([t for t in par(await taches(a), "livraison") if t["auto"]["cles"] == ["liv:5"]])
-        await a.evaluate(PATCH, ["ws_tasks", i5, {"doneAt": await a.evaluate(JADIS, 4)}]); await calme(a); n2 = [t["status"] for t in par(await taches(a), "livraison") if t["auto"]["cles"] == ["liv:5"]]
+        await a.evaluate(PATCH, ["ws_tasks", i5, {"doneAt": await a.evaluate(JADIS, 4)}])
+        async def revenue(): await a.evaluate("()=>TA.passer()"); return any(t["status"] == "todo" for t in par(await taches(a), "livraison") if t["auto"]["cles"] == ["liv:5"])
+        await until(revenue, 30000); await calme(a)      # passer() rend 0 aussi quand il est occupé ou en pause : on attend la tâche elle-même
+        n2 = [t["status"] for t in par(await taches(a), "livraison") if t["auto"]["cles"] == ["liv:5"]]
         chk("Marquée faite sans livraison : tranquille 3 jours, puis elle revient", n1 == 1 and sorted(n2) == ["done", "todo"], f"{n1} {n2}")
 
         # ---------- réglages ----------

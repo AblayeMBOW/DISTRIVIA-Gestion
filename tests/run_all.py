@@ -129,7 +129,7 @@ def main():
             for l in fails[:10]:
                 print("       ", l)
             if "Traceback" in out:
-                print("\n".join("        " + l for l in out.splitlines()[-12:]))
+                print("\n".join("        " + l for l in [x for x in out[out.index("Traceback"):].splitlines() if '"GET /' not in x][:30]))
     print(f"\n{'Tout est vert.' if not failed else str(failed) + ' campagne(s) en échec.'}")
     sys.exit(1 if failed else 0)
 
