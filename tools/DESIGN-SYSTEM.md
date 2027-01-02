@@ -72,6 +72,14 @@ Titre de page 20 px, section 16, sous-titre 14, montants des cartes 20, cellules
 - Mouvement : 150 ms / 220 ms, courbe `cubic-bezier(.2,.8,.2,1)` ; désactivé si « réduire les animations ».
 - États : survol, focus visible (anneau `--ds-focus`), désactivé (opacité 48 %), chargement (`.is-loading` ou `aria-busy="true"` : spinner), erreur (`aria-invalid="true"` / `.is-invalid`, aide `.field-hint`, erreur `.field-error`).
 
+## Design 2027 : décor vivant (02/01/2027)
+Un seul décor, Dakar au fil de la journée, dans `design/scenes.js` : **même fichier dans les trois applications**, à recopier après chaque modification (t89 le vérifie).
+- Ciel selon l'heure de l'appareil (`SCENES.moment()`), passé en `--c1` et `--c2` : nuit `#0B1F38 → #17395F`, aube `#1B3D63 → #8C5A52`, jour `#1D4F80 → #3D78AC`, soir `#16304F → #A35A3E`. Textes blancs dessus, boutons sur fond marine translucide.
+- Les dessins suivent les vrais chiffres (cartons à préparer, camion en marche seulement si une commande est en route). Ne jamais dessiner une activité qui n'existe pas.
+- Gestion : `design/accueil.js` et `design/habillage.css` ; Portail : `design/habillage.js` et `.css` ; Workspace : `design/vivant.js` et `habillage.css`. Ces feuilles se chargent en dernier. Sans ces fichiers, chaque application s'ouvre avec un accueil simple.
+- Menu de Gestion : lignes de 32 px (40 auparavant), pour voir toutes les entrées. Workspace : 26 px.
+- L'entrée animée se joue au changement d'écran, jamais pendant une mise à jour ; tout s'arrête si « réduire les animations » est demandé. Aucun bouton ne se déplace au survol.
+
 ## Contrôle automatique
 `tests/dsaudit.py <desktop|tablet|mobile>` mesure les styles **calculés** de chaque bouton, champ, libellé, cellule, titre, badge et élément de menu sur toutes les vues des 3 applications ; `tests/dsscore.py` donne le taux de conformité. Le test `t27_corporate` exige ≥ 98 % et aucun débordement horizontal (05/12/2026 : 100 % ordinateur, 99 % tablette, 100 % mobile).
 
