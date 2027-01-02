@@ -1716,6 +1716,7 @@ td.muted{font-size:var(--ds-fs-cell);}
 <link rel="stylesheet" href="achats/achats.css">
 <link rel="stylesheet" href="previsions/previsions.css">
 <link rel="stylesheet" href="besoins/besoins.css">
+<link rel="stylesheet" href="devis/devis.css">
 <link rel="stylesheet" href="terrain/terrain.css">
 <link rel="stylesheet" href="lots/lots.css">
 <link rel="stylesheet" href="stock/stock.css">
@@ -1973,6 +1974,9 @@ if(!window.PREV || !window.PREVV) window.PREVV={ vue:function(){ return '<div cl
 <script src="pilotage/ecrans.js"></script>
 <script>/* fichiers du pilotage non reçus : tout le reste de Gestion s'ouvre quand même */
 if(!window.PIL || !window.PILV) window.PILV={ droit:()=>can("control")&&can("accounting"), panneau:()=>"", vue:()=>'<div class="panel"><p class="empty">Le pilotage n\'a pas pu être chargé. Rechargez la page.</p></div>' };</script>
+<script src="devis/devis.js"></script>
+<script>/* fichier du suivi des devis non reçu : tout le reste de Gestion s'ouvre quand même */
+if(typeof DEVI==="undefined") window.DEVI={ vue:()=>"", fiche:()=>"", actions:()=>[], alerte:()=>null, expire:()=>false, garde:()=>false, envoye:async()=>{}, oublie:()=>{}, fermerPortail:async()=>{}, reglages:()=>({ garantie:30 }) };</script>
 <script src="besoins/besoins.js"></script>
 <script>/* fichier des besoins non reçu : tout le reste de Gestion s'ouvre quand même */
 if(typeof BESOINS==="undefined") window.BESOINS={ vue:()=>"", alerte:()=>null, liste:()=>[] };</script>
@@ -2613,6 +2617,7 @@ function distriviaAlerts(st, todayStr){
   if(disc.length) add("info","Prix", disc.length+" remise(s) de plus de 25 % (30 j)", disc.slice(0,4).map(x=>x.o.num+" : "+x.p.name+" "+Math.round((1-x.l.price/refUnitPrice(x.p,x.l))*100)+" %").join(" · "), {type:"order", id:disc[0].o.id});
   // --- Besoins partagés par les clients du Portail ---
   const bes=BESOINS.alerte(); if(bes) add(...bes);
+  const dva=DEVI.alerte(); if(dva) add(...dva);
   // --- Caisse ---
   (st.cashSessions||[]).filter(s=>s.closedAt && day(s.closedAt)<=30 && Math.abs(+s.gap||0)>=1000).forEach(s=>{
     add(Math.abs(+s.gap)>=10000?"crit":"warn","Caisse","Écart de caisse de "+fmtF(s.gap), "Clôture du "+String(s.closedAt).slice(0,10)+" par "+(s.closedBy||"—")+" : compté "+fmtF(s.countedAmount)+", attendu "+fmtF(s.expectedCash)+".", {tab:"cash"});
@@ -5830,7 +5835,7 @@ function openNegoDialog(id){
   };
 }
 function webDevisPanel(){
-  const list = webDevis.filter(d=>d.kind!=="nego");
+  const list = webDevis.filter(d=>d.kind!=="nego" && d.kind!=="revision");
   const todo = list.filter(d=>d.status==="new").length;
   return `  <div class="panel"><h3>Demandes de devis du portail ${todo?`<span class="badge new">${todo} à traiter</span>`:""}</h3>
   ${list.length?`<div class="tablewrap"><table><tr><th>Réf</th><th>Client</th><th>Articles</th><th>Total estimé</th><th>Statut</th><th></th></tr>
@@ -5839,7 +5844,7 @@ function webDevisPanel(){
       <td>${esc(d.client_name||"")}${d.client_phone?`<div class="muted" style="font-size:11px">${esc(d.client_phone)}</div>`:""}</td>
       <td>${(d.items||[]).map(i=>i.qty+"× "+esc(i.name)).join(", ")}${d.note?`<div class="muted" style="font-size:11px">${esc(d.note)}</div>`:""}</td>
       <td>${d.estTotal!=null?fmt(d.estTotal):"—"}</td>
-      <td><span class="badge ${d.status==="new"?"new":(d.status==="processing"?"pending":(d.status==="processed"||d.status==="accepted"?"delivered":"cancelled"))}">${({new:"À traiter",processing:"En préparation",processed:"Devis envoyé",accepted:"Commandé",cancelled:"Refusé"})[d.status]||d.status}</span></td>
+      <td><span class="badge ${d.status==="new"?"new":(d.status==="processing"?"pending":(d.status==="processed"||d.status==="accepted"?"delivered":"alert"))}">${({new:"À traiter",processing:"En préparation",processed:"Devis envoyé",accepted:"Commandé",cancelled:d.localQuoteNum?"Devis clos":"Refusé"})[d.status]||d.status}</span></td>
       <td>${d.status==="new"?`<button class="btn sm b" data-webdevis="${d._id}">Créer le devis</button> <button class="btn sm ghost" data-webdevisx="${d._id}">Refuser</button>`:""}</td>
     </tr>`).join("")}
   </table></div>`:`<p class="muted">Aucune demande de devis.</p>`}
@@ -5851,13 +5856,15 @@ function vQuotes(){
   let quoteFilter = window._quoteFilter||"all";
   const badge = s => s==="converti"?'<span class="badge ok">Converti</span>':s==="accepté"?'<span class="badge delivered">Accepté</span>':s==="refusé"?'<span class="badge" style="background:#f0d9d9;color:#A33B3B">Refusé</span>':'<span class="badge pending">En attente</span>';
   const all = [...S.quotes].sort((a,b)=>b.id-a.id);
-  const counts = { all:all.length, "en attente":0, "accepté":0, "converti":0, "refusé":0 };
-  all.forEach(q=>{ const s=q.status||"en attente"; if(counts[s]!=null) counts[s]++; });
-  const list = all.filter(q=> quoteFilter==="all" || (q.status||"en attente")===quoteFilter);
-  const chips = [["all","Tous"],["en attente","En attente"],["accepté","Acceptés"],["converti","Convertis"],["refusé","Refusés"]];
+  const counts = { all:all.length, "en attente":0, "accepté":0, "expiré":0, "converti":0, "refusé":0 };
+  const quoteKey = q=> DEVI.expire(q) ? "expiré" : quoteAlreadyConverted(q) ? "converti" : q.status||"en attente";
+  all.forEach(q=>{ const s=quoteKey(q); if(counts[s]!=null) counts[s]++; });
+  const list = all.filter(q=> quoteFilter==="all" || quoteKey(q)===quoteFilter);
+  const chips = [["all","Tous"],["en attente","En attente"],["accepté","Acceptés"],["expiré","Expirés"],["converti","Convertis"],["refusé","Refusés"]];
   return `<div class="ord-head"><div><h2 style="margin:0">Devis</h2><div class="muted">Un devis ne touche pas au stock. Une fois accepté, il se convertit en commande.</div></div>
     ${can("orders_create")?`<div class="row" style="gap:8px"><button class="btn" id="quo-new">+ Nouveau devis</button></div>`:""}</div>
   ${vtDoneHTML("quote")}${vtResumeHTML("quote")}
+  ${DEVI.vue()}
   ${negoPanel()}
   ${webDevisPanel()}
   <div class="panel"><h3 style="margin:0 0 8px">Devis émis (${S.quotes.length})</h3>
@@ -5869,7 +5876,7 @@ function vQuotes(){
     ${list.length? list.map(q=>`<tr>
       <td><b><a href="${recordHref('quote',q.id)}" style="color:var(--bleu);text-decoration:underline;cursor:pointer">${esc(q.num)}</a></b></td><td>${frDate(q.date)}</td><td>${esc(clientName(q.clientId))}</td>
       <td class="num">${fmt(quoteTotal(q))}</td><td class="${q.validity&&q.validity<today()&&q.status!=='converti'?'':''}" style="${q.validity&&q.validity<today()&&q.status!=='converti'?'color:var(--rouge)':''}">${q.validity?frDate(q.validity):"—"}</td>
-      <td>${badge(q.status)}</td>
+      <td>${DEVI.expire(q)?'<span class="badge alert">Expiré</span>':q.orderNum&&q.status!=="converti"?badge("converti"):badge(q.status)}</td>
       <td class="row" style="gap:4px">
         <button class="btn sm ghost" data-qpdf="${q.id}" title="Télécharger le PDF">PDF</button>
         ${q.status==="en attente"?`<button class="btn sm ghost" data-qaccept="${q.id}" title="Le client a accepté ce devis">Marquer accepté</button>`:""}
@@ -5903,9 +5910,10 @@ let _convertingDevis = false;   // verrou : une seule conversion à la fois (dou
 function quoteAlreadyConverted(q){
   return q.status==="converti" || !!q.orderNum || S.orders.some(o=>o.fromQuote===q.num && o.status!=="cancelled");
 }
-async function convertQuoteToOrder(id){
+async function convertQuoteToOrder(id, memeExpire){
   const q0=S.quotes.find(x=>x.id===id); if(!q0) return;
   if(quoteAlreadyConverted(q0)){ toast("Ce devis a déjà été converti"+(q0.orderNum?" en commande "+q0.orderNum:"")+"."); return; }
+  if(!memeExpire && DEVI.garde(q0)) return;      // prix plus garantis : on demande d'abord
   confirmAction({title:"Convertir en commande", message:`Convertir le devis <b>${esc(q0.num)}</b> en commande ? Une commande sera créée pour ${esc(clientName(q0.clientId))}.`, okLabel:"Convertir"}, async ()=>{
     if(_convertingDevis) return;
     _convertingDevis = true;
@@ -5919,6 +5927,7 @@ async function convertQuoteToOrder(id){
     q.status="converti"; q.orderNum=num;
     log("Devis "+q.num+" converti en commande "+num);
     await save();
+    await DEVI.fermerPortail(q, "accepted");            // le client ne doit pas pouvoir le commander une seconde fois
     // On bascule sur l'onglet Commandes avec la nouvelle commande en surbrillance
     const o=S.orders.find(x=>x.id===newId); if(o) o.__hl=true;
     exitRecord(); flowTab=""; tab="orders"; searchQ=""; render();
@@ -6091,7 +6100,7 @@ const vtAllowed = k => can("orders_create") || (k==="order" && !!editOrder);
 const vtPlus = n => { const d=new Date(); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); };
 function vtFresh(k, clientId){
   const d={ clientId:clientId||null, date:today(), lines:[], tvaApplicable:true };
-  return k==="order" ? Object.assign(d, { payMode:"comptant", dueDate:"" }) : Object.assign(d, { validity:vtPlus(30) });
+  return k==="order" ? Object.assign(d, { payMode:"comptant", dueDate:"" }) : Object.assign(d, { validity:vtPlus(DEVI.reglages().garantie) });
 }
 /* ----- brouillon gardé sur l'appareil ----- */
 function vtKey(k){ return "distrivia-vente-"+k+"-"+(window.DISTRIVIA_TENANT||"")+(window.DISTRIVIA_PREPROD?"pre":"")+"-"+((me()&&me().id)||""); }
@@ -6156,6 +6165,7 @@ function vtRedo(k, src){
     ()=>{ VT.note="Articles de "+src.num+" repris aux prix du jour."+(r.lost?" "+r.lost+" article(s) ne sont plus en vente sous ce format.":""); vtRefresh(); });
 }
 function startEditQuote(id){
+  DEVI.oublie();
   if(!can("orders_create")) return toast("Droit insuffisant");
   const q=S.quotes.find(x=>x.id===id); if(!q) return;
   if(q.status==="converti" || quoteAlreadyConverted(q)) return toast("Ce devis est déjà devenu une commande : modifiez la commande.");
@@ -6163,7 +6173,7 @@ function startEditQuote(id){
   closeModal(); if(route) exitRecord(); editQuote=q;
   vtShow("quote", { clientId:q.clientId, date:q.date, validity:q.validity||"", lines:q.lines.map(l=>({...l})), tvaApplicable:q.tvaApplicable!==false });
 }
-const vtQuoteWeb = q => webDevis.find(d=>d.kind!=="nego" && d.localQuoteNum===q.num) || null;
+const vtQuoteWeb = q => webDevis.find(d=>d.kind!=="nego" && d.kind!=="revision" && d.localQuoteNum===q.num) || null;
 /* commande ↔ devis : la même saisie change de nature */
 function vtSwitch(to){
   const k=vtKind(); if(k===to || vtEdit(k)) return; const d=vtD(), n=vtFresh(to, d.clientId), old=vtSaved(to);
@@ -6439,7 +6449,7 @@ async function vtSaveQuote(){
   if(editQuote){
     q=S.quotes.find(x=>x.id===editQuote.id); if(!q || q.status==="converti") return toast("Ce devis n'est plus modifiable.");
     const w=vtQuoteWeb(q); if(w){ if(w.status==="accepted") return toast("Le client a déjà commandé à partir de ce devis."); webId=w._id; }
-    const t0=quoteTotal(q); Object.assign(q, v, { status:"en attente" }); log("Devis modifié : "+q.num+" — "+fmt(t0)+" → "+fmt(quoteTotal(q)));
+    const t0=quoteTotal(q); Object.assign(q, v, { status:"en attente" }); delete q.perte; log("Devis modifié : "+q.num+" — "+fmt(t0)+" → "+fmt(quoteTotal(q)));
   } else {
     q=Object.assign({ id:nid(), num:"DEV-"+String(S.quoteSeq++).padStart(4,"0") }, v, { status:"en attente", createdBy:me().name });
     S.quotes.push(q); log("Devis créé : "+q.num+" — "+clientName(q.clientId)+" ("+fmt(quoteTotal(q))+")"); vtForget("quote");
@@ -6447,9 +6457,10 @@ async function vtSaveQuote(){
   const was=!!editQuote; editQuote=null; quoteDraft=null; quoteFormOpen=false; vtReset(); vtDone={ kind:"quote", id:q.id }; await save(); render(); window.scrollTo(0,0); toast("Devis "+q.num+(was?" modifié ✓":" enregistré ✓"));
   // données complètes pour le PDF côté client
   if(webId && FB.updateDoc){
-    try{ await FB.updateDoc("portal_devis", webId, { localQuoteNum:q.num, status:"processed", processedAt:Date.now(), quoteDate:q.date, quoteValidity:q.validity, quoteTva:q.tvaApplicable,
+    try{ const rev=((webDevis.find(d=>d._id===webId)||{}).rev||0)+1, ok=await FB.updateDoc("portal_devis", webId, { rev, localQuoteNum:q.num, status:"processed", processedAt:Date.now(), quoteDate:q.date, quoteValidity:q.validity, quoteTva:q.tvaApplicable,
       quoteLines:q.lines.map(l=>{ const x=publicLine(l); return { name:x.name, qty:x.qty, price:x.price }; }), quoteTotal:quoteTotal(q), quoteTvaAmt:quoteTVA(q), quoteClientName:(clientById(q.clientId)||{}).name||"" });
-      toast("Devis "+q.num+" transmis au client ✓");
+      if(!ok) throw new Error("refusé ou hors connexion");
+      await DEVI.envoye(q); toast("Devis "+q.num+" transmis au client ✓");
     }catch(e){ console.warn("devis portail:", e); toast("Devis enregistré, mais pas encore transmis au Portail : ouvrez-le avec Modifier puis enregistrez à nouveau."); }
   }
 }
@@ -7567,9 +7578,9 @@ function repCash(){
 }
 function repWeb(){
   const wo=webOrders.filter(o=>inRep((o.created||"").slice(0,10)));
-  const wd=webDevis.filter(d=>inRep((d.created||"").slice(0,10)));
-  const done=webDevis.filter(d=>d.status==="processed"||d.status==="accepted");
-  const conv=webDevis.filter(d=>d.status==="accepted");
+  const wd=webDevis.filter(d=>d.kind!=="nego" && d.kind!=="revision" && inRep((d.created||"").slice(0,10)));
+  const done=webDevis.filter(d=>(d.status==="processed"||d.status==="accepted") && d.kind!=="nego" && d.kind!=="revision");
+  const conv=done.filter(d=>d.status==="accepted");
   return `<div class="cards">
     <div class="card"><div class="v">${wo.length}</div><div class="l">Commandes web (période)</div></div>
     <div class="card t"><div class="v">${webOrders.filter(o=>o.status==="new").length}</div><div class="l">À traiter maintenant</div></div>
@@ -9409,6 +9420,7 @@ function recQuotePage(id){
   const A=[];
   A.push(`<button class="btn ghost" data-q-pdf="${q.id}">PDF</button>`);
   if(can("orders_create")){ if(q.status!=="converti") A.push(`<button class="btn ghost" data-qedit="${q.id}">Modifier</button>`); A.push(`<button class="btn ghost" data-qredo="${q.id}">Refaire</button>`); }
+  A.push(...DEVI.actions(q));
   if(q.status!=="converti") A.push(`<button class="btn b" data-q-conv="${q.id}">→ Convertir en commande</button>`);
   if(q.status!=="converti"&&q.status!=="accepté") A.push(`<button class="btn" style="background:var(--vert)" data-q-accept="${q.id}">✓ Marquer accepté</button>`);
 
@@ -9416,7 +9428,7 @@ function recQuotePage(id){
   if(tva>0){ sum.push({k:"Sous-total HT", v:fmt(ht)}); sum.push({k:"TVA ("+tvaRate()+" %)", v:fmt(tva)}); }
   sum.push({k:"Total TTC", v:fmt(ttc), cls:"total"});
   return recShell({ type:"quote", id:q.id, title:"Devis "+q.num, sub:esc(clientName(q.clientId)), status:st, actions:A,
-    sections:[ {title:"Informations principales", html:infoSection}, {title:"Lignes du devis ("+q.lines.length+")", html:linesSection} ],
+    sections:[ {title:"Informations principales", html:infoSection}, {title:"Lignes du devis ("+q.lines.length+")", html:linesSection}, {title:"Suivi", html:DEVI.fiche(q)} ],
     summary:sum, summaryTitle:"Synthèse devis" });
 }
 
@@ -12359,6 +12371,7 @@ function bindApp(){
       <tr><td colspan="3" style="text-align:right"><b>Total</b></td><td class="num"><b>${fmt(total)}</b></td></tr></table></div>
       <div class="muted" style="margin-top:8px">${srcQuote?("Prix négociés du devis <b>"+esc(srcQuote.num)+"</b>."):"Prix au tarif du client (remise, prix négociés, promotions du jour de la commande)."} ${wo.delivery==="pickup"?"Retrait à l'entrepôt.":"Livraison"+(wo.zone?" — "+esc(wo.zone):"")+"."}</div>
       ${vu!=null&&vu!==total?`<div class="infobox" id="web-ecart" style="margin-top:8px;border-left-color:var(--rouge)"><b>Le client a vu ${fmt(vu)} sur le Portail</b>, soit ${fmt(Math.abs(vu-total))} de ${vu<total?"moins":"plus"}. Un prix ou une promotion a changé depuis : prévenez-le, ou corrigez les prix dans la commande après l'avoir acceptée.</div>`:""}
+      ${srcQuote&&srcQuote.validity&&String(wo.created||"").slice(0,10)>srcQuote.validity?`<div class="infobox" style="margin-top:8px;border-left-color:var(--rouge)"><b>Devis expiré le ${frDate(srcQuote.validity)}</b>, avant cette commande. L'accepter, c'est garder ces prix.</div>`:""}
       ${wo._foreignQuote?`<div class="infobox" style="margin-top:8px;border-left-color:var(--rouge)"><b>Devis ${esc(wo._foreignQuote)} ignoré</b> : il appartient à un autre client. La commande est chiffrée au tarif normal de ce client.</div>`:""}
       ${unknown.length?`<div class="infobox" style="margin-top:8px;border-left-color:var(--rouge)"><b>${unknown.length} article(s) non reconnu(s)</b> au catalogue : ${unknown.map(esc).join(", ")}. La commande sera créée avec un prix à 0 — corrigez-la ensuite dans Commandes.</div>`:""}
       ${wo.note?`<div class="infobox" style="margin-top:8px">Note client : ${esc(wo.note)}</div>`:""}
@@ -12442,7 +12455,7 @@ function bindApp(){
     // 2) pré-remplir les lignes du devis avec les articles demandés (au tarif du client)
     const lines = (dv.items||[]).map(it=>{ const prod=matchWebItem(it); if(!prod) return null; const l=webItemLine(it, prod, cli, dv.created); delete l.name; return l; }).filter(Boolean);
     const matched=lines.length, asked=(dv.items||[]).length;
-    quoteDraft = { clientId:cli.id, date:today(), validity:(()=>{const d=new Date();d.setDate(d.getDate()+30);return d.toISOString().slice(0,10);})(), lines, tvaApplicable:true, webDevisRef:dv.ref, webDevisId:dv._id };
+    quoteDraft = { clientId:cli.id, date:today(), validity:vtPlus(DEVI.reglages().garantie), lines, tvaApplicable:true, webDevisRef:dv.ref, webDevisId:dv._id };
     vtReset(); editQuote=null; quoteFormOpen=true;
     log("Devis préparé depuis demande portail : "+dv.ref);
     await save();
@@ -12674,7 +12687,7 @@ function bindApp(){
   document.querySelectorAll("[data-qpdf]").forEach(b=> b.onclick=()=>{ const q=S.quotes.find(x=>x.id===+b.dataset.qpdf); if(q) downloadQuotePDF(q); });
   document.querySelectorAll("[data-qconv]").forEach(b=> b.onclick=()=> convertQuoteToOrder(+b.dataset.qconv));
   document.querySelectorAll("[data-qaccept]").forEach(b=> b.onclick=async ()=>{ const q=S.quotes.find(x=>x.id===+b.dataset.qaccept); if(q){ q.status="accepté"; await save(); render(); toast("Devis marqué accepté ✓"); } });
-  document.querySelectorAll("[data-qdel]").forEach(b=> b.onclick=()=>{ const id=+b.dataset.qdel; const q=S.quotes.find(x=>x.id===id); confirmAction({title:"Supprimer le devis", message:`Supprimer le devis <b>${esc(q.num)}</b> ?`, okLabel:"Supprimer", danger:true}, async ()=>{ S.quotes=S.quotes.filter(x=>x.id!==id); await save(); render(); toast("Devis supprimé"); }); });
+  document.querySelectorAll("[data-qdel]").forEach(b=> b.onclick=()=>{ const id=+b.dataset.qdel; const q=S.quotes.find(x=>x.id===id); confirmAction({title:"Supprimer le devis", message:`Supprimer le devis <b>${esc(q.num)}</b> ?`, okLabel:"Supprimer", danger:true}, async ()=>{ S.quotes=S.quotes.filter(x=>x.id!==id); await save(); render(); toast("Devis supprimé"); await DEVI.fermerPortail(q, "cancelled"); }); });
   document.querySelectorAll("[data-nego]").forEach(b=> b.onclick=()=> openNegoDialog(b.dataset.nego));
   document.querySelectorAll("[data-qf]").forEach(b=> b.onclick=()=>{ window._quoteFilter=b.dataset.qf; render(); });
 

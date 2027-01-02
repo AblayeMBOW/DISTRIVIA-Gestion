@@ -1,0 +1,10 @@
+/* DISTRIVIA Gestion — suivi des devis. Uniquement des jetons --ds-*, clair et sombre. */
+.dv>p{margin:4px 0 10px;} .dv-r{display:grid; grid-template-columns:minmax(170px,1fr) minmax(0,1.5fr) auto; gap:8px 20px; align-items:start; padding:12px 0; border-top:1px solid var(--ds-border);} .dv-r p{margin:0 0 4px;}
+.dv small{display:block; margin-top:2px; font-size:var(--ds-fs-meta); font-weight:400; color:var(--ds-text-2);} .dv-n a{color:var(--ds-text); text-decoration:underline;} .dv-ko{color:var(--ds-danger);} .dv-q{color:var(--ds-text-2); overflow-wrap:anywhere;}
+.dv ul{list-style:none; margin:0 0 6px; padding:0;} .dv-d li{display:flex; justify-content:space-between; gap:12px; padding:3px 0;} .dv-d li span:last-child{white-space:nowrap;} .dv-a{display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end;}
+.dv-h li{padding:10px 0; border-top:1px solid var(--ds-border);} .dv-h li:first-child{border-top:0; padding-top:0;} .dv-h p{margin:4px 0 0; overflow-wrap:anywhere;}
+.dv-pied,.dv-choix{display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:20px;} .dv-pied~*{margin:0;}
+.dv-b summary{display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 16px; align-items:baseline; cursor:pointer; min-height:28px;} .dv-b h4{margin:20px 0 6px; font-size:var(--ds-fs-body); font-weight:600;} .dv-b table{max-width:640px;}
+.dv-k{display:flex; flex-wrap:wrap; gap:12px 40px; margin:16px 0 0;} .dv-k dt{font-size:var(--ds-fs-secondary); color:var(--ds-text-2);} .dv-k dd{margin:2px 0 0; font-size:20px; font-weight:600;} .dv-k small{display:block; font-size:var(--ds-fs-secondary); font-weight:400; color:var(--ds-text-2);}
+.dv-regl{display:flex; flex-wrap:wrap; gap:12px 20px; align-items:flex-end;} .dv-regl>div{flex:0 1 210px;}
+@media(max-width:900px){ .dv-r{grid-template-columns:minmax(0,1fr);} .dv-a{justify-content:flex-start;} .dv-a .btn,.dv-pied .btn,.dv-choix .btn,.dv-regl .btn{min-height:44px;} .dv-pied .btn,.dv-choix .btn{flex:1 1 auto;} }

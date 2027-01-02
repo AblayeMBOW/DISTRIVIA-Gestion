@@ -92,6 +92,7 @@ SUITE = [
     ("t67_pannes", "Alerte en cas de panne : vraies erreurs provoquées dans les trois applications, rapport sans donnée personnelle, suivi par la direction"),
     ("t64_bases", "Base réelle et base d'essais : comptes, données, saisies en attente, paniers et liens séparés dans les trois applications, reprise du catalogue, téléphone"),
     ("t55_design_workspace", "Design du Workspace : accueil, menu, contrastes, aucun débordement, navigation sur téléphone"),
+    ("t86_devis_suivis", "Devis suivis : relances, contacts, devis perdus et motifs, devis expiré, demande d'ajustement ou de mise à jour depuis le Portail, réponse, commande unique, bilan, droits, téléphone"),
     ("t84_pilotage", "Pilotage : argent à 90 jours, décisions chiffrées, meilleur plan, gain réel par client et zone, prévu puis constaté, droits, deux postes, 20 000 commandes, téléphone"),
 ]
 # Campagne d'audit (Mission P0) : reproduit les anomalies connues. Ses échecs sont ATTENDUS tant que les lots
