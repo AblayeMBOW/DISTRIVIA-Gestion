@@ -167,5 +167,5 @@ const TOUR = (function(){
       zone:() => { lire().z.push({ n:decodeURIComponent(v), q:[], j:[] }); render(); const x = el("tn-n"+(reg.z.length-1)); if(x) x.focus(); }, oter:() => { lire().z.splice(+v, 1); render(); }, passage:() => { const [z, d] = v.split("-").map(Number), Z = lire().z[z]; Z.j = (Z.j||[]).includes(d) ? Z.j.filter(x => x!==d) : [...(Z.j||[]), d]; render(); } };
     if(F[a]){ e.preventDefault(); F[a](); }
   });
-  return { vue, depart, enCours, carteTour, trier, toutes, trajets, zone, quand, journees, ranger, publier, parZone, n, reglages:P };
+  return { vue, adresse, depart, enCours, carteTour, trier, toutes, trajets, zone, quand, journees, ranger, publier, parZone, n, reglages:P };
 })();

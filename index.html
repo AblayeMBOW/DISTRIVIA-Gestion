@@ -1720,6 +1720,8 @@ td.muted{font-size:var(--ds-fs-cell);}
 <link rel="stylesheet" href="fidelite/fidelite.css">
 <link rel="stylesheet" href="groupes/groupes.css">
 <link rel="stylesheet" href="tournee/tournee.css">
+<link rel="stylesheet" href="partage/distrivia-carte.css">
+<link rel="stylesheet" href="suivi/suivi.css">
 <link rel="stylesheet" href="terrain/terrain.css">
 <link rel="stylesheet" href="lots/lots.css">
 <link rel="stylesheet" href="stock/stock.css">
@@ -1991,8 +1993,11 @@ if(typeof FID==="undefined") window.FID=new Proxy({},{ get:(_,k)=>({ comptoirPts
 if(typeof DEVI==="undefined") window.DEVI={ vue:()=>"", fiche:()=>"", actions:()=>[], alerte:()=>null, expire:()=>false, garde:()=>false, envoye:async()=>{}, oublie:()=>{}, fermerPortail:async()=>{}, reglages:()=>({ garantie:30 }) };</script>
 <script src="partage/distrivia-groupes.js"></script>
 <script src="groupes/groupes.js"></script>
+<script src="partage/distrivia-carte.js"></script>
+<script src="suivi/suivi.js"></script>
 <script>/* fichier des commandes groupées non reçu : tout le reste de Gestion s'ouvre quand même */
-if(typeof GROUPES==="undefined" || typeof GRPG==="undefined") window.GRPG={ vue:()=>"", reglages:()=>"", publier:()=>undefined, ecouter:()=>{}, alerte:()=>null, aClore:()=>[], texte:()=>"" };</script>
+if(typeof GROUPES==="undefined" || typeof GRPG==="undefined") window.GRPG={ vue:()=>"", reglages:()=>"", publier:()=>undefined, ecouter:()=>{}, alerte:()=>null, aClore:()=>[], texte:()=>"" };
+if(typeof CARTE==="undefined" || typeof DIR==="undefined") window.DIR={ vue:()=>"", panneau:()=>"", montrer:()=>false, publier:()=>undefined, jeton:()=>({}), livree:()=>{}, ouvrir:()=>{}, arreter:()=>{} };</script>
 <script src="besoins/besoins.js"></script>
 <script>/* fichier des besoins non reçu : tout le reste de Gestion s'ouvre quand même */
 if(typeof BESOINS==="undefined") window.BESOINS={ vue:()=>"", alerte:()=>null, liste:()=>[] };</script>
@@ -3650,7 +3655,7 @@ async function loadAll(){
       FB.ecouter("portal_threads", { champ:"updated", ouverts:[["unreadForAdmin","==",true]] }, rows=>{ webThreads=rows; if((tab==="weborders"||tab==="messages")&&me()) render(); refreshWebBadge(); });
       FB.ecouter("portal_quotes", { champ:"created", ouverts:[["status","==","pending"]] }, rows=>{ webQuotes=rows; if(tab==="weborders"&&me()) render(); refreshWebBadge(); });
       FB.ecouter("portal_devis", { champ:"created", ouverts:[["status","==","new"]] }, rows=>{ webDevis=rows; if((tab==="weborders"||tab==="quotes")&&me()) render(); refreshWebBadge(); });
-      GRPG.ecouter();
+      GRPG.ecouter(); DIR.ouvrir();
       FB.ecouter("portal_payproofs", { champ:"created", ouverts:[["status","==","submitted"]] }, rows=>{ webPayProofs=rows; if(tab==="weborders"&&me()&&!modalContent) render(); refreshWebBadge(); });
     }
   }
@@ -3864,7 +3869,7 @@ function buildPublicCatalog(){
     ? S.settings.priceTiers.map(tr=>({ name:tr.name, discount:+tr.discount||0 })) : [];
   const passages = TOUR.publier();      // jours de passage par zone, annoncés sur le Portail
   const groupes = GRPG.publier();       // commandes groupées : paliers et produits hors remise
-  return { products, company:co, tiers, ...(passages!==undefined?{ passages }:{}), ...(groupes!==undefined?{ groupes }:{}), updated: Date.now() };
+  return { products, company:co, tiers, ...(passages!==undefined?{ passages }:{}), ...(groupes!==undefined?{ groupes }:{}), ...(DIR.publier()?{ direct:1 }:{}), updated: Date.now() };
 }
 let _lastCatalogSig = "";
 async function publishPublicCatalog(force){
@@ -3930,7 +3935,7 @@ function clientInvoicesPayload(cli, commandes){
     deliveryMode:o.deliveryMode||"", total:orderTotal(o), paid:orderPaid(o), due:orderDue(o),
     payMode:o.payMode||"", dueDate:o.dueDate||null,
     lines:(o.lines||[]).map(publicLine),
-    owed:orderReceivable(o), ...FID.surCommande(o), ...clientDeliveryPayload(o)
+    owed:orderReceivable(o), ...FID.surCommande(o), ...clientDeliveryPayload(o), ...DIR.jeton(o)
   })).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")) || String(b.num).localeCompare(String(a.num)));
   const fid = FID.publier(cli, mine);
   return {
@@ -8607,7 +8612,7 @@ function openDelivery(id){
       const n=r.sh.lines.reduce((a,l)=>a+l.qty,0);
       log((r.complete?"Commande livrée : ":"Livraison PARTIELLE : ")+o.num+" — "+n+" article(s)"+(r.sh.driver?" — livreur "+r.sh.driver:"")+" — "+podTxt(r.sh));
       if(r.complete) FID.crediter(o);
-      closeModal(); await save(); render();
+      DIR.livree(o); closeModal(); await save(); render();
       toast((r.complete ? "Commande entièrement livrée ✓"+(orderDue(o)>0?" — reste "+fmt(orderDue(o))+" à encaisser à la Caisse":"") : "Livraison partielle enregistrée ✓ — reste à livrer : "+(n=>qn(Math.round((n.total-n.done)*10)/10))(DistriviaCalcul.deliveryCount(o))+" article(s)")+FACT.suite(r.fact));
       if(proof) podFlush();
     } finally{ _dlvBusy=false; }
@@ -8648,9 +8653,9 @@ function vFlow(){
   const vide={ prep:"Toutes les commandes sont préparées.", ready:"Aucune commande prête à partir.", road:flowMine?"Aucune livraison à votre nom.":"Aucune livraison en cours." };
   return `<div class="ord2" id="fl-root">
     <div class="ord-head"><div><h2 style="margin:0">Préparer et livrer</h2><div class="muted">De l'entrepôt au client, commande par commande.</div></div><button class="btn ghost" onclick="flowGo('')">Toutes les commandes</button></div>
-    <div class="fl-tabs"><div class="seg">${T.map(([k,l])=>`<button class="${flowTab===k?"on":""}" aria-pressed="${flowTab===k}" onclick="flowGo('${k}')">${l} (${n(k)})</button>`).join("")}<button class="${flowTab==="tour"?"on":""}" aria-pressed="${flowTab==="tour"}" onclick="flowGo('tour')">Tournées</button></div></div>
+    <div class="fl-tabs"><div class="seg">${T.map(([k,l])=>`<button class="${flowTab===k?"on":""}" aria-pressed="${flowTab===k}" onclick="flowGo('${k}')">${l} (${n(k)})</button>`).join("")}<button class="${flowTab==="tour"?"on":""}" aria-pressed="${flowTab==="tour"}" onclick="flowGo('tour')">Tournées</button>${DIR.montrer()?`<button class="${flowTab==="live"?"on":""}" aria-pressed="${flowTab==="live"}" onclick="flowGo('live')">En direct</button>`:""}</div></div>
     ${podWaitHTML()}
-    ${flowTab==="tour"?TOUR.vue()+"</div>":`
+    ${flowTab==="live"?DIR.vue()+"</div>":flowTab==="tour"?TOUR.vue()+"</div>":`${flowTab==="road"?DIR.panneau():""}
     ${flowTab==="ready"&&L.length?`<div class="fl-go"><label>Livreur<select id="fl-driver">${driverOptions(me().name)}</select></label><button class="btn b" id="fl-depart" onclick="flowDepart()" ${_flowSel.size?"":"disabled"}>${flowDepartTxt()}</button></div>`:""}
     ${flowTab==="road"&&all.some(x=>x.st==="road")?`<div class="fl-tabs"><div class="seg"><button class="${flowMine?"":"on"}" onclick="flowMineSet(false)">Toutes</button><button class="${flowMine?"on":""}" onclick="flowMineSet(true)">Les miennes</button></div></div>${TOUR.enCours(flowMine).map(TOUR.carteTour).join("")}`:""}
     ${L.length?`<div class="fl-list">${L.slice(0,120).map(x=>flowCard(x.o,x.st)).join("")}</div>${L.length>120?`<p class="muted">Les 120 plus anciennes sur ${L.length} sont affichées.</p>`:""}`:`<div class="oempty">${vide[flowTab]}</div>`}</div>`}`;

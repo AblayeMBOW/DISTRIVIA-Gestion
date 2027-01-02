@@ -107,6 +107,23 @@ service cloud.firestore {
       allow list: if false;
       allow write: if isStaff();
     }
+    // ===== CAMION SUIVI EN DIRECT (v2.7) =====
+    // Position du livreur pendant sa tournée : équipe seulement. Chacun n'écrit que la sienne ; l'effacer est permis à toute l'équipe (téléphone éteint).
+    match /livreurs_direct/{uid} {
+      allow read, delete: if isStaff();
+      allow create, update: if isStaff() && request.auth.uid == uid && request.resource.data.uid == uid
+        && request.resource.data.keys().hasOnly(['uid','n','tour','la','lo','acc','at','depuis','tr','et','cles'])
+        && request.resource.data.la is number && request.resource.data.lo is number && request.resource.data.at is int
+        && request.resource.data.tr is string && request.resource.data.tr.size() < 8000 && request.resource.data.et is map && request.resource.data.cles is list && request.resource.data.cles.size() <= 200;
+    }
+    // Ce que voit le client d'une commande, avec l'empreinte de son jeton de suivi (comme portal_track) : jamais listé, écrit par l'équipe seule.
+    match /portal_camion/{key} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isStaff() && key.matches('^[a-f0-9]{40}$') && request.resource.data.keys().hasOnly(['st','av','eta','mg','at','dest','cam'])
+        && request.resource.data.st in ['route','ici','fini','arret'] && request.resource.data.at is int;
+      allow delete: if isStaff();
+    }
     match /portal_track/{key} { allow get: if true; allow list: if false; allow write: if isStaff(); }
     match /portal_clients/{uid} {
       allow read: if isStaff() || (signedIn() && request.auth.uid == uid);
@@ -263,6 +280,23 @@ service cloud.firestore {
         allow get: if isMember(t) || (verified() && resource.data.ownerEmail == myEmail());
         allow list: if false;
         allow write: if isMember(t);
+      }
+      // ===== CAMION SUIVI EN DIRECT (v2.7) =====
+      // Position du livreur pendant sa tournée : équipe seulement. Chacun n'écrit que la sienne ; l'effacer est permis à toute l'équipe (téléphone éteint).
+      match /livreurs_direct/{uid} {
+        allow read, delete: if isMember(t);
+        allow create, update: if isMember(t) && request.auth.uid == uid && request.resource.data.uid == uid
+          && request.resource.data.keys().hasOnly(['uid','n','tour','la','lo','acc','at','depuis','tr','et','cles'])
+          && request.resource.data.la is number && request.resource.data.lo is number && request.resource.data.at is int
+          && request.resource.data.tr is string && request.resource.data.tr.size() < 8000 && request.resource.data.et is map && request.resource.data.cles is list && request.resource.data.cles.size() <= 200;
+      }
+      // Ce que voit le client d'une commande, avec l'empreinte de son jeton de suivi (comme portal_track) : jamais listé, écrit par l'équipe seule.
+      match /portal_camion/{key} {
+        allow get: if true;
+        allow list: if false;
+        allow create, update: if isMember(t) && key.matches('^[a-f0-9]{40}$') && request.resource.data.keys().hasOnly(['st','av','eta','mg','at','dest','cam'])
+          && request.resource.data.st in ['route','ici','fini','arret'] && request.resource.data.at is int;
+        allow delete: if isMember(t);
       }
       match /portal_track/{key} { allow get: if true; allow list: if false; allow write: if isMember(t); }
       match /portal_clients/{uid} {

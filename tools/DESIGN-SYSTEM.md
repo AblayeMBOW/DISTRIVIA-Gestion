@@ -85,3 +85,6 @@ Un seul décor, Dakar au fil de la journée, dans `design/scenes.js` : **même f
 
 ## Composants
 Boutons (principal, secondaire, accent, danger ; tailles S/M/L ; état chargement), champs avec focus visible, tableaux (en-tête clair collant, tri discret, survol), pastilles d'état (point + texte), cartes indicateurs (libellé, valeur, évolution, période), liste d'alertes, onglets segmentés, modales animées, état vide avec icône, squelettes de chargement (`.ds-skel`), avatar, boutons icônes, fil d'Ariane, barre latérale réductible.
+
+## Carte de Dakar (02/01/2027)
+`partage/distrivia-carte.js` et `.css`, dossier `carte/` : mêmes fichiers dans Gestion et le Portail (t91 le vérifie). Carte dessinée par l'application, sans service extérieur. Données OpenStreetMap et Overture (ODbL) : la mention affichée en bas de la carte est obligatoire. Mise à jour des rues : `tools/carte-dakar.py`.

@@ -1,0 +1,14 @@
+/* Carte de Dakar (partage/distrivia-carte.js). Fichier IDENTIQUE dans Gestion et le Portail. */
+.carte{position:relative; overflow:hidden; height:340px; border-radius:var(--ds-card-r,10px); background:#C9DCE8; isolation:isolate;} [data-theme=dark] .carte{background:#0B1B2D;}
+.carte canvas{position:absolute; inset:0; width:100%; height:100%; display:block; cursor:grab; touch-action:pan-y; outline-offset:-3px;} .carte canvas:active{cursor:grabbing;} .carte.plein canvas,.carte.libre canvas{touch-action:none;}
+.carte.plein{position:fixed; inset:0; height:auto; margin:0; z-index:9000; border-radius:0;} html.carte-pleine{overflow:hidden;}
+.carte-m{position:absolute; inset:0; pointer-events:none;} .carte-p{position:absolute; left:0; top:0; width:0; height:0; margin:0; padding:0; border:0; background:none; min-height:0; will-change:transform;} button.carte-p{pointer-events:auto; cursor:pointer;}
+.carte-p>*{position:absolute; transform:translate(-50%,-50%);}
+.carte-b{position:absolute; right:10px; top:10px; display:grid; gap:6px;} .carte-b button{width:38px; height:38px; min-height:0; padding:0; display:grid; place-items:center; border:1px solid var(--ds-border,#E6E1D7); border-radius:8px; background:var(--ds-surface,#fff); color:var(--ds-text,#17202B); cursor:pointer;} .carte-b button[hidden]{display:none;} .carte-b button:hover{background:var(--ds-sunken,#F1EEE7);}
+.carte-c{position:absolute; left:0; bottom:0; padding:3px 8px; border-radius:0 6px 0 0; background:var(--ds-surface,#fff); color:var(--ds-text-2,#4F5B69); font-size:11px; line-height:1.4;} .carte-c a{color:inherit; text-decoration:underline;}
+.carte-cam{width:46px; height:46px; border-radius:50%; display:grid; place-items:center; background:var(--ds-accent,#AD4F1D); color:#fff; border:3px solid #fff; box-shadow:0 2px 8px rgba(15,42,74,.35);} .carte-cam.vieux{background:#6B6B64;}
+.carte-cam::after{content:""; position:absolute; inset:-3px; border-radius:50%; border:2px solid var(--ds-accent,#AD4F1D); animation:carte-onde 2.4s ease-out infinite;} .carte-cam.vieux::after{display:none;} @keyframes carte-onde{from{transform:scale(1); opacity:.8;} to{transform:scale(1.9); opacity:0;}}
+.carte-dest{width:34px; height:42px; transform:translate(-50%,-100%)!important; filter:drop-shadow(0 2px 3px rgba(15,42,74,.35));}
+.carte-n{min-width:28px; height:28px; padding:0 6px; border-radius:14px; display:grid; place-items:center; background:#0F2A4A; color:#fff; border:2px solid #fff; font-size:13px; font-weight:600; line-height:1; box-shadow:0 1px 4px rgba(15,42,74,.35);} .carte-n::before{content:""; position:absolute; inset:-9px;} .carte-n.env{border-style:dashed;} .carte-n.fait{background:#2E6B3E;} .carte-n.sel{outline:3px solid var(--ds-accent,#AD4F1D);}
+@media(max-width:900px),(pointer:coarse){ .carte-b button{width:44px; height:44px;} }
+@media(prefers-reduced-motion:reduce){ .carte-cam::after{animation:none; opacity:0;} }

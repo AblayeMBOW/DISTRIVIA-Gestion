@@ -34,7 +34,7 @@ def copies():
     b = [re.sub(r'app:"\w+", racine:"\w+"', "", re.search(r"<script>/\* Alerte en cas de panne.*?</script>\n<script async[^\n]+", lire(f"distrivia-{x}/index.html"), re.S).group(0)) for x in ("gestion", "portail", "workspace")]
     chk("Bloc d'ouverture identique dans les trois pages", b[0] == b[1] == b[2])
     chk("Fichiers gardés par les trois service workers", all('"partage/distrivia-pannes.js"' in lire(f"distrivia-{x}/sw.js") for x in ("gestion", "portail", "workspace")))
-    for x in ("firestore.rules", "regles/firestore-v2.5.rules", "regles/firestore-v2.6.rules"):
+    for x in ("firestore.rules", "regles/firestore-v2.5.rules", "regles/firestore-v2.6.rules", "regles/firestore-v2.7.rules"):
         chk("Règles présentes : " + x, "match /pannes/{id}" in lire("distrivia-gestion/" + x))
 
 async def direction(ctx, srv):
