@@ -16,11 +16,11 @@ window.SCENES = (function(){
   const LOIN=[[0,46,58],[46,34,82],[80,52,44],[150,40,70],[190,30,104],[220,48,62],[330,44,76],[374,36,50],[470,40,92],[510,54,58],[640,38,68],[678,30,112],[708,50,54],[820,46,84],[866,34,60],[960,40,98],[1000,52,66],[1100,44,78],[1144,56,48]];
   const PRES=[[18,40,30],[112,56,40],[256,62,34],[430,52,44],[560,70,30],[740,64,42],[900,48,34],[1050,64,44]];
   function decor(m){
-    const nuit=m==="nuit", b=200, astre = nuit ? `<g class="sc-astre">${p("M700 30a24 24 0 1 0 20 38a20 20 0 0 1 -20 -38Z","#F6EFE2")}</g>` : `<g class="sc-astre">${c(m==="jour"?720:700,m==="jour"?50:118,m==="jour"?22:30,m==="jour"?"#F7DFA8":"#F4B27C")}${c(m==="jour"?720:700,m==="jour"?50:118,m==="jour"?34:48,m==="jour"?"rgba(247,223,168,.18)":"rgba(244,178,124,.2)")}</g>`;
+    const nuit=m==="nuit", b=200, astre = nuit ? `<g class="sc-astre">${p("M700 30a24 24 0 1 0 20 38a20 20 0 0 1 -20 -38Z","#F6EFE2")}</g>` : `<g class="sc-astre">${c(m==="jour"?720:760,m==="jour"?50:110,m==="jour"?22:30,m==="jour"?"#F7DFA8":"#F4B27C")}${c(m==="jour"?720:760,m==="jour"?50:110,m==="jour"?34:48,m==="jour"?"rgba(247,223,168,.18)":"rgba(244,178,124,.2)")}</g>`;
     const etoiles = nuit ? `<g fill="#fff" class="sc-et">${[[90,30],[210,58],[330,22],[455,46],[590,26],[700,60],[815,30],[905,64],[1095,28],[1160,70],[520,72],[140,80]].map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="${i%3?1.1:1.7}" opacity="${i%2?.55:.85}"/>`).join("")}</g>` : "";
     const nuage=(x,y,k)=>`<g transform="translate(${x} ${y}) scale(${k})"><path d="M0 18Q2 8 13 9Q18 -2 31 2Q42 -4 49 7Q62 6 64 18Z"/></g>`;
     const nuages = nuit ? "" : `<g class="sc-nu" fill="#fff" opacity="${m==="jour"?.2:.13}">${nuage(560,34,1.1)}${nuage(820,22,.8)}${nuage(300,52,.7)}</g>`;
-    const f1=nuit?"#143256":m==="jour"?"#1A4673":"#3A3F5C", f2=nuit?"#0E2744":m==="jour"?"#153B63":"#26324F";
+    const f1=nuit?"#102B4B":m==="jour"?"#1A4673":"#3A3F5C", f2=nuit?"#0A2039":m==="jour"?"#153B63":"#26324F";
     const fen = nuit||m==="soir" ? `<g fill="#F7DFA8" opacity=".75">${[[56,132],[64,150],[198,110],[206,128],[198,146],[480,122],[494,140],[686,104],[694,126],[686,148],[970,116],[984,134],[1112,136],[830,130]].map(([x,y])=>`<rect x="${x}" y="${y}" width="4" height="5"/>`).join("")}</g>` : "";
     return svg("sc-decor",1200,b,astre+etoiles+nuages+blocs(LOIN,b,f1)+fen+mosquee(590,b,f1)+blocs(PRES,b,f2)+baobab(300,b,.8,f2)+baobab(790,b,1,f2)+baobab(1020,b,.7,f2),' preserveAspectRatio="xMaxYMax slice"');
   }
